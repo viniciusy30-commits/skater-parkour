@@ -20,7 +20,7 @@ class Actor(val f: Fighter, val isPlayer: Boolean) {
     var move: Move? = null; var hitIdx = 0; var t0 = 0f; var sp = 1f; var impact0 = 0f; var grade = 0
     var invulnFrom = 0f; var invulnTo = -1f
     var blockFrom = 0f; var blockTo = -1f; var holdBlock = false
-    var until = 0f; var lockYaw = true; var cancelAt = 0f; var magnet = true
+    var until = 0f; var lockYaw = true; var cancelAt = 0f; var magnet = true; var finisherHit = false
     var locoClip = ""; var spd = 0f
     var stunUsed = false; var downFaceUp = false
     var lastMove = ""
@@ -215,6 +215,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val DIR_S = mapOf(1 to arrayOf("KB_m_Overhand_R", "KB_m_BackfistRoundFar_R", "KB_m_Jab_R"), 2 to arrayOf("KB_p_Uppercut_L", "KB_p_Uppercut_R", "KB_m_Uppercut_R", "KB_p_MidUppercut_L", "KB_p_MidUppercut_R"), 3 to arrayOf("KB_m_Hook_L", "KB_m_Hook_R", "KB_m_BackfistRound_R", "KB_m_BackfistRound_L", "KB_m_ElbowRound_R"))
     private val DIR_C = mapOf(1 to arrayOf("KB_MidKickStraightLong", "KB_MidKickStraightLong_2", "KB_m_MidKickStraight_R"), 2 to arrayOf("KB_p_LowKick_R_1", "KB_p_LowKick_L_1", "KB_m_LowKickRound_R", "KB_m_LowKickL_Special"), 3 to arrayOf("KB_m_MidKickRoud_R_1", "KB_m_HighKickRound_R_1", "KB_m_RoundhouseKickRight", "KB_m_SideKickLeft"))
 
+    // escolha estável (sem sorteio) que alterna lados a cada sequência
+    private var strings = 0
+    private fun pickSeq(pool: Array<String>, a: Actor): Move? {
+        val ok = pool.filter { moves[it]?.hits?.size == 1 && a.f.has(it) && it != a.lastMove }
+            .ifEmpty { pool.filter { moves[it]?.hits?.isNotEmpty() == true && a.f.has(it) && it != a.lastMove } }
+        if (ok.isEmpty()) return null
+        if (chain == 0) strings++
+        return moves[ok[strings % ok.size]]
+    }
+
     private fun pickFrom(pool: Array<String>, a: Actor): Move? {
         val ok = pool.filter { moves[it]?.hits?.isNotEmpty() == true && a.f.has(it) && it != a.lastMove }
         if (ok.isEmpty()) return null
@@ -224,17 +234,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun playerAttack(kind: Char) {
         if (P.st == St.AIR || P.st == St.DOWN || P.st == St.GETUP) return
         val grade = beatGrade()
-        if (kind != chainKind || t - lastAtkT > 1.1f) chain = 0
+        if (t - lastAtkT > 0.9f || chain >= 4) chain = 0
         chainKind = kind
-        val dir = stickRel()
         val crouch = input.held[Btn.AGACHAR.ordinal]
         var mv: Move? = null
-        if (crouch) mv = pickFrom(if (kind == 'S') arrayOf("KB_crouch_p_Jab_L", "KB_crouch_p_Uppercut_R", "KB_crouch_m_Uppercut_R") else arrayOf("KB_crouch_m_LowKickRound_R"), P)
-        if (mv == null && (fever || grade == 2) && chain >= 2 && rnd.nextFloat() < (if (fever) 0.8f else 0.45f)) mv = pickFrom(if (kind == 'S') COMBO_S else COMBO_C, P)
-        if (mv == null && dir != 0) mv = pickFrom((if (kind == 'S') DIR_S else DIR_C)[dir]!!, P)
-        if (mv == null) mv = pickFrom((if (kind == 'S') POOL_S else POOL_C)[min(chain, 3)], P)
+        if (crouch) mv = pickSeq(if (kind == 'S') arrayOf("KB_crouch_p_Jab_L", "KB_crouch_p_Uppercut_R", "KB_crouch_m_Uppercut_R") else arrayOf("KB_crouch_m_LowKickRound_R"), P)
+        if (mv == null) mv = pickSeq((if (kind == 'S') POOL_S else POOL_C)[min(chain, 3)], P)
         if (mv == null) return
-        chain = (chain + 1) % 5; lastAtkT = t
+        P.finisherHit = chain == 3
+        chain++; lastAtkT = t
         val sm = hypot(input.stickX, input.stickY)
         val stickYaw = camFwd() - atan2(input.stickX, input.stickY)
         val dE = dist(P, E)
@@ -246,7 +254,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             else -> dE < 3.2f
         }
         if (!P.magnet && sm > 0.4f) P.f.yaw = stickYaw
-        startAttack(P, E, mv, grade, maxSp = if (mv.heavy) 1.4f else 1.65f, immediate = true)
+        startAttack(P, E, mv, grade, maxSp = if (P.finisherHit) 1.3f else 1.55f, immediate = true)
         // o robô às vezes defende/esquiva
         if (E.st == St.LOCO && !mv.heavy && rnd.nextFloat() < 0.18f) enemyDefend(mv)
     }
@@ -293,7 +301,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         a.f.pose(); a.f.bone(h.limb, tmpA)
         val dist = hypot(tmpA[0] - o.f.x, tmpA[2] - o.f.z)
         if (o.st == St.DOWN || o.st == St.PAIR) return
-        if (dist > 1.0f) { if (a.isPlayer) { combo = 0; } ; return }
+        if (dist > (if (a.magnet) 1.7f else 1.0f)) { if (a.isPlayer) { combo = 0; } ; return }
         // esquiva
         if (t in o.invulnFrom..o.invulnTo) {
             audio.whoosh()
@@ -301,7 +309,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             return
         }
         val blocked = t in o.blockFrom..o.blockTo || (o.st == St.BLOCK && o.holdBlock)
-        val heavy = mv.heavy || h == mv.hits.last() && mv.hits.size > 2
+        val heavy = (a.isPlayer && a.finisherHit) || (!a.isPlayer && mv.heavy)
         if (blocked && !(heavy && a.isPlayer && fever)) {
             audio.block(); burst(tmpA, 0.3f, 0.85f, 1f, 18, 2.6f); a.f.freeze = 0.07f; o.f.freeze = 0.07f; shake = 0.35f
             if (o.isPlayer) { val perfect = abs(t - o.blockFrom - 0.1f) < 0.1f; addGroove(if (perfect) 0.08f else 0.04f); say(if (perfect) "DEFESA PERFEITA" else "DEFENDEU", Color.rgb(45, 226, 255)); o.f.hp -= 1f }
@@ -313,14 +321,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val canStun = !o.isPlayer && !o.stunUsed && o.f.hp - dmg <= 25f
         o.f.hp = max(if (canStun) 1f else 0f, o.f.hp - dmg)
         audio.hit(heavy); burst(tmpA, if (a.isPlayer) 1f else 0.25f, if (a.isPlayer) 0.25f else 0.9f, if (a.isPlayer) 0.85f else 1f, if (heavy) 44 else 24, if (heavy) 4.6f else 3f)
-        a.f.freeze = if (heavy) 0.1f else 0.06f; o.f.freeze = a.f.freeze; if (a.st == St.ATTACK) { a.t0 += a.f.freeze; a.cancelAt += a.f.freeze; a.until += a.f.freeze }; shake = if (heavy) 0.8f else 0.4f; fovKick = if (heavy) -3f else -1.2f; o.f.flash = 0.5f
+        a.f.freeze = if (heavy) 0.16f else 0.085f; o.f.freeze = a.f.freeze + 0.02f; if (heavy && a.isPlayer) slowUntil = t + 0.32f; if (a.st == St.ATTACK) { a.t0 += a.f.freeze; a.cancelAt += a.f.freeze; a.until += a.f.freeze }; shake = if (heavy) 1.3f else 0.55f; fovKick = if (heavy) -5f else -1.8f; o.f.flash = if (heavy) 0.9f else 0.55f
         if (a.isPlayer) {
             combo++; addGroove(floatArrayOf(0.02f, 0.05f, 0.09f)[a.grade])
             if (a.grade == 2) audio.perfect()
             say(arrayOf("ACERTOU", "BOM", "PERFEITO!")[a.grade], intArrayOf(Color.rgb(216, 208, 238), Color.rgb(255, 157, 245), Color.rgb(255, 210, 61))[a.grade])
         } else { combo = 0; chain = 0; groove = max(0f, groove - 0.15f); say("ATINGIDO", Color.rgb(255, 91, 109)) }
         // empurrão
-        val dx = o.f.x - a.f.x; val dz = o.f.z - a.f.z; val l = max(1e-3f, hypot(dx, dz)); val push = if (heavy) 3.2f else 1.3f
+        val dx = o.f.x - a.f.x; val dz = o.f.z - a.f.z; val l = max(1e-3f, hypot(dx, dz)); val push = if (heavy) 4.5f else 0.7f
         o.f.vx = dx / l * push; o.f.vz = dz / l * push
         if (o.f.hp <= 0f) { knockout(o, a, mv); return }
         if (canStun) { stun(o); return }
@@ -335,7 +343,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val lvl = if (h.y < 0.6f) "Low" else if (h.y < 1.2f) "Mid" else "High"
         val cands = if (heavy) listOf("KB_Hit_m_${lvl}${side}_Med", "KB_Hit_m_${lvl}Front_Med", "KB_Hit_m_MidFront_Med") else listOf("KB_Hit_p_${lvl}${side}_Weak", "KB_Hit_m_${lvl}${side}_Weak", "KB_Hit_p_${lvl}Front_Weak", "KB_Hit_p_HighFront_Weak")
         val n = cands.firstOrNull { o.f.has(it) } ?: "KB_Hit_p_HighFront_Weak"
-        o.move = null; o.set(St.HURT, t); o.until = t + if (heavy) 0.6f else 0.36f
+        o.move = null; o.set(St.HURT, t); o.until = t + if (heavy) 0.8f else 0.5f
         o.f.play(n, 0.07f, speed = 1.25f, at = 0.04f)
         o.f.yaw += M.angDiff(atan2(a.f.x - o.f.x, a.f.z - o.f.z), o.f.yaw) * 0.5f
     }
@@ -501,15 +509,29 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         if (a.st == St.SLIDE) { slideTick(dt); return }
         if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); return }
-        val target = if (!moving) 0f else if (crouchHeld) 1.0f else if (m < 0.55f) 1.4f else if (m < 0.93f) 3.3f else 5.6f
+        val target = if (!moving) 0f else if (crouchHeld) 1.0f else if (lockedOn() && m < 0.93f) 1.2f + 1.3f * m else if (m < 0.55f) 1.4f else if (m < 0.93f) 3.3f else 5.6f
         a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 11f else 14f))
         val dE = dist(P, E)
         val lock = lockedOn() && m < 0.93f
         if (moving) {
             f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt
         }
-        if (lock) f.yaw += M.angDiff(faceYaw(P, E), f.yaw) * min(1f, dt * 14f)
-        else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 16f)
+        var strafeClip: String? = null
+        if (lock) {
+            var wantYaw = faceYaw(P, E)
+            if (moving && a.spd > 0.25f) {
+                val rel = M.angDiff(moveYaw, wantYaw); val q = PI.toFloat() / 4
+                val (clip, off) = when {
+                    abs(rel) < 0.4f -> "KB_WalkFwd1" to 0f
+                    abs(rel) > 2.6f -> "KB_WalkBwd" to PI.toFloat()
+                    rel > 0 && rel < 1.9f -> "KB_WalkLeft45" to q
+                    rel < 0 && rel > -1.9f -> "KB_WalkRight45" to -q
+                    else -> "KB_WalkBwd" to PI.toFloat()
+                }
+                strafeClip = clip; wantYaw = moveYaw - off
+            }
+            f.yaw += M.angDiff(wantYaw, f.yaw) * min(1f, dt * 12f)
+        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 16f)
         // escolha do clipe
         val want: String; var spScale = 1f
         if (crouchHeld) {
@@ -523,11 +545,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         } else {
             a.st = St.LOCO
             if (a.spd < 0.25f) { want = if (lock || E.st == St.STUN) idleName(a) else if (dE < 9f) idleName(a) else "MAP_Idle" }
-            else if (lock && a.spd < 2f) {
-                val rel = M.angDiff(moveYaw, f.yaw)
-                want = when { abs(rel) < 0.7f -> "KB_WalkFwd1"; abs(rel) > 2.4f -> "KB_WalkBwd"; rel > 0 -> "KB_WalkLeft45"; else -> "KB_WalkRight45" }
-                spScale = M.clamp(a.spd / 1.1f, 0.6f, 1.4f)
-            } else if (a.spd < 2.2f) { want = "MAP_Walk"; spScale = M.clamp(a.spd / 1.45f, 0.6f, 1.4f) }
+            else if (lock && strafeClip != null) { want = strafeClip; spScale = M.clamp(a.spd / 1.15f, 0.7f, 2.0f) } else if (a.spd < 2.2f) { want = "MAP_Walk"; spScale = M.clamp(a.spd / 1.45f, 0.6f, 1.4f) }
             else if (a.spd < 4.4f) { want = "MAP_Run"; spScale = M.clamp(a.spd / 3.15f, 0.7f, 1.3f) }
             else { want = "MAP_SprintFwdLoop"; spScale = M.clamp(a.spd / 5.6f, 0.8f, 1.3f) }
         }
