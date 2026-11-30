@@ -8,7 +8,7 @@ import android.view.View
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
-enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, MANOBRA, ANTERIOR, PROXIMA }
+enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, ANTERIOR, PROXIMA }
 
 /** Estado de entrada compartilhado entre a interface (UI thread) e o jogo (GL thread). */
 class Input {
@@ -34,7 +34,7 @@ class HudState {
     @Volatile var viewer = false; @Volatile var training = false
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
-    @Volatile var parkour = false; @Volatile var prompt = ""; @Volatile var hint = ""; @Volatile var spot = ""
+    @Volatile var parkour = false; @Volatile var hint = ""; @Volatile var spot = ""
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
@@ -54,14 +54,13 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.PULAR, label = "PULAR", col = 0xffffd23d.toInt()),
         B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt()),
         B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt()),
-        B(Btn.MANOBRA, label = "MANOBRA", col = 0xffff3df0.toInt()),
         B(Btn.ANTERIOR, label = "◀", col = 0xff2de2ff.toInt()),
         B(Btn.PROXIMA, label = "▶", col = 0xff2de2ff.toInt())
     )
     /** na pista de parkour só aparecem os botões de movimento */
     private var layoutParkour = false
-    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.MANOBRA || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA
-        else b != Btn.MANOBRA && b != Btn.ANTERIOR && b != Btn.PROXIMA
+    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA
+        else b != Btn.ANTERIOR && b != Btn.PROXIMA
     private val ptrBtn = HashMap<Int, Btn>()
     private var stickId = -1; private var stickOX = 0f; private var stickOY = 0f; private var stickPX = 0f; private var stickPY = 0f
     private var camId = -1; private var camLX = 0f; private var camLY = 0f
@@ -82,7 +81,6 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         set(Btn.PULAR, bx - 43 * u, by - 10 * u, 6.5f * u)
         set(Btn.PAUSA, w - 7 * u, 7 * u, 4.5f * u)
         set(Btn.MIRA, bx + 4 * u, by - 39 * u, 6.5f * u)
-        set(Btn.MANOBRA, bx - 2 * u, by - 24 * u, 8.5f * u)
         set(Btn.ANTERIOR, w / 2f - 40 * u, 7 * u, 4.5f * u)
         set(Btn.PROXIMA, w / 2f + 40 * u, 7 * u, 4.5f * u)
         if (hud.parkour) {
@@ -200,11 +198,6 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textAlign = Paint.Align.CENTER
             tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(hud.spot, w / 2, 8.3f * u, tp)
             if (hud.hint.isNotEmpty()) { tp.textSize = 2.5f * u; tp.color = 0xffd0c8f0.toInt(); c.drawText(hud.hint, w / 2, 15.5f * u, tp) }
-            if (hud.prompt.isNotEmpty()) {
-                tp.textSize = 3.2f * u; val half = tp.measureText(hud.prompt) / 2 + 3 * u
-                p.color = 0xb0140a28.toInt(); c.drawRoundRect(w / 2 - half, h - 15 * u, w / 2 + half, h - 8 * u, 3 * u, 3 * u, p)
-                tp.color = 0xffffd23d.toInt(); c.drawText(hud.prompt, w / 2, h - 10.4f * u, tp)
-            }
         }
         // analógico
         if (stickId >= 0) {
