@@ -206,8 +206,25 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     }
     private fun dist(a: FloatArray, b: FloatArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
 
+    /** mãos travadas num ponto do mundo (barra, quina): o corpo inteiro é que se ajeita em volta delas */
+    var anchorW = 0f; var anchorY = 0f; var anchorZ = 0f
+    private val probe = Pose(skel.n)
+    /** meio das mãos de um clipe num instante, em relação ao root (x, altura, frente) */
+    fun handsAt(n: String, t: Float, o: FloatArray) {
+        val c = skel.anims[n] ?: return
+        skel.sample(c, t, false, probe); skel.fk(probe)
+        skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)
+        for (i in 0..2) o[i] = (p0[i] + p1[i]) * 0.5f
+    }
+
     fun pose() {
         skel.fk(layers(out))
+        if (anchorW > 0f) {
+            val c = cos(yaw); val s = sin(yaw)
+            skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)
+            val hy = (p0[1] + p1[1]) * 0.5f; val hz = (-s * (p0[0] + p1[0]) + c * (p0[2] + p1[2])) * 0.5f
+            y += (anchorY - (y + hy)) * anchorW; z += (anchorZ - (z + hz)) * anchorW
+        }
         if (footW > 0f) {
             val c = cos(yaw); val s = sin(yaw); val dx = footX - x; val dz = footZ - z
             skel.reach(md.node(footSide + "UpLeg"), md.node(footSide + "Leg"), md.node(footSide + "ToeBase"), c * dx - s * dz, footY - y, s * dx + c * dz, footW)

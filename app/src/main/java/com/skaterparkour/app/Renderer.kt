@@ -29,6 +29,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var barTrack: ByteArray? = null
     private var ledgeTrack: ByteArray? = null
     private var wallTrack: ByteArray? = null
+    private var pkTrack: ByteArray? = null
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
@@ -93,6 +94,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 ledgeTrack = am.readAll("g/ledge.trk")
                 ap.merge(AnimSet(am.readAll("g/wall.anm")))
                 wallTrack = am.readAll("g/wall.trk")
+                ap.merge(AnimSet(am.readAll("g/pk.anm")))
+                pkTrack = am.readAll("g/pk.trk")
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
@@ -116,6 +119,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 barTrack?.let { g.loadBar(it) }; barTrack = null
                 ledgeTrack?.let { g.loadLedge(it) }; ledgeTrack = null
                 wallTrack?.let { g.loadLedge(it) }; wallTrack = null
+                pkTrack?.let { g.loadLedge(it) }; pkTrack = null
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
