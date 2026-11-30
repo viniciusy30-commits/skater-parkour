@@ -86,7 +86,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             gP = GpuModel(d.first); gE = GpuModel(d.third.first)
             if (game == null) {
                 val g = Game(audio, input, hud); g.load(gameJson)
-                g.init(Fighter(Skel(d.first, d.second), true), Fighter(Skel(d.third.first, d.third.second), false))
+                g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
             hud.loading = false
@@ -95,7 +95,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
         pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); else -> {} } }
-        if (!paused) g.step(dt) else { g.P.f.pose(); g.E.f.pose() }
+        if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
 
@@ -108,7 +108,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // chão
         glUseProgram(floorP.id)
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
-        glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.E.f.x, g.E.f.z)
+        glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
+        val sh = FloatArray(16); var ns = 0
+        for (e in g.active) { if (ns >= 8) break; sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++ }
+        glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
@@ -117,14 +120,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
         glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
         glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), beat)
-        for ((a, gm) in listOf(g.P to gP!!, g.E to gE!!)) {
+        for (a in g.drawList()) { val gm = if (a.isPlayer) gP!! else gE!!
             glActiveTexture(GL_TEXTURE1); gm.uploadJoints(a.f.skel.jointMats)
             glUniformMatrix4fv(skinP.u("uM"), 1, false, a.f.model, 0)
             val robot = !a.isPlayer
             glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
-            val red = robot && g.warn > 0f
-            glUniform3f(skinP.u("uGlow"), if (red) 1f else 0.08f, if (red) 0.04f else 0.8f, if (red) 0.1f else 1f)
-            glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (red) 1.25f + (1f - g.warnPhase) * 0.9f else 1f)
+            val tele = robot && a.teleK > 0f
+            glUniform3f(skinP.u("uGlow"), a.glow[0], a.glow[1], a.glow[2])
+            glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
             glActiveTexture(GL_TEXTURE0)
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
         }

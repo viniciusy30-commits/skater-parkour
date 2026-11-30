@@ -31,6 +31,7 @@ class HudState {
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
     @Volatile var paused = false; @Volatile var title = ""
     @Volatile var grade = ""
+    @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
 
@@ -131,8 +132,9 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         bar(c, w - 4 * u - w * 0.36f - 10 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpE, 0xff2de2ff.toInt(), true)
         tp.textSize = 2.6f * u; tp.color = Color.WHITE; tp.textAlign = Paint.Align.LEFT
         c.drawText("NEON DRIFT", 4 * u, 3.2f * u, tp); tp.textAlign = Paint.Align.RIGHT
-        c.drawText("CYAN SENTINEL", w - 14 * u, 3.2f * u, tp); tp.textAlign = Paint.Align.CENTER
-        tp.textSize = 5 * u; c.drawText("${hud.koP} – ${hud.koE}", w / 2 - 5 * u, 8 * u, tp)
+        c.drawText(hud.targetName, w - 14 * u, 3.2f * u, tp); tp.textAlign = Paint.Align.CENTER
+        tp.textSize = 4.2f * u; c.drawText("ONDA ${hud.wave}", w / 2 - 5 * u, 6.5f * u, tp)
+        tp.textSize = 2.4f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(if (hud.left == 1) "1 inimigo" else "${hud.left} inimigos", w / 2 - 5 * u, 9.6f * u, tp); tp.color = Color.WHITE
         // groove
         val gw = w * 0.36f
         p.color = 0x40ffffff; c.drawRoundRect(4 * u, 8.2f * u, 4 * u + gw, 9.6f * u, u, u, p)
