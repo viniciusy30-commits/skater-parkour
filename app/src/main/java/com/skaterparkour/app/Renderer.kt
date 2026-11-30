@@ -101,7 +101,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
 
     private fun draw(g: Game) {
         val asp = w / h.toFloat()
-        M.perspective(38f * PI.toFloat() / 180f, asp, 0.05f, 120f, PM)
+        M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.05f, 120f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
