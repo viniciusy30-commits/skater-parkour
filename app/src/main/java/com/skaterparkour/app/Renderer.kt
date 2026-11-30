@@ -3,140 +3,144 @@ package com.skaterparkour.app
 import android.content.Context
 import android.opengl.GLES30.*
 import android.opengl.GLSurfaceView
-import android.opengl.Matrix
-import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.*
 
-/** char.msh: no fim do índice ficam os dois machados, 30000 índices cada: [corpo][machado esquerdo?][...] (ver tools/sentinel/add_weapon.py). */
-private const val AXE_R_FIRST = 665868   // machado direito (osso 42): primeiro índice
-private const val AXE_L_FIRST = 695868   // machado esquerdo (osso 15): primeiro índice
-private const val AXE_IDX = 30000
-
-class Renderer(private val ctx: Context, private val audio: Audio) : GLSurfaceView.Renderer {
-    @Volatile var game: Game? = null
-    @Volatile var loadMsg = "Carregando…"
-    @Volatile var error: String? = null
-    @Volatile var lastErr: String? = null
-
-    private lateinit var rig: RigData
-    private lateinit var body: WMesh
-    private lateinit var arena: ArenaMesh
-    private var progSky = 0; private var skyVao = 0
-    private val ivp = FloatArray(16)
-    private var boneTex = 0; private var charTex = 0; private var nrmTex = 0; private var progSkin = 0
-    private var nJ = 80
-    private lateinit var boneBuf: java.nio.FloatBuffer
-    private val u = HashMap<String, Int>()
-    private var fxTex = 0; private var mouthTex = 0; private var buffLv = 0f
-    val vpOut = FloatArray(16)
-    private val proj = FloatArray(16); private val view = FloatArray(16); private val vp = FloatArray(16)
+class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio: Audio) : GLSurfaceView.Renderer {
+    var game: Game? = null; private set
+    @Volatile var paused = false
+    @Volatile private var pendingAction: String? = null
+    private var gP: GpuModel? = null; private var gE: GpuModel? = null
+    private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
+    private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
+    private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val PM = FloatArray(16); private val VM = FloatArray(16); private val VP = FloatArray(16)
+    private var w = 1; private var h = 1
     private var last = 0L
+    @Volatile private var loaded = false
+    @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
+    private var gameJson = ""
+    @Volatile var error: String? = null
 
-    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        try {
-            glClearColor(.56f, .64f, .74f, 1f)
-            loadMsg = "Carregando o personagem…"
-            rig = RigData(Gl.readAsset(ctx, "w/rig.bin")); nJ = rig.nJoints
-            val cs = ClipSet(Gl.readAsset(ctx, "w/anim.bin"))
-            body = WMesh(ctx, "w/char.msh", true, colored = false)
-            charTex = Gl.texture(ctx, "w/char_atlas.jpg", true, false)
-            nrmTex = Gl.texture(ctx, "w/char_nrm.png", true, false)
-            fxTex = Gl.texture(ctx, "w/char_fx.png", true, false)
-            mouthTex = Gl.texture(ctx, "w/char_mouth.png", true, false)
-            loadMsg = "Montando a arena…"
-            val g = Game(cs, rig, Arena.build(ctx), Arena.stations, audio)
-            arena = ArenaMesh(ctx)
-            progSky = Gl.program(Shaders.SKY_VS, Shaders.SKY_FS)
-            skyVao = Gl.gen(::glGenVertexArrays); glBindVertexArray(skyVao)
-            val sq = Gl.floats(8); sq.put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)); sq.flip()
-            val sqb = Gl.gen(::glGenBuffers); glBindBuffer(GL_ARRAY_BUFFER, sqb); glBufferData(GL_ARRAY_BUFFER, 32, sq, GL_STATIC_DRAW)
-            glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, false, 8, 0); glBindVertexArray(0)
-            progSkin = Gl.program(Shaders.SKINT_VS, Shaders.CHAR_TFS)
-            for (n in listOf("uBones", "uTex", "uNrm", "uVP", "uM", "uCtr", "uExt", "uCam", "uTm", "uFx", "uMouth", "uBuff")) u[n] = glGetUniformLocation(progSkin, n)
-            boneBuf = Gl.floats(nJ * 16)
-            boneTex = Gl.gen(::glGenTextures)
-            glBindTexture(GL_TEXTURE_2D, boneTex)
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 4, nJ, 0, GL_RGBA, GL_FLOAT, null)
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
-            game = g
-            g.combat.vfx.initGl(ctx)
-            last = System.nanoTime()
-            loadMsg = ""
-        } catch (t: Throwable) {
-            Log.e("Renderer", "load", t)
-            error = t.toString() + " @ " + (t.stackTrace.firstOrNull()?.toString() ?: "")
+    fun action(a: String) { pendingAction = a }
+
+    override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
+        skinP = Gl.Prog(Shaders.SKIN_VS, Shaders.SKIN_FS)
+        floorP = Gl.Prog(Shaders.FLOOR_VS, Shaders.FLOOR_FS)
+        barP = Gl.Prog(Shaders.BAR_VS, Shaders.BAR_FS)
+        fxP = Gl.Prog(Shaders.FX_VS, Shaders.FX_FS)
+        // chão
+        floorVao = vao(floatArrayOf(-60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, -60f, 60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, 60f), intArrayOf(3))
+        // barras de som em anel
+        val d = ArrayList<Float>(); val N = 96
+        for (i in 0 until N) {
+            val a = i / N.toFloat() * 6.2832f; val wd = 0.028f; val r = 16f; val c = if (i % 24 < 12) 0f else 1f
+            fun q(da: Float, y: Float) { d.add(cos(a + da) * r); d.add(y); d.add(sin(a + da) * r); d.add(i.toFloat()); d.add(c); d.add(0f) }
+            q(-wd, 0f); q(wd, 0f); q(-wd, 1f); q(-wd, 1f); q(wd, 0f); q(wd, 1f)
         }
+        barN = d.size / 6; barVao = vao(d.toFloatArray(), intArrayOf(3, 3))
+        val v = IntArray(1); glGenVertexArrays(1, v, 0); fxVao = v[0]; glBindVertexArray(fxVao)
+        val b = IntArray(1); glGenBuffers(1, b, 0); fxBuf = b[0]; glBindBuffer(GL_ARRAY_BUFFER, fxBuf)
+        glBufferData(GL_ARRAY_BUFFER, 4096 * 8 * 4, null, GL_DYNAMIC_DRAW)
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 32, 0)
+        glEnableVertexAttribArray(1); glVertexAttribPointer(1, 4, GL_FLOAT, false, 32, 12)
+        glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_FLOAT, false, 32, 28)
+        glBindVertexArray(0)
+        // recarrega GPU (o contexto pode ter sido recriado)
+        gP = null; gE = null
+        if (data == null) startLoading()
     }
 
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-        glViewport(0, 0, w, h)
-        Matrix.perspectiveM(proj, 0, 58f, w.toFloat() / max(1, h), .1f, 600f)
+    private fun vao(a: FloatArray, layout: IntArray): Int {
+        val v = IntArray(1); glGenVertexArrays(1, v, 0); glBindVertexArray(v[0])
+        Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(a), a.size * 4)
+        val stride = layout.sum() * 4; var off = 0
+        layout.forEachIndexed { i, n -> glEnableVertexAttribArray(i); glVertexAttribPointer(i, n, GL_FLOAT, false, stride, off); off += n * 4 }
+        glBindVertexArray(0); return v[0]
     }
+
+    private fun startLoading() {
+        Thread {
+            try {
+                val am = ctx.assets
+                hud.loadMsg = "Carregando o Neon Drift…"
+                val mp = ModelData(am.readAll("g/player.mdl")); val ap = AnimSet(am.readAll("g/player.anm"))
+                hud.loadMsg = "Carregando o Cyan Sentinel…"
+                val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
+                gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
+                data = Triple(mp, ap, me to ae)
+                hud.loadMsg = "Preparando a arena…"
+            } catch (e: Throwable) { error = e.toString(); hud.loadMsg = "Erro ao carregar: " + e.message }
+        }.start()
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h) }
 
     override fun onDrawFrame(gl: GL10?) {
-        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-        val g = game ?: return
-        if (error != null) return
-        val now = System.nanoTime()
-        val dt = ((now - last) / 1e9f).coerceIn(0f, .1f); last = now
-        // fúria do buff: sobe em ~0,7 s e desce devagar em ~2,5 s (transição fluida, sem tranco)
-        run { val tg = if (g.combat.ultT > 0f) 1f else 0f; buffLv = if (tg > buffLv) min(tg, buffLv + dt / 0.7f) else max(tg, buffLv - dt / 2.5f) }
-        try { g.update(dt) } catch (e: Throwable) { Log.e("Game", "update", e); lastErr = e.toString() + " @ " + (e.stackTrace.firstOrNull()?.toString() ?: "") }
+        val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
+        val d = data
+        if (d != null && (gP == null || game == null)) {
+            gP = GpuModel(d.first); gE = GpuModel(d.third.first)
+            if (game == null) {
+                val g = Game(audio, input, hud); g.load(gameJson)
+                g.init(Fighter(Skel(d.first, d.second), true), Fighter(Skel(d.third.first, d.third.second), false))
+                game = g; audio.start()
+            }
+            hud.loading = false
+        }
+        val g = game
+        glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        if (g == null) return
+        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); else -> {} } }
+        if (!paused) g.step(dt) else { g.P.f.pose(); g.E.f.pose() }
+        draw(g)
+    }
 
-        Matrix.setLookAtM(view, 0, g.eye[0], g.eye[1], g.eye[2], g.look[0], g.look[1], g.look[2], 0f, 1f, 0f)
-        Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
-        System.arraycopy(vp, 0, vpOut, 0, 16)
-        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE)
-
-        // céu
-        Matrix.invertM(ivp, 0, vp, 0)
-        glDisable(GL_DEPTH_TEST); glDepthMask(false)
-        glUseProgram(progSky)
-        glUniformMatrix4fv(glGetUniformLocation(progSky, "uIVP"), 1, false, ivp, 0)
-        glUniform3fv(glGetUniformLocation(progSky, "uCam"), 1, g.eye, 0)
-        glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); glBindVertexArray(0)
-        glDepthMask(true); glEnable(GL_DEPTH_TEST)
-
-        arena.draw(vp, g.eye)
-
-        boneBuf.clear(); boneBuf.put(g.skel.skin, 0, nJ * 16); boneBuf.flip()
-        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, boneTex)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, nJ, GL_RGBA, GL_FLOAT, boneBuf)
-        glUseProgram(progSkin)
-        glUniform1i(u["uBones"]!!, 1); glUniform1i(u["uTex"]!!, 0); glUniform1i(u["uNrm"]!!, 2); glUniform1i(u["uFx"]!!, 3); glUniform1i(u["uMouth"]!!, 4)
-        glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, fxTex)
-        glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, mouthTex)
-        glUniform1f(u["uBuff"]!!, buffLv)
-        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, nrmTex)
-        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, charTex); glActiveTexture(GL_TEXTURE1)
-        glUniformMatrix4fv(u["uVP"]!!, 1, false, vp, 0); glUniformMatrix4fv(u["uM"]!!, 1, false, g.charM, 0)
-        glUniform3fv(u["uCtr"]!!, 1, body.ctr, 0); glUniform3fv(u["uExt"]!!, 1, body.ext, 0); glUniform3fv(u["uCam"]!!, 1, g.eye, 0)
-        glUniform1f(u["uTm"]!!, (now / 1_000_000L % 600_000L) / 1000f)
-        val vfx0 = g.combat.vfx
-        if (vfx0.axeHidden) {
-            // Skill 4: o machado direito sai da mão. Corpo + machado esquerdo com o esqueleto, e o machado direito
-            // como objeto próprio (ossos identidade + matriz de mundo calculada pelo Vfx) voando girando.
-            body.drawRange(0, AXE_R_FIRST)
-            body.drawRange(AXE_L_FIRST, AXE_IDX)
-            boneBuf.clear(); for (j in 0 until nJ) { for (q in 0 until 16) boneBuf.put(if (q % 5 == 0) 1f else 0f) }; boneBuf.flip()
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, nJ, GL_RGBA, GL_FLOAT, boneBuf)
-            glUniformMatrix4fv(u["uM"]!!, 1, false, vfx0.axeMat, 0)
-            body.drawRange(AXE_R_FIRST, AXE_IDX)
-            glUniformMatrix4fv(u["uM"]!!, 1, false, g.charM, 0)
-        } else body.draw()
-        // inimigo (Guerreiro Sombra): mesma malha, outro esqueleto
-        boneBuf.clear(); boneBuf.put(g.foeSkel.skin, 0, nJ * 16); boneBuf.flip()
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 4, nJ, GL_RGBA, GL_FLOAT, boneBuf)
-        glUniformMatrix4fv(u["uM"]!!, 1, false, g.foeM, 0)
-        glUniform1f(u["uBuff"]!!, 0f)
-        body.draw()
-        glBindVertexArray(0)
-
-        // efeitos 3D do combate (impactos, aura, corrente...) por cima de tudo
-        try { g.combat.vfx.draw(vp, view, g.eye) } catch (e: Throwable) { Log.e("Vfx", "draw", e); lastErr = e.toString() }
+    private fun draw(g: Game) {
+        val asp = w / h.toFloat()
+        M.perspective(38f * PI.toFloat() / 180f, asp, 0.05f, 120f, PM)
+        M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
+        val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
+        glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
+        // chão
+        glUseProgram(floorP.id)
+        glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
+        glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.E.f.x, g.E.f.z)
+        glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
+        glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
+        glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
+        // lutadores
+        glUseProgram(skinP.id)
+        glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
+        glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
+        glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), beat)
+        for ((a, gm) in listOf(g.P to gP!!, g.E to gE!!)) {
+            glActiveTexture(GL_TEXTURE1); gm.uploadJoints(a.f.skel.jointMats)
+            glUniformMatrix4fv(skinP.u("uM"), 1, false, a.f.model, 0)
+            val robot = !a.isPlayer
+            glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
+            val red = robot && g.warn > 0f
+            glUniform3f(skinP.u("uGlow"), if (red) 1f else 0.08f, if (red) 0.04f else 0.8f, if (red) 0.1f else 1f)
+            glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (red) 1.25f + (1f - g.warnPhase) * 0.9f else 1f)
+            glActiveTexture(GL_TEXTURE0)
+            for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
+        }
+        // barras + partículas (aditivo)
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false)
+        glUseProgram(barP.id); glUniformMatrix4fv(barP.u("uVP"), 1, false, VP, 0); glUniform1f(barP.u("uT"), g.t); glUniform1f(barP.u("uBeat"), beat)
+        glBindVertexArray(barVao); glDrawArrays(GL_TRIANGLES, 0, barN)
+        val n = min(g.parts.size, 4096)
+        if (n > 0) {
+            fxData.position(0)
+            for (i in 0 until n) { val q = g.parts[i]; fxData.put(q.x); fxData.put(q.y); fxData.put(q.z); fxData.put(q.r); fxData.put(q.g); fxData.put(q.b); fxData.put(min(1f, q.life / q.max * 1.6f)); fxData.put(q.s) }
+            fxData.position(0)
+            glUseProgram(fxP.id); glUniformMatrix4fv(fxP.u("uVP"), 1, false, VP, 0); glUniform1f(fxP.u("uH"), h * 1.25f)
+            glBindVertexArray(fxVao); glBindBuffer(GL_ARRAY_BUFFER, fxBuf); glBufferSubData(GL_ARRAY_BUFFER, 0, n * 32, fxData)
+            glDisable(GL_DEPTH_TEST); glDrawArrays(GL_POINTS, 0, n)
+        }
+        glDepthMask(true); glBindVertexArray(0)
     }
 }

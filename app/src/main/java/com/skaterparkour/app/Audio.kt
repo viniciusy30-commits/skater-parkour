@@ -1,98 +1,97 @@
 package com.skaterparkour.app
 
-import android.content.Context
 import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.media.SoundPool
-import android.os.Handler
-import android.os.Looper
-import kotlin.random.Random
+import android.media.AudioFormat
+import android.media.AudioTrack
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.*
 
 /**
- * Efeitos (SoundPool) + falas (fila: uma fala só começa quando a anterior termina).
- * Enquanto uma fala toca, os efeitos abaixam um pouco (ducking).
+ * Música sintetizada (112 BPM) + efeitos, mixados num único AudioTrack.
+ * O relógio do jogo (musicTime) vem da posição de reprodução do áudio: a batida nunca sai de sincronia.
  */
-class Audio(private val ctx: Context) {
-    private val pool: SoundPool
-    private val ids = HashMap<String, Int>()
-    private val main = Handler(Looper.getMainLooper())
-    private val queue = ArrayDeque<String>()
-    private var player: MediaPlayer? = null
-    @Volatile var voiceOn = false
-    private var hahCount = 0
-    private var caiAt = 2 + Random.nextInt(2)
-    private val loops = HashMap<String, Int>()
+class Audio {
+    companion object { const val SR = 44100; const val BPM = 112f; const val BEAT = 60f / BPM }
+    @Volatile var musicTime = 0.0
+    @Volatile var enabled = true
+    @Volatile var paused = false
+    private var track: AudioTrack? = null
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    private class Sfx(val data: FloatArray, var pos: Int, val vol: Float)
+    private val queue = ConcurrentLinkedQueue<Sfx>()
+    private val active = ArrayList<Sfx>()
+    private val rnd = java.util.Random(1)
 
-    val SFX = listOf(
-        "swing1", "swing2", "swing3", "ding", "parry", "hit_body", "s1_charge", "s2_guard", "s2_wave", "s2_thud",
-        "s3_rise", "s3_slam", "s3_boom", "chain_throw", "chain_snap", "chain_pull", "axe_whir", "ult_roar", "ult_aura",
-        "ult_slam", "ult_debris", "ult_final", "impact", "s3_spin", "axe_hit1", "axe_hit2", "axe_hit3", "s1_launch", "s1_impact", "chain_snap_o"
-    )
+    // ---- efeitos pré-gerados ----
+    private fun gen(dur: Float, f: (Float, Float) -> Float): FloatArray { val n = (dur * SR).toInt(); return FloatArray(n) { i -> val t = i / SR.toFloat(); f(t, t / dur) } }
+    private fun noise() = rnd.nextFloat() * 2f - 1f
+    private val sHit = gen(0.22f) { t, u -> val e = (1 - u).pow(3); (sin(2 * PI * (220 * exp(-t * 18) + 40) * t).toFloat() * 0.9f + noise() * 0.5f * (1 - u).pow(6)) * e }
+    private val sHeavy = gen(0.35f) { t, u -> val e = (1 - u).pow(2.5f); (sin(2 * PI * (160 * exp(-t * 12) + 32) * t).toFloat() + noise() * 0.6f * (1 - u).pow(5)) * e }
+    private val sBlock = gen(0.14f) { t, u -> val e = (1 - u).pow(3); (sign(sin(2 * PI * (620 - 300 * u) * t)).toFloat() * 0.35f + noise() * 0.3f) * e }
+    private val sWhoosh = gen(0.18f) { _, u -> noise() * sin(PI * u).toFloat() * 0.35f }
+    private val sPerfect = gen(0.3f) { t, u -> (sin(2 * PI * 880 * t) * 0.3 + sin(2 * PI * 1320 * t) * 0.2).toFloat() * (1 - u).pow(2) }
+    fun hit(heavy: Boolean) { if (enabled) queue.add(Sfx(if (heavy) sHeavy else sHit, 0, 1f)) }
+    fun block() { if (enabled) queue.add(Sfx(sBlock, 0, 0.9f)) }
+    fun whoosh() { if (enabled) queue.add(Sfx(sWhoosh, 0, 0.8f)) }
+    fun perfect() { if (enabled) queue.add(Sfx(sPerfect, 0, 0.7f)) }
 
-    init {
-        pool = SoundPool.Builder().setMaxStreams(14).setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build()
-        for (k in SFX) {
-            try { ids[k] = pool.load(ctx.assets.openFd("snd/$k.ogg"), 1) } catch (_: Exception) {}
-        }
+    fun start() {
+        if (running) return
+        val min = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val t = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setAudioFormat(AudioFormat.Builder().setSampleRate(SR).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(max(min, 4096) * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
+        track = t; running = true; t.play()
+        thread = Thread({ loop(t) }, "audio").apply { priority = Thread.MAX_PRIORITY; start() }
     }
 
-    /** Toca um efeito. [delay] em segundos; [fadeAt]/[fadeLen] fazem o som sumir aos poucos. */
-    fun sfx(k: String, g: Float = 1f, rate: Float = 1f, delay: Float = 0f, loopKey: String? = null, fadeAt: Float = -1f, fadeLen: Float = 1f) {
-        val id = ids[k] ?: return
-        val run = Runnable { try {
-            val v = clampf(g * (if (voiceOn) 0.55f else 1f), 0f, 1f)
-            val s = pool.play(id, v, v, 1, 0, clampf(rate, 0.5f, 2f))
-            if (loopKey != null) loops[loopKey] = s
-            if (fadeAt >= 0f) {
-                val steps = 10
-                for (i in 1..steps) main.postDelayed({ try { val vv = v * (1f - i / steps.toFloat()); pool.setVolume(s, vv, vv) } catch (_: Throwable) {} }, ((fadeAt + fadeLen * i / steps) * 1000).toLong())
+    fun stop() { running = false; thread?.join(500); track?.run { try { stop() } catch (_: Exception) {}; release() }; track = null }
+
+    private fun loop(t: AudioTrack) {
+        val block = 512
+        val buf = ShortArray(block)
+        var sample = 0L
+        while (running) {
+            if (paused) { Thread.sleep(20); musicTime = t.playbackHeadPosition.toDouble() / SR; continue }
+            while (true) { val s = queue.poll() ?: break; active.add(s) }
+            for (i in 0 until block) {
+                val time = (sample + i) / SR.toDouble()
+                var v = if (enabled) music(time) * 0.55f else 0f
+                val it = active.iterator()
+                while (it.hasNext()) { val s = it.next(); if (s.pos >= s.data.size) { it.remove(); continue }; v += s.data[s.pos++] * s.vol * 0.8f }
+                v = tanh(v * 1.1f)
+                buf[i] = (v * 30000).toInt().coerceIn(-32767, 32767).toShort()
             }
-        } catch (_: Throwable) {} }
-        if (delay > 0f) main.postDelayed(run, (delay * 1000).toLong()) else main.post(run)
-    }
-
-    fun stop(loopKey: String) { main.post { loops.remove(loopKey)?.let { pool.stop(it) } } }
-
-    /** Fala do personagem. */
-    fun voice(k: String, dropIfBusy: Boolean = false) {
-        main.post { try {
-            if (dropIfBusy && (player != null || queue.isNotEmpty())) return@post
-            if (queue.size >= 3) queue.removeFirst()
-            queue.addLast(k)
-            if (player == null) next()
-        } catch (_: Throwable) {} }
-    }
-
-    /** Grito do básico: "Hah!" e, a cada 2–3, "Cai!". */
-    fun basicShout() {
-        hahCount++
-        if (hahCount >= caiAt) { hahCount = 0; caiAt = 2 + Random.nextInt(2); voice("cai", true) } else voice("hah", true)
-    }
-
-    private fun next() {
-        val k = queue.removeFirstOrNull() ?: run { voiceOn = false; return }
-        try {
-            val fd = ctx.assets.openFd("snd/v_$k.ogg")
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-            fd.close()
-            mp.setVolume(1f, 1f)
-            mp.setOnCompletionListener { it.release(); player = null; main.postDelayed({ next() }, 60) }
-            mp.prepare()
-            mp.start()
-            player = mp
-            voiceOn = true
-        } catch (e: Exception) {
-            player = null; next()
+            t.write(buf, 0, block)
+            sample += block
+            musicTime = t.playbackHeadPosition.toDouble() / SR
         }
     }
 
-    fun release() {
-        main.removeCallbacksAndMessages(null)
-        player?.release(); player = null
-        pool.release()
+    // ---- música: bumbo, caixa, chimbal, baixo serra e acordes ----
+    private fun music(t: Double): Float {
+        val half = BEAT / 2.0
+        val k = floor(t / half).toLong()
+        val lt = (t - k * half).toFloat()
+        val h = (k % 2).toInt(); val b = ((k shr 1) % 4).toInt(); val bar = (k shr 3)
+        var v = 0f
+        if (h == 0) { // bumbo na batida
+            val f = 42 + 108 * exp(-lt * 14f)
+            v += sin(2 * PI * f * lt).toFloat() * exp(-lt * 9f) * 0.9f
+            if (b % 2 == 1) v += hashNoise(t) * exp(-lt * 18f) * 0.35f // caixa
+        }
+        v += hashNoise(t * 1.37) * exp(-lt * (if (h == 1) 30f else 90f)) * (if (h == 1) 0.18f else 0.08f) // chimbal
+        val roots = floatArrayOf(55f, 55f, 65.4f, 49f)
+        val root = roots[(bar % 4).toInt()] * (if (h == 1) 2f else 1f)
+        val bt = lt - if (h == 0) 0.07f else 0f
+        if (bt > 0 && bt < BEAT * 0.32f) { val ph = (root * bt) % 1f; v += (ph * 2 - 1) * 0.12f * (1 - bt / (BEAT * 0.32f)) }
+        if (bar % 8 >= 4) { // acordes
+            val bt2 = (t - (k - k % 8) * half).toFloat()
+            if (bt2 < BEAT * 1.6f) for (m in floatArrayOf(4f, 4.8f, 6f)) v += (if (sin(2 * PI * root * m * bt2) > 0) 1f else -1f) * 0.025f * (1 - bt2 / (BEAT * 1.6f))
+        }
+        return v
     }
+    private fun hashNoise(t: Double): Float { val x = sin(t * 12345.678) * 43758.5453; return ((x - floor(x)) * 2 - 1).toFloat() }
 }

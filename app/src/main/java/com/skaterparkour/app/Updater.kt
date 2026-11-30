@@ -22,7 +22,7 @@ import java.net.URL
 
 object Updater {
     const val REPO = "viniciusy30-commits/skater-parkour"
-    private const val APK_NAME = "SkaterParkour.apk"
+    private const val APK_NAME = "NeonDrift.apk"
     private const val SIX_HOURS = 6L * 60L * 60L * 1000L
     private val main = Handler(Looper.getMainLooper())
 
@@ -84,7 +84,7 @@ object Updater {
         conn.connectTimeout = 10000
         conn.readTimeout = 15000
         conn.setRequestProperty("Accept", "application/vnd.github+json")
-        conn.setRequestProperty("User-Agent", "SkaterParkour-App")
+        conn.setRequestProperty("User-Agent", "NeonDrift-App")
         try {
             if (conn.responseCode == 404) return null
             if (conn.responseCode != 200) throw RuntimeException("HTTP " + conn.responseCode)
@@ -125,7 +125,7 @@ object Updater {
         if (!canInstall(activity)) {
             AlertDialog.Builder(activity)
                 .setTitle("Permitir instalação")
-                .setMessage("Para atualizar, o Android precisa liberar \"Instalar apps desconhecidos\" para o Skater Parkour. Toque em Abrir configuração, ative a opção e volte aqui para atualizar de novo.")
+                .setMessage("Para atualizar, o Android precisa liberar \"Instalar apps desconhecidos\" para o Neon Drift. Toque em Abrir configuração, ative a opção e volte aqui para atualizar de novo.")
                 .setPositiveButton("Abrir configuração") { _, _ ->
                     val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
                     activity.startActivity(i)
@@ -162,7 +162,7 @@ object Updater {
                 val conn = URL(r.url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
-                conn.setRequestProperty("User-Agent", "SkaterParkour-App")
+                conn.setRequestProperty("User-Agent", "NeonDrift-App")
                 conn.instanceFollowRedirects = true
                 val total = conn.contentLength
                 conn.inputStream.use { input ->

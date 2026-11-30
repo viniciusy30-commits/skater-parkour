@@ -1,230 +1,657 @@
 package com.skaterparkour.app
 
+import android.graphics.Color
+import org.json.JSONObject
 import kotlin.math.*
 
-/** Mapa de testes + jogador + câmera. Roda na thread do GL. */
-class Game(cs: ClipSet, rig: RigData, val world: World, val stations: List<Station>, audio: Audio? = null) {
-    val player = Player(world, cs)
-    val combat = Combat(cs, player, audio)
-    val skel = Skeleton(rig)
-    val foeSkel = Skeleton(rig)
-    val foeM = FloatArray(16)
-    private val foeAnim = Animator(cs)
-    private val csr = cs
-    private var lastPc = ""
-    private val cbEv = ArrayList<String>()
-    private var cbPrev = false
-    private val anim = Animator(cs)
-    private val ctl = Ctl()
-    private val cam = FloatArray(3)
-    private val ev = ArrayList<String>()
+/** Dados de um golpe (instantes de impacto medidos na exportação). */
+class Hit(val t: Float, val limb: String, val reach: Float, val y: Float)
+class Move(val name: String, val dur: Float, val hits: List<Hit>) {
+    val heavy = name.startsWith("KB_m_") || name.contains("Superpunch") || name.contains("Axe") || name.contains("Round")
+    val mid: Boolean get() = hits.firstOrNull()?.let { it.y < 1.2f } ?: false
+}
+class PairDef(val name: String, val p: String, val e: String, val imp: FloatArray, val finisher: Boolean)
 
-    val eye = FloatArray(3); val look = FloatArray(3)
-    val charM = FloatArray(16)
-    var time = 0f
-    var station = 0
-    var camYaw = 0f; private var camPitch = .30f; private var camDist = 4.6f; private var camDistSm = 4.6f
-    private val tgt = FloatArray(3)
-    private var lolOn = false; private var parkYaw = 0f; private var lolDist = 11f
-    private val LOL_YAW = 0.785f; private val LOL_PITCH = 0.95f; private val LOL_MIN = 7.5f; private val LOL_MAX = 16f
-    var underwater = false
-    private var emoteI = 0
-    private val armPose = Pose()
-    private val ARM_UP = intArrayOf(10, 11, 12, 13, 29, 30, 31, 32)
-    private var lt = 0f; private var lclip = "c:idle_00"; private var idleT = 0f
+enum class St { LOCO, CROUCH, AIR, ATTACK, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
 
-    /** Clipe de locomoção do guerreiro a partir da velocidade e da direção reais (sem depender dos clipes do parkour). */
-    private fun locoWant(): String {
-        val sp = player.curSpeed
-        if (sp < 0.1f) return if (idleT > 8f && idleT < 14f) "c:idle_01" else "c:idle_00"
-        val rel = if (player.aiming) wrapA(player.moveDir - player.yaw) else 0f
-        val a = abs(rel); val l = rel > 0f
-        val sec = if (a < 0.4f) "F" else if (a < 1.2f) (if (l) "FL" else "FR") else if (a < 1.95f) (if (l) "L" else "R") else if (a < 2.75f) (if (l) "BL" else "BR") else "B"
-        return if (sp < 3.2f) when (sec) {
-            "F" -> "c:walk_front"; "FL" -> "c:walk_FrontL"; "FR" -> "c:walk_FrontR"; "L" -> "c:walk_left"
-            "R" -> "c:walk_right"; "BL" -> "c:walk_backL"; "BR" -> "c:walk_backR"; else -> "c:walk_back"
-        } else when (sec) {
-            "F" -> "c:move_run_front"; "FL" -> "c:move_run_strafe_frontL45"; "FR" -> "c:move_run_strafe_frontR45"; "L" -> "c:move_run_strafe_left"
-            "R" -> "c:move_run_strafe_right"; "BL" -> "c:move_run_strafe_backL45"; "BR" -> "c:move_run_strafe_backR45"; else -> "c:move_run_strafe_back"
+/** Personagem + estado de jogo. */
+class Actor(val f: Fighter, val isPlayer: Boolean) {
+    var st = St.LOCO; var stT = 0f
+    var move: Move? = null; var hitIdx = 0; var t0 = 0f; var sp = 1f; var impact0 = 0f; var grade = 0
+    var invulnFrom = 0f; var invulnTo = -1f
+    var blockFrom = 0f; var blockTo = -1f; var holdBlock = false
+    var until = 0f; var lockYaw = true
+    var locoClip = ""; var spd = 0f
+    var stunUsed = false; var downFaceUp = false
+    var lastMove = ""
+    fun set(s: St, now: Float) { st = s; stT = now }
+    val busy get() = st != St.LOCO && st != St.CROUCH
+}
+
+class Game(val audio: Audio, val input: Input, val hud: HudState) {
+    lateinit var P: Actor; lateinit var E: Actor
+    val moves = HashMap<String, Move>()
+    val finishers = ArrayList<PairDef>(); val counters = ArrayList<PairDef>()
+    var t = 0f; private var offset = 0f
+    val BEAT = Audio.BEAT
+    private val rnd = java.util.Random()
+    // câmera
+    var camYaw = 0f; var camPitch = 0.28f; var camDist = 4.2f; var camOff = 0f
+    val cam = FloatArray(6)
+    // efeitos
+    class Part(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val max: Float, val r: Float, val g: Float, val b: Float, val s: Float)
+    val parts = ArrayList<Part>()
+    var shake = 0f; var slow = 1f; var slowUntil = 0f
+    // ritmo / combo
+    var combo = 0; var chain = 0; var chainKind = ' '; var lastAtkT = -9f
+    var groove = 0f; var fever = false; var feverUntil = 0f
+    private var buffered: Btn? = null; private var bufferedT = 0f
+    private var lastDodgeTap = -9f
+    var kosP = 0; var kosE = 0
+    // inimigo
+    private var enemyNext = 3f; private var aiT = 0f
+    var warn = 0f; var warnPhase = 0f
+    // par
+    private var pair: PairDef? = null; private var pairT = 0f; private var pairK = 0; private var pairOrig = FloatArray(6)
+    private var pairOX = 0f; private var pairOZ = 0f; private var pairYaw = 0f
+    // round
+    private var roundDownT = -1f; private var downActor: Actor? = null
+    var party = false
+
+    fun load(json: String) {
+        val j = JSONObject(json)
+        val mv = j.getJSONObject("moves")
+        for (k in mv.keys()) {
+            val o = mv.getJSONObject(k); val hs = o.getJSONArray("hits")
+            moves[k] = Move(k, o.getDouble("dur").toFloat(), (0 until hs.length()).map { val h = hs.getJSONObject(it); Hit(h.getDouble("t").toFloat(), h.getString("limb"), h.getDouble("reach").toFloat(), h.getDouble("y").toFloat()) })
+        }
+        fun pairs(a: org.json.JSONArray, fin: Boolean, out: ArrayList<PairDef>) {
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); val im = o.getJSONArray("imp")
+                out.add(PairDef(o.getString("name"), o.getString("p"), o.getString("e"), FloatArray(im.length()) { im.getDouble(it).toFloat() }, fin)) }
+        }
+        pairs(j.getJSONArray("finishers"), true, finishers); pairs(j.getJSONArray("counters"), false, counters)
+    }
+
+    fun init(pf: Fighter, ef: Fighter) {
+        P = Actor(pf, true); E = Actor(ef, false)
+        reset()
+    }
+
+    fun reset() {
+        for (a in arrayOf(P, E)) { a.f.hp = 100f; a.st = St.LOCO; a.move = null; a.stunUsed = false; a.f.vx = 0f; a.f.vz = 0f; a.f.y = 0f }
+        P.f.x = 0f; P.f.z = -1.6f; P.f.yaw = 0f; E.f.x = 0f; E.f.z = 1.6f; E.f.yaw = PI.toFloat()
+        P.f.play("KB_Idle_2", 0.2f, loop = true); E.f.play("KB_Idle_3", 0.2f, loop = true)
+        P.locoClip = "KB_Idle_2"; E.locoClip = "KB_Idle_3"
+        camYaw = PI.toFloat(); combo = 0; chain = 0; groove = 0f; fever = false; pair = null; roundDownT = -1f; party = false
+        enemyNext = t + BEAT * 4
+    }
+
+    // ---------- relógio musical ----------
+    private fun beatTime() = t + offset
+    private fun beatCeil(x: Float): Float { val h = BEAT / 2; return (ceil((x + offset) / h - 1e-4f) * h) - offset }
+    private fun beatGrade(): Int { val h = BEAT / 2; val bt = beatTime(); val off = abs(bt - Math.round(bt / h) * h); return if (off < 0.075f) 2 else if (off < 0.125f) 1 else 0 }
+
+    private fun say(s: String, c: Int) = hud.say(s, c)
+    private fun dist(a: Actor, b: Actor) = hypot(b.f.x - a.f.x, b.f.z - a.f.z)
+    private fun faceYaw(a: Actor, b: Actor) = atan2(b.f.x - a.f.x, b.f.z - a.f.z)
+    private fun idleName(a: Actor) = if (a.isPlayer) "KB_Idle_2" else "KB_Idle_3"
+
+    fun neutral(a: Actor, fade: Float = 0.25f) {
+        a.st = St.LOCO; a.move = null; a.stT = t; a.locoClip = idleName(a)
+        a.f.play(a.locoClip, fade, loop = true)
+    }
+
+    // =====================================================================
+    fun step(dtReal: Float) {
+        // sincroniza com o áudio (suave)
+        val target = audio.musicTime.toFloat() - t
+        offset += (target - offset) * min(1f, dtReal * 2f)
+        if (t < slowUntil) slow = M.lerp(slow, 0.42f, min(1f, dtReal * 12f)) else slow = M.lerp(slow, 1f, min(1f, dtReal * 6f))
+        val dt = dtReal
+        t += dt
+        processInput()
+        if (!party) { playerLoco(dt); enemyAI(dt) }
+        updatePair(dt)
+        for (a in arrayOf(P, E)) actorTick(a, dt)
+        separate()
+        P.f.update(dt * slow); E.f.update(dt * slow)
+        P.f.pose(); E.f.pose()
+        pairImpacts()
+        rounds()
+        for (p in parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 6f * dt }
+        parts.removeAll { it.life <= 0 }
+        shake = max(0f, shake - dt * 4.5f)
+        if (fever && t > feverUntil) { fever = false; groove = 0.3f }
+        if (!fever) groove = max(0f, groove - dt * 0.015f)
+        camera(dt)
+        publish()
+    }
+
+    private fun publish() {
+        hud.hpP = P.f.hp / 100f; hud.hpE = E.f.hp / 100f; hud.groove = if (fever) ((feverUntil - t) / 8f).coerceIn(0f, 1f) else groove; hud.fever = fever
+        hud.combo = combo; hud.koP = kosP; hud.koE = kosE
+        val h = BEAT; val bt = beatTime(); hud.beatPhase = ((bt % h) / h).let { if (it < 0) it + 1 else it }
+        val ea = E
+        hud.incoming = if (ea.st == St.ATTACK && ea.move != null && ea.hitIdx == 0 && ea.impact0 > t) ea.impact0 - t else -1f
+        hud.finisherReady = E.st == St.STUN && pair == null
+        hud.counterHint = hud.incoming in 0f..0.35f
+        warn = if (hud.incoming >= 0f && hud.incoming < BEAT * 2) 1f else 0f; warnPhase = if (warn > 0f) M.clamp(hud.incoming / (BEAT * 2), 0f, 1f) else 0f
+    }
+
+    // =====================================================================
+    // ENTRADA
+    private fun processInput() {
+        while (true) {
+            val ev = input.events.poll() ?: break
+            if (!ev.down) {
+                if (ev.b == Btn.DEFESA && P.st == St.BLOCK && P.holdBlock) { P.holdBlock = false; P.f.play("KB_Block_End", 0.12f); P.until = t + 0.35f }
+                continue
+            }
+            if (party) { if (ev.b != Btn.PAUSA) stopParty(); continue }
+            press(ev.b)
+        }
+        // golpe guardado no buffer (apertou cedo demais)
+        val b = buffered
+        if (b != null) { if (t - bufferedT > 0.35f) buffered = null else if (canAct(P)) { buffered = null; press(b) } }
+        // segurar defesa sem golpe chegando = guarda contínua
+        if (input.held[Btn.DEFESA.ordinal] && P.st == St.BLOCK && !P.holdBlock && t - P.stT > 0.32f && t > P.blockTo) {
+            P.holdBlock = true; P.f.play("KB_Block_Loop", 0.12f, loop = true)
         }
     }
 
-    private fun wrapA(a: Float): Float { var x = a; while (x > PI.toFloat()) x -= 2f * PI.toFloat(); while (x < -PI.toFloat()) x += 2f * PI.toFloat(); return x }
+    private fun canAct(a: Actor): Boolean = when (a.st) {
+        St.LOCO, St.CROUCH -> true
+        St.ATTACK -> a.move?.let { m -> a.hitIdx >= m.hits.size && t > a.until - 0.45f } ?: true
+        St.BLOCK -> !a.holdBlock && t > a.blockTo
+        St.DODGE -> t > a.until - 0.25f
+        else -> false
+    }
 
-    init { M4.id(charM); M4.id(foeM); combat.onRevive = { goStation(station) }; tgt[0] = player.x; tgt[1] = player.y + 1.2f; tgt[2] = player.z; goStation(0) }
-
-    /** O guerreiro usa SÓ animações dele (luta + locomoção). Nenhum clipe de parkour (m:/p:/s:) chega à tela. */
-    private fun warriorClip(n: String): String {
-        if (n.startsWith("c:")) return n
-        val b = n.substring(2)
-        val r: String = when {
-            // ---- locomoção ----
-            b == "Stand_Relaxed_Idle" -> "c:idle_00"
-            b == "Stand_Relaxed_Idle_v2" -> "c:idle_01"
-            n.startsWith("m:") && b.startsWith("Walk_") && !b.contains("Jump") -> when (b.removePrefix("Walk_")) {
-                "FL_Loop" -> "c:walk_FrontL"; "FR_Loop" -> "c:walk_FrontR"; "L" -> "c:walk_left"; "R" -> "c:walk_right"
-                "B" -> "c:walk_back"; "BL_BkPd_Loop" -> "c:walk_backL"; "BR_BkPd_Loop" -> "c:walk_backR"; else -> "c:walk_front"
+    private fun press(b: Btn) {
+        when (b) {
+            Btn.SOCO, Btn.CHUTE -> {
+                if (b == Btn.SOCO && E.st == St.STUN && pair == null && dist(P, E) < 3.5f) { startPair(finishers[rnd.nextInt(finishers.size)]); return }
+                if (!canAct(P)) { buffered = b; bufferedT = t; return }
+                playerAttack(if (b == Btn.SOCO) 'S' else 'C')
             }
-            n.startsWith("m:") && (b.startsWith("Jog_") || b.startsWith("Run_")) && !b.contains("Jump") -> when (b.substring(4)) {
-                "FL_Loop" -> "c:move_run_strafe_frontL45"; "FR_Loop" -> "c:move_run_strafe_frontR45"
-                "L" -> "c:move_run_strafe_left"; "R" -> "c:move_run_strafe_right"; "B" -> "c:move_run_strafe_back"
-                "BL_BkPd_Loop" -> "c:move_run_strafe_backL45"; "BR_BkPd_Loop" -> "c:move_run_strafe_backR45"; else -> "c:move_run_front"
-            }
-            Regex("Stand_Relaxed_L\\d+").matches(b) -> if (b.removePrefix("Stand_Relaxed_L").toInt() >= 90) "c:turn_90L" else "c:idle_00"
-            Regex("Stand_Relaxed_R_\\d+").matches(b) -> if (b.removePrefix("Stand_Relaxed_R_").toInt() >= 90) "c:turn_90R" else "c:idle_00"
-            b.startsWith("Stand_Relaxed_Death_") -> when (b.last()) { 'F' -> "c:dead01"; 'B' -> "c:dead02"; 'L' -> "c:dead03"; else -> "c:dead04" }
-            // ---- pulo / queda / pouso ----
-            b.contains("Landing_Roll") -> if (b.endsWith("_R")) "c:roll_right" else "c:roll_front"
-            b.startsWith("Landing") || b.startsWith("LandingGround") -> "c:move_step_front"
-            b.contains("Jump") || b.contains("Hop") || b.startsWith("Fly") || b.startsWith("Fall") -> "c:jump"
-            // ---- agachar -> postura de defesa / idle ----
-            b.startsWith("Crouch") || b.contains("Crouch") ->
-                if (b.contains("Walk")) "c:walk_front" else if (b == "Crouch_Idle" || b == "Crouch_Idle_V2" || b.startsWith("Crouch_to_Stand")) "c:defence" else "c:defence"
-            // ---- emotes (luta/pose) ----
-            b.contains("Fgt") -> when (((b.lastOrNull() ?: '1') - '0') and 3) { 0 -> "c:buff_01"; 1 -> "c:equip"; 2 -> "c:unequip"; else -> "c:throw" }
-            b.contains("Conv") -> if ((b.hashCode() and 1) == 0) "c:idle_01" else "c:buff_01"
-            // ---- sobe/pula obstáculo, pendurar, cano, equilíbrio, vault: o guerreiro só pula ----
-            b.contains("Ledge") || b.contains("Wall") || b.contains("Pipe") || b.contains("Climb") || b.contains("Vault") ||
-                b.contains("Hang") || b.contains("Mantle") || b.contains("Balance") || b.contains("Slide") -> "c:jump"
-            // ---- natação / água ----
-            b.contains("Run") || b.contains("Topedo") || b.contains("forward") || b.contains("walk") -> "c:move_run_front"
-            else -> "c:idle_00"
+            Btn.DEFESA -> defend()
+            Btn.ESQUIVA -> dodge()
+            Btn.PULAR -> jump()
+            Btn.AGACHAR -> {}
+            Btn.PAUSA -> {}
         }
-        return if (csr.has(r)) r else "c:idle_00"
     }
 
-    fun stationName() = stations[station].name
+    // direção do analógico relativa ao personagem: 0 neutro, 1 frente, 2 trás, 3 lado
+    private fun stickRel(): Int {
+        val sx = input.stickX; val sy = input.stickY; val m = hypot(sx, sy)
+        if (m < 0.35f) return 0
+        val world = camFwd() + atan2(sx, sy)
+        val rel = M.angDiff(world, P.f.yaw)
+        return when { abs(rel) < 0.8f -> 1; abs(rel) > 2.35f -> 2; else -> 3 }
+    }
+    private fun stickRelAngle(): Float = M.angDiff(camFwd() + atan2(input.stickX, input.stickY), P.f.yaw)
+    /** direção para onde a câmera olha (frente do analógico) */
+    fun camFwd() = camYaw + camOff + PI.toFloat()
 
-    private fun goStation(i: Int) {
-        val n = stations.size
-        station = ((i % n) + n) % n
-        val s = stations[station]
-        player.teleport(s.x, s.y, s.z, s.yaw)
-        camYaw = s.yaw
-        tgt[0] = s.x; tgt[1] = s.y + 1.2f; tgt[2] = s.z
-        anim.changed(0.01f)
-        combat.respawnFoe()
+    // =====================================================================
+    // COMBOS
+    private val POOL_S = arrayOf(
+        arrayOf("KB_p_Jab_L_1", "KB_p_Jab_R_1", "KB_m_Jab_L", "KB_m_Jab_R", "KB_p_MidJab_L", "KB_p_MidJab_R"),
+        arrayOf("KB_p_Hook_L", "KB_p_Hook_R", "KB_m_Hook_L", "KB_m_Hook_R", "KB_p_MidHook_L", "KB_p_MidHook_R"),
+        arrayOf("KB_p_Elbow_L", "KB_p_Elbow_R", "KB_p_Elbow_Top_L", "KB_p_Elbow_Top_R", "KB_m_BackfistRound_R", "KB_m_BackfistRound_L", "KB_m_ElbowRound_R", "KB_m_ElbowRound_L"),
+        arrayOf("KB_m_Uppercut_R", "KB_m_Uppercut_L", "KB_m_Overhand_R", "KB_m_Overhand_L", "KB_m_Backelbow_Uppercut_R", "KB_p_Uppercut_L", "KB_p_Uppercut_R"))
+    private val COMBO_S = arrayOf("KB_p_OneTwo", "KB_p_OneTwoThree", "KB_p_DoubleJab", "KB_p_DoubleHooks", "KB_m_OneTwo", "KB_m_Jab_RLhook_combo", "KB_p_RabbitPunch_Loop", "KB_p_Jab_LRL_combo")
+    private val POOL_C = arrayOf(
+        arrayOf("KB_p_MidKick_R_1", "KB_p_MidKick_L_1", "KB_p_MidKickFront_R", "KB_p_MidKickFront_L", "KB_p_MidKickStraight_R"),
+        arrayOf("KB_m_KneeRight", "KB_m_KneeLeft", "KB_p_LowKick_R_1", "KB_p_LowKick_L_1", "KB_m_LowKickRound_R"),
+        arrayOf("KB_m_MidKick_R", "KB_m_MidKick_L", "KB_m_MidKick_R_2", "KB_m_MidKick_L_2", "KB_m_MidKickStraight_R", "KB_m_MidKickRoud_R_1", "KB_m_MidKickRoud_L_1"),
+        arrayOf("KB_m_HighKick_R", "KB_m_HighKick_R_2", "KB_p_HighKick_R_1", "KB_m_HighKickRound_R_1", "KB_m_HighKickRound_L_1", "KB_m_RoundhouseKickRight", "KB_m_SideKickLeft", "KB_AxeKick", "KB_m_KickUppercut_R"))
+    private val COMBO_C = arrayOf("KB_m_MidKick_LL_2_combo", "KB_m_MidRabbitKick_R_combo", "KB_m_Jab_RLhookRMidKick_combo")
+    private val DIR_S = mapOf(1 to arrayOf("KB_m_Overhand_R", "KB_m_BackfistRoundFar_R", "KB_m_Jab_R"), 2 to arrayOf("KB_p_Uppercut_L", "KB_p_Uppercut_R", "KB_m_Uppercut_R", "KB_p_MidUppercut_L", "KB_p_MidUppercut_R"), 3 to arrayOf("KB_m_Hook_L", "KB_m_Hook_R", "KB_m_BackfistRound_R", "KB_m_BackfistRound_L", "KB_m_ElbowRound_R"))
+    private val DIR_C = mapOf(1 to arrayOf("KB_MidKickStraightLong", "KB_MidKickStraightLong_2", "KB_m_MidKickStraight_R"), 2 to arrayOf("KB_p_LowKick_R_1", "KB_p_LowKick_L_1", "KB_m_LowKickRound_R", "KB_m_LowKickL_Special"), 3 to arrayOf("KB_m_MidKickRoud_R_1", "KB_m_HighKickRound_R_1", "KB_m_RoundhouseKickRight", "KB_m_SideKickLeft"))
+
+    private fun pickFrom(pool: Array<String>, a: Actor): Move? {
+        val ok = pool.filter { moves[it]?.hits?.isNotEmpty() == true && a.f.has(it) && it != a.lastMove }
+        if (ok.isEmpty()) return null
+        return moves[ok[rnd.nextInt(ok.size)]]
     }
 
-    fun update(dtIn: Float) {
-        val dt = dtIn.coerceIn(0f, 0.1f)
-        time += dt
-        ev.clear(); cbEv.clear(); Input.take(cam, ev)
-        // câmera estilo LoL no modo LUTA: ângulo fixo de cima, só zoom (limitado: não chega perto a ponto de ver falhas do modelo)
-        val lol = Input.combatMode
-        if (lol) {
-            if (!lolOn) { lolOn = true; parkYaw = camYaw }
-            camYaw = LOL_YAW
-            camPitch += (LOL_PITCH - camPitch) * min(1f, dt * 5f)
-            lolDist = clampf(lolDist / cam[2], LOL_MIN, LOL_MAX)
-            camDist = lolDist
+    private fun playerAttack(kind: Char) {
+        if (P.st == St.AIR || P.st == St.DOWN || P.st == St.GETUP) return
+        val grade = beatGrade()
+        if (kind != chainKind || t - lastAtkT > 1.1f) chain = 0
+        chainKind = kind
+        val dir = stickRel()
+        val crouch = input.held[Btn.AGACHAR.ordinal]
+        var mv: Move? = null
+        if (crouch) mv = pickFrom(if (kind == 'S') arrayOf("KB_crouch_p_Jab_L", "KB_crouch_p_Uppercut_R", "KB_crouch_m_Uppercut_R") else arrayOf("KB_crouch_m_LowKickRound_R"), P)
+        if (mv == null && (fever || grade == 2) && chain >= 2 && rnd.nextFloat() < (if (fever) 0.8f else 0.45f)) mv = pickFrom(if (kind == 'S') COMBO_S else COMBO_C, P)
+        if (mv == null && dir != 0) mv = pickFrom((if (kind == 'S') DIR_S else DIR_C)[dir]!!, P)
+        if (mv == null) mv = pickFrom((if (kind == 'S') POOL_S else POOL_C)[min(chain, 3)], P)
+        if (mv == null) return
+        chain = (chain + 1) % 5; lastAtkT = t
+        startAttack(P, E, mv, grade, maxSp = if (mv.heavy) 1.35f else 1.6f)
+        // o robô às vezes defende/esquiva
+        if (E.st == St.LOCO && !mv.heavy && rnd.nextFloat() < 0.18f) enemyDefend(mv)
+    }
+
+    private fun startAttack(a: Actor, target: Actor, mv: Move, grade: Int, maxSp: Float, impactAt: Float = -1f) {
+        val h0 = mv.hits[0].t
+        val imp = if (impactAt > 0) impactAt else beatCeil(t + max(0.14f, h0 / maxSp))
+        val sp = if (impactAt > 0) 1f else M.clamp(h0 / max(0.05f, imp - t), if (mv.heavy) 1f else 0.85f, maxSp)
+        a.move = mv; a.hitIdx = 0; a.sp = sp; a.grade = grade; a.lastMove = mv.name
+        a.t0 = imp - h0 / sp; a.impact0 = imp
+        a.until = a.t0 + mv.dur / sp
+        a.set(St.ATTACK, t)
+        if (a.t0 <= t + 0.01f) a.f.play(mv.name, min(0.14f, max(0.04f, (imp - t) * 0.6f)), speed = sp, at = max(0f, (t - a.t0) * sp))
+        if (mv.heavy) audio.whoosh()
+    }
+
+    private fun attackTick(a: Actor, target: Actor, dt: Float) {
+        val mv = a.move ?: return
+        if (a.f.name != mv.name && t >= a.t0) a.f.play(mv.name, 0.08f, speed = a.sp, at = max(0f, (t - a.t0) * a.sp))
+        // ímã: aproxima e mira para o golpe encostar
+        if (a.hitIdx < mv.hits.size && target.st != St.DOWN) {
+            val h = mv.hits[a.hitIdx]
+            val hitAt = a.t0 + h.t / a.sp
+            val dx = target.f.x - a.f.x; val dz = target.f.z - a.f.z; val d = max(1e-3f, hypot(dx, dz))
+            val face = atan2(dx, dz)
+            val left = max(hitAt - t, 0f); val w = if (left <= dt) 1f else M.clamp(dt / left, 0f, 1f)
+            a.f.yaw += M.angDiff(face, a.f.yaw) * min(1f, w * 2f)
+            val reach = max(h.reach + 0.18f, 0.6f)
+            if (d < 3.2f) { val mvd = (d - reach) * w; val cap = 7f * dt; val m = M.clamp(mvd, -cap, cap); a.f.x += dx / d * m; a.f.z += dz / d * m }
+            if (t >= hitAt - 1e-4f) { impact(a, target, mv, h); a.hitIdx++ }
+        }
+        if (t >= a.until - 0.02f || (a.hitIdx >= mv.hits.size && a.f.done)) neutral(a, 0.2f)
+    }
+
+    private val tmpA = FloatArray(3); private val tmpB = FloatArray(3)
+    private fun impact(a: Actor, o: Actor, mv: Move, h: Hit) {
+        a.f.pose(); a.f.bone(h.limb, tmpA)
+        val dist = hypot(tmpA[0] - o.f.x, tmpA[2] - o.f.z)
+        if (o.st == St.DOWN || o.st == St.PAIR) return
+        if (dist > 1.0f) { if (a.isPlayer) { combo = 0; } ; return }
+        // esquiva
+        if (t in o.invulnFrom..o.invulnTo) {
+            audio.whoosh()
+            if (o.isPlayer) { addGroove(0.12f); say("ESQUIVOU", Color.rgb(140, 255, 210)); slowUntil = t + 0.25f } else say("DESVIOU", Color.rgb(143, 168, 208))
+            return
+        }
+        val blocked = t in o.blockFrom..o.blockTo || (o.st == St.BLOCK && o.holdBlock)
+        val heavy = mv.heavy || h == mv.hits.last() && mv.hits.size > 2
+        if (blocked && !(heavy && a.isPlayer && fever)) {
+            audio.block(); burst(tmpA, 0.3f, 0.85f, 1f, 18, 2.6f); a.f.freeze = 0.07f; o.f.freeze = 0.07f; shake = 0.35f
+            if (o.isPlayer) { val perfect = abs(t - o.blockFrom - 0.1f) < 0.1f; addGroove(if (perfect) 0.08f else 0.04f); say(if (perfect) "DEFESA PERFEITA" else "DEFENDEU", Color.rgb(45, 226, 255)); o.f.hp -= 1f }
+            else { o.f.hp -= 1.5f; say("BLOQUEADO", Color.rgb(143, 168, 208)) }
+            return
+        }
+        var dmg = if (a.isPlayer) (if (heavy) 11f else 6.5f) * floatArrayOf(0.62f, 0.8f, 1f)[a.grade] * (1f + min(combo, 20) * 0.015f) * (if (fever) 1.5f else 1f)
+                  else if (heavy) 15f else 10f
+        val canStun = !o.isPlayer && !o.stunUsed && o.f.hp - dmg <= 25f
+        o.f.hp = max(if (canStun) 1f else 0f, o.f.hp - dmg)
+        audio.hit(heavy); burst(tmpA, if (a.isPlayer) 1f else 0.25f, if (a.isPlayer) 0.25f else 0.9f, if (a.isPlayer) 0.85f else 1f, if (heavy) 44 else 24, if (heavy) 4.6f else 3f)
+        a.f.freeze = if (heavy) 0.1f else 0.06f; o.f.freeze = a.f.freeze; shake = if (heavy) 0.8f else 0.4f; o.f.flash = 0.5f
+        if (a.isPlayer) {
+            combo++; addGroove(floatArrayOf(0.02f, 0.05f, 0.09f)[a.grade])
+            if (a.grade == 2) audio.perfect()
+            say(arrayOf("ACERTOU", "BOM", "PERFEITO!")[a.grade], intArrayOf(Color.rgb(216, 208, 238), Color.rgb(255, 157, 245), Color.rgb(255, 210, 61))[a.grade])
+        } else { combo = 0; chain = 0; groove = max(0f, groove - 0.15f); say("ATINGIDO", Color.rgb(255, 91, 109)) }
+        // empurrão
+        val dx = o.f.x - a.f.x; val dz = o.f.z - a.f.z; val l = max(1e-3f, hypot(dx, dz)); val push = if (heavy) 3.2f else 1.3f
+        o.f.vx = dx / l * push; o.f.vz = dz / l * push
+        if (o.f.hp <= 0f) { knockout(o, a, mv); return }
+        if (canStun) { stun(o); return }
+        if (o.st == St.STUN) return
+        if (!o.isPlayer && o.st == St.ATTACK && o.hitIdx == 0 && t > o.impact0 - BEAT * 1.2f && !heavy) return // armadura no aviso
+        hurt(o, a, mv, heavy, h)
+    }
+
+    private fun hurt(o: Actor, a: Actor, mv: Move, heavy: Boolean, h: Hit) {
+        val rel = M.angDiff(atan2(a.f.x - o.f.x, a.f.z - o.f.z), o.f.yaw)
+        val side = if (abs(rel) > 2.4f) "Front" else if (h.limb.startsWith("Left")) "Right" else "Left"
+        val lvl = if (h.y < 0.6f) "Low" else if (h.y < 1.2f) "Mid" else "High"
+        val cands = if (heavy) listOf("KB_Hit_m_${lvl}${side}_Med", "KB_Hit_m_${lvl}Front_Med", "KB_Hit_m_MidFront_Med") else listOf("KB_Hit_p_${lvl}${side}_Weak", "KB_Hit_m_${lvl}${side}_Weak", "KB_Hit_p_${lvl}Front_Weak", "KB_Hit_p_HighFront_Weak")
+        val n = cands.firstOrNull { o.f.has(it) } ?: "KB_Hit_p_HighFront_Weak"
+        o.move = null; o.set(St.HURT, t); o.until = t + if (heavy) 0.6f else 0.36f
+        o.f.play(n, 0.07f, speed = 1.25f, at = 0.04f)
+        o.f.yaw += M.angDiff(atan2(a.f.x - o.f.x, a.f.z - o.f.z), o.f.yaw) * 0.5f
+    }
+
+    private fun stun(o: Actor) {
+        o.stunUsed = true; o.move = null; o.set(St.STUN, t); o.until = t + BEAT * 8
+        o.f.play("KB_Hit_m_HighFront_Stagger", 0.1f); say("ATORDOADO!", Color.rgb(255, 210, 61))
+    }
+
+    private fun knockout(o: Actor, a: Actor, mv: Move) {
+        val name = when { mv.name.contains("Uppercut") -> "KB_UpperKO"; mv.mid -> "KB_MidKO"; mv.hits.firstOrNull()?.limb?.startsWith("Left") == true -> "KB_HighKO_L"; else -> "KB_HighKO_R" }
+        o.move = null; o.set(St.DOWN, t); o.downFaceUp = true
+        o.f.play(if (o.f.has(name)) name else "KB_MidKO", 0.08f); o.f.freeze = 0.2f; shake = 1.2f
+        if (o.isPlayer) kosE++ else kosP++
+        say("K.O.!", if (o.isPlayer) Color.rgb(255, 91, 109) else Color.rgb(255, 210, 61))
+        roundDownT = t + (o.f.clip?.dur ?: 1.5f) + 1.6f; downActor = o
+        a.move = null; victoryDance(a, 2.8f)
+    }
+
+    fun addGroove(v: Float) {
+        if (fever) return
+        groove = min(1f, groove + v)
+        if (groove >= 1f) { fever = true; feverUntil = t + 8f; say("FEVER!", Color.rgb(255, 210, 61)); audio.perfect() }
+    }
+
+    // =====================================================================
+    // DEFESA / CONTRA-ATAQUE
+    private fun defend() {
+        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.HURT && t < P.until) return
+        val e = E
+        val incoming = e.st == St.ATTACK && e.hitIdx == 0 && e.move != null
+        val left = e.impact0 - t
+        // contra-ataque: apertou muito perto do impacto
+        if (incoming && left in -0.06f..0.2f && dist(P, E) < 2.6f && counters.isNotEmpty()) { startPair(counters[rnd.nextInt(counters.size)]); say("CONTRA-ATAQUE!", Color.rgb(45, 226, 255)); addGroove(0.15f); return }
+        val impact = if (incoming && left in 0f..0.55f) e.impact0 else t + 0.25f
+        val lead = impact - t
+        val sp = M.clamp(0.3f / max(lead, 0.08f), 0.85f, 2.2f)
+        P.move = null; P.set(St.BLOCK, t); P.holdBlock = false
+        P.blockFrom = impact - 0.12f; P.blockTo = impact + 0.12f; P.until = max(t + 0.45f, impact + 0.25f)
+        P.f.yaw = faceYaw(P, E)
+        P.f.play("KB_Block_Single", 0.08f, speed = sp, at = max(0f, 0.3f - lead * sp))
+    }
+
+    // =====================================================================
+    // ESQUIVA
+    private fun dodge() {
+        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR) return
+        if (P.st == St.ATTACK && P.hitIdx < (P.move?.hits?.size ?: 0)) return
+        val doubleTap = t - lastDodgeTap < 0.35f; lastDodgeTap = t
+        val m = hypot(input.stickX, input.stickY)
+        // deslizar no sprint
+        if (P.st == St.LOCO && P.spd > 4.5f) { P.set(St.SLIDE, t); P.f.play("MAP_Slide", 0.12f, speed = 1.2f); P.until = t + 1.6f; P.invulnFrom = t; P.invulnTo = t + 0.9f; return }
+        P.move = null
+        if (m < 0.35f) {
+            val e = E; val incoming = e.st == St.ATTACK && e.hitIdx == 0 && e.move != null && e.impact0 - t in 0f..0.6f
+            val impact = if (incoming) e.impact0 else t + 0.33f
+            val lead = impact - t
+            val sp = M.clamp(0.33f / max(lead, 0.08f), 0.85f, 2.2f)
+            val n = arrayOf("DG_InPlace_Evade_Left", "DG_InPlace_Evade_Right", "DG_InPlace_Evade_Back")[rnd.nextInt(3)]
+            P.set(St.DODGE, t); P.f.yaw = faceYaw(P, E)
+            P.f.play(n, 0.08f, speed = sp, at = max(0f, 0.33f - lead * sp))
+            P.invulnFrom = impact - 0.16f; P.invulnTo = impact + 0.16f; P.until = impact + 0.4f
+            audio.whoosh(); return
+        }
+        // com direção: passo (ou rolamento/estrela/mergulho com toque duplo)
+        val rel = stickRelAngle()
+        val dir = when { abs(rel) < 0.8f -> "Forward"; abs(rel) > 2.35f -> "Back"; rel > 0 -> "Left"; else -> "Right" }
+        val n = if (doubleTap) {
+            when (dir) { "Left", "Right" -> arrayOf("DG_Roll_", "DG_Cartwheel_", "DG_Dive_")[rnd.nextInt(3)]; else -> arrayOf("DG_Roll_", "DG_Cartwheel_")[rnd.nextInt(2)] } + dir
+        } else arrayOf("DG_SmallStep_", "DG_EvadeStep_", "DG_BigStep_")[rnd.nextInt(3)] + dir
+        val name = if (P.f.has(n)) n else "DG_SmallStep_$dir"
+        P.set(St.DODGE, t)
+        P.f.play(name, 0.1f, speed = 1.15f, rm = true)
+        val c = P.f.clip!!
+        P.invulnFrom = t + 0.05f; P.invulnTo = t + min(0.7f, c.dur * 0.5f) / 1.15f
+        P.until = t + c.dur / 1.15f
+        audio.whoosh()
+    }
+
+    private fun enemyDefend(mv: Move) {
+        val lead = beatCeil(t + 0.14f) - t + mv.hits[0].t * 0.2f
+        if (rnd.nextFloat() < 0.5f) {
+            val sp = M.clamp(0.33f / max(lead, 0.08f), 0.85f, 2.2f)
+            E.set(St.DODGE, t); E.f.play(arrayOf("DG_InPlace_Evade_Left", "DG_InPlace_Evade_Right", "DG_InPlace_Evade_Back")[rnd.nextInt(3)], 0.08f, speed = sp)
+            E.invulnFrom = t + 0.05f; E.invulnTo = t + 0.33f / sp + 0.2f; E.until = t + 0.75f; audio.whoosh()
         } else {
-            if (lolOn) { lolOn = false; camYaw = parkYaw; camPitch = .30f; camDist = 4.6f }
-            camYaw -= cam[0]
-            camPitch = clampf(camPitch + cam[1], -.15f, 1.35f)
-            camDist = clampf(camDist / cam[2], 2.2f, 14f)
+            val sp = M.clamp(0.3f / max(lead, 0.08f), 0.85f, 2f)
+            E.set(St.BLOCK, t); E.f.play("KB_Block_Single", 0.09f, speed = sp); E.blockFrom = t; E.blockTo = t + 0.3f / sp + 0.25f; E.until = t + 0.6f
         }
-        var jump = false; var crouch = false; var drop = false; var emote = false; var die = false; var act = false
-        for (e in ev) when (e) {
-            "jump" -> jump = false; "crouch" -> crouch = false; "drop" -> drop = false
-            "emote" -> emote = false; "die" -> die = true; "act" -> act = false
-            "next" -> goStation(station + 1); "prev" -> goStation(station - 1)
-            "atk", "s1", "s2", "s3", "s4", "s4up", "ult", "dash" -> cbEv.add(e)
-        }
-        // joystick -> direção no mundo (relativa à câmera)
-        val jx = Input.jx; val jy = Input.jy
-        var m = hypot(jx, jy)
-        if (m < .12f) m = 0f
-        m = min(1f, m)
-        val fx = sin(camYaw); val fz = cos(camYaw)
-        val rx = -cos(camYaw); val rz = sin(camYaw)
-        if (m > 0f) {
-            val nx = (fx * jy + rx * jx) / hypot(jx, jy); val nz = (fz * jy + rz * jx) / hypot(jx, jy)
-            ctl.mx = nx * m; ctl.mz = nz * m
-        } else { ctl.mx = 0f; ctl.mz = 0f }
-        ctl.jumpHeld = Input.jumpHeld; ctl.crouchHeld = Input.crouchHeld
-        ctl.aim = Input.aimMode; ctl.aimYaw = camYaw
-        if (emote) emoteI = emoteI % 8 + 1
-        combat.mvx = ctl.mx; combat.mvz = ctl.mz; combat.camYawIn = camYaw
-        if (combat.busy && combat.cancelable() && hypot(ctl.mx, ctl.mz) > 0.6f) combat.interrupt()
-        combat.update(dt, cbEv, player.st == Player.St.LOCO)
-        if (combat.busy) { ctl.mx = 0f; ctl.mz = 0f; jump = false; crouch = false; drop = false; emote = false; die = false; act = false }
-        // passos fixos de no máximo 1/60 s
-        val steps = max(1, ceil(dt / (1f / 60f)).toInt())
-        val h = dt / steps
-        for (i in 0 until steps) {
-            ctl.jump = jump && i == 0; ctl.crouch = crouch && i == 0; ctl.drop = drop && i == 0
-            ctl.emote = if (emote && i == 0) emoteI else 0; ctl.die = die && i == 0; ctl.act = act && i == 0
-            if (!combat.busy) player.update(h, ctl)
-        }
-        ctl.clearEdges()
-
-        // caiu para fora da arena: volta ao ponto de partida
-        if (player.y < -25f) goStation(station)
-
-        // animação
-        if (combat.busy) {
-            if (combat.changed) { anim.changed(combat.fade); combat.changed = false }
-            anim.update(combat.clip, combat.t, combat.loop, dt)
-            if (combat.armUp) {
-                // andando na mira da Skill 4: o braço do machado fica levantado (ossos 10-13 = clavícula/braço/antebraço/mão direitos, 29-32 = torções)
-                csr.sample(csr["c:throw"], 0.14f, false, armPose)
-                for (j in ARM_UP) System.arraycopy(armPose.q, j * 4, anim.out.q, j * 4, 4)
-            }
-        } else {
-            val loco = player.st == Player.St.LOCO && !player.clip.contains("Death")
-            val pc: String; val tt: Float; val lp: Boolean
-            if (loco) {
-                val sp = player.curSpeed
-                if (sp < 0.1f) { idleT += dt; if (idleT > 14f) idleT = 0f } else idleT = 0f
-                val want = locoWant()
-                if (want != lclip) {
-                    val od = if (csr.has(lclip)) csr[lclip].dur else 1f
-                    val moving = lclip.startsWith("c:walk") || lclip.startsWith("c:move_run")
-                    val nowMoving = want.startsWith("c:walk") || want.startsWith("c:move_run")
-                    lt = if (moving && nowMoving) (lt / od) % 1f * csr[want].dur else 0f
-                    lclip = want
-                }
-                val ref = if (lclip.startsWith("c:walk")) 1.6f else if (lclip.startsWith("c:move_run")) 4.6f else 0f
-                val rate = if (ref > 0f) (if (lclip.startsWith("c:walk")) (sp / ref).coerceIn(0.7f, 1.4f) else (sp / ref).coerceIn(0.8f, 1.6f)) else 1f
-                lt += dt * rate
-                pc = lclip; tt = lt; lp = true
-            } else { pc = warriorClip(player.clip); tt = player.t; lp = player.loop; lclip = ""; lt = 0f }
-            if (cbPrev) anim.changed(0.2f) else if (pc != lastPc) anim.changed(if (loco) 0.2f else player.xfade)
-            player.clipChanged = false
-            lastPc = pc
-            anim.update(pc, tt, lp, dt)
-        }
-        cbPrev = combat.busy
-        val fo = combat.foe
-        if (fo.changed) { foeAnim.changed(fo.fade); fo.changed = false }
-        foeAnim.update(fo.clip, fo.t, fo.loop, dt)
-        foeSkel.solve(foeAnim.out)
-        M4.trs(foeM, fo.x, fo.y, fo.z, fo.yaw, 1f)
-        skel.solve(anim.out)
-        M4.trs(charM, player.x, player.y, player.z, player.yaw, 1f)
-        combat.postPose(dt, skel.skin, charM, skel.world[skel.pelvisNode * 16 + 12], skel.world[skel.pelvisNode * 16 + 13], skel.world[skel.pelvisNode * 16 + 14])
-
-        // câmera
-        val k = min(1f, dt * 9f)
-        tgt[0] += (player.x - tgt[0]) * k
-        tgt[1] += ((player.y + if (player.st == Player.St.SWIM) .5f else 1.2f) - tgt[1]) * min(1f, dt * 6f)
-        tgt[2] += (player.z - tgt[2]) * k
-        camDistSm += (camDist - camDistSm) * min(1f, dt * 8f)
-        val cp = cos(camPitch); val sp = sin(camPitch)
-        eye[0] = tgt[0] - sin(camYaw) * cp * camDistSm
-        eye[1] = max(.25f, tgt[1] + sp * camDistSm)
-        eye[2] = tgt[2] - cos(camYaw) * cp * camDistSm
-        look[0] = tgt[0]; look[1] = tgt[1]; look[2] = tgt[2]
-        val shk = combat.shake
-        if (shk > 0f) {
-            eye[0] += (kotlin.random.Random.nextFloat() - .5f) * shk * .14f; eye[1] += (kotlin.random.Random.nextFloat() - .5f) * shk * .14f
-            look[0] += (kotlin.random.Random.nextFloat() - .5f) * shk * .08f; look[1] += (kotlin.random.Random.nextFloat() - .5f) * shk * .08f
-        }
-        val wa = world.waterAt(eye[0], eye[2])
-        underwater = wa != null && eye[1] < wa.surface
     }
 
-    fun status(): String = if (combat.busy) "COMBATE · ${combat.clip.substring(2)}" else "${player.st} · ${player.clip.substring(2)}"
-    fun info(): String = player.info
+    // =====================================================================
+    // PULO
+    private fun jump() {
+        if (P.st != St.LOCO && P.st != St.CROUCH) return
+        val run = P.spd > 2.5f
+        P.set(St.AIR, t)
+        val n = if (run) "MAP_Jump_run_lu_ALL" else "MAP_Jump_place_ALL"
+        P.f.play(n, 0.12f, speed = 1.15f)
+        P.until = t + (P.f.clip?.dur ?: 2f) / 1.15f - 0.15f
+    }
+
+    // =====================================================================
+    // LOCOMOÇÃO DO JOGADOR
+    private fun playerLoco(dt: Float) {
+        val a = P; val f = a.f
+        val sx = input.stickX; val sy = input.stickY; val m = min(1f, hypot(sx, sy))
+        val moving = m > 0.15f
+        val moveYaw = camFwd() + atan2(sx, sy)
+        val crouchHeld = input.held[Btn.AGACHAR.ordinal]
+        if (a.st == St.AIR) { // momento horizontal mantido durante o pulo
+            f.x += sin(f.yaw) * a.spd * dt; f.z += cos(f.yaw) * a.spd * dt
+            if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 3f)
+            if (t >= a.until) neutral(a, 0.2f)
+            return
+        }
+        if (a.st == St.SLIDE) { if (t >= a.until || f.done) neutral(a, 0.25f); return }
+        if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); return }
+        val target = if (!moving) 0f else if (crouchHeld) 1.0f else if (m < 0.55f) 1.4f else if (m < 0.93f) 3.3f else 5.6f
+        a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 5f else 8f))
+        val dE = dist(P, E)
+        val lock = E.st != St.DOWN && dE < 5f && m < 0.93f && !party
+        if (moving) {
+            f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt
+        }
+        if (lock) f.yaw += M.angDiff(faceYaw(P, E), f.yaw) * min(1f, dt * 9f)
+        else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 10f)
+        // escolha do clipe
+        val want: String; var spScale = 1f
+        if (crouchHeld) {
+            a.st = St.CROUCH
+            want = if (a.spd > 0.3f) (if (lock) "KB_crouch_WalkFwd" else "MAP_Crouch_WalkFwdLoop") else (if (lock) "KB_crouch_Idle" else "MAP_Crouch_Idle")
+            spScale = if (a.spd > 0.3f) M.clamp(a.spd / 1.0f, 0.6f, 1.3f) else 1f
+            if (lock && a.spd > 0.3f) {
+                val rel = M.angDiff(moveYaw, f.yaw)
+                if (abs(rel) > 2.3f) { swapLoco(a, "KB_crouch_WalkBwd", spScale); return }
+            }
+        } else {
+            a.st = St.LOCO
+            if (a.spd < 0.25f) { want = if (lock || E.st == St.STUN) idleName(a) else if (dE < 9f) idleName(a) else "MAP_Idle" }
+            else if (lock && a.spd < 2f) {
+                val rel = M.angDiff(moveYaw, f.yaw)
+                want = when { abs(rel) < 0.7f -> "KB_WalkFwd1"; abs(rel) > 2.4f -> "KB_WalkBwd"; rel > 0 -> "KB_WalkLeft45"; else -> "KB_WalkRight45" }
+                spScale = M.clamp(a.spd / 1.1f, 0.6f, 1.4f)
+            } else if (a.spd < 2.2f) { want = "MAP_Walk"; spScale = M.clamp(a.spd / 1.45f, 0.6f, 1.4f) }
+            else if (a.spd < 4.4f) { want = "MAP_Run"; spScale = M.clamp(a.spd / 3.15f, 0.7f, 1.3f) }
+            else { want = "MAP_SprintFwdLoop"; spScale = M.clamp(a.spd / 5.6f, 0.8f, 1.3f) }
+        }
+        swapLoco(a, want, spScale)
+    }
+
+    private fun swapLoco(a: Actor, want: String, sp: Float) {
+        if (a.locoClip != want || a.f.name != want) { a.locoClip = want; a.f.play(want, 0.22f, loop = true, speed = sp) } else a.f.speed = sp
+    }
+
+    // =====================================================================
+    // IA DO INIMIGO
+    private val ENEMY = arrayOf("KB_m_Jab_R", "KB_m_Hook_L", "KB_m_Overhand_R", "KB_p_Jab_L_1", "KB_m_MidKick_R", "KB_m_Uppercut_R", "KB_p_Hook_R")
+    private fun enemyAI(dt: Float) {
+        val a = E; val f = a.f
+        if (a.st == St.DOWN || a.st == St.GETUP || a.st == St.PAIR || a.st == St.DANCE) return
+        val dE = dist(E, P)
+        val face = faceYaw(E, P)
+        if (a.st == St.LOCO) {
+            f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 8f)
+            val far = 1.55f
+            var want = idleName(a); var v = 0f
+            if (dE > far + 0.25f) { want = if (dE > 3.5f) "MAP_Run" else "KB_WalkFwd1"; v = if (dE > 3.5f) 3.2f else 1.3f }
+            else if (dE < 1.0f) { want = "KB_WalkBwd"; v = -1.1f }
+            a.spd += (v - a.spd) * min(1f, dt * 5f)
+            f.x += sin(face) * a.spd * dt; f.z += cos(face) * a.spd * dt
+            swapLoco(a, want, if (v == 0f) 1f else M.clamp(abs(a.spd) / (if (dE > 3.5f) 3.15f else 1.1f), 0.6f, 1.3f))
+            // ataca nas batidas, avisando 2 batidas antes
+            if (P.st != St.DOWN && P.st != St.PAIR && t >= enemyNext && dE < 3.2f) {
+                val mv = pickFrom(ENEMY, a) ?: return
+                val b = (t + offset) / BEAT
+                val impact = (ceil(b + 2.4f) * BEAT) - offset
+                startAttack(a, P, mv, 1, 1f, impactAt = impact)
+                enemyNext = impact + BEAT * (if (a.f.hp < 45f) 1.5f else 2.5f) + rnd.nextInt(3) * BEAT
+            }
+        }
+    }
+
+    // =====================================================================
+    private fun actorTick(a: Actor, dt: Float) {
+        val o = if (a === P) E else P
+        // empurrões
+        a.f.x += a.f.vx * dt; a.f.z += a.f.vz * dt; val k = exp(-dt * 6f); a.f.vx *= k; a.f.vz *= k
+        when (a.st) {
+            St.ATTACK -> attackTick(a, o, dt)
+            St.HURT, St.BLOCK -> if (t >= a.until && !a.holdBlock) neutral(a)
+            St.DODGE -> if (t >= a.until || a.f.done) { if (a.f.rm) { a.f.rm = false }; neutral(a, 0.22f) }
+            St.STUN -> { if (t >= a.until) { a.stunUsed = true; neutral(a) } }
+            St.DANCE -> if (t >= a.until && !party) { a.f.playAligned(idleName(a), 0.35f, loop = true); a.st = St.LOCO; a.locoClip = idleName(a) }
+            St.GETUP -> if (a.f.done || t >= a.until) { a.f.hp = 100f; neutral(a, 0.3f) }
+            else -> {}
+        }
+        // limite da arena
+        val r = hypot(a.f.x, a.f.z); if (r > 11.5f) { a.f.x *= 11.5f / r; a.f.z *= 11.5f / r }
+    }
+
+    private fun separate() {
+        if (P.st == St.PAIR || E.st == St.PAIR || P.st == St.DOWN || E.st == St.DOWN) return
+        val dx = E.f.x - P.f.x; val dz = E.f.z - P.f.z; val d = max(1e-3f, hypot(dx, dz))
+        if (d < 0.62f) { val m = (0.62f - d) / 2; P.f.x -= dx / d * m; P.f.z -= dz / d * m; E.f.x += dx / d * m; E.f.z += dz / d * m }
+    }
+
+    // =====================================================================
+    // FINALIZAÇÕES E CONTRA-ATAQUES (pares)
+    private fun startPair(def: PairDef) {
+        if (!P.f.has(def.p) || !E.f.has(def.e)) return
+        pair = def; pairT = t; pairK = 0
+        pairYaw = faceYaw(P, E); pairOX = P.f.x; pairOZ = P.f.z
+        pairOrig[0] = P.f.x; pairOrig[1] = P.f.z; pairOrig[2] = P.f.yaw; pairOrig[3] = E.f.x; pairOrig[4] = E.f.z; pairOrig[5] = E.f.yaw
+        for (a in arrayOf(P, E)) { a.move = null; a.set(St.PAIR, t); a.f.vx = 0f; a.f.vz = 0f; a.invulnTo = -1f; a.blockTo = -1f; a.holdBlock = false }
+        P.f.play(def.p, 0.3f, pair = true); E.f.play(def.e, 0.3f, pair = true)
+        if (def.finisher) { E.f.hp = min(E.f.hp, 18f); hud.say(def.name, Color.rgb(255, 210, 61)) }
+        buffered = null
+    }
+
+    private fun updatePair(dt: Float) {
+        val d = pair ?: return
+        val k = 1f - M.smooth((t - pairT) / 0.3f)
+        P.f.x = pairOX + (pairOrig[0] - pairOX) * k; P.f.z = pairOZ + (pairOrig[1] - pairOZ) * k; P.f.yaw = pairYaw + M.angDiff(pairOrig[2], pairYaw) * k
+        E.f.x = pairOX + (pairOrig[3] - pairOX) * k; E.f.z = pairOZ + (pairOrig[4] - pairOZ) * k; E.f.yaw = pairYaw + M.angDiff(pairOrig[5], pairYaw) * k
+        val last = d.imp.last()
+        val tc = P.f.time
+        slowUntil = if (tc > last - 0.08f && tc < last + 0.5f) t + 0.05f else slowUntil
+        if (P.f.done) endPair()
+    }
+
+    private fun pairImpacts() {
+        val d = pair ?: return
+        val tc = P.f.time
+        while (pairK < d.imp.size && tc >= d.imp[pairK]) {
+            val last = pairK == d.imp.size - 1
+            E.f.bone("Spine1", tmpA)
+            audio.hit(last); burst(tmpA, if (pairK % 2 == 1) 0.25f else 1f, if (pairK % 2 == 1) 0.9f else 0.25f, if (pairK % 2 == 1) 1f else 0.85f, if (last) 80 else 30, if (last) 5.5f else 3.2f)
+            E.f.flash = if (last) 0.45f else 0.3f; shake = if (last) 1.4f else 0.6f; combo++
+            if (d.finisher) E.f.hp = if (last) 0f else max(1f, E.f.hp * (1f - 1f / (d.imp.size - pairK)))
+            else E.f.hp = max(1f, E.f.hp - 9f)
+            if (last && d.finisher) { kosP++; say("FINALIZADO!", Color.rgb(255, 210, 61)) }
+            pairK++
+        }
+    }
+
+    private fun endPair() {
+        val d = pair ?: return
+        pair = null
+        P.f.reanchor(); E.f.reanchor()
+        E.f.pose()
+        E.f.bone("Hips", tmpA)
+        val lying = tmpA[1] - E.f.y < 0.5f
+        if (d.finisher || lying) {
+            E.set(St.DOWN, t); E.move = null
+            E.f.bone("LeftUpLeg", tmpA); E.f.bone("RightUpLeg", tmpB)
+            E.downFaceUp = true
+            roundDownT = t + (if (d.finisher) 1.4f else 0.6f); downActor = E
+            if (d.finisher) victoryDance(P, 3.2f) else { P.f.playAligned(idleName(P), 0.4f, loop = true); P.st = St.LOCO; P.locoClip = idleName(P) }
+        } else {
+            P.f.playAligned(idleName(P), 0.4f, loop = true); P.st = St.LOCO; P.locoClip = idleName(P)
+            E.f.playAligned(idleName(E), 0.4f, loop = true); E.st = St.LOCO; E.locoClip = idleName(E)
+            enemyNext = t + BEAT * 3
+        }
+    }
+
+    // =====================================================================
+    private val DANCES = arrayOf("DN_high_rhythm_dance_01", "DN_high_rhythm_dance_02", "DN_high_rhythm_dance_03", "DN_high_rhythm_dance_04", "DN_mid_rhythm_dance_01", "DN_mid_rhythm_dance_02", "DN_mid_rhythm_dance_03", "DN_moonwalk_dance_01", "DN_slow_rhythm_dance_01", "DN_slow_rhythm_dance_02")
+    private fun victoryDance(a: Actor, dur: Float) {
+        val other = if (a === P) E else P
+        var n = DANCES[rnd.nextInt(DANCES.size)]
+        if (other.st == St.DANCE) repeat(6) { if (n == other.f.name) n = DANCES[rnd.nextInt(DANCES.size)] }
+        a.move = null; a.set(St.DANCE, t); a.until = if (dur > 0) t + dur else Float.MAX_VALUE
+        a.f.playAligned(n, 0.35f, loop = dur <= 0)
+    }
+
+    fun startParty() {
+        if (pair != null || P.st == St.DOWN || E.st == St.DOWN) return
+        party = true; victoryDance(P, 0f); victoryDance(E, 0f); say("DANCE!", Color.rgb(255, 61, 240))
+    }
+    fun stopParty() {
+        party = false
+        for (a in arrayOf(P, E)) if (a.st == St.DANCE) { a.f.playAligned(idleName(a), 0.35f, loop = true); a.st = St.LOCO; a.locoClip = idleName(a) }
+        enemyNext = t + BEAT * 4; say("LUTE!", Color.WHITE)
+    }
+
+    private fun rounds() {
+        val o = downActor ?: return
+        if (o.st == St.DOWN && t >= roundDownT) {
+            o.f.pose()
+            // barriga para cima ou para baixo: normal do tronco
+            val l = FloatArray(3); val r = FloatArray(3); val n = FloatArray(3); val h = FloatArray(3)
+            o.f.bone("LeftUpLeg", l); o.f.bone("RightUpLeg", r); o.f.bone("Neck", n); o.f.bone("Hips", h)
+            val faceUp = ((l[2] - r[2]) * (n[0] - h[0]) - (l[0] - r[0]) * (n[2] - h[2])) > 0
+            o.set(St.GETUP, t)
+            o.f.playAligned(if (faceUp) "KB_GetUpBack" else "KB_GetUpFace", 0.3f, lying = true, speed = 1.1f)
+            o.until = t + (o.f.clip?.dur ?: 1.6f) / 1.1f
+            say(if (o.isPlayer) "LEVANTA!" else "DE NOVO!", Color.rgb(45, 226, 255))
+            downActor = null
+            o.stunUsed = false
+            if (!o.isPlayer) enemyNext = t + BEAT * 6
+        }
+    }
+
+    // =====================================================================
+    private fun burst(p: FloatArray, r: Float, g: Float, b: Float, n: Int, spd: Float) {
+        repeat(n) {
+            val a = rnd.nextFloat() * 6.283f; val y = rnd.nextFloat() * 2 - 1; val rr = sqrt(1 - y * y); val v = spd * (0.35f + rnd.nextFloat() * 0.65f)
+            parts.add(Part(p[0], p[1], p[2], cos(a) * rr * v, y * v + 0.8f, sin(a) * rr * v, 0.25f + rnd.nextFloat() * 0.35f, 0.6f, r, g, b, 0.035f + rnd.nextFloat() * 0.05f))
+        }
+        parts.add(Part(p[0], p[1], p[2], 0f, 0f, 0f, 0.16f, 0.16f, r, g, b, 0.85f))
+    }
+
+    // =====================================================================
+    // CÂMERA: atrás do jogador; em luta, enquadra os dois de lado
+    private fun camera(dt: Float) {
+        camOff -= input.camDX * 0.006f; input.camDX = 0f
+        camPitch = M.clamp(camPitch + input.camDY * 0.004f, 0.05f, 1.1f); input.camDY = 0f
+        val dE = dist(P, E)
+        val fight = dE < 6f && E.st != St.DOWN || pair != null
+        val px = P.f.x; val pz = P.f.z
+        val target: Float
+        var cx = px; var cz = pz
+        if (fight) {
+            cx = (px + E.f.x) / 2; cz = (pz + E.f.z) / 2
+            var side = faceYaw(P, E) - PI.toFloat() / 2
+            if (abs(M.angDiff(side, camYaw)) > PI / 2) side += PI.toFloat()
+            target = side
+        } else target = if (hypot(input.stickX, input.stickY) > 0.2f) P.f.yaw + PI.toFloat() else camYaw
+        camYaw += M.angDiff(target, camYaw) * min(1f, dt * (if (fight) 1.4f else 1.0f))
+        val want = if (fight) M.clamp(3.4f + dE * 0.55f, 3.6f, 7f) else 4.4f
+        camDist += (want - camDist) * min(1f, dt * 2.5f)
+        val ya = camYaw + camOff
+        val cp = cos(camPitch)
+        val j = shake * 0.045f
+        cam[3] = cx; cam[4] = if (pair != null) 0.9f else 1.05f; cam[5] = cz
+        cam[0] = cx + sin(ya) * cp * camDist + sin(t * 91f) * j; cam[1] = cam[4] + sin(camPitch) * camDist + cos(t * 113f) * j; cam[2] = cz + cos(ya) * cp * camDist
+        camOff *= (1f - min(1f, dt * 0.3f))
+    }
+
 }
