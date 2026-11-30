@@ -14,6 +14,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile var paused = false
     @Volatile private var pendingAction: String? = null
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
+    private lateinit var boxP: Gl.Prog; private var boxVao = 0
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -24,6 +25,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
     private var gameJson = ""
     private var gaspJson = ""
+    private var motion: ByteArray? = null
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
@@ -33,6 +35,18 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         floorP = Gl.Prog(Shaders.FLOOR_VS, Shaders.FLOOR_FS)
         barP = Gl.Prog(Shaders.BAR_VS, Shaders.BAR_FS)
         fxP = Gl.Prog(Shaders.FX_VS, Shaders.FX_FS)
+        // caixas do parkour: cubo unitário com normais
+        boxP = Gl.Prog(Shaders.BOX_VS, Shaders.BOX_FS)
+        val cube = ArrayList<Float>()
+        for (axis in 0 until 3) for (side in 0..1) {
+            if (axis == 1 && side == 0) continue
+            for ((u, v) in listOf(0 to 0, 1 to 0, 0 to 1, 0 to 1, 1 to 0, 1 to 1)) {
+                val p = FloatArray(3); p[axis] = side.toFloat(); p[(axis + 1) % 3] = u.toFloat(); p[(axis + 2) % 3] = v.toFloat()
+                p.forEach { cube.add(it) }
+                for (k in 0 until 3) cube.add(if (k == axis) side * 2f - 1f else 0f)
+            }
+        }
+        boxVao = vao(cube.toFloatArray(), intArrayOf(3, 3))
         // chão
         floorVao = vao(floatArrayOf(-60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, -60f, 60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, 60f), intArrayOf(3))
         // barras de som em anel
@@ -72,6 +86,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 hud.loadMsg = "Carregando as animações…"
                 ap.merge(AnimSet(am.readAll("g/gasp.anm")))
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
+                motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
                 val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
@@ -89,7 +104,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (d != null && (gP == null || game == null)) {
             gP = GpuModel(d.first); gE = GpuModel(d.third.first)
             if (game == null) {
-                val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson)
+                val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson); motion?.let { g.loadMotion(it) }; motion = null
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
@@ -119,6 +134,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
+        // obstáculos
+        if (!g.viewer) {
+            glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
+            glBindVertexArray(boxVao)
+            for (b in Arena.boxes) {
+                glUniform3f(boxP.u("uMin"), b.x0, 0f, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h, b.z1 - b.z0)
+                glDrawArrays(GL_TRIANGLES, 0, 30)
+            }
+        }
         // lutadores
         glUseProgram(skinP.id)
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)

@@ -1,0 +1,72 @@
+package com.skaterparkour.app
+
+import kotlin.math.*
+
+/** Obstáculo: caixa alinhada aos eixos, apoiada no chão. */
+class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Float)
+
+/** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */
+class Ledge(val box: Box, val ex: Float, val ez: Float, val nx: Float, val nz: Float, val dist: Float, val depth: Float)
+
+object Arena {
+    const val LOW = 0.86f
+    const val HIGH = 2.14f
+    val boxes = listOf(
+        // muretas finas (saltar por cima)
+        Box(-9f, -4.5f, 6.0f, 6.3f, LOW), Box(4.5f, 9f, -6.3f, -6.0f, LOW), Box(-11.3f, -11f, -3f, 2f, LOW),
+        // blocos baixos (subir em cima)
+        Box(6f, 9.5f, 6f, 9.5f, LOW), Box(-9.5f, -6f, -9.5f, -6f, LOW),
+        // blocos altos (escalar)
+        Box(-2.5f, 2.5f, 11f, 15f, HIGH), Box(11.5f, 15f, -2f, 2.5f, HIGH), Box(-3f, 2f, -16f, -12f, HIGH),
+        // alto ao lado de outro alto: pulo entre os dois, agarrando a beirada
+        Box(4.2f, 7.4f, 11.2f, 15f, HIGH),
+        // bloco perto de um alto: pular de um para o outro e agarrar a beirada
+        Box(11.5f, 15f, 4.2f, 7f, LOW)
+    )
+
+    /** altura do chão sob (x, z), considerando só o que está até um pouco acima dos pés */
+    fun ground(x: Float, z: Float, y: Float): Float {
+        var g = 0f
+        for (b in boxes) if (x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
+        return g
+    }
+
+    /** impede de atravessar as caixas; out = posição corrigida */
+    fun push(x: Float, y: Float, z: Float, out: FloatArray): Box? {
+        var px = x; var pz = z; val r = 0.28f; var hit: Box? = null
+        for (b in boxes) {
+            if (y >= b.h - 0.25f) continue
+            if (px <= b.x0 - r || px >= b.x1 + r || pz <= b.z0 - r || pz >= b.z1 + r) continue
+            val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
+            val m = min(min(l, rr), min(d, u)); hit = b
+            if (m == l) px = b.x0 - r else if (m == rr) px = b.x1 + r else if (m == d) pz = b.z0 - r else pz = b.z1 + r
+        }
+        out[0] = px; out[1] = pz
+        return hit
+    }
+
+    /** beirada mais próxima à frente (direção fx, fz), até maxDist, com topo entre minRise e maxRise acima de y */
+    fun ledge(x: Float, y: Float, z: Float, fx: Float, fz: Float, maxDist: Float, minRise: Float, maxRise: Float): Ledge? {
+        var best: Ledge? = null
+        for (b in boxes) {
+            val rise = b.h - y
+            if (rise < minRise || rise > maxRise) continue
+            for (face in 0 until 4) {
+                val nx = when (face) { 0 -> 1f; 1 -> -1f; else -> 0f }
+                val nz = when (face) { 2 -> 1f; 3 -> -1f; else -> 0f }
+                if (fx * nx + fz * nz < 0.68f) continue
+                val d = when (face) { 0 -> b.x0 - x; 1 -> x - b.x1; 2 -> b.z0 - z; else -> z - b.z1 }
+                if (d < -0.05f || d > maxDist) continue
+                val side = if (face < 2) z else x
+                val lo = if (face < 2) b.z0 else b.x0; val hi = if (face < 2) b.z1 else b.x1
+                if (side < lo - 0.15f || side > hi + 0.15f) continue
+                val s = M.clamp(side, lo + 0.3f, hi - 0.3f)
+                val ex = when (face) { 0 -> b.x0; 1 -> b.x1; else -> s }
+                val ez = when (face) { 2 -> b.z0; 3 -> b.z1; else -> s }
+                val depth = if (face < 2) b.x1 - b.x0 else b.z1 - b.z0
+                if (best == null || d < best.dist) best = Ledge(b, ex, ez, nx, nz, d, depth)
+            }
+        }
+        return best
+    }
+}

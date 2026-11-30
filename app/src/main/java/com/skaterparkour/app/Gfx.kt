@@ -103,6 +103,14 @@ void main(){vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smooth
  float sh=smoothstep(.62,.05,length(p-uA))*.75;for(int i=0;i<8;i++){if(i>=uN)break;sh+=smoothstep(.62,.05,length(p-uS[i]))*.75;}c*=1.-min(sh,.8);
  c+=vec3(1.,.15,.25)*exp(-abs(length(p-uB)-(.45+uRing.x*.9))*22.)*uWarn;
  o=vec4(mix(vec3(.028,.018,.062),c,1.-smoothstep(16.,40.,d)),1.);}"""
+    const val BOX_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;uniform mat4 uVP;uniform vec3 uMin,uSize;out vec3 l,n,s;
+void main(){l=P*uSize;s=uSize;n=N;gl_Position=uVP*vec4(uMin+l,1.);}"""
+    const val BOX_FS = """in vec3 l,n,s;uniform float uBeat;out vec4 o;
+void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.x,d.z):min(d.x,d.y);
+ float edge=1.-smoothstep(.025,.055,e);float top=step(.5,n.y);
+ vec3 base=vec3(.07,.045,.14)*(.75+.5*top+.25*a.x);vec3 neon=mix(vec3(1.,.2,.85),vec3(.15,.8,1.),step(1.5,s.y));
+ vec2 g=abs(fract((a.y>.5?l.xz:a.x>.5?l.zy:l.xy)*2.)-.5);float grid=(1.-smoothstep(.0,.04,.5-max(g.x,g.y)))*.12;
+ o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),1.);}"""
     const val BAR_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 C;uniform mat4 uVP;uniform float uT,uBeat;out vec4 col;
 void main(){float h=.35+1.9*abs(sin(C.x*2.39+uT*1.7))*(.35+.65*abs(sin(C.x*.77-uT*.9)))*(.55+.45*uBeat);vec3 p=P;p.y*=h*1.6;
  col=vec4(mix(vec3(.9,.12,.75),vec3(.1,.7,1.),C.y),(1.-P.y)*.5+.06);gl_Position=uVP*vec4(p,1.);}"""

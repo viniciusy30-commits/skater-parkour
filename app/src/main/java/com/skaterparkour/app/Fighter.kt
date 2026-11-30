@@ -26,6 +26,14 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var stripX = 0f; var stripZ = 0f
     /** trava o deslocamento horizontal do quadril (quem move o personagem é o jogo) */
     var lockXZ = false
+    /** trilha do clipe atual quando a pose é "no lugar" (o jogo move o personagem) */
+    var track: MTrack? = null; private set
+    /** quanto o root da animação girou neste quadro */
+    var rootTurn = 0f; private set
+    private val trA = FloatArray(4); private val trB = FloatArray(4)
+    // cabeça/tronco seguindo a câmera
+    var aim: AimSet? = null; var aimX = 0f; var aimY = 0f; var aimW = 0f; var aimCrouch = 0f
+    private val aimed = Pose(skel.n)
     private var fade = 1f
     private var fadeDur = 0.15f
     private val cur = Pose(skel.n)
@@ -47,8 +55,14 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         val c = skel.anims[n] ?: return
         if (hasPose) { from.copyFrom(out); this.fade = 0f } else this.fade = 1f
         fadeDur = max(0.001f, fade)
-        clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair; lockXZ = false
+        clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair; lockXZ = false; track = null; rootTurn = 0f
         if (rm) skel.hipsAt(c, time, loop, hp0)
+    }
+
+    /** toca um clipe "no lugar": o deslocamento e o giro do root saem da pose e ficam disponíveis para o jogo */
+    fun playInPlace(n: String, t: MTrack?, fade: Float = 0.2f, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
+        if (skel.anims[n] == null) return
+        play(n, fade, loop, speed, at); track = t
     }
 
     /** Troca de clipe mantendo posição e direção do corpo contínuas (usado depois de pares, danças e quedas). */
@@ -110,12 +124,25 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         skel.sample(c, time, loop, cur)
         if (rm || lockXZ) { cur.hips[0] = c.hips[0]; cur.hips[2] = c.hips[2] }
         cur.hips[0] -= stripX; cur.hips[2] -= stripZ
+        val tr = track
+        if (tr != null) {
+            tr.at(prevT, trA); tr.at(time, trB); rootTurn = trB[3] - trA[3]
+            if (!tr.loop) {
+                tr.at(if (loop) time % c.dur else time, trB)
+                val ca = cos(trB[3]); val sa = sin(trB[3])
+                val dx = cur.hips[0] - trB[0]; val dz = cur.hips[2] - trB[2]
+                cur.hips[0] = ca * dx - sa * dz; cur.hips[2] = sa * dx + ca * dz; cur.hips[1] -= trB[1]
+                if (hipsK >= 0) M.preRotY(-trB[3], cur.r, hipsK * 4)
+            }
+        }
         if (fade < 1f) skel.blend(from, cur, M.smooth(fade), out) else out.copyFrom(cur)
         hasPose = true
     }
 
     fun pose() {
-        skel.fk(out); skel.skin()
+        val a = aim
+        if (a != null && a.ready && aimW > 0.001f) { aimed.copyFrom(out); a.apply(aimed, aimX, aimY, aimW, aimCrouch); skel.fk(aimed) } else skel.fk(out)
+        skel.skin()
         val c = cos(yaw); val s = sin(yaw)
         model[0] = c; model[1] = 0f; model[2] = -s; model[3] = 0f
         model[4] = 0f; model[5] = 1f; model[6] = 0f; model[7] = 0f

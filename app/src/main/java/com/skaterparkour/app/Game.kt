@@ -12,12 +12,10 @@ class Move(val name: String, val dur: Float, val hits: List<Hit>) {
 class PairDef(val name: String, val p: String, val e: String, val imp: FloatArray, val finisher: Boolean)
 /** golpe do inimigo do pack Counter Attack: ataque solto, reação de quem apanha e os contra-ataques */
 /** dados de um clipe do pacote GASP (velocidade e instantes importantes, em segundos) */
-class Gs(val cat: String, val loop: Boolean, val speed: Float, val go: Float, val brake: Float, val turned: Float, val land: Float, val takeoff: Float)
-/** transição de locomoção em andamento */
-enum class Tr { NONE, START, STOP, TURN, LAND, BREAK }
+class Gs(val cat: String, val loop: Boolean, val land: Float, val takeoff: Float, val edge: Float)
 class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>, val wantDist: Float = 0.9f)
 
-enum class St { LOCO, CROUCH, AIR, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
+enum class St { LOCO, CROUCH, AIR, TRAV, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
 
 /** Personagem + estado de jogo. */
 class Actor(val f: Fighter, val isPlayer: Boolean) {
@@ -40,6 +38,7 @@ class Actor(val f: Fighter, val isPlayer: Boolean) {
     var name = ""
     fun set(s: St, now: Float) { st = s; stT = now }
     val telegraphing get() = (ect != null && !ectStruck) || (unblock && st == St.ATTACK && hitIdx == 0)
+    var detourUntil = 0f; var wayI = 0; var way = FloatArray(4)
     val targetable get() = active && alive && st != St.DOWN && st != St.GETUP && st != St.PAIR
 }
 
@@ -108,13 +107,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         for (k in j.keys()) {
             val o = j.getJSONObject(k)
             fun n(s: String) = o.optDouble(s, 0.0).toFloat()
-            gs[k] = Gs(o.getString("cat"), o.getBoolean("loop"), n("speed"), n("go"), n("brake"), n("turned"), n("land"), n("takeoff"))
+            gs[k] = Gs(o.getString("cat"), o.getBoolean("loop"), n("land"), n("takeoff"), n("edge"))
         }
     }
+
+    private var db: MotionDB? = null
+    fun loadMotion(bytes: ByteArray) { db = MotionDB(bytes) }
 
     fun init(pf: Fighter, efs: List<Fighter>) {
         P = Actor(pf, true)
         for (f in efs) enemies.add(Actor(f, false))
+        pf.aim = AimSet(pf.skel)
         reset()
     }
 
@@ -141,6 +144,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         .replace(Regex("^(p|m)_"), "").replace('_', ' ').uppercase()
 
     private fun startWave(resetPlayer: Boolean) {
+        if (resetPlayer) resetLoco()
         if (resetPlayer) {
             P.f.hp = 100f; P.st = St.LOCO; P.move = null; P.f.vx = 0f; P.f.vz = 0f; P.f.y = 0f
             P.f.x = 0f; P.f.z = 0f; P.f.yaw = 0f
@@ -200,6 +204,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
+        lookAtCamera(dt)
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
@@ -248,6 +253,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun startViewer() {
         buildViewer(); if (vCats.isEmpty()) return
         if (!viewer) vPrevMode = mode
+        P.f.aimW = 0f
         viewer = true; party = false; pair = null; pairE = null; queued.clear(); warn = 0f; parts.clear()
         for (e in enemies) { e.active = false; e.ect = null }
         vPlay()
@@ -382,8 +388,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         when (b) {
             Btn.SOCO, Btn.CHUTE -> {
-                if (P.st == St.PAIR || P.st == St.DOWN || P.st == St.GETUP || P.st == St.AIR) return
-                if (b == Btn.SOCO) { val s = enemies.firstOrNull { it.active && it.st == St.STUN && dist(P, it) < 4.5f }; if (s != null && pair == null) { startFinisher(s); return } }
+                if (P.st == St.PAIR || P.st == St.DOWN || P.st == St.GETUP || P.st == St.AIR || P.st == St.TRAV) return
+                if (b == Btn.SOCO) { val s = enemies.firstOrNull { it.active && it.st == St.STUN && level(it) && dist(P, it) < 4.5f }; if (s != null && pair == null) { startFinisher(s); return } }
                 if (!canAct(P)) { if (queued.isEmpty()) queued.addLast(b to t); return }
                 playerAttack(if (b == Btn.SOCO) 'S' else 'C')
             }
@@ -400,13 +406,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
-    private fun nearest(maxD: Float): Actor? = enemies.filter { it.targetable && dist(P, it) < maxD }.minByOrNull { dist(P, it) }
+    private fun nearest(maxD: Float): Actor? = enemies.filter { it.targetable && level(it) && dist(P, it) < maxD }.minByOrNull { dist(P, it) }
 
     /** alvo estilo free flow: direção do analógico manda; sem analógico, continua no alvo atual ou o mais perto */
     private fun pickTarget(): Actor? {
         if (lockMode) { val l = P.tgt; if (l != null && l.targetable) return l }
         val m = stickMag()
-        val cands = enemies.filter { it.targetable && dist(P, it) < 8.5f }
+        val cands = enemies.filter { it.targetable && level(it) && dist(P, it) < 8.5f }
         if (cands.isEmpty()) return null
         if (m > 0.35f) {
             val sy = stickYaw()
@@ -456,7 +462,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun startLunge(tg: Actor, kind: Char) {
         P.set(St.LUNGE, t); P.move = null; P.tgt = tg; lungeKind = kind
         P.f.yaw = faceYaw(P, tg)
-        P.f.play("GS_Sprint_Loop_F", 0.08f, loop = true, speed = 1.5f)
+        P.f.playInPlace("GS_Sprint_Loop_F", db?.tracks?.get("GS_Sprint_Loop_F"), 0.08f, loop = true, speed = 1.5f)
         P.invulnFrom = t; P.invulnTo = t + 0.6f
         P.until = t + 0.6f
         audio.whoosh()
@@ -652,7 +658,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // =====================================================================
     // DEFESA / CONTRA-ATAQUE (Arkham: o golpe dele vira a animação em par)
     private fun defend() {
-        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.HURT && t < P.until) return
+        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.TRAV || P.st == St.HURT && t < P.until) return
         var best: Actor? = null; var bl = 9f
         for (e in enemies) if (e.active && e.ect != null && !e.ectStruck && dist(P, e) < 3.2f) { val l = e.ectStrike - t; if (l < 0.45f && l < bl) { bl = l; best = e } }
         val e = best
@@ -704,7 +710,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun lockTarget(): Actor? = if (lockMode) P.tgt?.takeIf { it.targetable && dist(P, it) < 12f } else null
 
     private fun dodge() {
-        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || (P.st == St.HURT && t - P.stT < 0.15f)) return
+        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.TRAV || (P.st == St.HURT && t - P.stT < 0.15f)) return
         val doubleTap = t - lastDodgeTap < 0.3f; lastDodgeTap = t
         if (P.st == St.DODGE && t < P.until - 0.1f) { if (queued.isEmpty()) queued.addLast(Btn.ESQUIVA to t); return }
                 P.move = null; queued.clear()
@@ -741,168 +747,362 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     // =====================================================================
-    // PULO
-    private var airKind = "Stand"; private var landed = false; private var landT = 0f; private var rolling = false
-    private var leftFoot = false
+    // PULO, QUEDA E PARKOUR
+    private var airKind = "Stand"; private var airDir = "F"; private var airPhase = 0; private var vy = 0f; private var peakY = 0f
+    private var landT = 0f; private var landLen = 0f; private var landRoot = false; private var takeoffT = 0f
+    private var leftFoot = false; private var vaultTurn = false
     private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
+    private val trk = FloatArray(4); private val trk0 = FloatArray(4)
+    private fun level(e: Actor) = abs(e.f.y - P.f.y) < 0.5f
+    private fun playGs(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) =
+        P.f.playInPlace(n, db?.tracks?.get(n), fade, loop, speed, at)
+    /** primeiro nome que existe entre as opções */
+    private fun firstOf(vararg n: String): String? = n.firstOrNull { gs.containsKey(it) }
 
     private fun jump() {
         if (P.st != St.LOCO && P.st != St.CROUCH) return
+        if (tryTraversal()) return
         airKind = when { P.spd < 0.5f -> "Stand"; P.spd < 2.5f -> "Walk"; P.spd < 4.8f -> "Run"; else -> "Sprint" }
-        val n = "GS_Jump_F_Start_${airKind}_${foot()}"
-        val m = gs[n] ?: return
-        P.set(St.AIR, t); trans = Tr.NONE; landed = false; rolling = false
-        P.f.play(n, 0.08f, speed = 1.15f, at = max(0f, m.takeoff - 0.1f))
-        P.f.lockXZ = true
+        airDir = "F"
+        // com a mira travada o pulo segue a direção do analógico (trás e lados)
+        if (lockTarget() != null && stickMag() > 0.3f) {
+            val rel = M.angDiff(stickYaw(), P.f.yaw)
+            airDir = if (abs(rel) < 0.8f) "F" else if (abs(rel) > 2.35f) "B" else if (rel > 0) "LL" else "RL"
+        }
+        val ft = foot()
+        val n = firstOf("GS_Jump_${airDir}_Start_${airKind}_$ft", "GS_Jump_${airDir}_Start_$ft") ?: return
+        val m = gs[n]!!
+        P.set(St.AIR, t); airPhase = 0; idleFor = 0f
+        takeoffT = if (m.takeoff > 0f) m.takeoff else 0.3f
+        playGs(n, 0.08f, speed = 1.15f, at = max(0f, takeoffT - 0.1f))
         audio.whoosh()
+    }
+
+    private fun startFall() {
+        airKind = if (P.spd < 2.5f) "Walk" else "Run"; airDir = "F"
+        val n = "GS_Jump_F_Off_${airKind}_${foot()}"
+        P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = P.f.y
+        if (gs.containsKey(n)) playGs(n, 0.12f, at = 0.62f) else playGs("GS_Jump_Loop_Fall", 0.2f, loop = true)
     }
 
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
-        if (!rolling) {
-            f.x += sin(f.yaw) * a.spd * dt; f.z += cos(f.yaw) * a.spd * dt
-            if (moving) { f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 7f); a.spd = M.lerp(a.spd, max(a.spd, 3f * m), min(1f, dt * 3f)) }
+        if (airPhase < 2) {
+            if (moving && airDir == "F") {
+                f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
+                val want = max(hypot(svx, svz), 2.6f * m)
+                svx = M.lerp(svx, sin(moveYaw) * want, min(1f, dt * 3f)); svz = M.lerp(svz, cos(moveYaw) * want, min(1f, dt * 3f))
+            }
+            f.x += svx * dt; f.z += svz * dt; a.spd = hypot(svx, svz)
         }
-        if (!landed) {
-            val info = gs[f.name]
-            if (info != null && f.time < info.land - 0.03f) return
-            // tocou o chão: aterrissagem (segurando AGACHAR em velocidade vira rolamento)
-            rolling = input.held[Btn.AGACHAR.ordinal] && (airKind == "Run" || airKind == "Sprint")
-            val ft = if (leftFoot) "Lfoot" else "Rfoot"
-            val n = if (rolling) "GS_Jump_F_Land_Roll_$ft" else "GS_Jump_F_Land_${airKind}_Light_$ft"
-            val lm = gs[n] ?: run { endAir(); return }
-            f.play(n, 0.08f, speed = if (rolling) 1.35f else 1.15f, at = max(0f, lm.land - 0.03f), rm = rolling)
-            if (!rolling) f.lockXZ = true
-            landed = true; landT = t
+        if (airPhase == 0) {
+            if (f.time < takeoffT) return
+            airPhase = 1; vy = 4.15f; peakY = f.y
+        }
+        if (airPhase == 1) {
+            vy -= 9f * dt; f.y += vy * dt; peakY = max(peakY, f.y)
+            if (vy < 0.5f && tryCatch()) return
+            val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
+            if (vy <= 0f && f.y <= g) { land(g); return }
+            if (f.name != "GS_Jump_Loop_Fall" && (f.done || vy < -4.5f)) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
             return
         }
-        if (rolling) {
-            if (t - landT >= 0.65f) { a.spd = if (moving) 3.6f else 0f; endAir() }
-        } else if (t - landT >= 0.16f) {
-            if (!moving) { a.spd = 0f; a.st = St.LOCO; trans = Tr.LAND; transName = f.name; transEnd = (gs[f.name]?.land ?: 0f) + 0.8f }
-            else endAir()
-        }
+        // no chão, terminando a aterrissagem
+        if (landRoot) moveByRoot(1f) else { f.x += svx * dt; f.z += svz * dt }
+        f.y = Arena.ground(f.x, f.z, f.y)
+        if (t - landT < landLen) return
+        if (!moving) { svx = 0f; svz = 0f; a.spd = 0f }
+        a.st = St.LOCO; mmT = 0f; hold = if (!moving) 0.6f else 0f
     }
-    private fun endAir() { P.st = St.LOCO; P.locoClip = ""; trans = Tr.NONE }
 
-    // =====================================================================
-    // LOCOMOÇÃO DO JOGADOR (pacote GASP: saída, passada, freada, meia-volta e parado)
-    private var trans = Tr.NONE; private var transName = ""; private var transEnd = 0f
-    private var nextBreak = 9f; private var wasMoving = false
+    private fun land(g: Float) {
+        val f = P.f
+        val fall = peakY - g
+        f.y = g
+        val spd = hypot(svx, svz)
+        val ft = if (leftFoot) "Lfoot" else "Rfoot"
+        val roll = airDir == "F" && spd > 2.5f && (input.held[Btn.AGACHAR.ordinal] || fall > 2.6f)
+        val heavy = fall > 1.5f
+        val stumble = heavy && !roll && airDir == "F" && spd > 3f && rnd.nextFloat() < 0.35f
+        val w = if (heavy) "Heavy" else "Light"
+        val kind = if (airKind == "Sprint" && airDir != "F") "Run" else airKind
+        val n = when {
+            roll -> "GS_Jump_F_Land_Roll_$ft"
+            stumble -> "GS_Jump_F_Land_Stumble_$ft"
+            else -> firstOf("GS_Jump_${airDir}_Land_${kind}_${w}_$ft", "GS_Jump_${airDir}_Land_${kind}_$w", "GS_Jump_${airDir}_Land_Stand_${w}_$ft") ?: "GS_Jump_F_Land_Stand_Light_$ft"
+        }
+        val lm = gs[n]
+        playGs(n, 0.08f, speed = if (roll) 1.35f else 1.15f, at = max(0f, (lm?.land ?: 0.5f) - 0.03f))
+        airPhase = 2; landT = t; landRoot = roll || stumble
+        landLen = if (roll) 0.65f else if (stumble) 0.75f else if (heavy) 0.45f else if (spd > 0.5f) 0.16f else 0.4f
+        if (heavy && !landRoot) { svx *= 0.55f; svz *= 0.55f; shake = max(shake, 0.5f) }
+        P.spd = hypot(svx, svz)
+    }
 
-    private fun startTrans(kind: Tr, n: String, at: Float, len: Float, sp: Float, fade: Float, rm: Boolean = true): Boolean {
-        if (!P.f.has(n)) return false
-        P.f.play(n, fade, speed = sp, at = at, rm = rm)
-        trans = kind; transName = n; transEnd = at + len; P.locoClip = n
+    /** move o personagem exatamente como o root da animação atual andou neste quadro */
+    private var rootPrev = 0f
+    private fun moveByRoot(k: Float) {
+        val f = P.f; val tr = f.track ?: return
+        if (rootPrev > f.time || f.time - rootPrev > 0.25f) rootPrev = f.time - 0.016f * f.speed
+        tr.at(rootPrev, trk0); tr.at(f.time, trk)
+        val dx = trk[0] - trk0[0]; val dz = trk[2] - trk0[2]
+        val c = cos(trk[3]); val s = sin(trk[3])
+        val lx = c * dx - s * dz; val lz = s * dx + c * dz
+        f.x += (cos(f.yaw) * lx + sin(f.yaw) * lz) * k; f.z += (-sin(f.yaw) * lx + cos(f.yaw) * lz) * k
+        rootPrev = f.time
+    }
+
+    // ---------- parkour ----------
+    private var ledge: Ledge? = null; private var travBase = 0f; private var travEnd = 0f; private var travT0 = 0f; private var travRef = 0f
+    private var travOX = 0f; private var travOZ = 0f; private var travOY = 0f; private var travOYaw = 0f; private var travRun = false
+
+    private fun clipsLike(prefix: String, gait: String) = gs.keys.filter { it.startsWith(prefix) && it.contains("_${gait}") }.sorted()
+
+    private fun tryTraversal(): Boolean {
+        val f = P.f
+        val yawDir = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        val gait = when { P.spd < 0.6f -> "stand"; P.spd < 2.5f -> "walk"; else -> "run" }
+        val reach = when (gait) { "stand" -> 1.1f; "walk" -> 1.7f; else -> 2.9f }
+        val l = Arena.ledge(f.x, f.y, f.z, sin(yawDir), cos(yawDir), reach, 0.5f, 2.35f) ?: return false
+        val rise = l.box.h - f.y
+        val type = when {
+            rise > 1.6f -> "Climb_Start_2_5"
+            rise > 1.15f -> return false
+            l.depth < 0.7f -> { vaultTurn = !vaultTurn; if (vaultTurn) "Vault_1_0" else "Hurdle_1_0" }
+            else -> "Mantle_1_0"
+        }
+        var list = clipsLike("GS_Traversal_${type}_", gait)
+        if (list.isEmpty()) list = clipsLike("GS_Traversal_Hurdle_1_0_", gait)
+        if (list.isEmpty()) return false
+        startTraversal(l, list[rnd.nextInt(list.size)], f.y, 0f)
         return true
     }
-    private fun gait(spd: Float) = if (spd < 2.3f) "Walk" else if (spd < 4.6f) "Run" else "Sprint"
-    private fun loopFor(a: Actor, n: String, spd: Float) {
-        val ref = gs[n]?.speed ?: 0f
-        swapLoco(a, n, if (ref > 0.1f) M.clamp(spd / ref, 0.6f, 1.6f) else 1f)
+
+    /** agarrar uma beirada no ar */
+    private fun tryCatch(): Boolean {
+        val f = P.f
+        val l = Arena.ledge(f.x, f.y, f.z, sin(f.yaw), cos(f.yaw), 1.1f, -1.0f, 0.35f) ?: return false
+        if (l.box.h < 0.5f || peakY - l.box.h < 0.45f || f.y - l.box.h > 0.55f) return false
+        val type = when { l.box.h > 1.5f -> "Cliff"; l.depth < 0.7f -> if (rnd.nextBoolean()) "Hurdle" else "Vault"; else -> "Mantle" }
+        val gait = if (P.spd < 0.6f) "stand" else if (P.spd < 2.5f) "walk" else "run"
+        val all = gs.keys.filter { it.startsWith("GS_Traversal_Catch_${type}_") }.sorted()
+        val list = all.filter { it.endsWith("_$gait") }.ifEmpty { all }
+        if (list.isEmpty()) return false
+        startTraversal(l, list[rnd.nextInt(list.size)], l.box.h, CATCH_H)
+        return true
     }
+    private val CATCH_H = 2.57f
+
+    /** base = altura do chão da animação no mundo; ref = altura do clipe que corresponde a ela */
+    private fun startTraversal(l: Ledge, n: String, base: Float, ref: Float) {
+        val info = gs[n] ?: return
+        val tr = db?.tracks?.get(n) ?: return
+        val f = P.f
+        val catching = ref > 0f
+        // escolhe o quadro em que a animação está à mesma distância (e altura) da beirada
+        var at = 0f
+        if (!catching) {
+            for (i in 0 until tr.n) if (tr.data[i * 4 + 2] - info.edge >= -l.dist) { at = i / 30f; break }
+        } else {
+            var bc = 1e9f
+            for (i in 0 until tr.n) {
+                val rz = tr.data[i * 4 + 2] - info.edge; if (rz > 0f) break
+                val c = abs(rz + l.dist) + abs((tr.data[i * 4 + 1] - ref) - (f.y - base))
+                if (c < bc) { bc = c; at = i / 30f }
+            }
+        }
+        // fim: já passou o obstáculo e voltou a ficar estável
+        var top = 0f; var iTop = 0
+        for (i in 0 until tr.n) if (tr.data[i * 4 + 1] > top) { top = tr.data[i * 4 + 1]; iTop = i }
+        val last = tr.data[(tr.n - 1) * 4 + 1]; val lastZ = tr.data[(tr.n - 1) * 4 + 2] - info.edge
+        var end = (tr.n - 1) / 30f
+        val over = n.contains("Vault") || n.contains("Hurdle") && !catching
+        for (i in max((at * 30).toInt() + 6, if (catching) 0 else iTop) until tr.n) {
+            val ry = tr.data[i * 4 + 1]; val rz = tr.data[i * 4 + 2] - info.edge
+            val done = if (over) ry <= 0.04f && rz >= l.depth + 0.3f
+                else if (catching) abs(ry - ref) < 0.04f && rz >= min(lastZ, 0.4f) - 0.02f
+                else ry >= last - 0.02f && rz >= min(lastZ, 0.45f) - 0.02f
+            if (done) { end = i / 30f; break }
+        }
+        P.set(St.TRAV, t); P.move = null; P.f.vx = 0f; P.f.vz = 0f; idleFor = 0f; queued.clear()
+        ledge = l; travBase = base; travRef = ref; travEnd = min((tr.n - 1) / 30f, end + 0.1f); travRun = n.contains("run")
+        tr.at(at, trk)
+        val yaw = atan2(l.nx, l.nz)
+        val rz = trk[2] - info.edge
+        travT0 = t; travOX = f.x - (l.ex + l.nx * rz); travOZ = f.z - (l.ez + l.nz * rz)
+        travOY = f.y - travY(trk[1]); travOYaw = M.angDiff(f.yaw, yaw)
+        playGs(n, 0.15f, speed = 1.2f, at = at)
+        P.invulnFrom = t; P.invulnTo = t + (travEnd - at) / 1.2f + 0.2f
+        audio.whoosh()
+    }
+    private fun travY(ry: Float) = max(if (travRef > 0f) 0f else travBase, travBase + ry - travRef)
+
+    private fun travTick(moving: Boolean) {
+        val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
+        if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        // algumas escaladas terminam bem na quina: dá um passo a mais para dentro
+        val endZ = tr.data[(tr.n - 1) * 4 + 2] - info.edge
+        val nudge = if (f.name.contains("Climb")) max(0f, 0.3f - endZ) * M.smooth(M.clamp(1f - (travEnd - f.time) / 0.4f, 0f, 1f)) else 0f
+        val k = 1f - M.smooth(M.clamp((t - travT0) / 0.25f, 0f, 1f))
+        val rz = trk[2] - info.edge + nudge
+        f.x = l.ex + l.nx * rz + travOX * k; f.z = l.ez + l.nz * rz + travOZ * k
+        f.y = travY(trk[1]) + travOY * k
+        f.yaw = atan2(l.nx, l.nz) + travOYaw * k
+        if (f.time >= travEnd || f.done) {
+            val sp = if (!moving) 0f else if (travRun) 3.8f else 1.7f
+            svx = l.nx * sp; svz = l.nz * sp; P.spd = sp
+            P.st = St.LOCO; mmT = 0f; hold = if (!moving) 0.7f else 0f
+            val g = Arena.ground(f.x, f.z, f.y)
+            if (abs(f.y - g) < 0.3f) f.y = g
+        }
+    }
+
+    // =====================================================================
+    // LOCOMOÇÃO DO JOGADOR por busca de movimento (usa todas as animações de andar, correr, sprint, agachar e parado)
+    private var svx = 0f; private var svz = 0f
+    private var mmT = 0f; private var mmSince = 0f; private var hold = 0f; private var idleFor = 0f; private var nextBreak = 8f
+    private var breakName = ""; private var lastVX = 0f; private var lastVZ = 0f
+    private var steadyT = 0f; private var steadyYaw = 0f; private var steadySpd = 0f
+    private val query = FloatArray(MotionDB.D); private val traj = FloatArray(12)
+    /** nomes dos clipes que a busca já usou (para diagnóstico) */
+    val used = HashSet<String>()
+
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f } }
 
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
         val m = stickMag()
-        val moving = m > 0.15f
+        var moving = m > 0.15f
         val moveYaw = stickYaw()
-        val crouchHeld = input.held[Btn.AGACHAR.ordinal]
-        if (a.st == St.LUNGE) { trans = Tr.NONE; lungeTick(dt); return }
-        if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); wasMoving = moving; return }
-        if (a.st == St.SLIDE) { trans = Tr.NONE; slideTick(dt); return }
-        if (a.st != St.LOCO && a.st != St.CROUCH) { trans = Tr.NONE; wasMoving = false; a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); return }
-        // outra ação trocou o clipe: a transição acabou
-        if (trans != Tr.NONE && f.name != transName) trans = Tr.NONE
+        val crouch = input.held[Btn.AGACHAR.ordinal]
+        if (a.st == St.LUNGE) { lungeTick(dt); return }
+        if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); return }
+        if (a.st == St.TRAV) { travTick(moving); return }
+        if (a.st == St.SLIDE) { slideTick(dt); svx = sin(slideYaw) * a.spd; svz = cos(slideYaw) * a.spd; return }
+        if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); svx = sin(f.yaw) * a.spd; svz = cos(f.yaw) * a.spd; idleFor = 0f; return }
+        val g = Arena.ground(f.x, f.z, f.y)
+        if (f.y > g + 0.25f) { startFall(); return }
+        f.y = g
+        a.st = if (crouch) St.CROUCH else St.LOCO
         val lockT = lockTarget()
         val lock = lockT != null && m < 0.93f
         val near = nearest(5f) != null
-        val target = if (!moving) 0f else if (crouchHeld) 1.7f else if (lock) 1.2f + 1.4f * m else if (m < 0.5f) 1.6f else if (m < 0.93f) 3.8f else 6f
-        val before = a.spd
-        val started = moving && !wasMoving
-        wasMoving = moving
-
-        // meia-volta: a animação conduz o corpo até virar
-        if (trans == Tr.TURN) {
-            if (f.time < transEnd && !crouchHeld) { a.spd = max(3f, a.spd); return }
-            trans = Tr.NONE
-            val g = gait(if (moving) target else 3.8f)
-            f.playAligned("GS_${g}_Loop_F", 0.2f, loop = true); a.locoClip = f.name
+        val target = if (!moving) 0f else if (crouch) 1.9f else if (lock) 1.5f + 1.5f * m else if (m < 0.5f) 1.7f else if (m < 0.93f) 4.2f else 5.9f
+        var wx = if (moving) sin(moveYaw) * target else 0f
+        var wz = if (moving) cos(moveYaw) * target else 0f
+        // encostado numa parede não corre no lugar: some a parte do pedido que aponta para dentro dela
+        if (moving) {
+            val px = f.x + sin(moveYaw) * 0.12f; val pz = f.z + cos(moveYaw) * 0.12f
+            Arena.push(px, f.y, pz, pushed)
+            if (abs(pushed[0] - px) > 1e-4f) { wx = 0f; svx = 0f }
+            if (abs(pushed[1] - pz) > 1e-4f) { wz = 0f; svz = 0f }
+            if (hypot(wx, wz) < 0.6f) { moving = false; wx = 0f; wz = 0f; svx = 0f; svz = 0f }
         }
+        // a velocidade persegue o pedido com aceleração; a trajetória futura sai da mesma curva
+        val kv = if (moving) 7f else 9f
+        val e = exp(-kv * dt)
+        svx = wx + (svx - wx) * e; svz = wz + (svz - wz) * e
+        if (!moving && hypot(svx, svz) < 0.08f) { svx = 0f; svz = 0f }
+        f.x += svx * dt; f.z += svz * dt
+        a.spd = hypot(svx, svz)
+        val face = if (lock) faceYaw(P, lockT!!) else if (moving) moveYaw else f.yaw
+        val still = !moving && a.spd < 0.15f
+        val turnInPlace = still && lock && abs(M.angDiff(face, f.yaw)) > 0.7f
+        val changed = hypot(wx - lastVX, wz - lastVZ) > 1.2f
+        lastVX = wx; lastVZ = wz
+        if (changed) { mmT = 0f; hold = 0f }
+        if (moving) { idleFor = 0f; hold = 0f; breakName = "" }
+        hold -= dt; mmT -= dt; mmSince += dt
+        val base = db ?: return
 
-        // meia-volta ao inverter o analógico correndo
-        if (moving && !lock && !crouchHeld && abs(M.angDiff(moveYaw, f.yaw)) > 2.45f &&
-            (before > 2.8f || trans == Tr.STOP && !transName.startsWith("GS_Walk"))) {
-            val g = if (before > 4.6f || transName.startsWith("GS_Sprint")) "Sprint" else "Run"
-            val side = if (M.angDiff(moveYaw, f.yaw) > 0f) "L" else "R"
-            val n = "GS_${g}_Turn_${side}_180_${foot()}"
-            val info = gs[n]
-            if (info != null && info.turned > info.brake && startTrans(Tr.TURN, n, info.brake, info.turned - info.brake, 1.4f, 0.12f)) return
+        // perto de inimigo e parado: postura de luta
+        if (still && !crouch && (near || lock) && !turnInPlace && hold <= 0f) {
+            idleFor = 0f; breakName = ""; swapLoco(a, idleName(a), 1f); if (lock) f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 10f); return
         }
-
-        a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 20f else 18f))
-        var yawTo = moveYaw
-        var strafe: String? = null
-        if (lock) {
-            yawTo = faceYaw(P, lockT!!)
-            if (moving) strafe = dirFor(M.angDiff(moveYaw, yawTo), a.locoClip)
-        }
-
-        // saída: arranque a partir de parado
-        if (started && !lock && !crouchHeld && before < 0.6f) {
-            f.yaw = moveYaw
-            val n = "GS_${gait(target)}_Start_F_${foot()}"
-            val info = gs[n]
-            if (info != null) startTrans(Tr.START, n, info.go + 0.1f, 0.7f, 1.5f, 0.1f)
-        }
-        // freada ao soltar o analógico
-        if (!moving && before > 1.2f && trans == Tr.NONE && !lock && !crouchHeld) {
-            val n = "GS_${gait(before)}_Stop_F_${foot()}"
-            val info = gs[n]
-            if (info != null && startTrans(Tr.STOP, n, info.brake, 1.0f, 1.25f, 0.12f)) a.spd = 0f
-        }
-
-        when (trans) {
-            Tr.START -> if (moving && !lock && !crouchHeld && f.time < transEnd && abs(M.angDiff(moveYaw, f.yaw)) < 1.6f) {
-                f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 14f); a.st = St.LOCO; return
+        val inDb = f.track != null && base.entry(f.name, f.time) >= 0
+        val ending = f.track != null && !f.loop && f.remaining < 0.2f
+        if (still && !turnInPlace) {
+            idleFor += dt
+            val idle = if (crouch) "GS_Crouch_Idle_Loop" else "GS_Stand_Idle_Loop"
+            if (breakName.isNotEmpty() && f.name == breakName && !f.done && !crouch) return
+            // gestos de quem está parado
+            if (idleFor > nextBreak) {
+                idleFor = 0f; nextBreak = 6f + rnd.nextFloat() * 6f
+                val pre = if (crouch) "GS_Crouch_Idle_Break_" else "GS_Stand_Idle_Break_"
+                val list = gs.keys.filter { it.startsWith(pre) }.sorted()
+                if (list.isNotEmpty()) { breakName = list[rnd.nextInt(list.size)]; playGs(breakName, 0.35f); return }
             }
-            Tr.STOP, Tr.LAND -> if (!moving && !crouchHeld && f.time < transEnd) { a.spd = 0f; a.st = St.LOCO; return }
-            Tr.BREAK -> if (!moving && !crouchHeld && !near && !lock && !f.done) { a.st = St.LOCO; return }
-            else -> {}
-        }
-        trans = Tr.NONE
-
-        if (moving) { f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt }
-        if (lock) {
-            // o corpo fica virado pro alvo e as passadas acompanham a direção
-            f.yaw += M.angDiff(yawTo, f.yaw) * min(1f, dt * 12f)
-        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 14f)
-
-        if (crouchHeld) {
-            a.st = St.CROUCH
-            if (a.spd > 0.3f) loopFor(a, "GS_Crouch_Loop_${strafe ?: "F"}", a.spd) else swapLoco(a, "GS_Crouch_Idle_Loop", 1f)
-            return
-        }
-        a.st = St.LOCO
-        if (a.spd < 0.25f) {
-            if (near || lock) { swapLoco(a, idleName(a), 1f); nextBreak = t + 8f; return }
-            if (a.locoClip != "GS_Stand_Idle_Loop") nextBreak = t + 7f + rnd.nextFloat() * 6f
-            else if (t > nextBreak) {
-                nextBreak = t + 14f
-                val n = "GS_Stand_Idle_Break_v0${1 + rnd.nextInt(6)}"
-                if (startTrans(Tr.BREAK, n, 0f, 60f, 1f, 0.35f, rm = false)) return
+            val crouchNow = f.name.contains("Crouch")
+            // deixa a freada terminar; depois fica no ciclo de parado
+            if (!inDb || ending || crouchNow != crouch || idleFor > 1.4f) {
+                if (f.name != idle) playGs(idle, 0.35f, loop = true)
+                return
             }
-            swapLoco(a, "GS_Stand_Idle_Loop", 1f)
-        } else if (strafe != null) loopFor(a, "GS_${if (a.spd < 2.3f) "Walk" else "Run"}_Loop_$strafe", a.spd)
-        else loopFor(a, "GS_${gait(a.spd)}_Loop_F", a.spd)
+        }
+        // giro do corpo: o que a animação gira + correção na direção pedida
+        if (f.track != null) f.yaw += f.rootTurn
+        if (moving || lock) f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * (if (lock) 8f else 3.5f))
+        // velocidade de reprodução acompanha a velocidade real (menos pé escorregando)
+        val tr = f.track
+        if (tr != null && f.name != breakName) {
+            tr.at(f.time, trk0); tr.at(f.time + 0.1f, trk)
+            val av = hypot(trk[0] - trk0[0], trk[2] - trk0[2]) * 10f
+            f.speed = if (av > 0.5f && a.spd > 0.5f) M.clamp(a.spd / av, 0.8f, 1.3f) else 1f
+        }
+        // seguindo reto na mesma velocidade, fica nos ciclos; as outras animações entram quando o comando muda
+        if (!moving || abs(M.angDiff(moveYaw, steadyYaw)) > 0.2f || abs(target - steadySpd) > 0.4f || abs(M.angDiff(face, f.yaw)) > 0.3f) {
+            steadyT = 0f; steadyYaw = moveYaw; steadySpd = target
+        } else steadyT += dt
+        val steady = steadyT > 0.9f
+        if (steady && inDb && f.loop && !ending) return
+        if (mmT > 0f && !ending && inDb) return
+        mmT = 0.1f
+        // trajetória pedida, vista pelo personagem
+        val c = cos(f.yaw); val s = sin(f.yaw)
+        for (i in 0 until 3) {
+            val h = (i + 1) / 3f
+            val q = (1f - exp(-kv * h)) / kv
+            val px = wx * h + (svx - wx) * q; val pz = wz * h + (svz - wz) * q
+            traj[i * 2] = c * px - s * pz; traj[i * 2 + 1] = s * px + c * pz
+            val d = M.angDiff(face, f.yaw) * (1f - exp(-5f * h))
+            traj[6 + i * 2] = sin(d); traj[7 + i * 2] = cos(d)
+        }
+        base.setTrajectory(query, traj)
+        val cur = if (inDb) base.entry(f.name, f.time) else -1
+        val usePose = cur >= 0
+        if (usePose) base.pose(cur, query)
+        if (!base.search(query, crouch, usePose, t, steady)) return
+        val b = base.best
+        val stanceChanged = cur >= 0 && base.isCrouch(cur) != crouch
+        if (cur >= 0 && !ending && !stanceChanged && !(steady && !f.loop)) {
+            if (b.name == f.name && abs(b.time - f.time) < 0.35f) return
+            val keep = base.cost(query, cur, true)
+            // só troca quando vale a pena
+            if (b.cost > keep * 0.78f - 0.15f || (mmSince < 0.2f && !changed)) return
+        }
+        val bt = base.tracks[b.name] ?: return
+        playGs(b.name, if (stanceChanged) 0.3f else 0.22f, loop = bt.loop, at = b.time)
+        P.locoClip = b.name; used.add(b.name); base.played(b.name, t); mmSince = 0f
     }
-    /** direção da passada (8 lados) em relação para onde o corpo olha; com folga para não ficar alternando */
-    private val DIRS = arrayOf("F", "FL", "LL", "BL", "B", "BR", "RR", "FR")
-    private fun dirFor(rel: Float, current: String): String {
-        val step = PI.toFloat() / 4
-        val cur = DIRS.indexOf(current.substringAfter("_Loop_", ""))
-        if (cur >= 0 && abs(M.angDiff(rel, cur * step)) < step * 0.7f) return DIRS[cur]
-        return DIRS[((Math.round(rel / step) % 8) + 8) % 8]
+
+    // cabeça e tronco acompanham a direção da câmera
+    private var lookX = 0f; private var lookY = 0f
+    private fun lookAtCamera(dt: Float) {
+        val f = P.f
+        val free = P.st == St.LOCO || P.st == St.CROUCH || P.st == St.AIR
+        val rel = M.angDiff(camFwd(), f.yaw) * 180f / PI.toFloat()
+        // de frente para a câmera não dá pra virar tanto: volta a olhar para a frente
+        val back = M.clamp((165f - abs(rel)) / 30f, 0f, 1f)
+        val tx = M.clamp(-rel, -110f, 110f) * back
+        val up = 0.24f - camPitch
+        val ty = M.clamp(up * (if (up > 0f) 190f else 100f), -50f, 45f) * back
+        val k = min(1f, dt * 6f)
+        lookX += (tx - lookX) * k; lookY += (ty - lookY) * k
+        val airRoll = f.name.contains("Roll")
+        f.aimW += ((if (free && !airRoll) 1f else 0f) - f.aimW) * min(1f, dt * 5f)
+        f.aimCrouch = if (P.st == St.CROUCH) 1f else 0f
+        f.aimX = lookX; f.aimY = lookY
     }
     /** clipe de passada do inimigo em postura de luta + quanto girar o corpo para o pé acompanhar */
     private fun strafeFor(rel: Float): Pair<String, Float> {
@@ -923,6 +1123,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // DIRETOR (estilo Arkham): poucos atacam por vez, sempre na batida, com aviso
     private fun director() {
         if (pair != null || P.st == St.DOWN || waveClearT > 0f || playerDownT > 0f || mode == 1) return
+        if (P.st == St.AIR || P.st == St.TRAV || P.f.y > 0.3f) { nextAtk = max(nextAtk, t + BEAT); return }
         if (t < nextAtk) return
         val attacking = enemies.count { it.active && (it.telegraphing || it.st == St.ATTACK || it.charge) }
         val maxAtk = if (wave >= 4) 2 else 1
@@ -1053,8 +1254,39 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     // =====================================================================
+    private val pushed = FloatArray(2)
     private fun actorTick(a: Actor, dt: Float) {
         a.f.x += a.f.vx * dt; a.f.z += a.f.vz * dt; val k = exp(-dt * 6f); a.f.vx *= k; a.f.vz *= k
+        if (a.st != St.PAIR && a.st != St.TRAV) {
+            val wall = Arena.push(a.f.x, a.f.y, a.f.z, pushed)
+            // inimigo barrado por uma caixa: contorna pela ponta mais próxima (quina deste lado, depois a do outro)
+            if (!a.isPlayer && a.st == St.LOCO) {
+                if (wall != null && t >= a.detourUntil) {
+                    val m = 0.75f
+                    val alongZ = abs(pushed[0] - a.f.x) > abs(pushed[1] - a.f.z)
+                    if (alongZ) {
+                        val z = if (a.f.z > (wall.z0 + wall.z1) / 2f) wall.z1 + m else wall.z0 - m
+                        val near = if (a.f.x < (wall.x0 + wall.x1) / 2f) wall.x0 - m else wall.x1 + m
+                        val far = if (near < wall.x0) wall.x1 + m else wall.x0 - m
+                        a.way = floatArrayOf(near, z, far, z)
+                    } else {
+                        val x = if (a.f.x > (wall.x0 + wall.x1) / 2f) wall.x1 + m else wall.x0 - m
+                        val near = if (a.f.z < (wall.z0 + wall.z1) / 2f) wall.z0 - m else wall.z1 + m
+                        val far = if (near < wall.z0) wall.z1 + m else wall.z0 - m
+                        a.way = floatArrayOf(x, near, x, far)
+                    }
+                    a.wayI = 0; a.detourUntil = t + 4f
+                }
+                if (t < a.detourUntil) {
+                    val dx = a.way[a.wayI] - pushed[0]; val dz = a.way[a.wayI + 1] - pushed[1]; val d = hypot(dx, dz)
+                    if (d < 0.25f) { if (a.wayI == 0) a.wayI = 2 else a.detourUntil = 0f }
+                    else { val v = 4.2f * dt / d; pushed[0] += dx * v; pushed[1] += dz * v }
+                }
+            }
+            a.f.x = pushed[0]; a.f.z = pushed[1]
+            // fora da movimentação (golpe, esquiva, dano) o corpo assenta no chão que houver embaixo
+            if (a.st != St.AIR && a.st != St.LOCO && a.st != St.CROUCH) a.f.y = max(Arena.ground(a.f.x, a.f.z, a.f.y), a.f.y - dt * 5f)
+        }
         when (a.st) {
             St.ATTACK -> if (a.ect == null) attackTick(a, dt)
             St.HURT, St.BLOCK -> if (t >= a.until && !a.holdBlock) neutral(a)
@@ -1209,7 +1441,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         else if (n > 0) { tx += (cx / n - P.f.x) * 0.25f; tz += (cz / n - P.f.z) * 0.25f }
         val follow = if (camSnap) 1f else min(1f, dt * 9f); camSnap = false
         piv[0] += (tx - piv[0]) * follow; piv[2] += (tz - piv[2]) * follow
-        piv[1] += ((if (pe != null) 1.0f else 1.15f) - piv[1]) * follow
+        piv[1] += ((if (pe != null) 1.0f else 1.15f) + P.f.y - piv[1]) * follow
         if (!dragging) {
             val lk = lockTarget()
             val threat = enemies.filter { it.active && it.telegraphing }.minByOrNull { strikeAt(it) }
