@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
             "restart" -> { renderer.action("restart"); setPaused(false) }
             "dance" -> { renderer.action("dance"); setPaused(false) }
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+            "fight", "train", "train2", "viewer" -> { renderer.action(a); setPaused(false) }
+            else -> if (a.startsWith("v:")) renderer.action(a)
         }
     }
 

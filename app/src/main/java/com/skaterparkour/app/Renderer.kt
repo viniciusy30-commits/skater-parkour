@@ -94,7 +94,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); else -> {} } }
+        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }

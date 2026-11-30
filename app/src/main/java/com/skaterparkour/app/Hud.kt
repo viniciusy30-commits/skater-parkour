@@ -31,6 +31,8 @@ class HudState {
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
     @Volatile var paused = false; @Volatile var title = ""
     @Volatile var grade = ""
+    @Volatile var viewer = false; @Volatile var training = false
+    @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
@@ -79,6 +81,12 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (hud.paused) { menuRects.firstOrNull { it.first.contains(x, y) }?.let { onMenu(it.second) }; return true }
+                if (hud.viewer) {
+                    val v = vRects.firstOrNull { it.first.contains(x, y) }
+                    if (v != null) { onMenu(v.second); return true }
+                    if (camId < 0) { camId = id; camLX = x; camLY = y }
+                    return true
+                }
                 val b = hitBtn(x, y)
                 if (b != null) {
                     if (b == Btn.PAUSA) { onMenu("pause"); return true }
@@ -126,6 +134,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textSize = 3.2f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(hud.loadMsg, w / 2, h / 2 + 5 * u, tp)
             return
         }
+        if (hud.viewer) { drawViewer(c, w, h, u); if (hud.paused) drawMenu(c, w, h, u); return }
         // clarão de impacto
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
         if (fa > 0f) { p.color = Color.argb((fa * 255).toInt().coerceIn(0, 255), 255, 255, 255); c.drawRect(0f, 0f, w, h, p) }
@@ -135,7 +144,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         tp.textSize = 2.6f * u; tp.color = Color.WHITE; tp.textAlign = Paint.Align.LEFT
         c.drawText("NEON DRIFT", 4 * u, 3.2f * u, tp); tp.textAlign = Paint.Align.RIGHT
         c.drawText(hud.targetName, w - 14 * u, 3.2f * u, tp); tp.textAlign = Paint.Align.CENTER
-        tp.textSize = 4.2f * u; c.drawText("ONDA ${hud.wave}", w / 2 - 5 * u, 6.5f * u, tp)
+        tp.textSize = 4.2f * u; c.drawText(if (hud.training) "TREINO" else "ONDA ${hud.wave}", w / 2 - 5 * u, 6.5f * u, tp)
         tp.textSize = 2.4f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(if (hud.left == 1) "1 inimigo" else "${hud.left} inimigos", w / 2 - 5 * u, 9.6f * u, tp); tp.color = Color.WHITE
         // groove
         val gw = w * 0.36f
@@ -192,13 +201,40 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         if (right) c.drawRoundRect(x + bw - fw, y, x + bw, y + bh, bh / 2, bh / 2, p) else c.drawRoundRect(x, y, x + fw, y + bh, bh / 2, bh / 2, p)
     }
 
+    private val vRects = ArrayList<Pair<RectF, String>>()
+    private fun vBtn(c: Canvas, r: RectF, label: String, act: String, u: Float) {
+        p.color = 0x902a1450.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 0.4f * u; p.color = 0xff2de2ff.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p); p.style = Paint.Style.FILL
+        tp.textSize = 3.4f * u; tp.color = Color.WHITE; c.drawText(label, r.centerX(), r.centerY() + 1.2f * u, tp)
+        vRects.add(r to act)
+    }
+    private fun drawViewer(c: Canvas, w: Float, h: Float, u: Float) {
+        vRects.clear()
+        tp.textAlign = Paint.Align.CENTER
+        tp.textSize = 3f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText("VISUALIZADOR  •  arraste para girar a câmera", w / 2, 4.5f * u, tp)
+        // categoria
+        vBtn(c, RectF(w / 2 - 46 * u, 7 * u, w / 2 - 36 * u, 15 * u), "◀", "v:c-", u)
+        vBtn(c, RectF(w / 2 + 36 * u, 7 * u, w / 2 + 46 * u, 15 * u), "▶", "v:c+", u)
+        tp.textSize = 3.6f * u; tp.color = 0xffff3df0.toInt(); c.drawText(hud.vCat, w / 2, 12.4f * u, tp)
+        // animação
+        vBtn(c, RectF(w / 2 - 46 * u, h - 20 * u, w / 2 - 34 * u, h - 8 * u), "◀", "v:a-", u)
+        vBtn(c, RectF(w / 2 + 34 * u, h - 20 * u, w / 2 + 46 * u, h - 8 * u), "▶", "v:a+", u)
+        tp.textSize = 4f * u; tp.color = Color.WHITE; c.drawText(hud.vClip, w / 2, h - 14.5f * u, tp)
+        tp.textSize = 2.8f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText("${hud.vInfo}   ${hud.vTime}", w / 2, h - 9.5f * u, tp)
+        vBtn(c, RectF(w - 26 * u, h - 20 * u, w - 4 * u, h - 8 * u), "Vel. ${hud.vSpeed}", "v:spd", u)
+        vBtn(c, RectF(4 * u, h - 20 * u, 26 * u, h - 8 * u), "Sair", "v:exit", u)
+        vBtn(c, RectF(w - 13 * u, 3 * u, w - 3 * u, 11 * u), "II", "pause", u)
+    }
+
     private fun drawMenu(c: Canvas, w: Float, h: Float, u: Float) {
         p.color = 0xc0070510.toInt(); c.drawRect(0f, 0f, w, h, p)
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.2f, tp)
         menuRects.clear()
-        val items = listOf("Continuar" to "resume", "Dançar" to "dance", "Reiniciar luta" to "restart", "Verificar atualização" to "update")
+        val items = listOf("Continuar" to "resume", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
+            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Reiniciar" to "restart", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
-            val r = RectF(w / 2 - 30 * u, h * 0.3f + i * 13 * u, w / 2 + 30 * u, h * 0.3f + i * 13 * u + 10 * u)
+            val col = i % 2; val row = i / 2
+            val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.28f + row * 13 * u, w / 2 - 2 * u + col * 64 * u, h * 0.28f + row * 13 * u + 10 * u)
             p.color = 0x402a1450; c.drawRoundRect(r, 2 * u, 2 * u, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 0.4f * u; p.color = 0xffff3df0.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p); p.style = Paint.Style.FILL
             tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(label, r.centerX(), r.centerY() + 1.2f * u, tp)
