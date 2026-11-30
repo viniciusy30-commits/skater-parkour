@@ -155,6 +155,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     /** mãos presas numa barra atravessada no eixo X do mundo: peso (0..1), altura e z dela */
     var gripW = 0f; var gripY = 0f; var gripZ = 0f
     private val GRIP_R = 0.045f
+    /** beirada: mãos apoiadas em cima da quina, dedos esticados para dentro (gripIn = sentido em Z) */
+    var gripFlat = false; var gripIn = 1f; var gripRest = 0f
     private val grip = FloatArray(3); private val goal = FloatArray(3); private val p0 = FloatArray(3); private val p1 = FloatArray(3)
     private val SIDES = arrayOf("Left", "Right")
     private val FINGERS = arrayOf("Index", "Middle", "Ring", "Pinky")
@@ -186,7 +188,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val len = sqrt((p1[0] - p0[0]) * (p1[0] - p0[0]) + (p1[1] - p0[1]) * (p1[1] - p0[1]))
             val ang = atan2(p0[0], p0[1]) + turn * 2f * asin(min(1f, len / (2f * WRAP_R)))
             val want = atan2(sin(ang) * WRAP_R - p0[0], cos(ang) * WRAP_R - p0[1])
-            var d = want - atan2(p1[0] - p0[0], p1[1] - p0[1])
+            var d = (if (gripFlat) (if (gripIn > 0f) -0.12f else PI.toFloat() + 0.12f) else want) - atan2(p1[0] - p0[0], p1[1] - p0[1])
             d = atan2(sin(d), cos(d))
             skel.local(a, q0); skel.rotate(a, q0, c, 0f, s, -d * w)
         }
@@ -201,6 +203,13 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             fun target(side: String, o: FloatArray) {
                 skel.local(md.node(side + "HandMiddle1"), grip)
                 // os nós dos dedos ficam do lado de fora da barra, com a palma encostada nela
+                if (gripFlat) {
+                    // a mão só sai da quina quando a própria animação a levanta
+                    val up = max(0f, grip[1] + y - gripRest) * 0.35f
+                    val ex = s * grip[2] + c * grip[0]; val ez = gripZ - z
+                    o[0] = c * ex - s * ez; o[1] = gripY - y + up; o[2] = s * ex + c * ez
+                    return
+                }
                 palm(side, pn)
                 val pz = -s * pn[0] + c * pn[2]; val l = sqrt(pn[1] * pn[1] + pz * pz).coerceAtLeast(0.2f)
                 val dx = s * grip[2] + c * grip[0]; val dz = gripZ - pz / l * GRIP_R - z
@@ -215,6 +224,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 val d = dist(p0, goal)
                 if (d > len) { val k = (1f - len / d) * 0.5f * gripW; mx += (goal[0] - p0[0]) * k; my += (goal[1] - p0[1]) * k; mz += (goal[2] - p0[2]) * k }
             }
+            if (gripFlat) mz = minOf(mz, 0f)   // na beirada o corpo nunca é puxado para dentro da parede
             skel.shift(mx, my, mz)
             for (side in SIDES) { target(side, goal); skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), md.node(side + "HandMiddle1"), goal[0], goal[1], goal[2], gripW) }
             for (side in SIDES) curl(side, gripW)

@@ -47,6 +47,10 @@ class Course {
         spot("BARRAS DE BALANÇO", "corra para a barra e toque PULAR um pouco antes", -38f, 6f)
         for (i in 0 until 3) bar(-38f, 17f + i * 12f)
 
+        // beirada
+        spot("BEIRADA", "PULAR no paredão para se pendurar  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
+        block(-52f, 14f, 9f, 5f, 3.0f)
+
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)
         for (i in 0 until 5) rail(-24f, 15f + i * 7f)
