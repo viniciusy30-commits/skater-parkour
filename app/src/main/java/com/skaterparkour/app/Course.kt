@@ -5,6 +5,9 @@ import kotlin.math.*
 /** Ponto de partida de uma área da pista (para os botões de ir à próxima/anterior). */
 class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z: Float, val yaw: Float = 0f)
 
+/** Barra de balanço, atravessada no eixo X. */
+class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.0f } }
+
 /**
  * A Pista de Parkour: grande e sem inimigos. Usa só as medidas para as quais o parkour do jogo foi feito:
  * [L] (saltar por cima ou subir) e [H] (escalar), sempre em degraus de L ou de H.
@@ -14,12 +17,20 @@ class Course {
     val boxes = ArrayList<Box>()
     val spots = ArrayList<Spot>()
     var spot = 0
+    val bars = ArrayList<Bar>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
 
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
     private fun rail(x: Float, z: Float, w: Float = 4f, h: Float = L) = block(x, z, w, 0.3f, h, 3)
+    /** barra na altura da pegada, com um poste de cada lado */
+    private fun bar(x: Float, z: Float, half: Float = 2f) {
+        bars.add(Bar(x, z, half))
+        val y = Bar.HEIGHT
+        boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
+        for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
+    }
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
 
     fun trackSpot(x: Float, z: Float) {
@@ -31,6 +42,10 @@ class Course {
 
     init {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
+
+        // barras
+        spot("BARRAS DE BALANÇO", "corra para a barra e toque PULAR um pouco antes", -38f, 6f)
+        for (i in 0 until 3) bar(-38f, 17f + i * 12f)
 
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)

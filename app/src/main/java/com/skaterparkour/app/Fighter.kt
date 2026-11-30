@@ -152,8 +152,73 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         hasPose = true
     }
 
+    /** mãos presas numa barra atravessada no eixo X do mundo: peso (0..1), altura e z dela */
+    var gripW = 0f; var gripY = 0f; var gripZ = 0f
+    private val GRIP_R = 0.045f
+    private val grip = FloatArray(3); private val goal = FloatArray(3); private val p0 = FloatArray(3); private val p1 = FloatArray(3)
+    private val SIDES = arrayOf("Left", "Right")
+    private val FINGERS = arrayOf("Index", "Middle", "Ring", "Pinky")
+    private val WRAP_R = 0.042f
+    private val pn = FloatArray(3); private val q0 = FloatArray(3); private val q1 = FloatArray(3)
+    /** direção para onde a palma aponta (espaço do personagem) */
+    private fun palm(side: String, o: FloatArray) {
+        skel.local(md.node(side + "Hand"), p0); skel.local(md.node(side + "HandMiddle1"), p1)
+        skel.local(md.node(side + "HandIndex1"), q0); skel.local(md.node(side + "HandPinky1"), q1)
+        val fx = p1[0] - p0[0]; val fy = p1[1] - p0[1]; val fz = p1[2] - p0[2]
+        val ax = q0[0] - q1[0]; val ay = q0[1] - q1[1]; val az = q0[2] - q1[2]
+        val s = if (side == "Left") 1f else -1f
+        o[0] = s * (fy * az - fz * ay); o[1] = s * (fz * ax - fx * az); o[2] = s * (fx * ay - fy * ax)
+        val l = sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]); if (l > 1e-7f) { o[0] /= l; o[1] /= l; o[2] /= l }
+    }
+    /** fecha os dedos em volta da barra: cada falange é girada para acompanhar o contorno dela */
+    private fun curl(side: String, w: Float) {
+        val c = cos(yaw); val s = sin(yaw)   // no espaço do personagem a barra corre em (c, 0, s)
+        val cy = gripY - y; val cz = gripZ - z
+        // posição de um nó vista de lado: altura e profundidade em relação ao centro da barra
+        fun flat(nd: Int, o: FloatArray) { skel.local(nd, q0); o[0] = q0[1] - cy; o[1] = -s * q0[0] + c * q0[2] - cz }
+        val hand = md.node(side + "Hand"); val knuckle = md.node(side + "HandMiddle1")
+        flat(knuckle, p0); flat(hand, p1)
+        // sentido em que a mão passa por cima da barra
+        val turn = if (p0[1] * (p0[0] - p1[0]) - p0[0] * (p0[1] - p1[1]) >= 0f) 1f else -1f
+        for (finger in FINGERS) for (j in 1..3) {
+            val a = md.node(side + "Hand" + finger + j); val b = md.node(side + "Hand" + finger + (j + 1)); if (a < 0 || b < 0) continue
+            flat(a, p0); flat(b, p1)
+            val len = sqrt((p1[0] - p0[0]) * (p1[0] - p0[0]) + (p1[1] - p0[1]) * (p1[1] - p0[1]))
+            val ang = atan2(p0[0], p0[1]) + turn * 2f * asin(min(1f, len / (2f * WRAP_R)))
+            val want = atan2(sin(ang) * WRAP_R - p0[0], cos(ang) * WRAP_R - p0[1])
+            var d = want - atan2(p1[0] - p0[0], p1[1] - p0[1])
+            d = atan2(sin(d), cos(d))
+            skel.local(a, q0); skel.rotate(a, q0, c, 0f, s, -d * w)
+        }
+    }
+    private fun dist(a: FloatArray, b: FloatArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
+
     fun pose() {
         skel.fk(layers(out))
+        if (gripW > 0f) {
+            val c = cos(yaw); val s = sin(yaw)
+            // alvo de cada mão no espaço do personagem, mantendo-a no mesmo ponto ao longo da barra
+            fun target(side: String, o: FloatArray) {
+                skel.local(md.node(side + "HandMiddle1"), grip)
+                // os nós dos dedos ficam do lado de fora da barra, com a palma encostada nela
+                palm(side, pn)
+                val pz = -s * pn[0] + c * pn[2]; val l = sqrt(pn[1] * pn[1] + pz * pz).coerceAtLeast(0.2f)
+                val dx = s * grip[2] + c * grip[0]; val dz = gripZ - pz / l * GRIP_R - z
+                o[0] = c * dx - s * dz; o[1] = gripY - pn[1] / l * GRIP_R - y; o[2] = s * dx + c * dz
+            }
+            // braço esticado que não alcança: o corpo inteiro chega mais perto da barra
+            var mx = 0f; var my = 0f; var mz = 0f
+            for (side in SIDES) {
+                target(side, goal)
+                skel.local(md.node(side + "Arm"), p0); skel.local(md.node(side + "ForeArm"), p1); skel.local(md.node(side + "HandMiddle1"), grip)
+                val len = dist(p0, p1) + dist(p1, grip) - 0.006f
+                val d = dist(p0, goal)
+                if (d > len) { val k = (1f - len / d) * 0.5f * gripW; mx += (goal[0] - p0[0]) * k; my += (goal[1] - p0[1]) * k; mz += (goal[2] - p0[2]) * k }
+            }
+            skel.shift(mx, my, mz)
+            for (side in SIDES) { target(side, goal); skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), md.node(side + "HandMiddle1"), goal[0], goal[1], goal[2], gripW) }
+            for (side in SIDES) curl(side, gripW)
+        }
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
         model[0] = c; model[1] = 0f; model[2] = -s; model[3] = 0f

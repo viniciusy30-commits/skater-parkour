@@ -71,6 +71,49 @@ class Skel(val md: ModelData, val anims: AnimSet) {
         }
     }
 
+    /**
+     * IK de dois ossos sobre world[]: dobra o cotovelo e gira o ombro até a ponta (end) chegar ao alvo,
+     * levando junto todos os nós abaixo (mão e dedos mantêm a forma).
+     */
+    fun reach(root: Int, mid: Int, end: Int, tx: Float, ty: Float, tz: Float, w: Float) {
+        val s = FloatArray(3); val e = FloatArray(3); val h = FloatArray(3); local(root, s); local(mid, e); local(end, h)
+        val gx = h[0] + (tx - h[0]) * w; val gy = h[1] + (ty - h[1]) * w; val gz = h[2] + (tz - h[2]) * w
+        val ux = s[0] - e[0]; val uy = s[1] - e[1]; val uz = s[2] - e[2]
+        val vx = h[0] - e[0]; val vy = h[1] - e[1]; val vz = h[2] - e[2]
+        val a = sqrt(ux * ux + uy * uy + uz * uz); val b = sqrt(vx * vx + vy * vy + vz * vz)
+        if (a < 1e-4f || b < 1e-4f) return
+        val d = M.clamp(sqrt((gx - s[0]).pow(2) + (gy - s[1]).pow(2) + (gz - s[2]).pow(2)), abs(a - b) + 0.002f, a + b - 0.002f)
+        val now = acos(M.clamp((ux * vx + uy * vy + uz * vz) / (a * b), -1f, 1f))
+        val want = acos(M.clamp((a * a + b * b - d * d) / (2f * a * b), -1f, 1f))
+        rotate(mid, e, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, want - now)
+        local(end, h)
+        val px = h[0] - s[0]; val py = h[1] - s[1]; val pz = h[2] - s[2]
+        val qx = gx - s[0]; val qy = gy - s[1]; val qz = gz - s[2]
+        val cx = py * qz - pz * qy; val cy = pz * qx - px * qz; val cz = px * qy - py * qx
+        rotate(root, s, cx, cy, cz, atan2(sqrt(cx * cx + cy * cy + cz * cz), px * qx + py * qy + pz * qz))
+    }
+
+    /** gira o nó e seus descendentes em torno de um ponto (eixo ax, ay, az) */
+    fun rotate(top: Int, c: FloatArray, ax: Float, ay: Float, az: Float, ang: Float) {
+        val l = sqrt(ax * ax + ay * ay + az * az); if (l < 1e-7f || abs(ang) < 1e-5f) return
+        val x = ax / l; val y = ay / l; val z = az / l; val co = cos(ang); val si = sin(ang)
+        for (n in md.order) {
+            var p = n; while (p >= 0 && p != top) p = md.parent[p]
+            if (p < 0) continue
+            for (col in 0 until 4) {
+                val o = n * 16 + col * 4; val k = if (col == 3) 1f else 0f
+                val vx = world[o] - c[0] * k; val vy = world[o + 1] - c[1] * k; val vz = world[o + 2] - c[2] * k
+                val dot = (x * vx + y * vy + z * vz) * (1f - co)
+                world[o] = vx * co + (y * vz - z * vy) * si + x * dot + c[0] * k
+                world[o + 1] = vy * co + (z * vx - x * vz) * si + y * dot + c[1] * k
+                world[o + 2] = vz * co + (x * vy - y * vx) * si + z * dot + c[2] * k
+            }
+        }
+    }
+
+    /** desloca o corpo inteiro */
+    fun shift(x: Float, y: Float, z: Float) { for (n in md.order) { world[n * 16 + 12] += x; world[n * 16 + 13] += y; world[n * 16 + 14] += z } }
+
     fun skin() {
         val j = md.joints
         for (k in j.indices) M.mul(world, j[k] * 16, md.ibm, k * 16, jointMats, k * 16)
