@@ -174,7 +174,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         when (b) {
             Btn.SOCO, Btn.CHUTE -> {
                 if (b == Btn.SOCO && E.st == St.STUN && pair == null && dist(P, E) < 3.5f) { startPair(finishers[rnd.nextInt(finishers.size)]); return }
-                if (!canAct(P)) { if (queued.size < 2) queued.addLast(b to t); return }
+                if (!canAct(P)) { if (queued.isEmpty()) queued.addLast(b to t); return }
                 playerAttack(if (b == Btn.SOCO) 'S' else 'C')
             }
             Btn.DEFESA -> defend()
@@ -254,7 +254,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             else -> dE < 3.2f
         }
         if (!P.magnet && sm > 0.4f) P.f.yaw = stickYaw
-        startAttack(P, E, mv, grade, maxSp = if (P.finisherHit) 1.3f else 1.55f, immediate = true)
+        startAttack(P, E, mv, grade, maxSp = if (P.finisherHit) 1.0f else 1.15f, immediate = true)
         // o robô às vezes defende/esquiva
         if (E.st == St.LOCO && !mv.heavy && rnd.nextFloat() < 0.18f) enemyDefend(mv)
     }
@@ -262,17 +262,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun startAttack(a: Actor, target: Actor, mv: Move, grade: Int, maxSp: Float, impactAt: Float = -1f, immediate: Boolean = false) {
         val h0 = mv.hits[0].t
         val sp = if (immediate) maxSp else if (impactAt > 0) 1f else M.clamp(h0 / max(0.05f, beatCeil(t + max(0.14f, h0 / maxSp)) - t), if (mv.heavy) 1f else 0.85f, maxSp)
-        val skip = if (immediate) max(0f, h0 - (if (mv.heavy) 0.26f else 0.17f)) else 0f
+        val skip = if (immediate) max(0f, h0 - (if (P.finisherHit) 0.32f else 0.24f)) else 0f
         val imp = if (impactAt > 0) impactAt else t + (h0 - skip) / sp
         val wasAttacking = a.st == St.ATTACK
         a.move = mv; a.hitIdx = 0; a.sp = sp; a.grade = grade; a.lastMove = mv.name
         a.t0 = imp - h0 / sp; a.impact0 = imp
         a.until = a.t0 + mv.dur / sp
-        a.cancelAt = a.t0 + (mv.hits.last().t + 0.1f) / sp
-        if (immediate) a.until = min(a.until, a.cancelAt + 0.38f)
+        a.cancelAt = a.t0 + (mv.hits.last().t + 0.22f) / sp
+        if (immediate) a.until = min(a.until, a.cancelAt + 0.45f)
         a.set(St.ATTACK, t)
         // transição suave: 0.12 s (0.16 s quando emenda golpe em golpe), nunca um corte seco
-        if (a.t0 <= t + 0.01f) a.f.play(mv.name, if (wasAttacking) 0.1f else 0.08f, speed = sp, at = max(0f, (t - a.t0) * sp))
+        if (a.t0 <= t + 0.01f) a.f.play(mv.name, if (wasAttacking) 0.15f else 0.1f, speed = sp, at = max(0f, (t - a.t0) * sp))
         if (mv.heavy) audio.whoosh()
     }
 
@@ -289,7 +289,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val left = max(hitAt - t, 0f); val w = if (left <= dt) 1f else M.clamp(dt / left, 0f, 1f)
             a.f.yaw += M.angDiff(face, a.f.yaw) * min(1f, w * 2f)
             val reach = max(h.reach + 0.18f, 0.6f)
-            if (d < 3.2f) { val mvd = (d - reach) * w; val cap = 11f * dt; val m = M.clamp(mvd, -cap, cap); a.f.x += dx / d * m; a.f.z += dz / d * m }
+            if (d < 3.2f) { val mvd = (d - reach) * w; val cap = 5.5f * dt; val m = M.clamp(mvd, -cap, cap); a.f.x += dx / d * m; a.f.z += dz / d * m }
             if (t >= hitAt - 1e-4f) { impact(a, target, mv, h); a.hitIdx++ }
         }
         if (a.isPlayer && t >= a.cancelAt && hypot(input.stickX, input.stickY) > 0.5f) { neutral(a, 0.15f); return }
