@@ -770,7 +770,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val rel = M.angDiff(stickYaw(), P.f.yaw)
             airDir = if (abs(rel) < 0.8f) "F" else if (abs(rel) > 2.35f) "B" else if (rel > 0) "LL" else "RL"
         }
+        // parado (ou acabando de empurrar o analógico) o pulo para trás/lados é o "pulo parado"
+        if (airDir != "F" && (P.spd < 0.5f || t - moveSince < 0.35f)) {
+            airKind = "Stand"
+            val a = stickYaw(); svx = sin(a) * 1.8f; svz = cos(a) * 1.8f; P.spd = 1.8f
+        }
         val ft = foot()
+        // pulo na direção de uma caixa mais alta do outro lado de um vão: impulso suficiente para chegar nela
+        val high = if (airDir == "F") higherAcross() else null
+        if (high != null) {
+            P.f.yaw = atan2(high.nx, high.nz)
+            val need = M.clamp((high.dist - 0.35f) / 0.55f, 1.5f, 5.5f)
+            val v = max(hypot(svx, svz), need); svx = sin(P.f.yaw) * v; svz = cos(P.f.yaw) * v; P.spd = v
+        }
         // correndo em cima de uma caixa na direção de um vão: salto entre plataformas ou salto do penhasco
         val longKind = if (airDir == "F" && P.spd > 2.5f) gapAhead() else null
         val n = (if (longKind != null) firstOf("GS_Jump_F_Start_${longKind}_$ft") else null)
@@ -785,6 +797,42 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         playGs(n, 0.08f, speed = 1.15f, at = max(0f, takeoffT - 0.1f))
         audio.whoosh()
     }
+
+    /** há um vão (chão mais baixo) entre o jogador e a beirada? */
+    private fun gapBefore(l: Ledge): Boolean {
+        val f = P.f; var d = 0.2f
+        while (d < l.dist - 0.1f) {
+            val k = d / max(0.01f, l.dist)
+            if (Arena.ground(M.lerp(f.x, l.ex, k), M.lerp(f.z, l.ez, k), f.y) < f.y - 0.4f) return true
+            d += 0.2f
+        }
+        return false
+    }
+    private fun higherAcross(): Ledge? {
+        val f = P.f
+        if (f.y < 0.5f) return null
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        return Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), 3.2f, 0.5f, 1.7f)?.takeIf { gapBefore(it) }
+    }
+
+    /** no ar, perto de uma beirada um pouco acima: agarra e sobe */
+    private fun tryAirClimb(): Boolean {
+        val f = P.f
+        val l = Arena.ledge(f.x, f.y, f.z, sin(f.yaw), cos(f.yaw), 1.0f, 0.3f, 1.7f) ?: return false
+        if (l.box.h < 1.5f || l.depth < 0.7f) return false
+        val list = gs.keys.filter { it.startsWith("GS_Traversal_Climb_Start_2_5_stand") }.sorted()
+        if (list.isEmpty()) return false
+        val n = list[rnd.nextInt(list.size)]
+        val tr = db?.tracks?.get(n) ?: return false
+        // entra na animação no quadro em que o corpo está na mesma altura
+        val base = l.box.h - CLIMB_H
+        val want = M.clamp(f.y - base, 0.7f, 1.6f)
+        var at = 0f
+        for (i in 0 until tr.n) if (tr.data[i * 4 + 1] >= want) { at = i / 30f; break }
+        startTraversal(l, n, base, 0f, at)
+        return true
+    }
+    private val CLIMB_H = 2.14f
 
     /** olha o chão à frente: "Across" se há um vão com plataforma do outro lado, "Cliff" se é uma queda alta */
     private fun gapAhead(): String? {
@@ -824,6 +872,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (airPhase == 1) {
             vy -= 9f * dt; f.y += vy * dt; peakY = max(peakY, f.y)
             if (vy < 0.5f && tryCatch()) return
+            if (vy < 1.2f && airDir == "F" && tryAirClimb()) return
             val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
             if (vy <= 0f && f.y <= g) { land(g); return }
             if (f.name != "GS_Jump_Loop_Fall" && (f.done || vy < -4.5f)) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
@@ -887,6 +936,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val reach = when (gait) { "stand" -> 1.1f; "walk" -> 1.7f; else -> 2.9f }
         val l = Arena.ledge(f.x, f.y, f.z, sin(yawDir), cos(yawDir), reach, 0.5f, 2.35f) ?: return false
         val rise = l.box.h - f.y
+        // com um vão no meio não dá para ir "andando": pula e agarra no ar
+        if (gapBefore(l)) return false
         val type = when {
             rise > 1.6f -> "Climb_Start_2_5"
             rise > 1.15f -> return false
@@ -919,14 +970,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val CATCH_H = 2.57f
 
     /** base = altura do chão da animação no mundo; ref = altura do clipe que corresponde a ela */
-    private fun startTraversal(l: Ledge, n: String, base: Float, ref: Float) {
+    private fun startTraversal(l: Ledge, n: String, base: Float, ref: Float, from: Float = -1f) {
         val info = gs[n] ?: return
         val tr = db?.tracks?.get(n) ?: return
         val f = P.f
         val catching = ref > 0f
         // escolhe o quadro em que a animação está à mesma distância (e altura) da beirada
         var at = 0f
-        if (!catching) {
+        if (from >= 0f) at = from
+        else if (!catching) {
             for (i in 0 until tr.n) if (tr.data[i * 4 + 2] - info.edge >= -l.dist) { at = i / 30f; break }
         } else {
             var bc = 1e9f
@@ -988,6 +1040,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // =====================================================================
     // LOCOMOÇÃO DO JOGADOR por busca de movimento (usa todas as animações de andar, correr, sprint, agachar e parado)
     private var svx = 0f; private var svz = 0f
+    private var moveSince = -9f; private var wasStill = true
     private var mmT = 0f; private var mmSince = 0f; private var hold = 0f; private var idleFor = 0f; private var nextBreak = 8f
     private var breakName = ""; private var lastVX = 0f; private var lastVZ = 0f
     private var steadyT = 0f; private var steadyYaw = 0f; private var steadySpd = 0f
@@ -1001,6 +1054,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val a = P; val f = a.f
         val m = stickMag()
         var moving = m > 0.15f
+        if (!moving) wasStill = a.spd < 0.5f else if (wasStill) { wasStill = false; moveSince = t }
         val moveYaw = stickYaw()
         val crouch = input.held[Btn.AGACHAR.ordinal]
         if (a.st == St.LUNGE) { lungeTick(dt); return }
