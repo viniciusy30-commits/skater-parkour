@@ -212,6 +212,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
     var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
     var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
+    var flip = 0f                   // inclinação do corpo todo em volta do quadril (voo entre barras)
+    var pinW = 0f; var pinY = 0f; var pinZ = 0f   // quadril levado a um ponto do mundo: é ele que descreve o arco do voo
     private val probe = Pose(skel.n)
     private val pivot = FloatArray(3)
     /** meio das mãos de um clipe num instante, em relação ao root (x, altura, frente) */
@@ -234,7 +236,13 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             skel.rotate(-1, pivot, 1f, 0f, 0f, -bodyApplied)
         } else {
             bodyApplied = 0f
-            if (tilt != 0f) { skel.local(md.node("Hips"), pivot); skel.rotate(-1, pivot, 1f, 0f, 0f, -tilt) }
+            val turn = tilt + flip
+            if (turn != 0f) { skel.local(md.node("Hips"), pivot); skel.rotate(-1, pivot, 1f, 0f, 0f, -turn) }
+        }
+        if (pinW > 0f) {
+            val c = cos(yaw); val s = sin(yaw)
+            skel.local(md.node("Hips"), p0)
+            y += (pinY - (y + p0[1])) * pinW; z += (pinZ - (z - s * p0[0] + c * p0[2])) * pinW
         }
         if (anchorW > 0f) {
             val c = cos(yaw); val s = sin(yaw)

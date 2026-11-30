@@ -86,10 +86,9 @@ class Course {
         spot("ESCALADA", "PULAR nas pedras  •  analógico escala  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
         climbWall(-66f, 14f)
 
-        // correr pela parede: uma de cada lado, uma depois da outra
-        spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR salta dela  •  AGACHAR solta", -84f, 4f)
-        block(-82.9f, 15f, 0.6f, 14f, 3.6f)
-        block(-85.5f, 27f, 0.6f, 14f, 3.6f)
+        // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
+        spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado", -84f, 4f)
+        for (i in 0 until 6) block(if (i % 2 == 0) -82.35f else -85.65f, 15f + i * 6f, 0.5f, 8f, 3.6f)
 
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)
