@@ -164,9 +164,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (fever && t > feverUntil) { fever = false; groove = 0.25f; say("FIM DO FEVER", Color.rgb(176, 112, 255)) }
         if (!fever) groove = max(0f, groove - dt * 0.012f)
         if (combo > 0 && t - comboT > 3.5f) combo = 0
+        if (t < dashTrailUntil) trail()
         camera(dt)
         markers()
         publish()
+    }
+
+    private fun trail() {
+        for (b in arrayOf("Head", "Spine1", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot")) {
+            P.f.bone(b, tmpA); parts.add(Part(tmpA[0], tmpA[1], tmpA[2], 0f, 0.15f, 0f, 0.28f, 0.28f, 1f, 0.24f, 0.9f, if (b == "Spine1" || b == "Hips") 0.3f else 0.17f))
+        }
     }
 
     private fun publish() {
@@ -429,18 +436,20 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         o.f.hp = max(0f, o.f.hp - dmg)
         // brutamontes não para com golpe leve no meio do ataque (só toma dano)
         val armored = o.kind == 1 && !heavy && o.st == St.ATTACK && o.f.hp > 0f
-        val stop = if (heavy) 0.15f else 0.085f
+        val stop = if (heavy) 0.19f else 0.1f
         P.f.freeze = stop; o.f.freeze = stop + 0.03f
         if (P.st == St.ATTACK) { P.t0 += stop; P.cancelAt += stop; P.until += stop }
         if (heavy) slowUntil = t + 0.22f
         audio.hit(heavy); burst(tmpA, 1f, 0.25f, 0.85f, if (heavy) 46 else 24, if (heavy) 4.8f else 3f)
-        shake = if (heavy) 1.25f else 0.55f; fovKick = if (heavy) -5f else -1.8f; o.f.flash = if (heavy) 0.9f else 0.55f
+        shake = if (heavy) 1.6f else 0.7f; fovKick = if (heavy) -7f else -2.5f; o.f.flash = if (heavy) 1f else 0.6f
+        hud.flash = if (heavy) 0.35f else 0.12f; hud.flashAt = System.currentTimeMillis()
         combo++; comboT = t
         addGroove(floatArrayOf(0.025f, 0.045f, 0.07f)[g] + (if (heavy) 0.03f else 0f))
         if (g == 2) { audio.perfect(); say("PERFEITO!", Color.rgb(255, 210, 61)) }
         else if (combo % 10 == 0) say("$combo HITS!", Color.rgb(255, 61, 240))
         // empurrão do alvo e de quem estiver colado nele
-        val dx = o.f.x - P.f.x; val dz = o.f.z - P.f.z; val l = max(1e-3f, hypot(dx, dz)); val push = if (heavy) 5f else 0.8f
+        val dx = o.f.x - P.f.x; val dz = o.f.z - P.f.z; val l = max(1e-3f, hypot(dx, dz)); val push = if (heavy) 7.5f else 1.6f
+        P.f.vx += dx / l * (if (heavy) 1.2f else 0.6f); P.f.vz += dz / l * (if (heavy) 1.2f else 0.6f)
         o.f.vx = dx / l * push; o.f.vz = dz / l * push
         if (heavy) for (e in enemies) if (e !== o && e.targetable && hypot(e.f.x - o.f.x, e.f.z - o.f.z) < 1.8f) { e.f.vx += dx / l * 2.5f; e.f.vz += dz / l * 2.5f }
         if (o.f.hp <= 0f) { knockdown(o, mv, lethal = true); return }
@@ -494,8 +503,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun knockdown(o: Actor, mv: Move, lethal: Boolean) {
         val n = when { mv.name.contains("Uppercut") -> "KB_UpperKO"; mv.mid -> "KB_MidKO_Powerful"; side(mv.name) == 'L' -> "KB_HighKO_L"; else -> "KB_HighKO_R" }
         o.move = null; o.ect = null; o.unblock = false; o.set(St.DOWN, t)
-        o.f.play(if (o.f.has(n)) n else "KB_MidKO", 0.06f); o.f.freeze = 0.18f
-        shake = 1.3f; fovKick = -5f; slowUntil = t + 0.3f
+        o.f.play(if (o.f.has(n)) n else "KB_MidKO", 0.05f); o.f.freeze = 0.22f
+        // é lançado para trás
+        val dx = o.f.x - P.f.x; val dz = o.f.z - P.f.z; val l = max(1e-3f, hypot(dx, dz)); o.f.vx = dx / l * 9f; o.f.vz = dz / l * 9f
+        shake = 1.8f; fovKick = -8f; slowUntil = t + 0.4f; hud.flash = 0.45f; hud.flashAt = System.currentTimeMillis()
         if (lethal) { o.alive = false; o.getupAt = -1f; say(if (enemies.none { it.active && it.alive }) "ONDA LIMPA!" else "K.O.!", Color.rgb(255, 210, 61)); addGroove(0.08f) }
         else o.getupAt = t + (o.f.clip?.dur ?: 1.5f) + 0.5f
     }
@@ -575,18 +586,23 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val big = doubleTap
         val name = (if (big) (if (dir == "Left" || dir == "Right") arrayOf("DG_Roll_", "DG_Cartwheel_", "DG_Roll_")[rnd.nextInt(3)] else "DG_Roll_") else (if (rnd.nextBoolean()) "DG_EvadeStep_" else "DG_SmallStep_")) + dir
         val n = if (P.f.has(name)) name else "DG_SmallStep_$dir"
-        val sp = if (big) 1.6f else 1.9f
+        val sp = if (big) 1.7f else 2.1f
         P.set(St.DODGE, t)
         // o clipe já desloca na direção certa; o corpo fica virado pro inimigo
         P.f.yaw = faceY
-        P.f.play(n, 0.05f, speed = sp, at = 0.06f, rm = true)
+        P.f.play(n, 0.03f, speed = sp, at = 0.08f, rm = true)
         val c = P.f.clip!!
-        P.invulnFrom = t; P.invulnTo = t + (if (big) 0.5f else 0.3f)
-        P.until = t + (c.dur * (if (big) 0.78f else 0.55f) - 0.06f) / sp
+        // impulso extra (dash com rastro, estilo Dead as Disco): ~1.5 m a mais, na hora
+        val burst = if (big) 7f else 9f
+        P.f.vx = sin(moveYaw) * burst; P.f.vz = cos(moveYaw) * burst
+        dashTrailUntil = t + 0.22f
+        P.invulnFrom = t; P.invulnTo = t + (if (big) 0.45f else 0.3f)
+        P.until = t + min(if (big) 0.5f else 0.26f, (c.dur * (if (big) 0.78f else 0.55f) - 0.08f) / sp)
         audio.whoosh()
         // esquiva perfeita: um golpe ia chegar agora
         if (threat != null && threat.telegraphing && strikeAt(threat) - t in 0f..0.35f) { P.invulnTo = max(P.invulnTo, strikeAt(threat) + 0.12f) }
     }
+    private var dashTrailUntil = 0f
     private fun perfectDodge() {
         addGroove(0.1f); say("ESQUIVA PERFEITA", Color.rgb(140, 255, 210)); slowUntil = t + 0.3f; audio.perfect()
     }
@@ -627,7 +643,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val lock = lockT != null && m < 0.93f
         val near = nearest(5f) != null
         val target = if (!moving) 0f else if (crouchHeld) 1.0f else if (lock) 1.2f + 1.4f * m else if (m < 0.5f) 1.5f else if (m < 0.93f) 3.6f else 6f
-        a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 12f else 15f))
+        a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 20f else 18f))
         if (moving) { f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt }
         var strafeClip: String? = null
         if (lock) {
@@ -637,7 +653,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 strafeClip = clip; wantYaw = moveYaw - off
             }
             f.yaw += M.angDiff(wantYaw, f.yaw) * min(1f, dt * 12f)
-        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 16f)
+        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 22f)
         val want: String; var spScale = 1f
         if (crouchHeld) {
             a.st = St.CROUCH
@@ -665,7 +681,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
     private fun swapLoco(a: Actor, want: String, sp: Float) {
-        if (a.locoClip != want || a.f.name != want) { a.locoClip = want; a.f.play(want, 0.2f, loop = true, speed = sp) } else a.f.speed = sp
+        if (a.locoClip != want || a.f.name != want) { a.locoClip = want; a.f.play(want, if (a.isPlayer) 0.12f else 0.2f, loop = true, speed = sp) } else a.f.speed = sp
     }
 
     // =====================================================================

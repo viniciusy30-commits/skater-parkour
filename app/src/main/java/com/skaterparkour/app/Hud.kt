@@ -31,6 +31,7 @@ class HudState {
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
     @Volatile var paused = false; @Volatile var title = ""
     @Volatile var grade = ""
+    @Volatile var flash = 0f; @Volatile var flashAt = 0L
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
@@ -127,6 +128,9 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textSize = 3.2f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(hud.loadMsg, w / 2, h / 2 + 5 * u, tp)
             return
         }
+        // clarão de impacto
+        val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
+        if (fa > 0f) { p.color = Color.argb((fa * 255).toInt().coerceIn(0, 255), 255, 255, 255); c.drawRect(0f, 0f, w, h, p) }
         // barras de vida
         bar(c, 4 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpP, 0xffff3df0.toInt(), false)
         bar(c, w - 4 * u - w * 0.36f - 10 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpE, 0xff2de2ff.toInt(), true)

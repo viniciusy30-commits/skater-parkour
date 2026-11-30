@@ -26,10 +26,21 @@ class Audio {
     // ---- efeitos pré-gerados ----
     private fun gen(dur: Float, f: (Float, Float) -> Float): FloatArray { val n = (dur * SR).toInt(); return FloatArray(n) { i -> val t = i / SR.toFloat(); f(t, t / dur) } }
     private fun noise() = rnd.nextFloat() * 2f - 1f
-    private val sHit = gen(0.22f) { t, u -> val e = (1 - u).pow(3); (sin(2 * PI * (220 * exp(-t * 18) + 40) * t).toFloat() * 0.9f + noise() * 0.5f * (1 - u).pow(6)) * e }
-    private val sHeavy = gen(0.35f) { t, u -> val e = (1 - u).pow(2.5f); (sin(2 * PI * (160 * exp(-t * 12) + 32) * t).toFloat() + noise() * 0.6f * (1 - u).pow(5)) * e }
+    // impacto: estalo seco (ruído curtíssimo) + soco grave (seno descendo) + corpo
+    private val sHit = gen(0.26f) { t, u -> val e = (1 - u).pow(2.6f)
+        val crack = noise() * exp(-t * 140f).toFloat() * 1.1f
+        val thump = sin(2 * PI * (260 * exp(-t * 26) + 48) * t).toFloat() * 1.0f
+        val body = noise() * 0.35f * (1 - u).pow(8)
+        (crack + thump * e + body).coerceIn(-1f, 1f) }
+    private val sHeavy = gen(0.5f) { t, u -> val e = (1 - u).pow(2.2f)
+        val crack = noise() * exp(-t * 90f).toFloat() * 1.3f
+        val thump = sin(2 * PI * (200 * exp(-t * 16) + 34) * t).toFloat() * 1.15f
+        val sub = sin(2 * PI * 42 * t).toFloat() * 0.6f * (1 - u).pow(3)
+        val body = noise() * 0.5f * (1 - u).pow(6)
+        (crack + thump * e + sub + body).coerceIn(-1f, 1f) }
     private val sBlock = gen(0.14f) { t, u -> val e = (1 - u).pow(3); (sign(sin(2 * PI * (620 - 300 * u) * t)).toFloat() * 0.35f + noise() * 0.3f) * e }
-    private val sWhoosh = gen(0.18f) { _, u -> noise() * sin(PI * u).toFloat() * 0.35f }
+    private var lp = 0f
+    private val sWhoosh = gen(0.2f) { _, u -> val n = noise(); lp = lp + (n - lp) * (0.15f + 0.6f * u); lp * sin(PI * u).toFloat() * 0.9f }
     private val sPerfect = gen(0.3f) { t, u -> (sin(2 * PI * 880 * t) * 0.3 + sin(2 * PI * 1320 * t) * 0.2).toFloat() * (1 - u).pow(2) }
     fun hit(heavy: Boolean) { if (enabled) queue.add(Sfx(if (heavy) sHeavy else sHit, 0, 1f)) }
     fun block() { if (enabled) queue.add(Sfx(sBlock, 0, 0.9f)) }
