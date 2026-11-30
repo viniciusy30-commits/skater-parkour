@@ -20,6 +20,8 @@ object Arena {
         Box(-2.5f, 2.5f, 11f, 15f, HIGH), Box(11.5f, 15f, -2f, 2.5f, HIGH), Box(-3f, 2f, -16f, -12f, HIGH),
         // alto ao lado de outro alto: pulo entre os dois, agarrando a beirada
         Box(4.2f, 7.4f, 11.2f, 15f, HIGH),
+        // mureta logo adiante de um bloco alto: caindo de cima dele dá para agarrá-la no ar
+        Box(-3f, 2f, -9.9f, -9.6f, LOW),
         // bloco perto de um alto: pular de um para o outro e agarrar a beirada
         Box(11.5f, 15f, 4.2f, 7f, LOW)
     )

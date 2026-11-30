@@ -176,3 +176,69 @@ class AimSet(skel: Skel) {
         }
     }
 }
+
+/**
+ * Inclinação do tronco nas curvas e na arrancada: as poses Lean do pacote viram diferenças sobre a pose base.
+ * Ordem dos pesos: 0 arrancada, 1 entrando à esquerda, 2 curva à esquerda, 3 saindo da esquerda, 4–6 o mesmo à direita.
+ */
+class LeanSet(skel: Skel) {
+    companion object {
+        val RUN = arrayOf("GS_Run_Pose_F_hold", "GS_Run_Lean_Pose_Left_into", "GS_Run_Lean_Pose_Left", "GS_Run_Lean_Pose_Left_out",
+            "GS_Run_Lean_Pose_Right_into", "GS_Run_Lean_Pose_Right", "GS_Run_Lean_Pose_Right_out")
+        val SPRINT = arrayOf("", "GS_Sprint_Pose_Lean_L_into", "GS_Sprint_Pose_Lean_L_hold", "GS_Sprint_Pose_Lean_L_out",
+            "GS_Sprint_Pose_Lean_R_into", "GS_Sprint_Pose_Lean_R_hold", "GS_Sprint_Pose_Lean_R_out")
+    }
+    private val bones = arrayOf("Spine", "Spine1", "Spine2", "Neck", "Head").map { skel.anims.rnodes.indexOf(skel.md.node(it)) }.toIntArray()
+    private val delta = Array(2) { s ->
+        val names = if (s == 0) RUN else SPRINT
+        val base = skel.anims[if (s == 0) "GS_Run_Lean_Pose_Base" else "GS_Sprint_Pose_Lean_base"]
+        val ref = Pose(skel.n); if (base != null) skel.sample(base, 0f, false, ref)
+        val hips = skel.anims.rnodes.indexOf(skel.md.node("Hips"))
+        Array(names.size) { n ->
+            val c = skel.anims[names[n]]
+            if (c == null || base == null || bones.any { it < 0 }) null else {
+                val p = Pose(skel.n); skel.sample(c, 0f, false, p)
+                val out = FloatArray(bones.size * 4)
+                val a = FloatArray(4); val b = FloatArray(4); val t = FloatArray(4)
+                for ((i, k) in bones.withIndex()) {
+                    val o = k * 4
+                    ref.r.copyInto(a, 0, o, o + 4); p.r.copyInto(b, 0, o, o + 4)
+                    // o primeiro osso da coluna leva também a inclinação do quadril (as pernas ficam como estão)
+                    if (i == 0 && hips >= 0) {
+                        ref.r.copyInto(t, 0, hips * 4, hips * 4 + 4); Quat.mul(t, a, a)
+                        p.r.copyInto(t, 0, hips * 4, hips * 4 + 4); Quat.mul(t, b, b)
+                    }
+                    a[0] = -a[0]; a[1] = -a[1]; a[2] = -a[2]
+                    Quat.mul(a, b, t)
+                    if (t[3] < 0f) for (j in 0 until 4) t[j] = -t[j]
+                    t.copyInto(out, i * 4)
+                }
+                out
+            }
+        }
+    }
+    private val identity = floatArrayOf(0f, 0f, 0f, 1f); private val d = FloatArray(4); private val q = FloatArray(4)
+
+    fun apply(p: Pose, w: FloatArray, sprint: Boolean) {
+        val set = delta[if (sprint) 1 else 0]
+        for (n in set.indices) {
+            val g = set[n] ?: continue
+            if (w[n] < 0.001f) continue
+            for ((i, k) in bones.withIndex()) {
+                M.nlerp(identity, 0, g, i * 4, w[n], d, 0)
+                p.r.copyInto(q, 0, k * 4, k * 4 + 4); Quat.mul(q, d, q); q.copyInto(p.r, k * 4)
+            }
+        }
+    }
+}
+
+object Quat {
+    /** o = a * b (pode reaproveitar os vetores de entrada) */
+    fun mul(a: FloatArray, b: FloatArray, o: FloatArray) {
+        val ax = a[0]; val ay = a[1]; val az = a[2]; val aw = a[3]; val bx = b[0]; val by = b[1]; val bz = b[2]; val bw = b[3]
+        o[0] = aw * bx + ax * bw + ay * bz - az * by
+        o[1] = aw * by - ax * bz + ay * bw + az * bx
+        o[2] = aw * bz + ax * by - ay * bx + az * bw
+        o[3] = aw * bw - ax * bx - ay * by - az * bz
+    }
+}

@@ -34,6 +34,19 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     // cabeça/tronco seguindo a câmera
     var aim: AimSet? = null; var aimX = 0f; var aimY = 0f; var aimW = 0f; var aimCrouch = 0f
     private val aimed = Pose(skel.n)
+    // inclinação nas curvas
+    var lean: LeanSet? = null; val leanW = FloatArray(7); var leanSprint = false
+    /** soma a inclinação e o olhar sobre a pose animada */
+    fun layers(src: Pose): Pose {
+        val a = aim; val l = lean
+        val looking = a != null && a.ready && aimW > 0.001f
+        val leaning = l != null && leanW.any { it > 0.001f }
+        if (!looking && !leaning) return src
+        aimed.copyFrom(src)
+        if (leaning) l!!.apply(aimed, leanW, leanSprint)
+        if (looking) a!!.apply(aimed, aimX, aimY, aimW, aimCrouch)
+        return aimed
+    }
     private var fade = 1f
     private var fadeDur = 0.15f
     private val cur = Pose(skel.n)
@@ -140,8 +153,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     }
 
     fun pose() {
-        val a = aim
-        if (a != null && a.ready && aimW > 0.001f) { aimed.copyFrom(out); a.apply(aimed, aimX, aimY, aimW, aimCrouch); skel.fk(aimed) } else skel.fk(out)
+        skel.fk(layers(out))
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
         model[0] = c; model[1] = 0f; model[2] = -s; model[3] = 0f

@@ -117,7 +117,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun init(pf: Fighter, efs: List<Fighter>) {
         P = Actor(pf, true)
         for (f in efs) enemies.add(Actor(f, false))
-        pf.aim = AimSet(pf.skel)
+        pf.aim = AimSet(pf.skel); pf.lean = LeanSet(pf.skel)
         reset()
     }
 
@@ -204,7 +204,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
-        lookAtCamera(dt)
+        lookAtCamera(dt); leanTick(dt * slow)
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
@@ -253,7 +253,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun startViewer() {
         buildViewer(); if (vCats.isEmpty()) return
         if (!viewer) vPrevMode = mode
-        P.f.aimW = 0f
+        P.f.aimW = 0f; P.f.leanW.fill(0f)
         viewer = true; party = false; pair = null; pairE = null; queued.clear(); warn = 0f; parts.clear()
         for (e in enemies) { e.active = false; e.ect = null }
         vPlay()
@@ -754,8 +754,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
     private val trk = FloatArray(4); private val trk0 = FloatArray(4)
     private fun level(e: Actor) = abs(e.f.y - P.f.y) < 0.5f
-    private fun playGs(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) =
-        P.f.playInPlace(n, db?.tracks?.get(n), fade, loop, speed, at)
+    private fun playGs(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
+        used.add(n); P.f.playInPlace(n, db?.tracks?.get(n), fade, loop, speed, at)
+    }
     /** primeiro nome que existe entre as opções */
     private fun firstOf(vararg n: String): String? = n.firstOrNull { gs.containsKey(it) }
 
@@ -770,12 +771,33 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             airDir = if (abs(rel) < 0.8f) "F" else if (abs(rel) > 2.35f) "B" else if (rel > 0) "LL" else "RL"
         }
         val ft = foot()
-        val n = firstOf("GS_Jump_${airDir}_Start_${airKind}_$ft", "GS_Jump_${airDir}_Start_$ft") ?: return
+        // correndo em cima de uma caixa na direção de um vão: salto entre plataformas ou salto do penhasco
+        val longKind = if (airDir == "F" && P.spd > 2.5f) gapAhead() else null
+        val n = (if (longKind != null) firstOf("GS_Jump_F_Start_${longKind}_$ft") else null)
+            ?: firstOf("GS_Jump_${airDir}_Start_${airKind}_$ft", "GS_Jump_${airDir}_Start_$ft") ?: return
+        if (longKind != null) {
+            val boost = max(hypot(svx, svz), if (longKind == "Cliff") 4.6f else 3.4f)
+            svx = sin(P.f.yaw) * boost; svz = cos(P.f.yaw) * boost; P.spd = boost
+        }
         val m = gs[n]!!
         P.set(St.AIR, t); airPhase = 0; idleFor = 0f
         takeoffT = if (m.takeoff > 0f) m.takeoff else 0.3f
         playGs(n, 0.08f, speed = 1.15f, at = max(0f, takeoffT - 0.1f))
         audio.whoosh()
+    }
+
+    /** olha o chão à frente: "Across" se há um vão com plataforma do outro lado, "Cliff" se é uma queda alta */
+    private fun gapAhead(): String? {
+        val f = P.f
+        if (f.y < 0.5f) return null
+        var gap = -1f; var d = 0.3f
+        while (d < 5f) {
+            val g = Arena.ground(f.x + sin(f.yaw) * d, f.z + cos(f.yaw) * d, f.y)
+            if (gap < 0f) { if (g < f.y - 0.4f) { if (d > 2f) return null; gap = d } }
+            else if (g > f.y - 0.35f) return "Across"
+            d += 0.25f
+        }
+        return if (gap >= 0f && f.y > 1.5f) "Cliff" else null
     }
 
     private fun startFall() {
@@ -854,7 +876,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // ---------- parkour ----------
     private var ledge: Ledge? = null; private var travBase = 0f; private var travEnd = 0f; private var travT0 = 0f; private var travRef = 0f
-    private var travOX = 0f; private var travOZ = 0f; private var travOY = 0f; private var travOYaw = 0f; private var travRun = false
+    private var travOX = 0f; private var travOZ = 0f; private var travOY = 0f; private var travOYaw = 0f; private var travRun = false; private var travOver = false
 
     private fun clipsLike(prefix: String, gait: String) = gs.keys.filter { it.startsWith(prefix) && it.contains("_${gait}") }.sorted()
 
@@ -884,11 +906,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val l = Arena.ledge(f.x, f.y, f.z, sin(f.yaw), cos(f.yaw), 1.1f, -1.0f, 0.35f) ?: return false
         if (l.box.h < 0.5f || peakY - l.box.h < 0.45f || f.y - l.box.h > 0.55f) return false
         val type = when { l.box.h > 1.5f -> "Cliff"; l.depth < 0.7f -> if (rnd.nextBoolean()) "Hurdle" else "Vault"; else -> "Mantle" }
-        val gait = if (P.spd < 0.6f) "stand" else if (P.spd < 2.5f) "walk" else "run"
+        // devagar, vale tanto a pegada de caminhada quanto a parada
+        val gait = if (P.spd >= 2.5f) "run" else if (P.spd < 0.6f || rnd.nextBoolean()) "stand" else "walk"
         val all = gs.keys.filter { it.startsWith("GS_Traversal_Catch_${type}_") }.sorted()
         val list = all.filter { it.endsWith("_$gait") }.ifEmpty { all }
         if (list.isEmpty()) return false
-        startTraversal(l, list[rnd.nextInt(list.size)], l.box.h, CATCH_H)
+        // nos clipes de mureta o topo do obstáculo fica 0,86 acima do chão da animação
+        val over = type == "Hurdle" || type == "Vault"
+        startTraversal(l, list[rnd.nextInt(list.size)], l.box.h, if (over) CATCH_H + Arena.LOW else CATCH_H)
         return true
     }
     private val CATCH_H = 2.57f
@@ -916,16 +941,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         for (i in 0 until tr.n) if (tr.data[i * 4 + 1] > top) { top = tr.data[i * 4 + 1]; iTop = i }
         val last = tr.data[(tr.n - 1) * 4 + 1]; val lastZ = tr.data[(tr.n - 1) * 4 + 2] - info.edge
         var end = (tr.n - 1) / 30f
-        val over = n.contains("Vault") || n.contains("Hurdle") && !catching
+        val over = n.contains("Vault") || n.contains("Hurdle")
+        // altura (no clipe) do chão depois do obstáculo
+        val floorY = if (catching) ref - l.box.h else 0f
         for (i in max((at * 30).toInt() + 6, if (catching) 0 else iTop) until tr.n) {
             val ry = tr.data[i * 4 + 1]; val rz = tr.data[i * 4 + 2] - info.edge
-            val done = if (over) ry <= 0.04f && rz >= l.depth + 0.3f
+            val done = if (over) ry <= floorY + 0.04f && rz >= l.depth + 0.3f
                 else if (catching) abs(ry - ref) < 0.04f && rz >= min(lastZ, 0.4f) - 0.02f
                 else ry >= last - 0.02f && rz >= min(lastZ, 0.45f) - 0.02f
             if (done) { end = i / 30f; break }
         }
         P.set(St.TRAV, t); P.move = null; P.f.vx = 0f; P.f.vz = 0f; idleFor = 0f; queued.clear()
-        ledge = l; travBase = base; travRef = ref; travEnd = min((tr.n - 1) / 30f, end + 0.1f); travRun = n.contains("run")
+        travOver = over; ledge = l; travBase = base; travRef = ref; travEnd = min((tr.n - 1) / 30f, end + 0.1f); travRun = n.contains("run")
         tr.at(at, trk)
         val yaw = atan2(l.nx, l.nz)
         val rz = trk[2] - info.edge
@@ -968,7 +995,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.leanW.fill(0f) } }
 
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
@@ -1084,6 +1111,29 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val bt = base.tracks[b.name] ?: return
         playGs(b.name, if (stanceChanged) 0.3f else 0.22f, loop = bt.loop, at = b.time)
         P.locoClip = b.name; used.add(b.name); base.played(b.name, t); mmSince = 0f
+    }
+
+    // o tronco inclina para dentro da curva e para a frente na arrancada
+    private var leanYaw = 0f; private var leanSpd = 0f; private var leanTurn = 0f; private var leanPrev = 0f; private var leanTrend = 0f; private var leanFwd = 0f; private var leanOn = 0f
+    private fun leanTick(dt: Float) {
+        if (dt <= 0f) return
+        val f = P.f
+        val rate = M.clamp(M.angDiff(f.yaw, leanYaw) / dt, -6f, 6f); leanYaw = f.yaw
+        val acc = M.clamp((P.spd - leanSpd) / dt, -12f, 12f); leanSpd = P.spd
+        val running = P.st == St.LOCO && f.track != null
+        leanOn += ((if (running) M.clamp((P.spd - 2.2f) / 1.2f, 0f, 1f) else 0f) - leanOn) * min(1f, dt * 6f)
+        leanTurn += (M.clamp(rate / 2.2f, -1f, 1f) - leanTurn) * min(1f, dt * 6f)
+        val amount = abs(leanTurn)
+        leanTrend += ((amount - leanPrev) / dt - leanTrend) * min(1f, dt * 8f); leanPrev = amount
+        leanFwd += (M.clamp(acc / 4f, 0f, 1f) - leanFwd) * min(1f, dt * 5f)
+        // entrando na curva, no meio dela e saindo: cada fase usa sua pose
+        val into = M.clamp(leanTrend * 0.7f, 0f, 1f); val outK = M.clamp(-leanTrend * 0.7f, 0f, 1f - into)
+        val w = f.leanW; w.fill(0f)
+        f.leanSprint = P.spd > 5f
+        w[0] = leanFwd * leanOn
+        val base = if (leanTurn > 0f) 1 else 4   // giro positivo = curva para a esquerda
+        w[base] = amount * into * leanOn; w[base + 1] = amount * (1f - into - outK) * leanOn; w[base + 2] = amount * outK * leanOn
+        for ((i, v) in w.withIndex()) if (v > 0.15f) { val n = (if (f.leanSprint) LeanSet.SPRINT else LeanSet.RUN)[i]; if (n.isNotEmpty()) used.add(n) }
     }
 
     // cabeça e tronco acompanham a direção da câmera
