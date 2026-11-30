@@ -11,7 +11,7 @@ class Move(val name: String, val dur: Float, val hits: List<Hit>) {
 }
 class PairDef(val name: String, val p: String, val e: String, val imp: FloatArray, val finisher: Boolean)
 /** golpe do inimigo do pack Counter Attack: ataque solto, reação de quem apanha e os contra-ataques */
-class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>)
+class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>, val wantDist: Float = 0.9f)
 
 enum class St { LOCO, CROUCH, AIR, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
 
@@ -92,7 +92,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         pairs(j.getJSONArray("finishers"), true, finishers); pairs(j.getJSONArray("counters"), false, counters)
         // só as finalizações do pack Counter/Finisher (as KB_FIN_* saem)
         finishers.removeAll { !it.p.startsWith("A_") }
-        j.optJSONArray("ca")?.let { a -> for (i in 0 until a.length()) { val o = a.getJSONObject(i); val ps = ArrayList<PairDef>()
+        for (c in counters) cas.add(CAtk(c.name, c.e, "", 0.28f, listOf(c), 1.45f))
+        if (false) j.optJSONArray("ca")?.let { a -> for (i in 0 until a.length()) { val o = a.getJSONObject(i); val ps = ArrayList<PairDef>()
             pairs(o.getJSONArray("pairs"), false, ps)
             cas.add(CAtk(o.getString("atk"), o.getString("attack"), o.getString("hit"), o.getDouble("strike").toFloat(), ps)) } }
     }
@@ -216,15 +217,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val pn = P.f.skel.anims.clips.keys.sorted()
         val en = enemies[0].f.skel.anims.clips.keys
         fun single(f: (String) -> Boolean, dummy: Boolean = false, loop: Boolean = false) = pn.filter(f).map { VItem(pretty(it), it, null, dummy, loop) }
-        vCats.add("Contra-ataques (Counter Attack)" to cas.flatMap { c -> c.pairs.filter { P.f.has(it.p) && it.e in en }.map { VItem(pretty(it.p), it.p, it.e, false, false) } })
-        vCats.add("Golpes do inimigo (acertando)" to cas.filter { P.f.has(it.hit) && it.attack in en }.map { VItem(pretty(it.attack), it.hit, it.attack, false, false) })
         vCats.add("Finalizações" to finishers.filter { P.f.has(it.p) && it.e in en }.map { VItem(it.name, it.p, it.e, false, false) })
         vCats.add("Golpes" to single({ moves[it]?.hits?.isNotEmpty() == true }, dummy = true))
         vCats.add("Esquivas" to single({ it.startsWith("DG_") }))
         vCats.add("Danças" to single({ it.startsWith("DN_") }, loop = true))
         vCats.add("Movimento" to single({ it.startsWith("MAP_") || it.startsWith("KB_Walk") || it.startsWith("KB_Idle") }, loop = true))
         vCats.add("Reações e quedas" to single({ it.startsWith("KB_Hit") || it.contains("KO") || it.startsWith("KB_GetUp") }))
-        vCats.add("Contra-ataques antigos" to counters.filter { P.f.has(it.p) && it.e in en }.map { VItem(it.name, it.p, it.e, false, false) })
+        vCats.add(1, "Contra-ataques" to counters.filter { P.f.has(it.p) && it.e in en }.map { VItem(it.name, it.p, it.e, false, false) })
         vCats.removeAll { it.second.isEmpty() }
     }
     fun startViewer() {
@@ -634,7 +633,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun defend() {
         if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.HURT && t < P.until) return
         var best: Actor? = null; var bl = 9f
-        for (e in enemies) if (e.active && e.ect != null && !e.ectStruck && dist(P, e) < 2.6f) { val l = e.ectStrike - t; if (l < 0.45f && l < bl) { bl = l; best = e } }
+        for (e in enemies) if (e.active && e.ect != null && !e.ectStruck && dist(P, e) < 3.2f) { val l = e.ectStrike - t; if (l < 0.45f && l < bl) { bl = l; best = e } }
         val e = best
         if (e != null && pair == null) {
             val ca = e.ect!!
@@ -821,7 +820,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val c = ok[rnd.nextInt(ok.size)]
         val lead = max(0.55f, strikeAt - t)
         // preparo lento até pouco antes do golpe; o final (0.12 s) roda na velocidade real
-        val wind = max(0.05f, c.strike - 0.12f)
+        val wind = if (c.hit.isEmpty()) 0.15f else max(0.05f, c.strike - 0.12f)
         e.ect = c; e.ectStrike = t + lead; e.ectTeleEnd = e.ectStrike - (c.strike - wind); e.ectStruck = false
         e.move = null; e.unblock = false; e.set(St.ATTACK, t); e.hitIdx = 0; e.impact0 = e.ectStrike
         e.f.yaw = faceYaw(P, e)
@@ -845,13 +844,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!e.ectStruck) {
             f.yaw += M.angDiff(faceYaw(P, e), f.yaw) * min(1f, dt * 10f)
             // distância do par do pack (~0.9 m)
-            val dE = dist(e, P); val want = 0.9f
+            val dE = dist(e, P); val want = e.ect!!.wantDist
             val mv = M.clamp(dE - want, -1.2f * dt, 1.6f * dt)
             val dx = P.f.x - f.x; val dz = P.f.z - f.z; val l = max(1e-3f, hypot(dx, dz))
             f.x += dx / l * mv; f.z += dz / l * mv
             if (t >= e.ectTeleEnd && f.speed < 1f) f.speed = 1f
             if (t >= e.ectStrike) { e.ectStruck = true; counterableStrike(e) }
-        } else if (f.done || t >= e.ectStrike + 0.6f) {
+        } else if (f.done || t >= e.ectStrike + (if (e.ect!!.hit.isEmpty()) 0.14f else 0.6f)) {
             e.ect = null
             f.playAligned(idleName(e), 0.25f, loop = true); e.st = St.LOCO; e.stT = t; e.locoClip = idleName(e); e.move = null
         }
@@ -859,7 +858,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun counterableStrike(e: Actor) {
         val c = e.ect ?: return
         if (P.st == St.PAIR || P.st == St.DOWN) return
-        if (dist(e, P) > 1.8f) return
+        if (dist(e, P) > 2.2f) return
         if (t in P.invulnFrom..P.invulnTo) { audio.whoosh(); perfectDodge(); return }
         if (t in P.blockFrom..P.blockTo || (P.st == St.BLOCK && P.holdBlock)) {
             e.f.bone("RightHand", tmpA)
@@ -885,8 +884,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (e.charge) {
             if (P.st == St.DOWN || pair != null) { e.charge = false; return }
             // corre até a distância de golpe com a animação de corrida (pés acompanham o chão)
-            if (dE > 1.7f) {
-                val v = min(4.6f, (dE - 1.6f) * 6f)
+            if (dE > 2.0f) {
+                val v = min(4.6f, (dE - 1.9f) * 6f)
                 f.x += sin(face) * v * dt; f.z += cos(face) * v * dt
                 f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 12f)
                 swapLoco(e, "MAP_Run", M.clamp(v / 3.15f, 0.8f, 1.45f)); return
@@ -1074,8 +1073,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // CÂMERA: atrás do jogador, enquadra o grupo, vira para quem vai atacar fora da tela
     private fun camera(dt: Float) {
         if (input.camDX != 0f || input.camDY != 0f) lastDrag = t
-        camYaw -= input.camDX * 0.005f; input.camDX = 0f
-        camPitch = M.clamp(camPitch + input.camDY * 0.003f, 0.05f, 0.9f); input.camDY = 0f
+        camYaw -= input.camDX * 0.0065f; input.camDX = 0f
+        camPitch = M.clamp(camPitch + input.camDY * 0.004f, 0.02f, 1.0f); input.camDY = 0f
         val dragging = t - lastDrag < 1.5f
         val pe = pairE
         // centro do grupo próximo
@@ -1094,14 +1093,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val m = stickMag()
             if (lk != null) {
                 camYaw += M.angDiff(faceYaw(P, lk) + PI.toFloat(), camYaw) * min(1f, dt * 3f)
-            } else if (threat != null && abs(M.angDiff(faceYaw(P, threat), camFwd())) > 0.9f) {
-                // quem vai atacar está fora da tela: gira até ele entrar
-                val want = faceYaw(P, threat) + PI.toFloat(); val err = M.angDiff(want, camYaw)
-                camYaw += (err - sign(err) * 0.9f) * min(1f, dt * 4f)
-            } else if (m > 0.2f && (P.st == St.LOCO) && (!fight || m > 0.93f)) {
-                camYaw += M.angDiff(P.f.yaw + PI.toFloat(), camYaw) * min(1f, dt * 2.2f * m)
             }
-            camPitch += (0.26f - camPitch) * min(1f, dt * 1.5f)
         }
         val wantD = if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
         camDist += (wantD - camDist) * min(1f, dt * 3f)
