@@ -165,10 +165,6 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val GRIP_R = 0.045f
     /** beirada: mãos apoiadas em cima da quina, dedos esticados para dentro (gripIn = sentido em Z) */
     var gripFlat = false; var gripIn = 1f; var gripRest = 0f
-    /** andando pendurado: quanto cada mão (esquerda, direita) está deslocada na quina e erguida */
-    val gripDX = FloatArray(2); val gripDY = FloatArray(2)
-    /** idem para os pés: deslocamento ao longo da parede (X) e para longe dela (Z) */
-    val stepDX = FloatArray(2); val stepDZ = FloatArray(2)
     /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
     var mix: String? = null; var mixW = 0f
     /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
@@ -258,12 +254,6 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val c = cos(yaw); val s = sin(yaw); val dx = footX - x; val dz = footZ - z
             skel.reach(md.node(footSide + "UpLeg"), md.node(footSide + "Leg"), md.node(footSide + "ToeBase"), c * dx - s * dz, footY - y, s * dx + c * dz, footW)
         }
-        for (i in 0..1) if (stepDX[i] != 0f || stepDZ[i] != 0f) {
-            val c = cos(yaw); val s = sin(yaw); val side = if (i == 0) "Left" else "Right"
-            skel.local(md.node(side + "ToeBase"), grip)
-            skel.reach(md.node(side + "UpLeg"), md.node(side + "Leg"), md.node(side + "ToeBase"),
-                grip[0] + c * stepDX[i] - s * stepDZ[i], grip[1], grip[2] + s * stepDX[i] + c * stepDZ[i], 1f)
-        }
         if (gripW > 0f) {
             val c = cos(yaw); val s = sin(yaw)
             // alvo de cada mão no espaço do personagem, mantendo-a no mesmo ponto ao longo da barra
@@ -274,9 +264,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                     // a mão só sai da quina quando a própria animação a levanta
                     val up = max(0f, grip[1] + y - gripRest) * 0.35f
                     val ex = s * grip[2] + c * grip[0]; val ez = gripZ - z
-                    val k = if (side == "Left") 0 else 1
-                    val wx = ex + gripDX[k]
-                    o[0] = c * wx - s * ez; o[1] = gripY - y + up + gripDY[k]; o[2] = s * wx + c * ez
+                    o[0] = c * ex - s * ez; o[1] = gripY - y + up; o[2] = s * ex + c * ez
                     return
                 }
                 palm(side, pn)

@@ -1324,36 +1324,22 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun dropBar() { leaveBar(0.4f, 0f, "Stand") }
 
     // ---------- beirada ----------
-    private val LEDGE_IDLE = "T_Ledge_Idle"
+    private val LEDGE_IDLE = "T_Ledge_Idle"; private val LEDGE_L = "T_Ledge_Left"; private val LEDGE_R = "T_Ledge_Right"
     private var ledgeTracks = HashMap<String, MTrack>()
     fun loadLedge(bytes: ByteArray) { val r = Bin(bytes); r.magic("NDK1"); repeat(r.i()) { val n = r.str(); val k = r.i(); ledgeTracks[n] = MTrack(n, k, false, r.floats(k * 4)) } }
     private var hang: Ledge? = null; private var hangX = 0f
-    private var hangUp = false
+    private var hangPrev = 0f; private var hangUp = false
     /** posição do corpo pendurado em relação à quina (medidas da animação) */
     private val HANG_BACK = 0.33f; private val HANG_DOWN = 2.16f
 
     /** paredão alto demais para subir direto: só com corrida dá para pisar na parede, ganhar impulso e agarrar */
-    /*
-     * Uma captura só, contínua: corrida, salto, pé na parede, mãos na quina, pendurado e subida.
-     * Pendurado, ela vai e volta num trecho calmo; ao mandar subir, segue de onde está.
-     */
-    private val CV = "CV_RunJumpClimb"
-    private val CV_FACE = 2.36f       // distância da parede no começo da captura
-    private val CV_TOP = 3.0f         // altura da parede da captura
-    private val CV_HOLD0 = 56f; private val CV_HOLD1 = 60f      // trecho pendurado, quase parado
-    private val CV_STAND = 166f; private val CV_RUN = 178f      // de pé em cima / já correndo
-    private val STEP_SPD = 3.2f
-    private enum class Cm { MOUNT, HOLD, UP }
-    private var cvM = Cm.MOUNT; private var cvFr = 0f; private var cvPhase = 0f
-    // passo pendurado: uma mão alcança, o corpo vai, a outra mão acompanha
-    private val SH_STEP = 0.28f; private val SH_TIME = 0.5f
-    private var shU = -1f; private var shDir = 0f; private var shLen = 0f; private var shMoved = 0f; private var shLead = 0
-    private var ledgeWant = 0f
-    private var cvPlant = false
+    private val STEP = "GS_Traversal_Climb_Start_2_5_run_F_Lfoot"
+    private val STEP_PLANT = 24f; private val STEP_CATCH = 31f; private val STEP_HANDS = 2.37f; private val STEP_SPD = 3.2f
+    private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
     private fun tryHang(): Boolean {
         val f = P.f
-        val tr = ledgeTracks[CV]
-        if (P.st != St.LOCO || tr == null || !f.has(CV) || !f.has(LEDGE_IDLE) || P.spd < STEP_SPD) return false
+        if (P.st != St.LOCO || !f.has(LEDGE_IDLE) || P.spd < STEP_SPD) return false
+        val info = gs[STEP] ?: return false; val tr = db?.tracks?.get(STEP) ?: return false
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
         val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), 4.8f, 2.36f, 3.3f) ?: return false
         if (abs(l.nz) < 0.9f || gapBefore(l) || l.dist < 0.9f) return false
@@ -1363,21 +1349,47 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val hx = M.clamp(l.ex, l.box.x0 + 0.4f, l.box.x1 - 0.4f)
         val yaw = atan2(l.nx, l.nz); val fw = cos(yaw)
         var from = 0
-        while (from < 20 && tr.data[from * 4 + 2] < CV_FACE - l.dist) from++
-        mountX = hx; mountZ = l.ez - fw * CV_FACE; mountYaw = yaw; mountBaseY = f.y
+        while (from < 17 && tr.data[from * 4 + 2] < info.edge - l.dist) from++
+        stepFoot = false; stepEdge = info.edge
+        stepE = l.box.h + 0.05f - STEP_HANDS - f.y
+        mountX = hx; mountZ = l.ez - fw * info.edge; mountYaw = yaw; mountBaseY = f.y
         mountOff[0] = f.x - mountX; mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
-        mountBlend = M.clamp((40f - from) / 30f / 1.35f, 0.4f, 0.8f)
+        mountBlend = M.clamp(0.18f + abs(mountOff[1]) * 0.2f, 0.18f, 0.35f)
         mounted = false; mountT0 = t
-        cvM = Cm.MOUNT; cvFr = from.toFloat(); cvPhase = 0f; shU = -1f; clearShimmy(f)
         P.set(St.HANG, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
-        f.playInPlace(CV, null, 0.16f, false, 0f, from / 30f)
-        f.gripW = 0f; f.footW = 0f; cvPlant = false
+        playGs(STEP, 0.14f, speed = 1.15f, at = from / 30f)
+        f.gripW = 0f; f.footW = 0f
         hang = l; wall = null; hangUp = false; hangX = hx
         f.gripFlat = true; f.gripIn = l.nz
         audio.whoosh()
         return true
     }
 
+    /** corrida, salto, pé na parede empurrando para cima e mãos na quina; devolve true quando agarrou */
+    private fun stepTick(l: Ledge): Boolean {
+        val f = P.f; val tr = db?.tracks?.get(STEP) ?: return true
+        val fr = min(f.time * 30f, STEP_CATCH)
+        tr.at(fr / 30f, trk)
+        val k = 1f - M.smooth(M.clamp((t - mountT0) / mountBlend, 0f, 1f))
+        val fw = cos(mountYaw)
+        f.x = mountX + fw * trk[0] + mountOff[0] * k
+        f.z = mountZ + fw * trk[2] + mountOff[1] * k
+        // quase toda a altura que falta vem do empurrão da perna contra a parede
+        val lift = stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f)))
+        f.y = mountBaseY + trk[1] + lift
+        f.yaw = mountYaw + mountOff[3] * k
+        f.speed = if (fr < STEP_PLANT - 1f) 1.15f else 0.9f
+        if (!stepFoot && fr >= STEP_PLANT - 2f) {
+            stepFoot = true
+            f.bone(f.footSide + "ToeBase", boneTmp)
+            f.footX = boneTmp[0]; f.footZ = l.ez - l.nz * 0.13f
+            tr.at(STEP_PLANT / 30f, trk)
+            f.footY = mountBaseY + trk[1] + stepE * 0.12f + 0.42f
+        }
+        if (stepFoot) f.footW = M.smooth(M.clamp((fr - (STEP_PLANT - 2f)) / 2f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - (STEP_CATCH - 2.5f)) / 2.5f, 0f, 1f)))
+        f.gripW = M.smooth(M.clamp((fr - (STEP_CATCH - 5f)) / 4.5f, 0f, 1f)); f.gripRest = 99f
+        return fr >= STEP_CATCH - 0.3f
+    }
     private val boneTmp = FloatArray(3)
 
     // ---------- salto que pisa na parede e agarra (beirada e escalada) ----------
@@ -1427,112 +1439,62 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun hangTick(dt: Float, moving: Boolean, moveYaw: Float) {
         if (wall != null) { wallTick(moving, moveYaw); return }
-        val f = P.f; val l = hang; val tr = ledgeTracks[CV]
-        if (l == null || tr == null) { P.st = St.LOCO; return }
-        val yaw = atan2(l.nx, l.nz); val fw = cos(yaw)
-        f.gripY = l.box.h + 0.05f; f.gripZ = l.ez + l.nz * 0.01f; f.gripRest = 99f
-        // pendurado: o analógico para o lado anda pela quina
+        val f = P.f; val l = hang
+        if (l == null) { P.st = St.LOCO; return }
+        val y = l.box.h - HANG_DOWN; val z = l.ez - l.nz * HANG_BACK; val yaw = atan2(l.nx, l.nz)
+        f.gripY = l.box.h + 0.05f; f.gripZ = l.ez + l.nz * 0.01f; f.gripRest = y + 2.22f
+        if (!mounted) {
+            if (!stepTick(l)) return
+            mounted = true; mountedAt = t; f.footW = 0f
+            mountOff[0] = f.x - hangX; mountOff[1] = f.z - z; mountOff[2] = f.y - y
+            f.play(LEDGE_IDLE, 0.38f, true)
+            audio.whoosh()
+        }
+        // depois de agarrar, o peso desce até os braços esticarem
+        val rest = 1f - M.smooth(M.clamp((t - mountedAt) / 0.42f, 0f, 1f))
+        // os pés batem na parede e o quadril fica um pouco afastado enquanto o corpo assenta
+        val q = M.clamp((t - mountedAt) / 0.5f, 0f, 1f); val clear = 0.17f * sin(min(1f, q * 1.35f) * PI.toFloat())
+        f.yaw = yaw; f.z = z + mountOff[1] * rest - l.nz * clear; f.gripW = min(1f, f.gripW + dt * 8f)
+        if (hangUp && t - mountedAt > 0.25f) { climbHang(); return }
+        if (f.name != LEDGE_IDLE && f.name != LEDGE_L && f.name != LEDGE_R) f.play(LEDGE_IDLE, 0.2f, true)
+        // o peso do corpo assenta quando as mãos pegam
+        val s = M.clamp((t - mountedAt) / 0.4f, 0f, 1f)
+        var up = -0.05f * sin(s * PI.toFloat()) + mountOff[2] * rest
         val lo = l.box.x0 + 0.4f; val hi = l.box.x1 - 0.4f
-        if (cvM == Cm.HOLD && hangUp) { cvM = Cm.UP; hangUp = false; audio.whoosh() }
-        val side = if (cvM == Cm.HOLD && moving) sin(moveYaw - yaw) else 0f     // positivo = esquerda do personagem
-        val dirX = (if (side > 0f) 1f else -1f) * fw
-        val room = if (dirX > 0f) hi - hangX else hangX - lo
-        if (shU < 0f && abs(side) > 0.45f && room > 0.04f) {
-            shU = 0f; shDir = dirX; shLen = min(SH_STEP, room); shMoved = 0f; shLead = if (side > 0f) 0 else 1
+        // lado: positivo = esquerda do personagem
+        val side = if (moving) sin(moveYaw - yaw) else 0f
+        val dirX = (if (side > 0f) 1f else -1f) * cos(yaw)
+        val go = abs(side) > 0.45f && (if (dirX > 0f) hangX < hi - 0.01f else hangX > lo + 0.01f)
+        val want = if (!go) LEDGE_IDLE else if (side > 0f) LEDGE_L else LEDGE_R
+        if (f.name != want) { f.play(want, 0.18f, true, if (go) 1.3f else 1f); hangPrev = 0f }
+        val tr = ledgeTracks[f.name]
+        if (go && tr != null) {
+            val dur = (tr.n - 1) / 30f
+            val now = f.time % dur
+            tr.at(hangPrev, trk0); tr.at(now, trk)
+            var dx = trk[0] - trk0[0]
+            if (now < hangPrev) dx += tr.data[(tr.n - 1) * 4] - tr.data[0]
+            hangX = M.clamp(hangX + dx * cos(yaw), lo, hi); hangPrev = now
+            up += trk[1] * 0.35f
         }
-        when (cvM) {
-            Cm.MOUNT -> {
-                cvFr += dt * 30f * (if (cvFr < 24f) 1.45f else if (cvFr < 46f) 1.2f else 1.0f)
-                if (cvFr >= CV_HOLD0) {
-                    mounted = true; mountedAt = t; cvPhase = 0f
-                    // já mandou subir: nem para, continua o mesmo movimento
-                    cvM = if (hangUp) Cm.UP else Cm.HOLD; hangUp = false
-                    if (cvM == Cm.HOLD) { cvFr = CV_HOLD0; audio.whoosh() }
-                }
-            }
-            Cm.HOLD -> {
-                cvPhase = (cvPhase + dt * 2f * PI.toFloat() / 3.6f) % (2f * PI.toFloat())
-                cvFr = M.lerp(CV_HOLD0, CV_HOLD1, 0.5f - 0.5f * cos(cvPhase))
-            }
-            Cm.UP -> cvFr += dt * 30f * (if (cvFr < 100f) 2.0f else if (cvFr < 150f) 1.75f else 1.45f)
-        }
-        f.time = cvFr / 30f
-        // andar pela quina: a pose pendurada continua; as mãos é que se soltam uma de cada vez
-        var dip = 0f; var sway = 0f
-        if (shU >= 0f) {
-            shU = min(1f, shU + dt / SH_TIME)
-            val reach = M.smooth(M.clamp(shU / 0.36f, 0f, 1f))
-            val body = M.smooth(M.clamp((shU - 0.22f) / 0.56f, 0f, 1f))
-            val follow = M.smooth(M.clamp((shU - 0.64f) / 0.36f, 0f, 1f))
-            val moved = shLen * body
-            hangX = M.clamp(hangX + shDir * (moved - shMoved), lo, hi); shMoved = moved
-            val trail = 1 - shLead
-            f.gripDX[shLead] = shDir * shLen * (reach - body)
-            f.gripDX[trail] = shDir * shLen * (follow - body)
-            f.gripDY[shLead] = 0.09f * sin(PI.toFloat() * reach)
-            f.gripDY[trail] = 0.09f * sin(PI.toFloat() * follow)
-            // os pés dão o passo junto, desencontrados das mãos, descolando um pouco da parede
-            val stepA = M.smooth(M.clamp((shU - 0.1f) / 0.4f, 0f, 1f))
-            val stepB = M.smooth(M.clamp((shU - 0.5f) / 0.42f, 0f, 1f))
-            f.stepDX[trail] = shDir * shLen * (stepA - body)
-            f.stepDX[shLead] = shDir * shLen * (stepB - body)
-            f.stepDZ[trail] = -l.nz * 0.08f * sin(PI.toFloat() * stepA)
-            f.stepDZ[shLead] = -l.nz * 0.08f * sin(PI.toFloat() * stepB)
-            dip = -0.045f * sin(PI.toFloat() * body); sway = sin(PI.toFloat() * shU)
-            if (shU >= 1f) { shU = -1f; clearShimmy(f) }
-        }
-        if (cvM == Cm.UP) {
-            shU = -1f; val q = max(0f, 1f - dt * 12f)
-            for (i in 0..1) { f.gripDX[i] *= q; f.gripDY[i] *= q; f.stepDX[i] *= q; f.stepDZ[i] *= q }
-        }
-        // posição pela captura; a diferença de altura da parede entra no impulso para cima
-        val rise = M.smooth(M.clamp((cvFr - 20f) / 26f, 0f, 1f))
-        val land = M.smooth(M.clamp((cvFr - 152f) / 14f, 0f, 1f))
-        tr.at(cvFr / 30f, trk)
-        val k = 1f - M.clamp((t - mountT0) / mountBlend, 0f, 1f)
-        val out = k * k
-        val cy = mountBaseY + trk[1] + (l.box.h - mountBaseY - CV_TOP) * rise
-        val cx = hangX + fw * trk[0] * M.smooth(M.clamp((cvFr - 140f) / 20f, 0f, 1f)) + mountOff[0] * out
-        // no fim, um passo a mais para dentro: o personagem não fica de pé na beiradinha
-        val push = M.clamp(l.depth - 0.4f, 0f, 0.5f) * M.smooth(M.clamp((cvFr - 118f) / 36f, 0f, 1f))
-        val cz = mountZ + fw * (trk[2] + push) + mountOff[1] * out
-        f.x = cx
-        f.y = M.lerp(cy, l.box.h, if (cvM == Cm.UP) land else 0f) + dip
-        f.z = cz - fw * 0.03f * sway
-        f.yaw = yaw + mountOff[3] * out
-        // impulso: o pé direito pisa na parede e fica cravado nela enquanto o corpo sobe
-        if (cvM == Cm.MOUNT && cvFr >= 23f && cvFr < 40f) {
-            if (!cvPlant) {
-                cvPlant = true
-                f.footSide = "Right"; f.bone("RightToeBase", boneTmp)
-                f.footX = boneTmp[0]; f.footZ = l.ez + l.nz * -0.12f
-                f.footY = max(mountBaseY + 0.78f, boneTmp[1])
-            }
-            f.footW = M.smooth(M.clamp((cvFr - 23f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((cvFr - 33f) / 7f, 0f, 1f)))
-        } else f.footW = 0f
-        // mãos presas na quina enquanto sustentam o peso
-        f.gripW = M.smooth(M.clamp((cvFr - 38f) / 9f, 0f, 1f)) * (1f - M.smooth(M.clamp((cvFr - 96f) / 24f, 0f, 1f)))
-        if (cvM == Cm.UP) {
-            val running = moving && cos(moveYaw - yaw) > 0.5f && l.depth > 2.2f
-            if (cvFr >= (if (running) CV_RUN else CV_STAND)) {
-                hang = null; f.gripW = 0f; f.y = l.box.h; clearShimmy(f)
-                val sp = if (running) 3.6f else 0f
-                svx = sin(yaw) * sp; svz = cos(yaw) * sp; P.spd = sp
-                P.st = St.LOCO; mmT = 0f; hold = if (running) 0f else 0.15f
-            }
-        }
+        f.x = hangX + mountOff[0] * rest; f.y = y + up
     }
 
-    private fun clearShimmy(f: Fighter) { f.gripDX.fill(0f); f.gripDY.fill(0f); f.stepDX.fill(0f); f.stepDZ.fill(0f) }
-
-    /** sobe: a captura segue do ponto em que está pendurado */
+    /** sobe o resto do caminho com a animação de escalada do parkour */
     private fun climbHang() {
-        if (hang == null) return
-        hangUp = true   // antes de agarrar, sobe direto; pendurado, sobe no próximo quadro
+        val f = P.f; val l = hang ?: return
+        if (!mounted) { hangUp = true; return }   // tocou antes de agarrar: sobe assim que pegar
+        val n = firstOf("GS_Traversal_Climb_Start_2_5_stand_F_Lfoot", "GS_Traversal_Climb_Start_2_5_stand_F_Rfoot") ?: return
+        val tr = db?.tracks?.get(n) ?: return
+        var i = 0
+        while (i < tr.n - 1 && tr.data[i * 4 + 1] < 0.6f) i++
+        val top = Ledge(l.box, hangX, l.ez, l.nx, l.nz, HANG_BACK, l.depth)
+        val w = f.gripW
+        startTraversal(top, n, l.box.h - CLIMB_H, 0f, i / 30f)
+        travBlend = 0.35f; travHang = true; f.gripW = w; f.gripRest = 99f; hang = null
     }
 
     private fun dropHang() {
-        clearShimmy(P.f)
         val f = P.f; val l = hang ?: return
         hang = null; svx = -l.nx * 0.9f; svz = -l.nz * 0.9f; P.spd = 0.9f
         airKind = "Stand"; airDir = "B"
