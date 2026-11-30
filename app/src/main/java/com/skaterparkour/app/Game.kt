@@ -888,6 +888,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
+        if (f.gripW > 0f) f.gripW = max(0f, f.gripW - dt * 7f)   // mãos largando a barra
         if (airPhase < 2) {
             if (moving && airDir == "F") {
                 f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
@@ -955,7 +956,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     // ---------- parkour ----------
-    private var ledge: Ledge? = null; private var travBase = 0f; private var travEnd = 0f; private var travT0 = 0f; private var travRef = 0f
+    private var ledge: Ledge? = null; private var travBase = 0f; private var travEnd = 0f; private var travT0 = 0f; private var travRef = 0f; private var travBlend = 0.25f
     private var travOX = 0f; private var travOZ = 0f; private var travOY = 0f; private var travOYaw = 0f; private var travRun = false; private var travOver = false
 
     private fun clipsLike(prefix: String, gait: String) = gs.keys.filter { it.startsWith(prefix) && it.contains("_${gait}") }.sorted()
@@ -975,12 +976,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             l.depth < 0.7f -> { vaultTurn = !vaultTurn; if (vaultTurn) "Vault_1_0" else "Hurdle_1_0" }
             else -> "Mantle_1_0"
         }
-        var list = clipsLike("GS_Traversal_${type}_", gait)
-        if (list.isEmpty()) list = clipsLike("GS_Traversal_Hurdle_1_0_", gait)
+        // colado num obstáculo baixo não há espaço para a passada: usa o clipe mais curto, com a mão apoiando
+        val use = if (rise <= 1.15f && l.dist < 0.75f) "stand" else gait
+        var list = clipsLike("GS_Traversal_${type}_", use)
+        if (list.isEmpty()) list = clipsLike("GS_Traversal_Hurdle_1_0_", use)
         // essa variação da escalada enfia a perna na parede (medido): na pista fica de fora
         if (mode == 3) list = list.filterNot { it == "GS_Traversal_Climb_Start_2_5_run_F_Rfoot" }.ifEmpty { list }
         if (list.isEmpty()) return false
         startTraversal(l, list[rnd.nextInt(list.size)], f.y, 0f)
+        if (gait == "run") travRun = true   // quem vinha correndo continua correndo na saída
         return true
     }
 
@@ -1013,6 +1017,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (from >= 0f) at = from
         else if (!catching) {
             for (i in 0 until tr.n) if (tr.data[i * 4 + 2] - info.edge >= -l.dist) { at = i / 30f; break }
+            // obstáculo baixo: nunca pula o apoio da mão (senão o corpo só desliza para cima)
+            if (l.box.h - f.y <= 1.15f) {
+                var lift = 0
+                while (lift < tr.n - 1 && tr.data[lift * 4 + 1] < 0.08f) lift++
+                var back = 0
+                while (back < tr.n - 1 && tr.data[back * 4 + 2] - info.edge < -l.dist - 0.55f) back++
+                at = min(at, max(back, lift - 8) / 30f)
+            }
         } else {
             var bc = 1e9f
             for (i in 0 until tr.n) {
@@ -1041,6 +1053,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         tr.at(at, trk)
         val yaw = atan2(l.nx, l.nz)
         val rz = trk[2] - info.edge
+        // quem está colado recua um pouco enquanto a mão procura o apoio
+        travBlend = if (!catching && from < 0f && -rz > l.dist + 0.15f) 0.35f else 0.25f
         travT0 = t; travOX = f.x - (l.ex + l.nx * rz); travOZ = f.z - (l.ez + l.nz * rz)
         travOY = f.y - travY(trk[1]); travOYaw = M.angDiff(f.yaw, yaw)
         playGs(n, 0.15f, speed = 1.2f, at = at)
@@ -1056,7 +1070,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         // algumas escaladas terminam bem na quina: dá um passo a mais para dentro
         val endZ = tr.data[(tr.n - 1) * 4 + 2] - info.edge
         val nudge = if (f.name.contains("Climb")) max(0f, 0.3f - endZ) * M.smooth(M.clamp(1f - (travEnd - f.time) / 0.4f, 0f, 1f)) else 0f
-        val k = 1f - M.smooth(M.clamp((t - travT0) / 0.25f, 0f, 1f))
+        val k = 1f - M.smooth(M.clamp((t - travT0) / travBlend, 0f, 1f))
         val rz = trk[2] - info.edge + nudge
         f.x = l.ex + l.nx * rz + travOX * k; f.z = l.ez + l.nz * rz + travOZ * k
         f.y = travY(trk[1]) + travOY * k
@@ -1113,13 +1127,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.yaw = (if (barDir > 0f) 0f else PI.toFloat()) + swingOYaw * k
         f.gripW = M.smooth(M.clamp((fr - 26f) / 6f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 39f) / 6f, 0f, 1f))) * rise
         f.gripY = Bar.HEIGHT; f.gripZ = b.z
-        // com o analógico, sai correndo assim que toca o chão; parado, completa a aterrissagem
-        if ((moving && fr >= 58f) || fr >= 92f) {
-            val sp = if (moving) 4.6f else 0f
-            svx = sin(f.yaw) * sp; svz = cos(f.yaw) * sp; P.spd = sp
-            f.y = 0f; f.gripW = 0f; P.st = St.LOCO; mmT = 0f; hold = 0f
-            if (!moving) playGs("GS_Stand_Idle_Loop", 0.3f, loop = true)
-        }
+        if (fr >= SWING_OUT) swingOff(moving)
+    }
+    private val SWING_OUT = 42f
+
+    /** soltou a barra: o voo e a aterrissagem são os do parkour original, que emendam direto na corrida */
+    private fun swingOff(moving: Boolean) {
+        val f = P.f
+        val sp = if (moving) 5.2f else 3.0f
+        svx = sin(f.yaw) * sp; svz = cos(f.yaw) * sp; P.spd = sp
+        airKind = if (moving) "Sprint" else "Run"; airDir = "F"
+        P.set(St.AIR, t); airPhase = 1; vy = 2.7f; peakY = f.y; idleFor = 0f
+        val n = firstOf("GS_Jump_F_Start_Across_${foot()}")
+        if (n != null) playGs(n, 0.22f, speed = 1.0f, at = 0.18f) else playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
     }
 
     // =====================================================================
