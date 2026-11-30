@@ -164,7 +164,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         St.LOCO, St.CROUCH -> true
         St.ATTACK -> t >= a.cancelAt
         St.BLOCK -> !a.holdBlock && t > a.blockTo
-        St.DODGE -> t > a.until - 0.25f
+        St.DODGE -> t > a.until - 0.12f
         St.SLIDE -> a.f.time > 0.75f
         else -> false
     }
@@ -178,7 +178,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> defend()
             Btn.ESQUIVA -> dodge()
-            Btn.PULAR -> jump()
+            Btn.PULAR -> if (P.st == St.LOCO || P.st == St.CROUCH) jump() else if (canAct(P)) { neutral(P, 0.08f); jump() } else if (queued.size < 2) queued.addLast(b to t)
             Btn.AGACHAR -> {}
             Btn.PAUSA -> {}
         }
@@ -395,10 +395,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
+    private fun lockedOn() = E.st != St.DOWN && dist(P, E) < 5f && !party
+
     private fun dodge() {
         if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR) return
-        if (P.st == St.ATTACK && P.hitIdx < (P.move?.hits?.size ?: 0)) return
         val doubleTap = t - lastDodgeTap < 0.35f; lastDodgeTap = t
+        // toque duplo logo no início do passo vira rolamento; senão espera a janela e enfileira
+        if (P.st == St.DODGE && !(doubleTap && t - P.stT < 0.22f) && !canAct(P)) { if (queued.size < 2) queued.addLast(Btn.ESQUIVA to t); return }
+        if (P.st == St.ATTACK && !canAct(P)) { if (queued.size < 2) queued.addLast(Btn.ESQUIVA to t); return }
         val m = hypot(input.stickX, input.stickY)
         // deslizar no sprint
         if (P.st == St.LOCO && P.spd > 4.2f) { startSlide(); return }
@@ -411,7 +415,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val n = arrayOf("DG_InPlace_Evade_Left", "DG_InPlace_Evade_Right", "DG_InPlace_Evade_Back")[rnd.nextInt(3)]
             P.set(St.DODGE, t); P.f.yaw = faceYaw(P, E)
             P.f.play(n, 0.08f, speed = sp, at = max(0f, 0.33f - lead * sp))
-            P.invulnFrom = impact - 0.16f; P.invulnTo = impact + 0.16f; P.until = impact + 0.4f
+            P.invulnFrom = min(t + 0.02f, impact - 0.16f); P.invulnTo = impact + 0.18f; P.until = max(t + 0.32f, impact + 0.22f)
             audio.whoosh(); return
         }
         // com direção: passo (ou rolamento/estrela/mergulho com toque duplo)
@@ -421,11 +425,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             when (dir) { "Left", "Right" -> arrayOf("DG_Roll_", "DG_Cartwheel_", "DG_Dive_")[rnd.nextInt(3)]; else -> arrayOf("DG_Roll_", "DG_Cartwheel_")[rnd.nextInt(2)] } + dir
         } else arrayOf("DG_SmallStep_", "DG_EvadeStep_", "DG_BigStep_")[rnd.nextInt(3)] + dir
         val name = if (P.f.has(n)) n else "DG_SmallStep_$dir"
+        // a esquiva sai na hora (pula o começo parado), rápida, e devolve o controle
+        // assim que o deslocamento termina, sem esperar a recomposição do clipe
+        val big = doubleTap
+        val sp = if (big) 1.55f else 1.75f
         P.set(St.DODGE, t)
-        P.f.play(name, 0.1f, speed = 1.15f, rm = true)
+        P.f.yaw = if (lockedOn()) faceYaw(P, E) else P.f.yaw
+        P.f.play(name, 0.06f, speed = sp, at = 0.08f, rm = true)
         val c = P.f.clip!!
-        P.invulnFrom = t + 0.05f; P.invulnTo = t + min(0.7f, c.dur * 0.5f) / 1.15f
-        P.until = t + c.dur / 1.15f
+        val doneFrac = if (big) 0.8f else 0.58f
+        P.invulnFrom = t; P.invulnTo = t + c.dur * (if (big) 0.6f else 0.4f) / sp
+        P.until = t + (c.dur * doneFrac - 0.08f) / sp
         audio.whoosh()
     }
 
@@ -447,9 +457,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.LOCO && P.st != St.CROUCH) return
         val run = P.spd > 2.5f
         P.set(St.AIR, t)
+        // pula a agachada de preparo e sai logo após aterrissar
         val n = if (run) "MAP_Jump_run_lu_ALL" else "MAP_Jump_place_ALL"
-        P.f.play(n, 0.12f, speed = 1.15f)
-        P.until = t + (P.f.clip?.dur ?: 2f) / 1.15f - 0.15f
+        val at = if (run) 0.03f else 0.32f; val sp = if (run) 1.3f else 1.45f
+        val endAt = if (run) 1.0f else 1.45f
+        P.f.play(n, 0.07f, speed = sp, at = at)
+        P.until = t + (endAt - at) / sp
+        if (!run) P.spd = max(P.spd, if (hypot(input.stickX, input.stickY) > 0.3f) 2.2f else 0f)
+        audio.whoosh()
     }
 
     // =====================================================================
@@ -462,8 +477,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val crouchHeld = input.held[Btn.AGACHAR.ordinal]
         if (a.st == St.AIR) { // momento horizontal mantido durante o pulo
             f.x += sin(f.yaw) * a.spd * dt; f.z += cos(f.yaw) * a.spd * dt
-            if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 3f)
-            if (t >= a.until) neutral(a, 0.2f)
+            if (moving) { f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 7f); a.spd = M.lerp(a.spd, max(a.spd, 3f * m), min(1f, dt * 3f)) }
+            if (t >= a.until) { if (!moving) a.spd *= 0.4f; neutral(a, 0.14f) }
             return
         }
         if (a.st == St.SLIDE) { slideTick(dt); return }
@@ -541,7 +556,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         when (a.st) {
             St.ATTACK -> attackTick(a, o, dt)
             St.HURT, St.BLOCK -> if (t >= a.until && !a.holdBlock) neutral(a)
-            St.DODGE -> if (t >= a.until || a.f.done) { if (a.f.rm) { a.f.rm = false }; neutral(a, 0.22f) }
+            St.DODGE -> if (t >= a.until || a.f.done) { if (a.f.rm) { a.f.rm = false }; if (a.isPlayer) a.spd = if (hypot(input.stickX, input.stickY) > 0.3f) 3.3f else 0f; neutral(a, 0.16f) }
             St.STUN -> { if (t >= a.until) { a.stunUsed = true; neutral(a) } }
             St.DANCE -> if (t >= a.until && !party) { a.f.playAligned(idleName(a), 0.35f, loop = true); a.st = St.LOCO; a.locoClip = idleName(a) }
             St.GETUP -> if (a.f.done || t >= a.until) { a.f.hp = 100f; neutral(a, 0.3f) }
