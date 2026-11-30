@@ -135,7 +135,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val ea = E
         hud.incoming = if (ect != null && !ectStruck) ectStrike - t else if (ea.st == St.ATTACK && ea.move != null && ea.hitIdx == 0 && ea.impact0 > t) ea.impact0 - t else -1f
         hud.finisherReady = E.st == St.STUN && pair == null
-        hud.counterHint = hud.incoming in 0f..0.35f || (ect != null && !ectStruck)
+        hud.counterHint = hud.incoming in 0f..0.45f
         hud.lockOn = lockMode
         warn = if (hud.incoming >= 0f && hud.incoming < BEAT * 2) 1f else 0f; warnPhase = if (warn > 0f) M.clamp(hud.incoming / (BEAT * 2), 0f, 1f) else 0f
     }
@@ -333,7 +333,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (o.f.hp <= 0f) { knockout(o, a, mv); return }
         if (canStun) { stun(o); return }
         if (o.st == St.STUN) return
-        if (!o.isPlayer && ect != null && !heavy) return // armadura no aviso
+        if (!o.isPlayer && ect != null) { ect = null; enemyNext = max(enemyNext, t + BEAT * 2.5f); say("INTERROMPEU", Color.rgb(255, 157, 245)) }
         if (!o.isPlayer && o.st == St.ATTACK && o.hitIdx == 0 && t > o.impact0 - BEAT * 1.2f && !heavy) return // armadura no aviso
         hurt(o, a, mv, heavy, h)
     }
@@ -345,6 +345,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val cands = if (heavy) listOf("KB_Hit_m_${lvl}${side}_Med", "KB_Hit_m_${lvl}Front_Med", "KB_Hit_m_MidFront_Med") else listOf("KB_Hit_p_${lvl}${side}_Weak", "KB_Hit_m_${lvl}${side}_Weak", "KB_Hit_p_${lvl}Front_Weak", "KB_Hit_p_HighFront_Weak")
         val n = cands.firstOrNull { o.f.has(it) } ?: "KB_Hit_p_HighFront_Weak"
         o.move = null; o.set(St.HURT, t); o.until = t + if (heavy) 0.8f else 0.5f
+        if (!o.isPlayer) enemyNext = max(enemyNext, t + BEAT * 1.5f)
         o.f.play(n, 0.07f, speed = 1.25f, at = 0.04f)
         o.f.yaw += M.angDiff(atan2(a.f.x - o.f.x, a.f.z - o.f.z), o.f.yaw) * 0.5f
     }
@@ -376,7 +377,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.HURT && t < P.until) return
         val e = E
         val cd = ect
-        if (cd != null && !ectStruck && dist(P, E) < 3.2f) {
+        if (cd != null && !ectStruck && ectStrike - t < 0.45f && dist(P, E) < 3.2f) {
             val at = E.f.time
             // origem do par = onde o clipe espera o atacante; o robô passa a usar o deslocamento do próprio clipe
             val y = E.f.yaw; val c = cos(y); val s = sin(y)
@@ -643,7 +644,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val b = (t + offset) / BEAT
                 val impact = (ceil(b + 1.4f) * BEAT) - offset
                 if (!startCounterable(impact)) { val mv = pickFrom(ENEMY, a) ?: return; startAttack(a, P, mv, 1, 1f, impactAt = impact) }
-                enemyNext = impact + BEAT * (if (a.f.hp < 45f) 1.5f else 2.5f) + rnd.nextInt(3) * BEAT
+                enemyNext = impact + BEAT * (if (a.f.hp < 45f) 3f else 4f) + rnd.nextInt(4) * BEAT
             }
         }
     }
