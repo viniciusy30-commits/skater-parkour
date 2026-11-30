@@ -22,6 +22,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var loop = false
     var rm = false
     var pair = false
+    /** desconta o deslocamento do quadril do clipe em par (usado quando o clipe de par roda solto) */
+    var stripX = 0f; var stripZ = 0f
     private var fade = 1f
     private var fadeDur = 0.15f
     private val cur = Pose(skel.n)
@@ -43,11 +45,13 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         val c = skel.anims[n] ?: return
         if (hasPose) { from.copyFrom(out); this.fade = 0f } else this.fade = 1f
         fadeDur = max(0.001f, fade)
-        clip = c; time = at; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair
+        clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair
         if (rm) skel.hipsAt(c, time, loop, hp0)
     }
 
     /** Troca de clipe mantendo posição e direção do corpo contínuas (usado depois de pares, danças e quedas). */
+    fun stripRoot() { val c = clip ?: return; skel.hipsAt(c, 0f, false, hp1); stripX = hp1[0]; stripZ = hp1[2] }
+
     fun playAligned(n: String, fade: Float = 0.3f, loop: Boolean = false, lying: Boolean = false, speed: Float = 1f) {
         val c = skel.anims[n] ?: return
         // direção e posição do quadril no mundo agora
@@ -103,6 +107,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         }
         skel.sample(c, time, loop, cur)
         if (rm) { cur.hips[0] = c.hips[0]; cur.hips[2] = c.hips[2] }
+        cur.hips[0] -= stripX; cur.hips[2] -= stripZ
         if (fade < 1f) skel.blend(from, cur, M.smooth(fade), out) else out.copyFrom(cur)
         hasPose = true
     }
