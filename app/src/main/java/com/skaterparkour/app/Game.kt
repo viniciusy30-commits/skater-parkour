@@ -11,6 +11,10 @@ class Move(val name: String, val dur: Float, val hits: List<Hit>) {
 }
 class PairDef(val name: String, val p: String, val e: String, val imp: FloatArray, val finisher: Boolean)
 /** golpe do inimigo do pack Counter Attack: ataque solto, reação de quem apanha e os contra-ataques */
+/** dados de um clipe do pacote GASP (velocidade e instantes importantes, em segundos) */
+class Gs(val cat: String, val loop: Boolean, val speed: Float, val go: Float, val brake: Float, val turned: Float, val land: Float, val takeoff: Float)
+/** transição de locomoção em andamento */
+enum class Tr { NONE, START, STOP, TURN, LAND, BREAK }
 class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>, val wantDist: Float = 0.9f)
 
 enum class St { LOCO, CROUCH, AIR, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
@@ -98,6 +102,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             cas.add(CAtk(o.getString("atk"), o.getString("attack"), o.getString("hit"), o.getDouble("strike").toFloat(), ps)) } }
     }
 
+    private val gs = HashMap<String, Gs>()
+    fun loadGasp(json: String) {
+        val j = JSONObject(json)
+        for (k in j.keys()) {
+            val o = j.getJSONObject(k)
+            fun n(s: String) = o.optDouble(s, 0.0).toFloat()
+            gs[k] = Gs(o.getString("cat"), o.getBoolean("loop"), n("speed"), n("go"), n("brake"), n("turned"), n("land"), n("takeoff"))
+        }
+    }
+
     fun init(pf: Fighter, efs: List<Fighter>) {
         P = Actor(pf, true)
         for (f in efs) enemies.add(Actor(f, false))
@@ -123,7 +137,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         nextAtk = t + BEAT * 4
         say(if (attacks) "TREINO: BONECO ATACA" else "TREINO", Color.rgb(45, 226, 255))
     }
-    private fun pretty(n: String) = n.removePrefix("KB_").removePrefix("CA_").removePrefix("DG_").removePrefix("DN_").removePrefix("MAP_")
+    private fun pretty(n: String) = n.removePrefix("GS_").removePrefix("KB_").removePrefix("CA_").removePrefix("DG_").removePrefix("DN_").removePrefix("MAP_")
         .replace(Regex("^(p|m)_"), "").replace('_', ' ').uppercase()
 
     private fun startWave(resetPlayer: Boolean) {
@@ -224,6 +238,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         vCats.add("Movimento" to single({ it.startsWith("MAP_") || it.startsWith("KB_Walk") || it.startsWith("KB_Idle") }, loop = true))
         vCats.add("Reações e quedas" to single({ it.startsWith("KB_Hit") || it.contains("KO") || it.startsWith("KB_GetUp") }))
         vCats.add(1, "Contra-ataques" to counters.filter { P.f.has(it.p) && it.e in en }.map { VItem(it.name, it.p, it.e, false, false) })
+        // pacote GASP, uma categoria por pasta
+        for ((cat, title) in listOf("Idle" to "Parado", "Walk" to "Andar", "Run" to "Correr", "Sprint" to "Sprint", "Crouch" to "Agachar",
+            "Jump" to "Pulo", "Traversal" to "Parkour", "AimOffset" to "Mira", "ExperimentalStateMachineData" to "Experimental")) {
+            vCats.add("GASP: $title" to pn.filter { gs[it]?.cat == cat }.map { VItem(pretty(it), it, null, false, gs[it]!!.loop) })
+        }
         vCats.removeAll { it.second.isEmpty() }
     }
     fun startViewer() {
@@ -254,6 +273,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             "v:c+" -> { vCat = (vCat + 1) % vCats.size; vIdx = 0 }
             "v:a-" -> vIdx = (vIdx - 1 + cat.size) % cat.size
             "v:a+" -> vIdx = (vIdx + 1) % cat.size
+            "v:a-10" -> vIdx = ((vIdx - 10) % cat.size + cat.size) % cat.size
+            "v:a+10" -> vIdx = (vIdx + 10) % cat.size
             "v:spd" -> vSpeed = when (vSpeed) { 1f -> 0.5f; 0.5f -> 0.25f; else -> 1f }
             "v:exit" -> { viewer = false; if (vPrevMode == 0) startFight() else startTraining(vPrevMode == 2); return }
         }
@@ -274,7 +295,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.bone("Hips", tmpA)
         var cx = tmpA[0]; var cz = tmpA[2]
         if (e.active) { e.f.bone("Hips", tmpB); cx = (cx + tmpB[0]) / 2; cz = (cz + tmpB[2]) / 2 }
-        piv[0] += (cx - piv[0]) * min(1f, dt * 6f); piv[2] += (cz - piv[2]) * min(1f, dt * 6f); piv[1] = 0.95f
+        piv[0] += (cx - piv[0]) * min(1f, dt * 6f); piv[2] += (cz - piv[2]) * min(1f, dt * 6f); piv[1] += (max(0.95f, tmpA[1]) - piv[1]) * min(1f, dt * 6f)
         camDist += (4f - camDist) * min(1f, dt * 4f); fov = 50f
         val cp = cos(camPitch)
         cam[3] = piv[0]; cam[4] = piv[1]; cam[5] = piv[2]
@@ -368,7 +389,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> defend()
             Btn.ESQUIVA -> dodge()
-            Btn.PULAR -> {}
+            Btn.PULAR -> jump()
             Btn.AGACHAR -> if (P.st == St.LOCO && P.spd > 4.2f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
@@ -435,7 +456,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun startLunge(tg: Actor, kind: Char) {
         P.set(St.LUNGE, t); P.move = null; P.tgt = tg; lungeKind = kind
         P.f.yaw = faceYaw(P, tg)
-        P.f.play("MAP_SprintFwdLoop", 0.08f, loop = true, speed = 1.5f)
+        P.f.play("GS_Sprint_Loop_F", 0.08f, loop = true, speed = 1.5f)
         P.invulnFrom = t; P.invulnTo = t + 0.6f
         P.until = t + 0.6f
         audio.whoosh()
@@ -721,67 +742,169 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // =====================================================================
     // PULO
+    private var airKind = "Stand"; private var landed = false; private var landT = 0f; private var rolling = false
+    private var leftFoot = false
+    private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
+
     private fun jump() {
         if (P.st != St.LOCO && P.st != St.CROUCH) return
-        val run = P.spd > 2.5f
-        P.set(St.AIR, t)
-        val n = if (run) "MAP_Jump_run_lu_ALL" else "MAP_Jump_place_ALL"
-        val at = if (run) 0.03f else 0.32f; val sp = if (run) 1.3f else 1.45f
-        val endAt = if (run) 1.0f else 1.45f
-        P.f.play(n, 0.07f, speed = sp, at = at)
-        P.until = t + (endAt - at) / sp
-        if (!run) P.spd = max(P.spd, if (stickMag() > 0.3f) 2.2f else 0f)
+        airKind = when { P.spd < 0.5f -> "Stand"; P.spd < 2.5f -> "Walk"; P.spd < 4.8f -> "Run"; else -> "Sprint" }
+        val n = "GS_Jump_F_Start_${airKind}_${foot()}"
+        val m = gs[n] ?: return
+        P.set(St.AIR, t); trans = Tr.NONE; landed = false; rolling = false
+        P.f.play(n, 0.08f, speed = 1.15f, at = max(0f, m.takeoff - 0.1f))
+        P.f.lockXZ = true
         audio.whoosh()
     }
 
+    private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
+        val a = P; val f = a.f
+        if (!rolling) {
+            f.x += sin(f.yaw) * a.spd * dt; f.z += cos(f.yaw) * a.spd * dt
+            if (moving) { f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 7f); a.spd = M.lerp(a.spd, max(a.spd, 3f * m), min(1f, dt * 3f)) }
+        }
+        if (!landed) {
+            val info = gs[f.name]
+            if (info != null && f.time < info.land - 0.03f) return
+            // tocou o chão: aterrissagem (segurando AGACHAR em velocidade vira rolamento)
+            rolling = input.held[Btn.AGACHAR.ordinal] && (airKind == "Run" || airKind == "Sprint")
+            val ft = if (leftFoot) "Lfoot" else "Rfoot"
+            val n = if (rolling) "GS_Jump_F_Land_Roll_$ft" else "GS_Jump_F_Land_${airKind}_Light_$ft"
+            val lm = gs[n] ?: run { endAir(); return }
+            f.play(n, 0.08f, speed = if (rolling) 1.35f else 1.15f, at = max(0f, lm.land - 0.03f), rm = rolling)
+            if (!rolling) f.lockXZ = true
+            landed = true; landT = t
+            return
+        }
+        if (rolling) {
+            if (t - landT >= 0.65f) { a.spd = if (moving) 3.6f else 0f; endAir() }
+        } else if (t - landT >= 0.16f) {
+            if (!moving) { a.spd = 0f; a.st = St.LOCO; trans = Tr.LAND; transName = f.name; transEnd = (gs[f.name]?.land ?: 0f) + 0.8f }
+            else endAir()
+        }
+    }
+    private fun endAir() { P.st = St.LOCO; P.locoClip = ""; trans = Tr.NONE }
+
     // =====================================================================
-    // LOCOMOÇÃO DO JOGADOR
+    // LOCOMOÇÃO DO JOGADOR (pacote GASP: saída, passada, freada, meia-volta e parado)
+    private var trans = Tr.NONE; private var transName = ""; private var transEnd = 0f
+    private var nextBreak = 9f; private var wasMoving = false
+
+    private fun startTrans(kind: Tr, n: String, at: Float, len: Float, sp: Float, fade: Float, rm: Boolean = true): Boolean {
+        if (!P.f.has(n)) return false
+        P.f.play(n, fade, speed = sp, at = at, rm = rm)
+        trans = kind; transName = n; transEnd = at + len; P.locoClip = n
+        return true
+    }
+    private fun gait(spd: Float) = if (spd < 2.3f) "Walk" else if (spd < 4.6f) "Run" else "Sprint"
+    private fun loopFor(a: Actor, n: String, spd: Float) {
+        val ref = gs[n]?.speed ?: 0f
+        swapLoco(a, n, if (ref > 0.1f) M.clamp(spd / ref, 0.6f, 1.6f) else 1f)
+    }
+
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
         val m = stickMag()
         val moving = m > 0.15f
         val moveYaw = stickYaw()
         val crouchHeld = input.held[Btn.AGACHAR.ordinal]
-        if (a.st == St.LUNGE) { lungeTick(dt); return }
-        if (a.st == St.AIR) {
-            f.x += sin(f.yaw) * a.spd * dt; f.z += cos(f.yaw) * a.spd * dt
-            if (moving) { f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 7f); a.spd = M.lerp(a.spd, max(a.spd, 3f * m), min(1f, dt * 3f)) }
-            if (t >= a.until) { if (!moving) a.spd *= 0.4f; neutral(a, 0.14f) }
-            return
-        }
-        if (a.st == St.SLIDE) { slideTick(dt); return }
-        if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); return }
+        if (a.st == St.LUNGE) { trans = Tr.NONE; lungeTick(dt); return }
+        if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); wasMoving = moving; return }
+        if (a.st == St.SLIDE) { trans = Tr.NONE; slideTick(dt); return }
+        if (a.st != St.LOCO && a.st != St.CROUCH) { trans = Tr.NONE; wasMoving = false; a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); return }
+        // outra ação trocou o clipe: a transição acabou
+        if (trans != Tr.NONE && f.name != transName) trans = Tr.NONE
         val lockT = lockTarget()
         val lock = lockT != null && m < 0.93f
         val near = nearest(5f) != null
-        val target = if (!moving) 0f else if (crouchHeld) 1.0f else if (lock) 1.2f + 1.4f * m else if (m < 0.5f) 1.5f else if (m < 0.93f) 3.6f else 6f
+        val target = if (!moving) 0f else if (crouchHeld) 1.7f else if (lock) 1.2f + 1.4f * m else if (m < 0.5f) 1.6f else if (m < 0.93f) 3.8f else 6f
+        val before = a.spd
+        val started = moving && !wasMoving
+        wasMoving = moving
+
+        // meia-volta: a animação conduz o corpo até virar
+        if (trans == Tr.TURN) {
+            if (f.time < transEnd && !crouchHeld) { a.spd = max(3f, a.spd); return }
+            trans = Tr.NONE
+            val g = gait(if (moving) target else 3.8f)
+            f.playAligned("GS_${g}_Loop_F", 0.2f, loop = true); a.locoClip = f.name
+        }
+
+        // meia-volta ao inverter o analógico correndo
+        if (moving && !lock && !crouchHeld && abs(M.angDiff(moveYaw, f.yaw)) > 2.45f &&
+            (before > 2.8f || trans == Tr.STOP && !transName.startsWith("GS_Walk"))) {
+            val g = if (before > 4.6f || transName.startsWith("GS_Sprint")) "Sprint" else "Run"
+            val side = if (M.angDiff(moveYaw, f.yaw) > 0f) "L" else "R"
+            val n = "GS_${g}_Turn_${side}_180_${foot()}"
+            val info = gs[n]
+            if (info != null && info.turned > info.brake && startTrans(Tr.TURN, n, info.brake, info.turned - info.brake, 1.4f, 0.12f)) return
+        }
+
         a.spd += (target - a.spd) * min(1f, dt * (if (target > a.spd) 20f else 18f))
-        if (moving) { f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt }
-        var strafeClip: String? = null
+        var yawTo = moveYaw
+        var strafe: String? = null
         if (lock) {
-            var wantYaw = faceYaw(P, lockT!!)
-            if (moving && a.spd > 0.25f) {
-                val (clip, off) = strafeFor(M.angDiff(moveYaw, wantYaw))
-                strafeClip = clip; wantYaw = moveYaw - off
+            yawTo = faceYaw(P, lockT!!)
+            if (moving) strafe = dirFor(M.angDiff(moveYaw, yawTo), a.locoClip)
+        }
+
+        // saída: arranque a partir de parado
+        if (started && !lock && !crouchHeld && before < 0.6f) {
+            f.yaw = moveYaw
+            val n = "GS_${gait(target)}_Start_F_${foot()}"
+            val info = gs[n]
+            if (info != null) startTrans(Tr.START, n, info.go + 0.1f, 0.7f, 1.5f, 0.1f)
+        }
+        // freada ao soltar o analógico
+        if (!moving && before > 1.2f && trans == Tr.NONE && !lock && !crouchHeld) {
+            val n = "GS_${gait(before)}_Stop_F_${foot()}"
+            val info = gs[n]
+            if (info != null && startTrans(Tr.STOP, n, info.brake, 1.0f, 1.25f, 0.12f)) a.spd = 0f
+        }
+
+        when (trans) {
+            Tr.START -> if (moving && !lock && !crouchHeld && f.time < transEnd && abs(M.angDiff(moveYaw, f.yaw)) < 1.6f) {
+                f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 14f); a.st = St.LOCO; return
             }
-            f.yaw += M.angDiff(wantYaw, f.yaw) * min(1f, dt * 12f)
-        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 22f)
-        val want: String; var spScale = 1f
+            Tr.STOP, Tr.LAND -> if (!moving && !crouchHeld && f.time < transEnd) { a.spd = 0f; a.st = St.LOCO; return }
+            Tr.BREAK -> if (!moving && !crouchHeld && !near && !lock && !f.done) { a.st = St.LOCO; return }
+            else -> {}
+        }
+        trans = Tr.NONE
+
+        if (moving) { f.x += sin(moveYaw) * a.spd * dt; f.z += cos(moveYaw) * a.spd * dt }
+        if (lock) {
+            // o corpo fica virado pro alvo e as passadas acompanham a direção
+            f.yaw += M.angDiff(yawTo, f.yaw) * min(1f, dt * 12f)
+        } else if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 14f)
+
         if (crouchHeld) {
             a.st = St.CROUCH
-            want = if (a.spd > 0.3f) "MAP_Crouch_WalkFwdLoop" else "MAP_Crouch_Idle"
-            spScale = if (a.spd > 0.3f) M.clamp(a.spd / 1.0f, 0.6f, 1.3f) else 1f
-        } else {
-            a.st = St.LOCO
-            if (a.spd < 0.25f) want = if (near || lock) idleName(a) else "MAP_Idle"
-            else if (strafeClip != null) { want = strafeClip; spScale = M.clamp(a.spd / 1.15f, 0.7f, 2.0f) }
-            else if (a.spd < 2.3f) { want = "MAP_Walk"; spScale = M.clamp(a.spd / 1.45f, 0.6f, 1.5f) }
-            else if (a.spd < 4.6f) { want = "MAP_Run"; spScale = M.clamp(a.spd / 3.15f, 0.7f, 1.35f) }
-            else { want = "MAP_SprintFwdLoop"; spScale = M.clamp(a.spd / 5.6f, 0.8f, 1.3f) }
+            if (a.spd > 0.3f) loopFor(a, "GS_Crouch_Loop_${strafe ?: "F"}", a.spd) else swapLoco(a, "GS_Crouch_Idle_Loop", 1f)
+            return
         }
-        swapLoco(a, want, spScale)
+        a.st = St.LOCO
+        if (a.spd < 0.25f) {
+            if (near || lock) { swapLoco(a, idleName(a), 1f); nextBreak = t + 8f; return }
+            if (a.locoClip != "GS_Stand_Idle_Loop") nextBreak = t + 7f + rnd.nextFloat() * 6f
+            else if (t > nextBreak) {
+                nextBreak = t + 14f
+                val n = "GS_Stand_Idle_Break_v0${1 + rnd.nextInt(6)}"
+                if (startTrans(Tr.BREAK, n, 0f, 60f, 1f, 0.35f, rm = false)) return
+            }
+            swapLoco(a, "GS_Stand_Idle_Loop", 1f)
+        } else if (strafe != null) loopFor(a, "GS_${if (a.spd < 2.3f) "Walk" else "Run"}_Loop_$strafe", a.spd)
+        else loopFor(a, "GS_${gait(a.spd)}_Loop_F", a.spd)
     }
-    /** clipe de passada em postura de luta + quanto girar o corpo para o pé acompanhar */
+    /** direção da passada (8 lados) em relação para onde o corpo olha; com folga para não ficar alternando */
+    private val DIRS = arrayOf("F", "FL", "LL", "BL", "B", "BR", "RR", "FR")
+    private fun dirFor(rel: Float, current: String): String {
+        val step = PI.toFloat() / 4
+        val cur = DIRS.indexOf(current.substringAfter("_Loop_", ""))
+        if (cur >= 0 && abs(M.angDiff(rel, cur * step)) < step * 0.7f) return DIRS[cur]
+        return DIRS[((Math.round(rel / step) % 8) + 8) % 8]
+    }
+    /** clipe de passada do inimigo em postura de luta + quanto girar o corpo para o pé acompanhar */
     private fun strafeFor(rel: Float): Pair<String, Float> {
         val q = PI.toFloat() / 4
         return when {

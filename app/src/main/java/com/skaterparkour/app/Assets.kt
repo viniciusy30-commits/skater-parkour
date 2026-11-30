@@ -92,4 +92,10 @@ class AnimSet(bytes: ByteArray) {
         }
     }
     operator fun get(n: String): Clip? = clips[n]
+    /** junta os clipes de outro pacote feito para o mesmo esqueleto */
+    fun merge(o: AnimSet) {
+        require(o.rnodes.contentEquals(rnodes) && o.hipsNode == hipsNode) { "pacote de animação de outro esqueleto" }
+        val base = clips.size
+        for (c in o.clips.values) { c.id += base; clips[c.name] = c }
+    }
 }

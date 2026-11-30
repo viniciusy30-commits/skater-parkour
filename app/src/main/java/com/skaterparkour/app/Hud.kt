@@ -50,6 +50,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.DEFESA, label = "DEFESA", col = 0xff2de2ff.toInt()),
         B(Btn.ESQUIVA, label = "ESQUIVA", col = 0xff5cf2b0.toInt()),
         B(Btn.AGACHAR, label = "AGACHAR", col = 0xffb8b0d8.toInt()),
+        B(Btn.PULAR, label = "PULAR", col = 0xffffd23d.toInt()),
         B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt()),
         B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt())
     )
@@ -69,6 +70,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         set(Btn.DEFESA, bx - 4 * u, by - 21 * u, 8.5f * u)
         set(Btn.ESQUIVA, bx - 24 * u, by - 15 * u, 7.5f * u)
         set(Btn.AGACHAR, bx - 41 * u, by + 7 * u, 6f * u)
+        set(Btn.PULAR, bx - 43 * u, by - 10 * u, 6.5f * u)
         set(Btn.PAUSA, w - 7 * u, 7 * u, 4.5f * u)
         set(Btn.MIRA, bx + 4 * u, by - 39 * u, 6.5f * u)
     }
@@ -219,6 +221,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         // animação
         vBtn(c, RectF(w / 2 - 46 * u, h - 20 * u, w / 2 - 34 * u, h - 8 * u), "◀", "v:a-", u)
         vBtn(c, RectF(w / 2 + 34 * u, h - 20 * u, w / 2 + 46 * u, h - 8 * u), "▶", "v:a+", u)
+        vBtn(c, RectF(w / 2 - 60 * u, h - 20 * u, w / 2 - 48 * u, h - 8 * u), "-10", "v:a-10", u)
+        vBtn(c, RectF(w / 2 + 48 * u, h - 20 * u, w / 2 + 60 * u, h - 8 * u), "+10", "v:a+10", u)
         tp.textSize = 4f * u; tp.color = Color.WHITE; c.drawText(hud.vClip, w / 2, h - 14.5f * u, tp)
         tp.textSize = 2.8f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText("${hud.vInfo}   ${hud.vTime}", w / 2, h - 9.5f * u, tp)
         vBtn(c, RectF(w - 26 * u, h - 20 * u, w - 4 * u, h - 8 * u), "Vel. ${hud.vSpeed}", "v:spd", u)

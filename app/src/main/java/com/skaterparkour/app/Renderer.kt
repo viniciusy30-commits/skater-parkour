@@ -23,6 +23,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile private var loaded = false
     @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
     private var gameJson = ""
+    private var gaspJson = ""
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
@@ -68,6 +69,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 val am = ctx.assets
                 hud.loadMsg = "Carregando o Neon Drift…"
                 val mp = ModelData(am.readAll("g/player.mdl")); val ap = AnimSet(am.readAll("g/player.anm"))
+                hud.loadMsg = "Carregando as animações…"
+                ap.merge(AnimSet(am.readAll("g/gasp.anm")))
+                gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
                 val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
@@ -85,7 +89,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (d != null && (gP == null || game == null)) {
             gP = GpuModel(d.first); gE = GpuModel(d.third.first)
             if (game == null) {
-                val g = Game(audio, input, hud); g.load(gameJson)
+                val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson)
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
