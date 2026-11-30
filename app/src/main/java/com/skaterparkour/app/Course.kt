@@ -8,6 +8,9 @@ class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z
 /** Barra de balanço, atravessada no eixo X. */
 class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.75f } }
 
+/** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
+class Fence(val x: Float, val z: Float, val half: Float, val h: Float)
+
 /**
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
  * As pedras ficam exatamente onde as mãos e os pés da animação se apoiam.
@@ -31,6 +34,7 @@ class Course {
     var spot = 0
     val bars = ArrayList<Bar>()
     val walls = ArrayList<ClimbWall>()
+    val fences = ArrayList<Fence>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
 
@@ -44,6 +48,22 @@ class Course {
         boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
+    /** cerca fina, com postes; o parkour dela tem animações próprias */
+    private fun fence(x: Float, z: Float, h: Float, half: Float = 2f) {
+        fences.add(Fence(x, z, half, h))
+        val first = boxes.size
+        boxes.add(Box(x - half, x + half, z - 0.05f, z + 0.05f, h, style = if (h > 2f) 4 else 3, auto = false))
+        for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, h + 0.1f, style = 1, auto = false))
+        for (i in first until boxes.size) boxes[i].see = true
+    }
+    /** barra baixa para passar deslizando por baixo, com [d] de comprimento */
+    private fun lowBar(x: Float, z: Float, d: Float = 0.4f, half: Float = 2f) {
+        val first = boxes.size
+        boxes.add(Box(x - half, x + half, z, z + d, 1.7f, SLIDE_GAP, 6, auto = false))
+        for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.08f, x + s * half + 0.08f, z, z + d, SLIDE_GAP, style = 1, auto = false))
+        for (i in first until boxes.size) boxes[i].see = true
+    }
+    private val SLIDE_GAP = 0.76f
     private fun climbWall(x: Float, z: Float) {
         walls.add(ClimbWall(x, z))
         boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
@@ -125,6 +145,13 @@ class Course {
         spot("PULO PARA O ALTO", "suba no baixo e PULAR para o alto", -12f, 56f)
         block(-12f, 61f, 4f, 3f, L)
         block(-12f, 66.5f, 5f, 5f, H)
+
+        // cercas: duas baixas, duas médias e uma alta
+        spot("CERCAS", "corra e toque PULAR antes de cada cerca  •  na baixa, parado também dá", 40f, 6f)
+        fence(40f, 17f, 0.84f); fence(40f, 29f, 0.84f); fence(40f, 41f, 1.22f); fence(40f, 53f, 1.22f); fence(40f, 66f, 3.35f)
+
+        spot("DESLIZE", "correndo, AGACHAR desliza  •  segure para deslizar mais", 54f, 6f)
+        lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)

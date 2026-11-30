@@ -9,6 +9,8 @@ import kotlin.math.*
  */
 class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Float, val y0: Float = 0f, val style: Int = 0, val auto: Boolean = true, var solid: Boolean = true) {
     var angle = 0f; var pivY = 0f; var pivZ = 0f; var lift = 0f; var visible = true
+    /** peça fina: em vez de puxar a câmera, fica transparente ([fade]) quando tapa o personagem */
+    var see = false; var fade = 1f
 }
 
 /** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */
@@ -43,10 +45,11 @@ object Arena {
     }
 
     /** impede de atravessar as caixas; out = posição corrigida */
-    fun push(x: Float, y: Float, z: Float, out: FloatArray): Box? {
-        var px = x; var pz = z; val r = 0.28f; var hit: Box? = null
+    fun push(x: Float, y: Float, z: Float, out: FloatArray, tall: Float = 1.5f): Box? {
+        var px = x; var pz = z; var hit: Box? = null
         for (b in boxes) {
-            if (!b.solid || y >= b.h - 0.25f || y + 1.5f <= b.y0) continue
+            if (!b.solid || y >= b.h - 0.25f || y + tall <= b.y0) continue
+            val r = if (b.style == 6) 0.46f else 0.28f   // barra na altura do peito: para um pouco antes
             if (px <= b.x0 - r || px >= b.x1 + r || pz <= b.z0 - r || pz >= b.z1 + r) continue
             val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
             val m = min(min(l, rr), min(d, u)); hit = b
