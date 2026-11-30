@@ -53,6 +53,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val from = Pose(skel.n)
     val out = Pose(skel.n)
     private var hasPose = false
+    private val mixPose = Pose(skel.n); private val base = Pose(skel.n); private var mixT = 0f
     private val hp0 = FloatArray(3); private val hp1 = FloatArray(3)
     private val restHips = floatArrayOf(md.restT[skel.hips * 3], md.restT[skel.hips * 3 + 1], md.restT[skel.hips * 3 + 2])
     val model = FloatArray(16)
@@ -68,6 +69,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         val c = skel.anims[n] ?: return
         if (hasPose) { from.copyFrom(out); this.fade = 0f } else this.fade = 1f
         fadeDur = max(0.001f, fade)
+        mix = null
         clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair; lockXZ = false; track = null; rootTurn = 0f
         if (rm) skel.hipsAt(c, time, loop, hp0)
     }
@@ -148,6 +150,11 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 if (hipsK >= 0) M.preRotY(-trB[3], cur.r, hipsK * 4)
             }
         }
+        val mc = mix?.let { skel.anims[it] }
+        if (mc != null && mixW > 0.001f) {
+            skel.sample(mc, mixT, true, mixPose); mixT += dt0
+            base.copyFrom(cur); skel.blend(base, mixPose, min(1f, mixW), cur)
+        }
         if (fade < 1f) skel.blend(from, cur, M.smooth(fade), out) else out.copyFrom(cur)
         hasPose = true
     }
@@ -157,6 +164,10 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val GRIP_R = 0.045f
     /** beirada: mãos apoiadas em cima da quina, dedos esticados para dentro (gripIn = sentido em Z) */
     var gripFlat = false; var gripIn = 1f; var gripRest = 0f
+    /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
+    var mix: String? = null; var mixW = 0f
+    /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
+    var footW = 0f; var footX = 0f; var footY = 0f; var footZ = 0f; var footSide = "Right"
     private val grip = FloatArray(3); private val goal = FloatArray(3); private val p0 = FloatArray(3); private val p1 = FloatArray(3)
     private val SIDES = arrayOf("Left", "Right")
     private val FINGERS = arrayOf("Index", "Middle", "Ring", "Pinky")
@@ -197,6 +208,10 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     fun pose() {
         skel.fk(layers(out))
+        if (footW > 0f) {
+            val c = cos(yaw); val s = sin(yaw); val dx = footX - x; val dz = footZ - z
+            skel.reach(md.node(footSide + "UpLeg"), md.node(footSide + "Leg"), md.node(footSide + "ToeBase"), c * dx - s * dz, footY - y, s * dx + c * dz, footW)
+        }
         if (gripW > 0f) {
             val c = cos(yaw); val s = sin(yaw)
             // alvo de cada mão no espaço do personagem, mantendo-a no mesmo ponto ao longo da barra

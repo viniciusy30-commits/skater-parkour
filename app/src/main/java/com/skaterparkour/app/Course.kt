@@ -6,7 +6,7 @@ import kotlin.math.*
 class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z: Float, val yaw: Float = 0f)
 
 /** Barra de balanço, atravessada no eixo X. */
-class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.0f } }
+class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.75f } }
 
 /**
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
@@ -75,11 +75,11 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "corra e toque PULAR antes da barra  •  PULAR de novo no ar pega a próxima", -38f, 6f)
-        for (i in 0 until 4) bar(-38f, 17f + i * 8.5f)
+        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR solta (2x: próxima barra)  •  AGACHAR desce", -38f, 6f)
+        for (i in 0 until 4) bar(-38f, 17f + i * 3.1f)
 
         // beirada
-        spot("BEIRADA", "PULAR no paredão para se pendurar  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
+        spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
         block(-52f, 14f, 9f, 5f, 3.0f)
 
         // escalada
