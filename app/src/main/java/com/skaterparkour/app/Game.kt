@@ -85,6 +85,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 out.add(PairDef(o.getString("name"), o.getString("p"), o.getString("e"), FloatArray(im.length()) { im.getDouble(it).toFloat() }, fin)) }
         }
         pairs(j.getJSONArray("finishers"), true, finishers); pairs(j.getJSONArray("counters"), false, counters)
+        // só as finalizações do pack Counter/Finisher (as KB_FIN_* saem)
+        finishers.removeAll { !it.p.startsWith("A_") }
     }
 
     fun init(pf: Fighter, efs: List<Fighter>) {
