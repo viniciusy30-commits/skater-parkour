@@ -258,8 +258,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> defend()
             Btn.ESQUIVA -> dodge()
-            Btn.PULAR -> if (P.st == St.LOCO || P.st == St.CROUCH) jump() else if (canAct(P)) { neutral(P, 0.08f); jump() } else if (queued.size < 2) queued.addLast(b to t)
-            Btn.AGACHAR -> {}
+            Btn.PULAR -> {}
+            Btn.AGACHAR -> if (P.st == St.LOCO && P.spd > 4.2f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -572,9 +572,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun dodge() {
         if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || (P.st == St.HURT && t - P.stT < 0.15f)) return
         val doubleTap = t - lastDodgeTap < 0.3f; lastDodgeTap = t
-        if (P.st == St.DODGE && !(doubleTap && t - P.stT < 0.25f) && t < P.until - 0.1f) { if (queued.isEmpty()) queued.addLast(Btn.ESQUIVA to t); return }
-        if (P.st == St.LOCO && P.spd > 4.2f && !doubleTap) { startSlide(); return }
-        P.move = null; queued.clear()
+        if (P.st == St.DODGE && t < P.until - 0.1f) { if (queued.isEmpty()) queued.addLast(Btn.ESQUIVA to t); return }
+                P.move = null; queued.clear()
         val m = stickMag()
         // alvo de referência: quem está atacando (ou o mais perto)
         val threat = enemies.filter { it.active && it.telegraphing }.minByOrNull { strikeAt(it) } ?: nearest(6f)
@@ -583,8 +582,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val dir: String; val moveYaw: Float
         if (m < 0.35f) { dir = "Back"; moveYaw = faceY + PI.toFloat() }
         else { moveYaw = stickYaw(); val rel = M.angDiff(moveYaw, faceY); dir = when { abs(rel) < 0.8f -> "Forward"; abs(rel) > 2.35f -> "Back"; rel > 0 -> "Left"; else -> "Right" } }
-        val big = doubleTap
-        val name = (if (big) (if (dir == "Left" || dir == "Right") arrayOf("DG_Roll_", "DG_Cartwheel_", "DG_Roll_")[rnd.nextInt(3)] else "DG_Roll_") else (if (rnd.nextBoolean()) "DG_EvadeStep_" else "DG_SmallStep_")) + dir
+        val big = false
+        val name = (if (rnd.nextBoolean()) "DG_EvadeStep_" else "DG_SmallStep_") + dir
         val n = if (P.f.has(name)) name else "DG_SmallStep_$dir"
         val sp = if (big) 1.7f else 2.1f
         P.set(St.DODGE, t)
