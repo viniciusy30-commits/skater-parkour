@@ -8,7 +8,7 @@ import android.view.View
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
-enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA }
+enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA }
 
 /** Estado de entrada compartilhado entre a interface (UI thread) e o jogo (GL thread). */
 class Input {
@@ -25,7 +25,7 @@ class HudState {
     @Volatile var hpP = 1f; @Volatile var hpE = 1f; @Volatile var groove = 0f; @Volatile var fever = false
     @Volatile var combo = 0; @Volatile var koP = 0; @Volatile var koE = 0
     @Volatile var judge = ""; @Volatile var judgeColor = Color.WHITE; @Volatile var judgeAt = 0L
-    @Volatile var finisherReady = false; @Volatile var counterHint = false
+    @Volatile var finisherReady = false; @Volatile var counterHint = false; @Volatile var lockOn = false
     @Volatile var beatPhase = 0f       // 0..1 dentro da batida
     @Volatile var incoming = -1f       // segundos até o golpe inimigo (−1 = nenhum)
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
@@ -47,7 +47,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.ESQUIVA, label = "ESQUIVA", col = 0xff5cf2b0.toInt()),
         B(Btn.PULAR, label = "PULAR", col = 0xffffd23d.toInt()),
         B(Btn.AGACHAR, label = "AGACHAR", col = 0xffb8b0d8.toInt()),
-        B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt())
+        B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt()),
+        B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt())
     )
     private val ptrBtn = HashMap<Int, Btn>()
     private var stickId = -1; private var stickOX = 0f; private var stickOY = 0f; private var stickPX = 0f; private var stickPY = 0f
@@ -67,6 +68,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         set(Btn.PULAR, bx + 4 * u, by - 39 * u, 6.5f * u)
         set(Btn.AGACHAR, bx - 41 * u, by + 7 * u, 6f * u)
         set(Btn.PAUSA, w - 7 * u, 7 * u, 4.5f * u)
+        set(Btn.MIRA, bx + 6 * u, by - 56 * u, 6f * u)
     }
 
     private fun hitBtn(x: Float, y: Float): Btn? = buttons.firstOrNull { hypot(x - it.cx, y - it.cy) < it.r * 1.15f }?.b
@@ -171,6 +173,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             var col = b.col; var label = b.label
             if (b.b == Btn.SOCO && hud.finisherReady) { col = 0xffffd23d.toInt(); label = "FINALIZAR" }
             if (b.b == Btn.DEFESA && hud.counterHint) col = 0xffffffff.toInt()
+            if (b.b == Btn.MIRA) { label = if (hud.lockOn) "TRAVADA" else "LIVRE"; if (!hud.lockOn) col = 0xff8a84a8.toInt() }
             p.color = Color.argb(if (held) 140 else 70, Color.red(col), Color.green(col), Color.blue(col)); c.drawCircle(b.cx, b.cy, b.r, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 0.45f * u; p.color = col; c.drawCircle(b.cx, b.cy, b.r, p); p.style = Paint.Style.FILL
             tp.textSize = (if (label.length > 6) 1.9f else 2.4f) * u; tp.color = Color.WHITE; c.drawText(label, b.cx, b.cy + 0.9f * u, tp)
