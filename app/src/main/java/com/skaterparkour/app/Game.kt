@@ -1050,6 +1050,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.leanW.fill(0f) } }
 
+    private var pivot = false
+    /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
+    private fun pace(a: Actor, f: Fighter) {
+        val tr = f.track ?: return
+        if (f.name == breakName) return
+        tr.at(f.time, trk0); tr.at(f.time + 0.1f, trk)
+        val av = hypot(trk[0] - trk0[0], trk[2] - trk0[2]) * 10f
+        f.speed = if (av > 0.5f && a.spd > 0.5f) M.clamp(a.spd / av, 0.8f, 1.3f) else 1f
+    }
+
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
         val m = stickMag()
@@ -1121,16 +1131,32 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 return
             }
         }
+        // correndo e virando aos poucos: segue no ciclo da corrida e o corpo acompanha o rumo real, sem trocar de
+        // animação a cada movimento da câmera; os giros do pacote ficam para as viradas bruscas
+        val off = abs(M.angDiff(moveYaw, f.yaw))
+        if (!moving || crouch || lock || target < 4f || off < 0.35f) pivot = false else if (off > 1.75f) pivot = true
+        if (moving && !crouch && !lock && !pivot && target >= 4f && a.spd > 3.2f && inDb && (f.loop || mmSince > 0.5f || ending)) {
+            val loop = if (target > 5f) "GS_Sprint_Loop_F" else "GS_Run_Loop_F"
+            // só entra no ciclo se o rumo mudou ou se já vinha reto (largadas continuam tocando enquanto é reto)
+            val turning = abs(M.angDiff(moveYaw, steadyYaw)) > 0.2f
+            val lt = base.tracks[loop]
+            if (lt != null && (f.name == loop || turning || f.loop || ending)) {
+                if (f.name != loop) {
+                    // entra no ciclo no ponto em que os pés estão mais parecidos
+                    base.pose(base.entry(f.name, f.time), query)
+                    playGs(loop, 0.25f, loop = true, at = base.phase(loop, query))
+                    P.locoClip = loop; used.add(loop); base.played(loop, t); mmSince = 0f
+                }
+                f.yaw += M.angDiff(atan2(svx, svz), f.yaw) * min(1f, dt * 24f)
+                pace(a, f)
+                steadyT = 1f; steadyYaw = moveYaw; steadySpd = target; mmT = 0.1f
+                return
+            }
+        }
         // giro do corpo: o que a animação gira + correção na direção pedida
         if (f.track != null) f.yaw += f.rootTurn
         if (moving || lock) f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * (if (lock) 8f else 3.5f))
-        // velocidade de reprodução acompanha a velocidade real (menos pé escorregando)
-        val tr = f.track
-        if (tr != null && f.name != breakName) {
-            tr.at(f.time, trk0); tr.at(f.time + 0.1f, trk)
-            val av = hypot(trk[0] - trk0[0], trk[2] - trk0[2]) * 10f
-            f.speed = if (av > 0.5f && a.spd > 0.5f) M.clamp(a.spd / av, 0.8f, 1.3f) else 1f
-        }
+        pace(a, f)
         // seguindo reto na mesma velocidade, fica nos ciclos; as outras animações entram quando o comando muda
         if (!moving || abs(M.angDiff(moveYaw, steadyYaw)) > 0.2f || abs(target - steadySpd) > 0.4f || abs(M.angDiff(face, f.yaw)) > 0.3f) {
             steadyT = 0f; steadyYaw = moveYaw; steadySpd = target

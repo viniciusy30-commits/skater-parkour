@@ -88,6 +88,17 @@ class MotionDB(bytes: ByteArray) {
         if (t.loop && t.n > 1) i %= (t.n - 1)
         return if (i < 0 || i >= nv) -1 else a + i
     }
+    /** instante de um ciclo cuja pose mais se parece com a da consulta */
+    fun phase(name: String, q: FloatArray): Float {
+        val a = first[name] ?: return 0f
+        var bi = 0; var bc = Float.MAX_VALUE
+        for (i in 0 until valid[name]!!) {
+            var c = 0f; val o = (a + i) * D
+            for (d in 0 until 15) { val x = feat[o + d] - q[d]; c += x * x }
+            if (c < bc) { bc = c; bi = i }
+        }
+        return bi / 30f
+    }
     fun isCrouch(e: Int) = crouchOf[e]
     /** copia as características (já em escala) de uma entrada */
     fun pose(e: Int, o: FloatArray) { for (d in 0 until 15) o[d] = feat[e * D + d] }
