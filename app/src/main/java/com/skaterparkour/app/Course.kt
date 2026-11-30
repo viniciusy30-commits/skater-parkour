@@ -9,6 +9,18 @@ class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z
 class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.0f } }
 
 /**
+ * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
+ * As pedras ficam exatamente onde as mãos e os pés da animação se apoiam.
+ */
+class ClimbWall(val x: Float, val z: Float) {
+    companion object {
+        const val Y0 = -0.08f; const val ROW = 0.66f; const val TOP_ROW = 5; const val COL = 1.01f; const val SIDE = 2
+        const val H = Y0 + TOP_ROW * ROW + 2.02f
+        const val HALF = SIDE * COL + 0.45f
+    }
+}
+
+/**
  * A Pista de Parkour: grande e sem inimigos. Usa só as medidas para as quais o parkour do jogo foi feito:
  * [L] (saltar por cima ou subir) e [H] (escalar), sempre em degraus de L ou de H.
  * Beirada fina (menos de 0,7) = salto por cima; funda = sobe em cima. Tudo é montado olhando para +Z.
@@ -18,6 +30,7 @@ class Course {
     val spots = ArrayList<Spot>()
     var spot = 0
     val bars = ArrayList<Bar>()
+    val walls = ArrayList<ClimbWall>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
 
@@ -31,6 +44,24 @@ class Course {
         boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
+    private fun climbWall(x: Float, z: Float) {
+        walls.add(ClimbWall(x, z))
+        boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
+        // pares de pedras em cada coluna e linha (com tamanhos um pouco diferentes para parecer natural)
+        val r = java.util.Random(7L)
+        for (m in -ClimbWall.SIDE..ClimbWall.SIDE) for (j in 0 until 8) {
+            val top = 0.59f + j * ClimbWall.ROW
+            val cx = x + m * ClimbWall.COL
+            for (s in intArrayOf(1, -1)) {
+                val sx = cx + if (s > 0) 0.125f else -0.105f
+                val w = 0.15f + r.nextFloat() * 0.05f; val h = 0.08f + r.nextFloat() * 0.04f; val d = 0.15f + r.nextFloat() * 0.03f
+                val st = if ((m + j) % 2 == 0) 6 else 7
+                stone(sx, z, top, w, h, d, st)
+                stone(sx + (r.nextFloat() - 0.5f) * 0.05f, z, top - h * 0.7f, w * 0.65f, h * 0.7f, d * 0.65f, st)
+            }
+        }
+    }
+    private fun stone(x: Float, face: Float, top: Float, w: Float, h: Float, d: Float, style: Int) { boxes.add(Box(x - w / 2, x + w / 2, face - d, face, top, top - h, style, auto = false, solid = false)) }
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
 
     fun trackSpot(x: Float, z: Float) {
@@ -44,12 +75,16 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "corra para a barra e toque PULAR um pouco antes", -38f, 6f)
-        for (i in 0 until 3) bar(-38f, 17f + i * 12f)
+        spot("BARRAS DE BALANÇO", "corra e toque PULAR antes da barra  •  PULAR de novo no ar pega a próxima", -38f, 6f)
+        for (i in 0 until 4) bar(-38f, 17f + i * 8.5f)
 
         // beirada
         spot("BEIRADA", "PULAR no paredão para se pendurar  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
         block(-52f, 14f, 9f, 5f, 3.0f)
+
+        // escalada
+        spot("ESCALADA", "PULAR nas pedras  •  analógico escala  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
+        climbWall(-66f, 14f)
 
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)
