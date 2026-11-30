@@ -2,8 +2,14 @@ package com.skaterparkour.app
 
 import kotlin.math.*
 
-/** Obstáculo: caixa alinhada aos eixos, apoiada no chão. */
-class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Float)
+/**
+ * Obstáculo: caixa alinhada aos eixos, de y0 até h.
+ * auto = o parkour normal (pular/escalar) pode usá-la; solid = bloqueia e serve de chão.
+ * style: cor no desenho; angle/pivY/pivZ giram o desenho (rampa, porta caindo) e lift o levanta (portão).
+ */
+class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Float, val y0: Float = 0f, val style: Int = 0, val auto: Boolean = true, var solid: Boolean = true) {
+    var angle = 0f; var pivY = 0f; var pivZ = 0f; var lift = 0f; var visible = true
+}
 
 /** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */
 class Ledge(val box: Box, val ex: Float, val ez: Float, val nx: Float, val nz: Float, val dist: Float, val depth: Float)
@@ -11,7 +17,7 @@ class Ledge(val box: Box, val ex: Float, val ez: Float, val nx: Float, val nz: F
 object Arena {
     const val LOW = 0.86f
     const val HIGH = 2.14f
-    val boxes = listOf(
+    val fight = listOf(
         // muretas finas (saltar por cima)
         Box(-9f, -4.5f, 6.0f, 6.3f, LOW), Box(4.5f, 9f, -6.3f, -6.0f, LOW), Box(-11.3f, -11f, -3f, 2f, LOW),
         // blocos baixos (subir em cima)
@@ -26,10 +32,13 @@ object Arena {
         Box(11.5f, 15f, 4.2f, 7f, LOW)
     )
 
+    /** obstáculos em uso (arena de luta ou pista de parkour) */
+    @Volatile var boxes: List<Box> = fight
+
     /** altura do chão sob (x, z), considerando só o que está até um pouco acima dos pés */
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = 0f
-        for (b in boxes) if (x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
+        for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
         return g
     }
 
@@ -37,7 +46,7 @@ object Arena {
     fun push(x: Float, y: Float, z: Float, out: FloatArray): Box? {
         var px = x; var pz = z; val r = 0.28f; var hit: Box? = null
         for (b in boxes) {
-            if (y >= b.h - 0.25f) continue
+            if (!b.solid || y >= b.h - 0.25f || y + 1.5f <= b.y0) continue
             if (px <= b.x0 - r || px >= b.x1 + r || pz <= b.z0 - r || pz >= b.z1 + r) continue
             val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
             val m = min(min(l, rr), min(d, u)); hit = b
@@ -48,9 +57,10 @@ object Arena {
     }
 
     /** beirada mais próxima à frente (direção fx, fz), até maxDist, com topo entre minRise e maxRise acima de y */
-    fun ledge(x: Float, y: Float, z: Float, fx: Float, fz: Float, maxDist: Float, minRise: Float, maxRise: Float): Ledge? {
+    fun ledge(x: Float, y: Float, z: Float, fx: Float, fz: Float, maxDist: Float, minRise: Float, maxRise: Float, any: Boolean = false): Ledge? {
         var best: Ledge? = null
         for (b in boxes) {
+            if (!b.solid || b.y0 > 0.1f || (!b.auto && !any)) continue
             val rise = b.h - y
             if (rise < minRise || rise > maxRise) continue
             for (face in 0 until 4) {

@@ -8,7 +8,7 @@ import android.view.View
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
-enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA }
+enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, MANOBRA, ANTERIOR, PROXIMA }
 
 /** Estado de entrada compartilhado entre a interface (UI thread) e o jogo (GL thread). */
 class Input {
@@ -34,6 +34,7 @@ class HudState {
     @Volatile var viewer = false; @Volatile var training = false
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
+    @Volatile var parkour = false; @Volatile var prompt = ""; @Volatile var hint = ""; @Volatile var spot = ""
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
@@ -52,8 +53,15 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.AGACHAR, label = "AGACHAR", col = 0xffb8b0d8.toInt()),
         B(Btn.PULAR, label = "PULAR", col = 0xffffd23d.toInt()),
         B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt()),
-        B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt())
+        B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt()),
+        B(Btn.MANOBRA, label = "MANOBRA", col = 0xffff3df0.toInt()),
+        B(Btn.ANTERIOR, label = "◀", col = 0xff2de2ff.toInt()),
+        B(Btn.PROXIMA, label = "▶", col = 0xff2de2ff.toInt())
     )
+    /** na pista de parkour só aparecem os botões de movimento */
+    private var layoutParkour = false
+    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.MANOBRA || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA
+        else b != Btn.MANOBRA && b != Btn.ANTERIOR && b != Btn.PROXIMA
     private val ptrBtn = HashMap<Int, Btn>()
     private var stickId = -1; private var stickOX = 0f; private var stickOY = 0f; private var stickPX = 0f; private var stickPY = 0f
     private var camId = -1; private var camLX = 0f; private var camLY = 0f
@@ -61,7 +69,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
 
     init { isClickable = true }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = place(w, h)
+    private fun place(w: Int, h: Int) {
         val u = min(w, h) / 100f
         val bx = w - 15 * u; val by = h - 17 * u
         fun set(b: Btn, x: Float, y: Float, r: Float) { buttons.first { it.b == b }.apply { cx = x; cy = y; this.r = r } }
@@ -73,9 +82,17 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         set(Btn.PULAR, bx - 43 * u, by - 10 * u, 6.5f * u)
         set(Btn.PAUSA, w - 7 * u, 7 * u, 4.5f * u)
         set(Btn.MIRA, bx + 4 * u, by - 39 * u, 6.5f * u)
+        set(Btn.MANOBRA, bx - 2 * u, by - 24 * u, 8.5f * u)
+        set(Btn.ANTERIOR, w / 2f - 40 * u, 7 * u, 4.5f * u)
+        set(Btn.PROXIMA, w / 2f + 40 * u, 7 * u, 4.5f * u)
+        if (hud.parkour) {
+            set(Btn.PULAR, bx, by, 10.5f * u)
+            set(Btn.AGACHAR, bx - 23 * u, by + 3 * u, 8.5f * u)
+        }
+        layoutParkour = hud.parkour
     }
 
-    private fun hitBtn(x: Float, y: Float): Btn? = buttons.firstOrNull { hypot(x - it.cx, y - it.cy) < it.r * 1.15f }?.b
+    private fun hitBtn(x: Float, y: Float): Btn? = buttons.firstOrNull { shown(it.b) && hypot(x - it.cx, y - it.cy) < it.r * 1.15f }?.b
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -140,6 +157,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         // clarão de impacto
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
         if (fa > 0f) { p.color = Color.argb((fa * 255).toInt().coerceIn(0, 255), 255, 255, 255); c.drawRect(0f, 0f, w, h, p) }
+        if (layoutParkour != hud.parkour) place(width, height)
+        if (!hud.parkour) {
         // barras de vida
         bar(c, 4 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpP, 0xffff3df0.toInt(), false)
         bar(c, w - 4 * u - w * 0.36f - 10 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpE, 0xff2de2ff.toInt(), true)
@@ -177,6 +196,16 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             val off = hud.incoming / 2.2f; p.color = 0xffff3b5c.toInt()
             c.drawCircle(cx + off * 22 * u, ty, 1.6f * u, p)
         }
+        } else {
+            tp.textAlign = Paint.Align.CENTER
+            tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(hud.spot, w / 2, 8.3f * u, tp)
+            if (hud.hint.isNotEmpty()) { tp.textSize = 2.5f * u; tp.color = 0xffd0c8f0.toInt(); c.drawText(hud.hint, w / 2, 15.5f * u, tp) }
+            if (hud.prompt.isNotEmpty()) {
+                tp.textSize = 3.2f * u; val half = tp.measureText(hud.prompt) / 2 + 3 * u
+                p.color = 0xb0140a28.toInt(); c.drawRoundRect(w / 2 - half, h - 15 * u, w / 2 + half, h - 8 * u, 3 * u, 3 * u, p)
+                tp.color = 0xffffd23d.toInt(); c.drawText(hud.prompt, w / 2, h - 10.4f * u, tp)
+            }
+        }
         // analógico
         if (stickId >= 0) {
             p.color = 0x30ffffff; c.drawCircle(stickOX, stickOY, min(w, h) * 0.13f, p)
@@ -184,6 +213,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         } else { p.color = 0x18ffffff; c.drawCircle(18 * u, h - 20 * u, min(w, h) * 0.13f, p); tp.textSize = 2.4f * u; tp.color = 0x80ffffff.toInt(); c.drawText("mover", 18 * u, h - 19 * u, tp) }
         // botões
         for (b in buttons) {
+            if (!shown(b.b)) continue
             val held = input.held[b.b.ordinal]
             var col = b.col; var label = b.label
             if (b.b == Btn.SOCO && hud.finisherReady) { col = 0xffffd23d.toInt(); label = "FINALIZAR" }
@@ -234,11 +264,11 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         p.color = 0xc0070510.toInt(); c.drawRect(0f, 0f, w, h, p)
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.2f, tp)
         menuRects.clear()
-        val items = listOf("Continuar" to "resume", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
+        val items = listOf("Continuar" to "resume", "PISTA DE PARKOUR" to "parkour", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
             "Visualizador de animações" to "viewer", "Dançar" to "dance", "Reiniciar" to "restart", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2
-            val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.28f + row * 13 * u, w / 2 - 2 * u + col * 64 * u, h * 0.28f + row * 13 * u + 10 * u)
+            val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.26f + row * 12.5f * u, w / 2 - 2 * u + col * 64 * u, h * 0.26f + row * 12.5f * u + 10 * u)
             p.color = 0x402a1450; c.drawRoundRect(r, 2 * u, 2 * u, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 0.4f * u; p.color = 0xffff3df0.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p); p.style = Paint.Style.FILL
             tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(label, r.centerX(), r.centerY() + 1.2f * u, tp)

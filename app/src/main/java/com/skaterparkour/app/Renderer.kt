@@ -26,6 +26,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var gameJson = ""
     private var gaspJson = ""
     private var motion: ByteArray? = null
+    private var travTracks: ByteArray? = null
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
@@ -39,7 +40,6 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         boxP = Gl.Prog(Shaders.BOX_VS, Shaders.BOX_FS)
         val cube = ArrayList<Float>()
         for (axis in 0 until 3) for (side in 0..1) {
-            if (axis == 1 && side == 0) continue
             for ((u, v) in listOf(0 to 0, 1 to 0, 0 to 1, 0 to 1, 1 to 0, 1 to 1)) {
                 val p = FloatArray(3); p[axis] = side.toFloat(); p[(axis + 1) % 3] = u.toFloat(); p[(axis + 2) % 3] = v.toFloat()
                 p.forEach { cube.add(it) }
@@ -48,7 +48,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }
         boxVao = vao(cube.toFloatArray(), intArrayOf(3, 3))
         // chão
-        floorVao = vao(floatArrayOf(-60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, -60f, 60f, 0f, -60f, -60f, 0f, 60f, 60f, 0f, 60f), intArrayOf(3))
+        floorVao = vao(floatArrayOf(-120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, -120f, 120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, 120f), intArrayOf(3))
         // barras de som em anel
         val d = ArrayList<Float>(); val N = 96
         for (i in 0 until N) {
@@ -85,6 +85,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 val mp = ModelData(am.readAll("g/player.mdl")); val ap = AnimSet(am.readAll("g/player.anm"))
                 hud.loadMsg = "Carregando as animações…"
                 ap.merge(AnimSet(am.readAll("g/gasp.anm")))
+                ap.merge(AnimSet(am.readAll("g/tv.anm")))
+                travTracks = am.readAll("g/tv.trk")
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
@@ -105,6 +107,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             gP = GpuModel(d.first); gE = GpuModel(d.third.first)
             if (game == null) {
                 val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson); motion?.let { g.loadMotion(it) }; motion = null
+                travTracks?.let { g.loadTraversal(it) }; travTracks = null
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
@@ -113,14 +116,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.startParkour(); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
 
     private fun draw(g: Game) {
         val asp = w / h.toFloat()
-        M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.05f, 120f, PM)
+        M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.08f, 140f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
@@ -133,15 +136,24 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
+        val pk = g.mode == 3 && !g.viewer
+        glUniform2f(floorP.u("uC"), if (pk) g.P.f.x else 0f, if (pk) g.P.f.z else 0f); glUniform1f(floorP.u("uPk"), if (pk) 1f else 0f)
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
-        // obstáculos
+        // obstáculos (o vidro, transparente, por último)
         if (!g.viewer) {
             glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
             glBindVertexArray(boxVao)
-            for (b in Arena.boxes) {
-                glUniform3f(boxP.u("uMin"), b.x0, 0f, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h, b.z1 - b.z0)
-                glDrawArrays(GL_TRIANGLES, 0, 30)
+            val boxes = Arena.boxes
+            for (pass in 0..1) {
+                if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false) }
+                for (b in boxes) {
+                    if (!b.visible || (b.style == 5) != (pass == 1)) continue
+                    glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
+                    glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), b.style)
+                    glDrawArrays(GL_TRIANGLES, 0, 36)
+                }
             }
+            glDisable(GL_BLEND); glDepthMask(true)
         }
         // lutadores
         glUseProgram(skinP.id)
@@ -162,7 +174,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // barras + partículas (aditivo)
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false)
         glUseProgram(barP.id); glUniformMatrix4fv(barP.u("uVP"), 1, false, VP, 0); glUniform1f(barP.u("uT"), g.t); glUniform1f(barP.u("uBeat"), beat)
-        glBindVertexArray(barVao); glDrawArrays(GL_TRIANGLES, 0, barN)
+        if (g.mode != 3 || g.viewer) { glBindVertexArray(barVao); glDrawArrays(GL_TRIANGLES, 0, barN) }
         val n = min(g.parts.size, 4096)
         if (n > 0) {
             fxData.position(0)

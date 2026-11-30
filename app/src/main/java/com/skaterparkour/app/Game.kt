@@ -15,7 +15,7 @@ class PairDef(val name: String, val p: String, val e: String, val imp: FloatArra
 class Gs(val cat: String, val loop: Boolean, val land: Float, val takeoff: Float, val edge: Float)
 class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>, val wantDist: Float = 0.9f)
 
-enum class St { LOCO, CROUCH, AIR, TRAV, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE }
+enum class St { LOCO, CROUCH, AIR, TRAV, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE, STAGE }
 
 /** Personagem + estado de jogo. */
 class Actor(val f: Fighter, val isPlayer: Boolean) {
@@ -77,7 +77,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     var wave = 1; private var waveClearT = -1f; private var playerDownT = -1f
     var party = false
     var lockMode = false
-    /** 0 = ondas, 1 = treino com boneco parado, 2 = treino com boneco que ataca */
+    /** 0 = ondas, 1 = treino com boneco parado, 2 = treino com boneco que ataca, 3 = pista de parkour */
     var mode = 0
     var viewer = false
 
@@ -112,6 +112,44 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private var db: MotionDB? = null
+    val course = Course(this)
+    private var courseReady = false
+    fun loadTraversal(bytes: ByteArray) { course.loadTracks(bytes); courseReady = true }
+
+    /** pista de parkour: grande, sem inimigos */
+    fun startParkour(at: Int = 0) {
+        if (!courseReady) return
+        viewer = false; mode = 3; Arena.boxes = course.boxes; course.resetProps()
+        startWave(true)
+        enemies.forEach { it.active = false; it.alive = false }
+        goSpot(at)
+        say("PISTA DE PARKOUR", Color.rgb(45, 226, 255))
+    }
+    /** leva o jogador ao começo de uma área da pista */
+    fun goSpot(i: Int) {
+        val n = course.spots.size; course.spot = ((i % n) + n) % n
+        val s = course.spots[course.spot]
+        resetLoco(); queued.clear(); parts.clear(); course.resetProps()
+        P.st = St.LOCO; P.stT = t; P.move = null; P.spd = 0f; P.f.vx = 0f; P.f.vz = 0f
+        P.f.x = s.x; P.f.y = s.y; P.f.z = s.z; P.f.yaw = s.yaw
+        P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
+        db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
+        camYaw = s.yaw + PI.toFloat(); camPitch = 0.28f; camSnap = true
+    }
+    fun stageEnter() { P.set(St.STAGE, t); P.move = null; P.f.vx = 0f; P.f.vz = 0f; svx = 0f; svz = 0f; queued.clear(); P.invulnFrom = t; P.invulnTo = t + 999f }
+    fun stageExit(speed: Float) {
+        val f = P.f
+        P.invulnTo = t
+        P.spd = if (stickMag() > 0.3f) speed else 0f
+        svx = sin(f.yaw) * P.spd; svz = cos(f.yaw) * P.spd
+        P.st = St.LOCO; P.stT = t; mmT = 0f; hold = if (P.spd < 0.1f) 0.35f else 0f; idleFor = 0f; breakName = ""
+        val g = Arena.ground(f.x, f.z, f.y)
+        if (abs(f.y - g) < 0.35f) f.y = g
+        if (P.spd < 0.1f && stickMag() < 0.15f) playGs("GS_Stand_Idle_Loop", 0.3f, loop = true)
+    }
+    /** uma manobra solta passou da beirada: vira queda normal */
+    fun stageFall() { P.invulnTo = t; svx = sin(P.f.yaw) * 3f; svz = cos(P.f.yaw) * 3f; P.spd = 3f; startFall(false) }
+    fun shatter(x: Float, y: Float, z: Float) { burst(floatArrayOf(x, y, z), 0.75f, 0.92f, 1f, 60, 3.5f); shake = max(shake, 0.6f); audio.hit(true) }
     fun loadMotion(bytes: ByteArray) { db = MotionDB(bytes) }
 
     fun init(pf: Fighter, efs: List<Fighter>) {
@@ -122,12 +160,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** reinicia a partida a partir da onda 1 */
-    fun reset() { if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
+    fun reset() { if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
-    fun startFight() { viewer = false; mode = 0; wave = 1; startWave(true) }
+    fun startFight() { viewer = false; Arena.boxes = Arena.fight; mode = 0; wave = 1; startWave(true) }
 
     fun startTraining(attacks: Boolean) {
-        viewer = false; mode = if (attacks) 2 else 1
+        viewer = false; Arena.boxes = Arena.fight; mode = if (attacks) 2 else 1
         startWave(true)
         enemies.forEachIndexed { i, e ->
             e.active = i == 0
@@ -140,12 +178,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         nextAtk = t + BEAT * 4
         say(if (attacks) "TREINO: BONECO ATACA" else "TREINO", Color.rgb(45, 226, 255))
     }
-    private fun pretty(n: String) = n.removePrefix("GS_").removePrefix("KB_").removePrefix("CA_").removePrefix("DG_").removePrefix("DN_").removePrefix("MAP_")
+    private fun pretty(n: String) = n.removePrefix("T_").removePrefix("GS_").removePrefix("KB_").removePrefix("CA_").removePrefix("DG_").removePrefix("DN_").removePrefix("MAP_")
         .replace(Regex("^(p|m)_"), "").replace('_', ' ').uppercase()
 
     private fun startWave(resetPlayer: Boolean) {
         if (resetPlayer) resetLoco()
         if (resetPlayer) {
+            P.invulnFrom = 0f; P.invulnTo = 0f
             P.f.hp = 100f; P.st = St.LOCO; P.move = null; P.f.vx = 0f; P.f.vz = 0f; P.f.y = 0f
             P.f.x = 0f; P.f.z = 0f; P.f.yaw = 0f
             P.f.play("KB_Idle_2", 0.2f, loop = true); P.locoClip = "KB_Idle_2"
@@ -204,6 +243,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
+        if (P.st == St.STAGE) course.place(dt * slow)
+        if (mode == 3) { course.tick(dt); if (!course.active) course.trackSpot() }
         lookAtCamera(dt); leanTick(dt * slow)
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
@@ -248,6 +289,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             "Jump" to "Pulo", "Traversal" to "Parkour", "AimOffset" to "Mira", "ExperimentalStateMachineData" to "Experimental")) {
             vCats.add("GASP: $title" to pn.filter { gs[it]?.cat == cat }.map { VItem(pretty(it), it, null, false, gs[it]!!.loop) })
         }
+        // pacote de travessia, uma categoria por grupo
+        val groups = mapOf("BalanceBeam" to "Trave", "Bar" to "Barras", "Climb" to "Escalada", "Door" to "Porta", "Fence" to "Cercas", "Gate" to "Portão",
+            "Hole" to "Buraco", "Ladder" to "Escada", "Ledge" to "Beiral", "LedgeWalk" to "Passarela", "Movement" to "Manobras", "NarrowSpace" to "Fenda",
+            "Platform" to "Plataformas", "SingleLegJumps" to "Um pé só", "Slide" to "Escorregar", "TiltedCabinet" to "Armário", "Wall" to "Parede", "Window" to "Janela")
+        for ((key, list) in pn.filter { it.startsWith("T_") }.groupBy { it.split('_')[1] }) {
+            vCats.add("Travessia: ${groups[key] ?: key}" to list.map { VItem(pretty(it), it, null, false, it.contains("Loop") || it.endsWith("Idle")) })
+        }
         vCats.removeAll { it.second.isEmpty() }
     }
     fun startViewer() {
@@ -282,7 +330,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             "v:a-10" -> vIdx = ((vIdx - 10) % cat.size + cat.size) % cat.size
             "v:a+10" -> vIdx = (vIdx + 10) % cat.size
             "v:spd" -> vSpeed = when (vSpeed) { 1f -> 0.5f; 0.5f -> 0.25f; else -> 1f }
-            "v:exit" -> { viewer = false; if (vPrevMode == 0) startFight() else startTraining(vPrevMode == 2); return }
+            "v:exit" -> { viewer = false; when (vPrevMode) { 0 -> startFight(); 3 -> startParkour(course.spot); else -> startTraining(vPrevMode == 2) }; return }
         }
         vPlay()
     }
@@ -314,6 +362,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun publish() {
         hud.viewer = false; hud.training = mode != 0
+        hud.parkour = mode == 3
+        if (mode == 3) {
+            hud.spot = course.spots[course.spot].name
+            hud.prompt = if (P.st == St.LOCO || P.st == St.CROUCH) course.prompt() else ""
+            hud.hint = if (course.active) course.hint else ""
+        }
         hud.hpP = P.f.hp / 100f
         val tg = P.tgt?.takeIf { it.active && it.alive } ?: nearest(9f)
         hud.hpE = tg?.let { it.f.hp / it.hpMax } ?: 0f; hud.targetName = tg?.name ?: ""
@@ -387,16 +441,23 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun press(b: Btn) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         when (b) {
+            Btn.MANOBRA -> if (mode == 3) { if (P.st == St.STAGE) course.press(b) else course.trick() }
+            Btn.ANTERIOR -> if (mode == 3) goSpot(course.spot - 1)
+            Btn.PROXIMA -> if (mode == 3) goSpot(course.spot + 1)
             Btn.SOCO, Btn.CHUTE -> {
+                if (mode == 3) return
                 if (P.st == St.PAIR || P.st == St.DOWN || P.st == St.GETUP || P.st == St.AIR || P.st == St.TRAV) return
                 if (b == Btn.SOCO) { val s = enemies.firstOrNull { it.active && it.st == St.STUN && level(it) && dist(P, it) < 4.5f }; if (s != null && pair == null) { startFinisher(s); return } }
                 if (!canAct(P)) { if (queued.isEmpty()) queued.addLast(b to t); return }
                 playerAttack(if (b == Btn.SOCO) 'S' else 'C')
             }
-            Btn.DEFESA -> defend()
-            Btn.ESQUIVA -> dodge()
-            Btn.PULAR -> jump()
-            Btn.AGACHAR -> if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.DEFESA -> if (mode != 3) defend()
+            Btn.ESQUIVA -> if (mode != 3) dodge()
+            Btn.PULAR -> if (P.st == St.STAGE) course.press(b) else if (!(mode == 3 && (P.st == St.LOCO || P.st == St.CROUCH) && course.tryPress(b))) jump()
+            Btn.AGACHAR -> if (P.st == St.STAGE) course.press(b)
+                else if (mode == 3 && (P.st == St.LOCO || P.st == St.CROUCH) && course.tryPress(b)) {}
+                else if (mode == 3 && P.st == St.LOCO && P.spd > 5f && courseReady) course.slide()
+                else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -848,7 +909,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         return if (gap >= 0f && f.y > 1.5f) "Cliff" else null
     }
 
-    private fun startFall() {
+    private fun startFall(allowDrop: Boolean) {
+        if (allowDrop && mode == 3 && courseReady && course.quickDrop()) return
         airKind = if (P.spd < 2.5f) "Walk" else "Run"; airDir = "F"
         val n = "GS_Jump_F_Off_${airKind}_${foot()}"
         P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = P.f.y
@@ -902,6 +964,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             stumble -> "GS_Jump_F_Land_Stumble_$ft"
             else -> firstOf("GS_Jump_${airDir}_Land_${kind}_${w}_$ft", "GS_Jump_${airDir}_Land_${kind}_$w", "GS_Jump_${airDir}_Land_Stand_${w}_$ft") ?: "GS_Jump_F_Land_Stand_Light_$ft"
         }
+        if (roll && mode == 3 && courseReady) { rollAlt = !rollAlt; if (rollAlt) { course.attachHere(); course.go("T_Movement_Landing_Roll_toRun", from = 0.08f, fade = 0.1f, free = true) { course.finish(4f) }; return } }
         val lm = gs[n]
         playGs(n, 0.08f, speed = if (roll) 1.35f else 1.15f, at = max(0f, (lm?.land ?: 0.5f) - 0.03f))
         airPhase = 2; landT = t; landRoot = roll || stumble
@@ -912,6 +975,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** move o personagem exatamente como o root da animação atual andou neste quadro */
     private var rootPrev = 0f
+    private var rollAlt = false
     private fun moveByRoot(k: Float) {
         val f = P.f; val tr = f.track ?: return
         if (rootPrev > f.time || f.time - rootPrev > 0.25f) rootPrev = f.time - 0.016f * f.speed
@@ -1062,6 +1126,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
+        if (a.st == St.STAGE) return
+        if (mode == 3 && (a.st == St.LOCO || a.st == St.CROUCH) && course.tryAuto()) return
         val m = stickMag()
         var moving = m > 0.15f
         if (!moving) wasStill = a.spd < 0.5f else if (wasStill) { wasStill = false; moveSince = t }
@@ -1073,7 +1139,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.SLIDE) { slideTick(dt); svx = sin(slideYaw) * a.spd; svz = cos(slideYaw) * a.spd; return }
         if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); svx = sin(f.yaw) * a.spd; svz = cos(f.yaw) * a.spd; idleFor = 0f; return }
         val g = Arena.ground(f.x, f.z, f.y)
-        if (f.y > g + 0.25f) { startFall(); return }
+        if (f.y > g + 0.25f) { startFall(true); return }
         f.y = g
         a.st = if (crouch) St.CROUCH else St.LOCO
         val lockT = lockTarget()
@@ -1387,7 +1453,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val pushed = FloatArray(2)
     private fun actorTick(a: Actor, dt: Float) {
         a.f.x += a.f.vx * dt; a.f.z += a.f.vz * dt; val k = exp(-dt * 6f); a.f.vx *= k; a.f.vz *= k
-        if (a.st != St.PAIR && a.st != St.TRAV) {
+        if (a.st != St.PAIR && a.st != St.TRAV && a.st != St.STAGE) {
             val wall = Arena.push(a.f.x, a.f.y, a.f.z, pushed)
             // inimigo barrado por uma caixa: contorna pela ponta mais próxima (quina deste lado, depois a do outro)
             if (!a.isPlayer && a.st == St.LOCO) {
@@ -1556,6 +1622,27 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // =====================================================================
     // CÂMERA: atrás do jogador, enquadra o grupo, vira para quem vai atacar fora da tela
+    private var clearD = 4.8f; private var liftP = 0f; private var sideY = 0f
+    private val camTries = arrayOf(floatArrayOf(0.25f, 0f), floatArrayOf(0.5f, 0f), floatArrayOf(0.8f, 0f), floatArrayOf(0f, 0.7f), floatArrayOf(0f, -0.7f),
+        floatArrayOf(0.4f, 1.2f), floatArrayOf(0.4f, -1.2f), floatArrayOf(1.1f, 0f), floatArrayOf(0.3f, 2.0f), floatArrayOf(0.3f, -2.0f))
+    /** até que distância a câmera pode ir, nessa direção, sem entrar num obstáculo */
+    private fun clearAt(pitch: Float, yaw: Float): Float {
+        val cp = cos(pitch)
+        var d = 0.1f
+        while (d <= camDist) {
+            if (inside(piv[0] + sin(yaw) * cp * d, piv[1] + sin(pitch) * d, piv[2] + cos(yaw) * cp * d)) return max(0.1f, d - 0.22f)
+            d += 0.07f
+        }
+        return camDist
+    }
+    private fun inside(x: Float, y: Float, z: Float) = Arena.boxes.any { b ->
+        if (!b.visible || b.x1 - b.x0 <= 0.2f || (!b.solid && (b.style <= 1 || b.style == 5)) || x <= b.x0 - 0.15f || x >= b.x1 + 0.15f) false else {
+            // desfaz o giro da peça (rampa, porta caída)
+            var py = y; var pz = z
+            if (b.angle != 0f) { val c = cos(b.angle); val s = sin(b.angle); val ry = y - b.pivY; val rz = z - b.pivZ; py = b.pivY + ry * c + rz * s; pz = b.pivZ - ry * s + rz * c }
+            pz > b.z0 - 0.15f && pz < b.z1 + 0.15f && py > b.y0 + b.lift - 0.12f && py < b.h + b.lift + 0.15f
+        }
+    }
     private fun camera(dt: Float) {
         if (input.camDX != 0f || input.camDY != 0f) lastDrag = t
         camYaw -= input.camDX * 0.0065f; input.camDX = 0f
@@ -1569,9 +1656,21 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var tx = P.f.x; var tz = P.f.z
         if (pe != null) { tx = (P.f.x + pe.f.x) / 2; tz = (P.f.z + pe.f.z) / 2 }
         else if (n > 0) { tx += (cx / n - P.f.x) * 0.25f; tz += (cz / n - P.f.z) * 0.25f }
-        val follow = if (camSnap) 1f else min(1f, dt * 9f); camSnap = false
+        val snap = camSnap
+        val follow = if (snap) 1f else min(1f, dt * (if (mode == 3) 12f else 9f)); camSnap = false
         piv[0] += (tx - piv[0]) * follow; piv[2] += (tz - piv[2]) * follow
-        piv[1] += ((if (pe != null) 1.0f else 1.15f) + P.f.y - piv[1]) * follow
+        if (mode == 3) {
+            // na pista a câmera mira o quadril de verdade: acompanha saltos, quedas, cambalhotas e escaladas
+            P.f.bone("Hips", tmpA)
+            tx = tmpA[0]; tz = tmpA[2]
+            var py = tmpA[1] + 0.22f
+            // subindo numa beirada o quadril passa rente à quina: a mira sobe para cima dela, senão a câmera cola no personagem
+            for (b in Arena.boxes) if (b.visible && b.solid && b.angle == 0f && b.x1 - b.x0 > 0.2f && tx > b.x0 - 0.2f && tx < b.x1 + 0.2f && tz > b.z0 - 0.2f && tz < b.z1 + 0.2f) {
+                val top = b.h + b.lift
+                if (py > b.y0 + b.lift && py < top + 0.4f && top + 0.4f - py < 1f) py = top + 0.4f
+            }
+            piv[1] += (py - piv[1]) * (if (snap) 1f else min(1f, dt * 10f))
+        } else piv[1] += ((if (pe != null) 1.0f else 1.15f) + P.f.y - piv[1]) * follow
         if (!dragging) {
             val lk = lockTarget()
             val threat = enemies.filter { it.active && it.telegraphing }.minByOrNull { strikeAt(it) }
@@ -1579,15 +1678,46 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (lk != null) {
                 camYaw += M.angDiff(faceYaw(P, lk) + PI.toFloat(), camYaw) * min(1f, dt * 3f)
             }
+            if (mode == 3) {
+                // volta sozinha para trás do personagem
+                if (P.st == St.STAGE) {
+                    if (course.camFollow) camYaw += M.angDiff(P.f.yaw + PI.toFloat() + course.camOff, camYaw) * min(1f, dt * 2.6f)
+                    camPitch += (0.27f - camPitch) * min(1f, dt * 1.5f)
+                } else if (P.spd > 1f) {
+                    val rel = M.angDiff(P.f.yaw + PI.toFloat(), camYaw)
+                    // correndo na direção da câmera não força a volta
+                    if (abs(rel) < 2.4f) camYaw += rel * min(1f, dt * 1.4f * min(1f, P.spd / 4f))
+                }
+            }
         }
-        val wantD = if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
+        val wantD = if (mode == 3) 4.5f else if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
         camDist += (wantD - camDist) * min(1f, dt * 3f)
         fovKick *= (1f - min(1f, dt * 6f))
         fov = 54f + fovKick
-        val cp = cos(camPitch); val j = shake * 0.045f
+        val j = shake * 0.045f
+        var pitch = camPitch; var yw = camYaw
+        if (mode == 3) {
+            // não atravessa paredes: com algo no caminho, a câmera sobe para olhar por cima; se ainda não couber, chega mais perto
+            // candidatos: como está; mais alta; ou girando um pouco para o lado
+            var wp = 0f; var wy = 0f; var best = clearAt(camPitch, camYaw)
+            if (best < 2.4f) {
+                var score = min(best, 2.4f)
+                for (c in camTries) {
+                    val pt = min(1.35f, camPitch + c[0]); val cl = clearAt(pt, camYaw + c[1])
+                    val sc = min(cl, 2.4f) - c[0] * 0.35f - abs(c[1]) * 0.45f
+                    if (sc > score + 0.15f) { score = sc; wp = pt - camPitch; wy = c[1] }
+                }
+            }
+            val k = if (snap) 1f else min(1f, dt * (if (clearAt(camPitch + liftP, camYaw + sideY) < 2f) 14f else 5f))   // tampou: sobe rápido
+            liftP += (wp - liftP) * k; sideY += (wy - sideY) * k
+            pitch = camPitch + liftP; yw = camYaw + sideY
+            val free = max(clearAt(pitch, yw), 1.2f)   // nunca entra no personagem
+            clearD = if (snap || free < clearD) free else clearD + (free - clearD) * min(1f, dt * 3f)
+        } else clearD = camDist
+        val cp = cos(pitch)
         cam[3] = piv[0]; cam[4] = piv[1]; cam[5] = piv[2]
-        cam[0] = piv[0] + sin(camYaw) * cp * camDist + sin(t * 91f) * j
-        cam[1] = piv[1] + sin(camPitch) * camDist + cos(t * 113f) * j
-        cam[2] = piv[2] + cos(camYaw) * cp * camDist
+        cam[0] = piv[0] + sin(yw) * cp * clearD + sin(t * 91f) * j
+        cam[1] = max(0.15f, piv[1] + sin(pitch) * clearD + cos(t * 113f) * j)
+        cam[2] = piv[2] + cos(yw) * cp * clearD
     }
 }

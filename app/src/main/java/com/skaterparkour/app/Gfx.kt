@@ -94,23 +94,29 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  if(uRobot>.5){float m=smoothstep(.12,.4,t.g-t.r)*smoothstep(.45,.75,t.b);c=mix(c,uGlow*(1.3+uBeat*.5)*uPower,m);c=mix(c,c*.25,1.-min(uPower,1.));c+=uGlow*f*max(uPower-1.,0.)*1.5;}
  c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
     const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;out vec3 w;void main(){w=P;gl_Position=uVP*vec4(P,1.);}"""
-    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn;out vec4 o;
+    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;out vec4 o;
 void main(){vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
  vec2 id=floor(p);float h=fract(sin(dot(id+floor(uBar),vec2(12.9,78.2)))*43758.5);
  vec3 tile=mix(vec3(1.,.15,.8),vec3(.15,.75,1.),step(.5,fract(h*7.)))*step(.82,h)*(.05+.2*uBeat);
- float d=length(p),fade=1.-smoothstep(9.,20.,d);vec3 c=vec3(.025,.018,.055)+tile*fade+vec3(.85,.25,1.)*line*(.25+.4*uBeat)*fade;
- c+=vec3(.9,.2,1.)*exp(-abs(d-12.)*5.)*(.4+uBeat*.5);
+ float d=length(p-uC),fade=1.-smoothstep(9.,20.,d);vec3 c=vec3(.025,.018,.055)+tile*fade+vec3(.85,.25,1.)*line*(.25+.4*uBeat)*fade;
+ c+=vec3(.9,.2,1.)*exp(-abs(d-12.)*5.)*(.4+uBeat*.5)*(1.-uPk);
  float sh=smoothstep(.62,.05,length(p-uA))*.75;for(int i=0;i<8;i++){if(i>=uN)break;sh+=smoothstep(.62,.05,length(p-uS[i]))*.75;}c*=1.-min(sh,.8);
  c+=vec3(1.,.15,.25)*exp(-abs(length(p-uB)-(.45+uRing.x*.9))*22.)*uWarn;
  o=vec4(mix(vec3(.028,.018,.062),c,1.-smoothstep(16.,40.,d)),1.);}"""
-    const val BOX_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;uniform mat4 uVP;uniform vec3 uMin,uSize;out vec3 l,n,s;
-void main(){l=P*uSize;s=uSize;n=N;gl_Position=uVP*vec4(uMin+l,1.);}"""
-    const val BOX_FS = """in vec3 l,n,s;uniform float uBeat;out vec4 o;
+    const val BOX_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;uniform mat4 uVP;uniform vec3 uMin,uSize,uRot;out vec3 l,n,s;
+void main(){l=P*uSize;s=uSize;n=N;vec3 w=uMin+l;if(uRot.x!=0.){float c=cos(uRot.x),q=sin(uRot.x);vec2 r=w.yz-uRot.yz;w.yz=uRot.yz+vec2(r.x*c-r.y*q,r.x*q+r.y*c);}gl_Position=uVP*vec4(w,1.);}"""
+    const val BOX_FS = """in vec3 l,n,s;uniform float uBeat;uniform int uStyle;out vec4 o;
 void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.x,d.z):min(d.x,d.y);
  float edge=1.-smoothstep(.025,.055,e);float top=step(.5,n.y);
  vec3 base=vec3(.07,.045,.14)*(.75+.5*top+.25*a.x);vec3 neon=mix(vec3(1.,.2,.85),vec3(.15,.8,1.),step(1.5,s.y));
  vec2 g=abs(fract((a.y>.5?l.xz:a.x>.5?l.zy:l.xy)*2.)-.5);float grid=(1.-smoothstep(.0,.04,.5-max(g.x,g.y)))*.12;
- o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),1.);}"""
+ float alpha=1.;
+ if(uStyle==1){base=vec3(.55,.6,.75)*(.55+.3*top+.25*a.x);neon=vec3(.15,.8,1.);edge*=.35;grid=0.;}
+ if(uStyle==2){base=vec3(.10,.09,.22)*(.8+.4*top);neon=vec3(.15,.8,1.);}
+ if(uStyle==3){base=vec3(.13,.09,.22)*(.75+.4*top+.3*a.x);grid*=2.2;}
+ if(uStyle==4){base=vec3(.55,.30,.12)*(.65+.3*top+.25*a.x);neon=vec3(1.,.75,.2);}
+ if(uStyle==5){base=vec3(.45,.8,1.)*.5;neon=vec3(.8,.95,1.);grid=0.;alpha=.28+.6*edge;}
+ o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha);}"""
     const val BAR_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 C;uniform mat4 uVP;uniform float uT,uBeat;out vec4 col;
 void main(){float h=.35+1.9*abs(sin(C.x*2.39+uT*1.7))*(.35+.65*abs(sin(C.x*.77-uT*.9)))*(.55+.45*uBeat);vec3 p=P;p.y*=h*1.6;
  col=vec4(mix(vec3(.9,.12,.75),vec3(.1,.7,1.),C.y),(1.-P.y)*.5+.06);gl_Position=uVP*vec4(p,1.);}"""
