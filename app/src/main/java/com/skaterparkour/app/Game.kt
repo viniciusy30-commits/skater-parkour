@@ -380,7 +380,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         St.ATTACK -> t >= a.cancelAt
         St.BLOCK -> !a.holdBlock && t > a.blockTo
         St.DODGE -> t > a.until - 0.1f
-        St.SLIDE -> a.f.time > 0.75f
+        St.SLIDE -> a.f.time > 1.75f
         else -> false
     }
 
@@ -396,7 +396,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Btn.DEFESA -> defend()
             Btn.ESQUIVA -> dodge()
             Btn.PULAR -> jump()
-            Btn.AGACHAR -> if (P.st == St.LOCO && P.spd > 4.2f) startSlide()
+            Btn.AGACHAR -> if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -686,26 +686,26 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // =====================================================================
     // ESQUIVA: sai na hora de qualquer estado (menos par/queda), vai pra direção do analógico
-    private var slideYaw = 0f; private var slideV = 0f
-    private val SLIDE_HIP = floatArrayOf(0f, 38f, 76f, 77f, 78f, 81f, 80f, 66f, 63f, 46f, 18f, -1f, 5f)
-    private fun slideComp(at: Float): Float {
-        val x = M.clamp(at / 0.2f, 0f, 11.99f); val i = x.toInt(); val f = x - i
-        return -(SLIDE_HIP[i] + (SLIDE_HIP[i + 1] - SLIDE_HIP[i]) * f) * 0.75f * PI.toFloat() / 180f
-    }
+    // AGACHAR correndo: rolamento de parkour que já sai na corrida (o corpo anda junto com o root da animação)
+    private var slideYaw = 0f
     private fun startSlide() {
         P.set(St.SLIDE, t); P.move = null
-        slideYaw = P.f.yaw; slideV = max(P.spd, 6.2f)
-        P.f.play("MAP_Slide", 0.1f, speed = 1.45f, at = 0.15f)
+        slideYaw = P.f.yaw
+        playGs("GS_Jump_F_Land_Roll_${foot()}", 0.12f, speed = ROLL_SPEED, at = ROLL_IN)
+        rootPrev = ROLL_IN
+        P.spd = max(P.spd, 5f)
         P.invulnFrom = t; P.invulnTo = t + 0.55f
         audio.whoosh()
     }
+    private val ROLL_IN = 1.0f; private val ROLL_OUT = 2.2f; private val ROLL_SPEED = 1.4f
     private fun slideTick(dt: Float) {
         val f = P.f
-        slideV = max(0f, slideV - dt * 7.5f)
-        f.x += sin(slideYaw) * slideV * dt; f.z += cos(slideYaw) * slideV * dt
-        f.yaw = slideYaw + slideComp(f.time)
-        P.spd = slideV
-        if (f.time >= 1.45f) { f.yaw = slideYaw; P.spd = if (stickMag() > 0.3f) 3.3f else 0f; neutral(P, 0.2f) }
+        f.yaw = slideYaw
+        moveByRoot(1f)
+        if (f.time >= ROLL_OUT) {
+            P.spd = if (stickMag() > 0.3f) 4.5f else 0f
+            P.st = St.LOCO; P.stT = t; mmT = 0f; hold = 0f; idleFor = 0f
+        }
     }
     private fun lockTarget(): Actor? = if (lockMode) P.tgt?.takeIf { it.targetable && dist(P, it) < 12f } else null
 
