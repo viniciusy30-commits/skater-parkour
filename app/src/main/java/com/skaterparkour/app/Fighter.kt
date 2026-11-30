@@ -127,6 +127,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         if (!loop && time > c.dur) time = c.dur
         fade = min(1f, fade + dt / fadeDur)
         flash = max(0f, flash - dt0 * 5f)
+        if (tilt != 0f) { tilt *= exp(-dt * 6.5f); if (abs(tilt) < 0.01f) tilt = 0f }
         // root motion
         if (rm) {
             skel.hipsAt(c, time, loop, hp1)
@@ -208,7 +209,11 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     /** mãos travadas num ponto do mundo (barra, quina): o corpo inteiro é que se ajeita em volta delas */
     var anchorW = 0f; var anchorY = 0f; var anchorZ = 0f
+    var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
+    var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
+    var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
     private val probe = Pose(skel.n)
+    private val pivot = FloatArray(3)
     /** meio das mãos de um clipe num instante, em relação ao root (x, altura, frente) */
     fun handsAt(n: String, t: Float, o: FloatArray) {
         val c = skel.anims[n] ?: return
@@ -219,6 +224,18 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     fun pose() {
         skel.fk(layers(out))
+        if (bodyW > 0f) {
+            // o corpo todo balança em volta da barra
+            skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)
+            for (i in 0..2) pivot[i] = (p0[i] + p1[i]) * 0.5f
+            skel.local(md.node("Hips"), p1)
+            val cur = atan2(p1[2] - pivot[2], pivot[1] - p1[1])
+            bodyApplied = (bodyAng - cur) * bodyW
+            skel.rotate(-1, pivot, 1f, 0f, 0f, -bodyApplied)
+        } else {
+            bodyApplied = 0f
+            if (tilt != 0f) { skel.local(md.node("Hips"), pivot); skel.rotate(-1, pivot, 1f, 0f, 0f, -tilt) }
+        }
         if (anchorW > 0f) {
             val c = cos(yaw); val s = sin(yaw)
             skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)

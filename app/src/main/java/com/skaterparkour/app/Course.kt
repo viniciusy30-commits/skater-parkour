@@ -75,8 +75,8 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR solta (2x: próxima barra)  •  AGACHAR desce", -38f, 6f)
-        for (i in 0 until 4) bar(-38f, 17f + i * 3.8f)
+        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR salta (segure à frente: emenda)  •  AGACHAR desce", -38f, 6f)
+        for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
 
         // beirada
         spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
@@ -88,8 +88,8 @@ class Course {
 
         // correr pela parede: uma de cada lado, uma depois da outra
         spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR salta dela  •  AGACHAR solta", -84f, 4f)
-        block(-82.9f, 15f, 0.6f, 11f, 3.6f)
-        block(-85.1f, 25.5f, 0.6f, 11f, 3.6f)
+        block(-82.9f, 15f, 0.6f, 14f, 3.6f)
+        block(-85.5f, 27f, 0.6f, 14f, 3.6f)
 
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)

@@ -93,13 +93,12 @@ class Skel(val md: ModelData, val anims: AnimSet) {
         rotate(root, s, cx, cy, cz, atan2(sqrt(cx * cx + cy * cy + cz * cz), px * qx + py * qy + pz * qz))
     }
 
-    /** gira o nó e seus descendentes em torno de um ponto (eixo ax, ay, az) */
+    /** gira o nó e seus descendentes (top < 0: o corpo inteiro) em torno de um ponto (eixo ax, ay, az) */
     fun rotate(top: Int, c: FloatArray, ax: Float, ay: Float, az: Float, ang: Float) {
         val l = sqrt(ax * ax + ay * ay + az * az); if (l < 1e-7f || abs(ang) < 1e-5f) return
         val x = ax / l; val y = ay / l; val z = az / l; val co = cos(ang); val si = sin(ang)
         for (n in md.order) {
-            var p = n; while (p >= 0 && p != top) p = md.parent[p]
-            if (p < 0) continue
+            if (top >= 0) { var p = n; while (p >= 0 && p != top) p = md.parent[p]; if (p < 0) continue }
             for (col in 0 until 4) {
                 val o = n * 16 + col * 4; val k = if (col == 3) 1f else 0f
                 val vx = world[o] - c[0] * k; val vy = world[o + 1] - c[1] * k; val vz = world[o + 2] - c[2] * k
