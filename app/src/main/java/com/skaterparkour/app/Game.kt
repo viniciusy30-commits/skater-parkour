@@ -28,6 +28,7 @@ class Actor(val f: Fighter, val isPlayer: Boolean) {
     var orbit = 1f; var orbitR = 3f; var orbitT = 0f
     var ect: PairDef? = null; var ectStrike = 0f; var ectTeleEnd = 0f; var ectStruck = false
     var unblock = false        // golpe vermelho: só esquiva
+    var charge = false; var chargeHeavy = false   // correndo até o jogador para atacar
     var teleK = 0f             // 0..1 intensidade do aviso (para o brilho)
     val glow = floatArrayOf(0.08f, 0.8f, 1f)
     var name = ""
@@ -388,7 +389,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val left = max(hitAt - t, 0f); val w = if (left <= dt) 1f else M.clamp(dt / left, 0f, 1f)
                 a.f.yaw += M.angDiff(atan2(dx, dz), a.f.yaw) * min(1f, w * 2.5f)
                 val reach = max(h.reach + 0.2f, 0.62f)
-                if (d < (if (a.isPlayer) 3.4f else 8f)) { val cap = (if (a.isPlayer) 6f else 5f) * dt; val m = M.clamp((d - reach) * w, -cap, cap); a.f.x += dx / d * m; a.f.z += dz / d * m }
+                if (d < (if (a.isPlayer) 3.4f else 8f)) { val cap = (if (a.isPlayer) 6f else 1.2f) * dt; val m = M.clamp((d - reach) * w, -cap, cap); a.f.x += dx / d * m; a.f.z += dz / d * m }
             }
             if (t >= hitAt - 1e-4f) {
                 if (target != null) impact(a, target, mv, h)
@@ -468,7 +469,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             P.move = null; P.set(St.DOWN, t); P.f.play("KB_HighKO_Powerful".takeIf { P.f.has(it) } ?: "KB_MidKO", 0.08f)
             playerDownT = t; slowUntil = t + 1f; say("K.O.", Color.rgb(255, 91, 109)); return
         }
-        P.move = null; P.set(St.HURT, t); P.until = t + if (heavy) 0.6f else 0.42f
+        P.move = null; P.set(St.HURT, t); P.until = t + if (heavy) 0.45f else 0.3f
         P.f.yaw = faceYaw(P, a)
         P.f.play(if (heavy) "KB_Hit_m_HighFront_Stagger" else "KB_Hit_m_HighFront_Med", 0.07f, speed = 1.2f, at = 0.04f)
         queued.clear()
@@ -558,7 +559,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun lockTarget(): Actor? = if (lockMode) P.tgt?.takeIf { it.targetable && dist(P, it) < 12f } else null
 
     private fun dodge() {
-        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || P.st == St.HURT) return
+        if (P.st == St.DOWN || P.st == St.GETUP || P.st == St.PAIR || P.st == St.AIR || (P.st == St.HURT && t - P.stT < 0.15f)) return
         val doubleTap = t - lastDodgeTap < 0.3f; lastDodgeTap = t
         if (P.st == St.DODGE && !(doubleTap && t - P.stT < 0.25f) && t < P.until - 0.1f) { if (queued.isEmpty()) queued.addLast(Btn.ESQUIVA to t); return }
         if (P.st == St.LOCO && P.spd > 4.2f && !doubleTap) { startSlide(); return }
@@ -672,7 +673,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun director() {
         if (pair != null || P.st == St.DOWN || waveClearT > 0f || playerDownT > 0f) return
         if (t < nextAtk) return
-        val attacking = enemies.count { it.active && (it.telegraphing || it.st == St.ATTACK) }
+        val attacking = enemies.count { it.active && (it.telegraphing || it.st == St.ATTACK || it.charge) }
         val maxAtk = if (wave >= 4) 2 else 1
         if (attacking >= maxAtk) { nextAtk = t + BEAT * 0.5f; return }
         val cands = enemies.filter { it.active && it.alive && it.st == St.LOCO && dist(P, it) < 7f }
@@ -681,11 +682,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val inView = cands.filter { abs(M.angDiff(faceYaw(P, it), camFwd())) < 1.2f }
         val pool = if (inView.isNotEmpty() && rnd.nextFloat() < 0.75f) inView else cands
         val e = pool[rnd.nextInt(pool.size)]
-        val b = (t + offset) / BEAT
-        val lead = 1.6f + max(0f, dist(P, e) - 2f) / (4.2f * BEAT)
-        val strike = ceil(b + lead) * BEAT - offset
-        if (e.kind == 1 && rnd.nextFloat() < 0.6f) startUnblockable(e, strike) else if (!startCounterable(e, strike)) startUnblockable(e, strike)
-        nextAtk = strike + BEAT * (if (wave >= 3) 1.5f else 2.5f) + rnd.nextInt(3) * BEAT * 0.5f
+        e.charge = true; e.chargeHeavy = e.kind == 1 && rnd.nextFloat() < 0.6f
+        nextAtk = t + BEAT * (if (wave >= 3) 3f else 4.5f) + rnd.nextInt(3) * BEAT * 0.5f
     }
 
     private val CT_WIND = 0.15f; private val CT_APEX = 0.28f
@@ -717,7 +715,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!e.ectStruck) {
             f.yaw += M.angDiff(faceYaw(P, e), f.yaw) * min(1f, dt * 10f)
             val dE = dist(e, P); val want = 1.45f
-            val mv = M.clamp(dE - want, -3f * dt, 6f * dt)
+            val mv = M.clamp(dE - want, -0.9f * dt, 0.9f * dt)
             val dx = P.f.x - f.x; val dz = P.f.z - f.z; val l = max(1e-3f, hypot(dx, dz))
             f.x += dx / l * mv; f.z += dz / l * mv
             if (t >= e.ectTeleEnd && f.speed < 1f) f.speed = 1f
@@ -743,10 +741,26 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun enemyAI(e: Actor, dt: Float) {
         if (e.ect != null) { counterableTick(e, dt); return }
         if (e.st == St.DOWN && e.alive && e.getupAt > 0f && t >= e.getupAt) { getUp(e); return }
-        if (e.st != St.LOCO) return
+        if (e.st != St.LOCO) { e.charge = false; return }
         val f = e.f
         val dE = dist(e, P)
         val face = faceYaw(e, P)
+        if (e.charge) {
+            if (P.st == St.DOWN || pair != null) { e.charge = false; return }
+            // corre até a distância de golpe com a animação de corrida (pés acompanham o chão)
+            if (dE > 2.0f) {
+                val v = min(4.6f, (dE - 1.9f) * 6f)
+                f.x += sin(face) * v * dt; f.z += cos(face) * v * dt
+                f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 12f)
+                swapLoco(e, "MAP_Run", M.clamp(v / 3.15f, 0.8f, 1.45f)); return
+            }
+            e.charge = false
+            // aviso curto, golpe cai na próxima batida com folga mínima de 0.55 s
+            val b = (t + 0.55f + offset) / BEAT
+            val strike = ceil(b) * BEAT - offset
+            if (e.chargeHeavy) startUnblockable(e, strike) else if (!startCounterable(e, strike)) startUnblockable(e, strike)
+            return
+        }
         if (P.st == St.DOWN || waveClearT > 0f) { f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 4f); swapLoco(e, idleName(e), 1f); return }
         // posição desejada no anel em volta do jogador
         e.orbitT += dt
@@ -757,8 +771,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         for (o in enemies) if (o !== e && o.active && o.alive) { val dx = f.x - o.f.x; val dz = f.z - o.f.z; val d = hypot(dx, dz); if (d < 1.6f && d > 1e-3f) { tx += dx / d * (1.6f - d); tz += dz / d * (1.6f - d) } }
         val mx = tx - f.x; val mz = tz - f.z; val md = hypot(mx, mz)
         val far = dE > 6.5f
-        val vmax = if (far) 3.6f else 1.6f
-        val v = if (md < 0.2f) 0f else min(vmax, md * 2f)
+        val vmax = if (far) 3.4f else 1.15f
+        val v = if (md < 0.35f) 0f else min(vmax, md * 1.5f)
         e.spd += (v - e.spd) * min(1f, dt * 6f)
         if (md > 1e-3f) { f.x += mx / md * e.spd * dt; f.z += mz / md * e.spd * dt }
         if (far && e.spd > 2f) { f.yaw += M.angDiff(atan2(mx, mz), f.yaw) * min(1f, dt * 8f); swapLoco(e, "MAP_Run", M.clamp(e.spd / 3.15f, 0.7f, 1.3f)); return }
