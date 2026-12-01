@@ -40,11 +40,38 @@ class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: 
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
  * As pedras ficam exatamente onde as mãos e os pés da animação se apoiam.
  */
+/**
+ * Uma face escalável. ([x], [z]) é o ponto da parede na coluna 0 e [yaw] o lado para onde se olha escalando.
+ * As colunas valem meia passada ([ClimbWall.HC]) e crescem para a esquerda do personagem.
+ * [left]/[right] = face que continua depois da quina (e em que coluna se chega nela).
+ */
+class ClimbFace(val x: Float, val z: Float, val yaw: Float, val lo: Int, val hi: Int) {
+    var left: ClimbFace? = null; var leftCol = 0; var leftIn = false
+    var right: ClimbFace? = null; var rightCol = 0; var rightIn = false
+    /** eixo "esquerda" e eixo "frente" no mundo */
+    val lx = kotlin.math.cos(yaw); val lz = -kotlin.math.sin(yaw)
+    val fx = kotlin.math.sin(yaw); val fz = kotlin.math.cos(yaw)
+}
 class ClimbWall(val x: Float, val z: Float) {
     companion object {
-        const val Y0 = -0.08f; const val ROW = 0.66f; const val TOP_ROW = 5; const val COL = 1.01f; const val SIDE = 2
+        const val Y0 = -0.08f; const val ROW = 0.66f; const val TOP_ROW = 5; const val HC = 0.505f
         const val H = Y0 + TOP_ROW * ROW + 2.02f
-        const val HALF = SIDE * COL + 0.45f
+        const val BACK = 0.52f      // distância do corpo à face
+        const val OUT = 0.28f       // da quina de fora até o centro do corpo
+        const val IN = 0.86f        // da quina de dentro até o centro do corpo
+        /** da coluna 0 até a quina de fora (esquerda) e até a parede da quina de dentro (direita) */
+        const val EDGE_L = 4 * HC + OUT; const val EDGE_R = 4 * HC + IN
+    }
+    val front = ClimbFace(x, z, 0f, -4, 4)
+    /** lateral esquerda: depois da quina de fora */
+    val side = ClimbFace(x + EDGE_L, z + OUT, (-kotlin.math.PI / 2).toFloat(), 0, 6)
+    /** parede que avança à direita: quina de dentro */
+    val wing = ClimbFace(x - EDGE_R, z - IN, (-kotlin.math.PI / 2).toFloat(), -4, 0)
+    val faces = listOf(front, side, wing)
+    init {
+        front.left = side; front.leftCol = 0; side.right = front; side.rightCol = 4
+        front.right = wing; front.rightCol = 0; front.rightIn = true
+        wing.left = front; wing.leftCol = -4; wing.leftIn = true
     }
 }
 
@@ -182,23 +209,32 @@ class Course {
         boxes.add(Box(x - half, x + half, z, z + top * 1.41421f, top, top - 0.18f, 3, auto = false, solid = false).also { it.angle = (PI / 4).toFloat(); it.pivY = top; it.pivZ = z })
     }
     private fun climbWall(x: Float, z: Float) {
-        walls.add(ClimbWall(x, z))
-        boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
-        // pares de pedras em cada coluna e linha (com tamanhos um pouco diferentes para parecer natural)
+        val w = ClimbWall(x, z); walls.add(w)
+        val a = x - ClimbWall.EDGE_R; val b = x + ClimbWall.EDGE_L
+        boxes.add(Box(a, b, z, z + 5f, ClimbWall.H, style = 2))
+        boxes.add(Box(a - 1.6f, a, z - 3.4f, z + 5f, ClimbWall.H, style = 2))
+        // pares de pedras em cada meia coluna e linha (com tamanhos um pouco diferentes para parecer natural)
         val r = java.util.Random(7L)
-        for (m in -ClimbWall.SIDE..ClimbWall.SIDE) for (j in 0 until 8) {
+        for (face in w.faces) for (m in face.lo..face.hi) for (j in 0 until 8) {
             val top = 0.59f + j * ClimbWall.ROW
-            val cx = x + m * ClimbWall.COL
             for (s in intArrayOf(1, -1)) {
-                val sx = cx + if (s > 0) 0.125f else -0.105f
-                val w = 0.15f + r.nextFloat() * 0.05f; val h = 0.08f + r.nextFloat() * 0.04f; val d = 0.15f + r.nextFloat() * 0.03f
-                val st = if ((m + j) % 2 == 0) 6 else 7
-                stone(sx, z, top, w, h, d, st)
-                stone(sx + (r.nextFloat() - 0.5f) * 0.05f, z, top - h * 0.7f, w * 0.65f, h * 0.7f, d * 0.65f, st)
+                val along = m * ClimbWall.HC + if (s > 0) 0.125f else -0.105f
+                val sw = 0.15f + r.nextFloat() * 0.05f; val h = 0.08f + r.nextFloat() * 0.04f; val d = 0.15f + r.nextFloat() * 0.03f
+                val st = if ((m + j + 32) % 2 == 0) 6 else 7
+                stone(face, along, top, sw, h, d, st)
+                stone(face, along + (r.nextFloat() - 0.5f) * 0.05f, top - h * 0.7f, sw * 0.65f, h * 0.7f, d * 0.65f, st)
             }
         }
     }
+
     private fun stone(x: Float, face: Float, top: Float, w: Float, h: Float, d: Float, style: Int) { boxes.add(Box(x - w / 2, x + w / 2, face - d, face, top, top - h, style, auto = false, solid = false)) }
+    /** pedra numa face qualquer: [along] ao longo dela, saltada [d] para fora */
+    private fun stone(f: ClimbFace, along: Float, top: Float, w: Float, h: Float, d: Float, style: Int) {
+        val cx = f.x + f.lx * along; val cz = f.z + f.lz * along
+        val ax = cx - f.lx * w / 2; val bx = cx + f.lx * w / 2 - f.fx * d
+        val az = cz - f.lz * w / 2; val bz = cz + f.lz * w / 2 - f.fz * d
+        boxes.add(Box(min(ax, bx), max(ax, bx), min(az, bz), max(az, bz), top, top - h, style, auto = false, solid = false))
+    }
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
 
     fun trackSpot(x: Float, z: Float) {
@@ -220,7 +256,7 @@ class Course {
         block(-52f, 14f, 9f, 5f, 3.0f)
 
         // escalada
-        spot("ESCALADA", "PULAR nas pedras  •  analógico escala  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
+        spot("ESCALADA", "PULAR nas pedras  •  analógico escala (também na diagonal e nas quinas)  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
         climbWall(-66f, 14f)
 
         // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
