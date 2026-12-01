@@ -55,7 +55,10 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private var hasPose = false
     /** a próxima troca mantém o clipe antigo andando durante a mistura (em vez de congelar a última pose) */
     var liveNext = false
-    private var old: Clip? = null; private var oldT = 0f; private var oldSpeed = 1f; private var oldTrack: MTrack? = null
+    private var old: Clip? = null; private var oldT = 0f; private var oldSpeed = 1f; private var oldTrack: MTrack? = null; private var oldLoop = false
+    /** peso para segurar uma perna na pose de outro clipe (ex.: a perna que fica pendurada no salto para a beirada) */
+    var legW = 0f; var legClip = ""; var legSide = "Left"
+    private val legPose = Pose(skel.n)
     private val mixPose = Pose(skel.n); private val base = Pose(skel.n); private var mixT = 0f
     private val hp0 = FloatArray(3); private val hp1 = FloatArray(3)
     private val restHips = floatArrayOf(md.restT[skel.hips * 3], md.restT[skel.hips * 3 + 1], md.restT[skel.hips * 3 + 2])
@@ -71,7 +74,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     fun play(n: String, fade: Float = 0.15f, loop: Boolean = false, speed: Float = 1f, at: Float = 0f, rm: Boolean = false, pair: Boolean = false) {
         val c = skel.anims[n] ?: return
         if (hasPose) { from.copyFrom(out); this.fade = 0f } else this.fade = 1f
-        old = if (liveNext && hasPose) clip else null; oldT = time; oldSpeed = this.speed; oldTrack = track; liveNext = false
+        old = if (liveNext && hasPose) clip else null; oldT = time; oldSpeed = this.speed; oldTrack = track; oldLoop = this.loop; liveNext = false
         fadeDur = max(0.001f, fade)
         mix = null
         clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair; lockXZ = false; track = null; rootTurn = 0f
@@ -162,8 +165,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         }
         val o = old
         if (o != null && fade < 1f) {
-            oldT = min(o.dur, oldT + dt * oldSpeed)
-            skel.sample(o, oldT, false, from)
+            oldT = if (oldLoop) oldT + dt * oldSpeed else min(o.dur, oldT + dt * oldSpeed)
+            skel.sample(o, oldT, oldLoop, from)
             val ot = oldTrack
             if (ot != null && !ot.loop) {
                 ot.at(oldT, trB)
@@ -174,8 +177,14 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             }
         } else old = null
         if (fade < 1f) skel.blend(from, cur, M.smooth(fade), out) else out.copyFrom(cur)
+        val lc = if (legW > 0.001f) skel.anims[legClip] else null
+        if (lc != null) {
+            skel.sample(lc, 0f, true, legPose)
+            for (part in LEG) { val k = skel.anims.rnodes.indexOf(md.node(legSide + part)); if (k >= 0) M.nlerp(out.r, k * 4, legPose.r, k * 4, min(1f, legW), out.r, k * 4) }
+        }
         hasPose = true
     }
+    private val LEG = arrayOf("UpLeg", "Leg", "Foot", "ToeBase")
 
     /** mãos presas numa barra atravessada no eixo X do mundo: peso (0..1), altura e z dela */
     var gripW = 0f; var gripY = 0f; var gripZ = 0f
