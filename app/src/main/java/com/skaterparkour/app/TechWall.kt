@@ -13,30 +13,30 @@ object TechWall {
     const val STRIDE = 9
     private const val LIP0 = 0.59f        // alto da primeira barra (onde a mão apoia)
     private const val GRIP = 0.135f       // quanto a barra sai da face
-    private const val BACK = -0.1f        // fundo das frestas
+    internal const val BACK = -0.1f        // fundo das frestas
 
-    private val CYAN = floatArrayOf(0.16f, 0.92f, 1f)
-    private val PINK = floatArrayOf(1f, 0.18f, 0.72f)
-    private val AMBER = floatArrayOf(1f, 0.66f, 0.14f)
-    private val PLATES = arrayOf(floatArrayOf(0.17f, 0.18f, 0.27f), floatArrayOf(0.22f, 0.17f, 0.33f),
+    internal val CYAN = floatArrayOf(0.16f, 0.92f, 1f)
+    internal val PINK = floatArrayOf(1f, 0.18f, 0.72f)
+    internal val AMBER = floatArrayOf(1f, 0.66f, 0.14f)
+    internal val PLATES = arrayOf(floatArrayOf(0.17f, 0.18f, 0.27f), floatArrayOf(0.22f, 0.17f, 0.33f),
         floatArrayOf(0.13f, 0.14f, 0.21f), floatArrayOf(0.25f, 0.27f, 0.37f))
-    private val DARK = floatArrayOf(0.06f, 0.06f, 0.1f)
-    private val STEEL = floatArrayOf(0.5f, 0.53f, 0.66f)
-    private val GRIPC = floatArrayOf(0.27f, 0.29f, 0.42f)
-    private val PIPE = floatArrayOf(0.34f, 0.3f, 0.46f)
+    internal val DARK = floatArrayOf(0.06f, 0.06f, 0.1f)
+    internal val STEEL = floatArrayOf(0.5f, 0.53f, 0.66f)
+    internal val GRIPC = floatArrayOf(0.27f, 0.29f, 0.42f)
+    internal val PIPE = floatArrayOf(0.34f, 0.3f, 0.46f)
 
     /** uma barra de pega: de [s0] a [s1] ao longo da face, com o alto em [y] */
-    private class Bar(val s0: Float, val s1: Float, val y: Float, val neon: FloatArray)
+    internal class Bar(val s0: Float, val s1: Float, val y: Float, val neon: FloatArray)
 
     /** uma face vertical: de (x0, z0) a (x1, z1), normal para fora; [inA]/[inB] = a ponta encosta numa quina de dentro */
-    private class Face(val x0: Float, val z0: Float, val x1: Float, val z1: Float, val nx: Float, val nz: Float,
+    internal class Face(val x0: Float, val z0: Float, val x1: Float, val z1: Float, val nx: Float, val nz: Float,
                        val inA: Boolean = false, val inB: Boolean = false, val climbA: Float = 0f, val climbB: Float = 0f,
-                       val grip: Float = 0f) {  // onde cai a passada 0 (as outras a cada [ClimbWall.HC])
+                       val grip: Float = 0f, val big: Float = 1f) {  // onde cai a passada 0 (as outras a cada [ClimbWall.HC])
         val len = hypot(x1 - x0, z1 - z0); val tx = (x1 - x0) / len; val tz = (z1 - z0) / len
         val bars = ArrayList<Bar>()
     }
 
-    private class Out {
+    internal class Out {
         var data = FloatArray(1 shl 15); var n = 0
         fun v(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, r: Float, g: Float, b: Float) {
             if (n + 9 > data.size) data = data.copyOf(data.size * 2)
@@ -78,7 +78,7 @@ object TechWall {
         return o.data.copyOf(o.n)
     }
 
-    private fun hash(x: Int, y: Int, s: Int): Float {
+    internal fun hash(x: Int, y: Int, s: Int): Float {
         var h = x * 374761393 + y * 668265263 + s * 1442695041
         h = (h xor (h ushr 13)) * 1274126177
         return ((h xor (h ushr 16)) and 0xffffff) / 16777216f
@@ -86,7 +86,7 @@ object TechWall {
 
     // ---------- peças ----------
     /** um quadrilátero em coordenadas da face (ao longo, altura, para fora) */
-    private fun quad(o: Out, f: Face, p: Array<FloatArray>, ns: Float, ny: Float, nd: Float, c: FloatArray, glow: Boolean = false, lit: Boolean = true) {
+    internal fun quad(o: Out, f: Face, p: Array<FloatArray>, ns: Float, ny: Float, nd: Float, c: FloatArray, glow: Boolean = false, lit: Boolean = true) {
         val l = if (glow) 0f else 1f / max(sqrt(ns * ns + ny * ny + nd * nd), 1e-6f)
         val nx = (f.tx * ns + f.nx * nd) * l; val nz = (f.tz * ns + f.nz * nd) * l
         for (i in intArrayOf(0, 1, 2, 0, 2, 3)) {
@@ -105,10 +105,10 @@ object TechWall {
             o.v(f.x0 + f.tx * s + f.nx * d, y, f.z0 + f.tz * s + f.nz * d, nx, ny * l, nz, r, g, b)
         }
     }
-    private fun p(s: Float, y: Float, d: Float) = floatArrayOf(s, y, d)
+    internal fun p(s: Float, y: Float, d: Float) = floatArrayOf(s, y, d)
 
     /** bloco com a frente chanfrada: sai de [d0] até [d1] */
-    private fun slab(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, d0: Float, d1: Float, c: FloatArray, bev: Float = 0.018f, glow: Boolean = false) {
+    internal fun slab(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, d0: Float, d1: Float, c: FloatArray, bev: Float = 0.018f, glow: Boolean = false) {
         if (s1 - s0 < 0.004f || y1 - y0 < 0.004f) return
         val bv = min(bev, min(s1 - s0, y1 - y0) * 0.3f)
         val dm = d1 - min(bv, abs(d1 - d0))
@@ -125,11 +125,11 @@ object TechWall {
         quad(o, f, arrayOf(p(s0, y0, d0), p(s0, y0, dm), p(s0, y1, dm), p(s0, y1, d0)), -1f, 0f, 0f, c, glow)
         quad(o, f, arrayOf(p(s1, y0, dm), p(s1, y0, d0), p(s1, y1, d0), p(s1, y1, dm)), 1f, 0f, 0f, c, glow)
     }
-    private fun neon(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, d: Float, c: FloatArray) =
+    internal fun neon(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, d: Float, c: FloatArray) =
         quad(o, f, arrayOf(p(s0, y0, d), p(s1, y0, d), p(s1, y1, d), p(s0, y1, d)), 0f, 0f, 1f, c, true)
 
     /** tubo em pé: meio cilindro com abraçadeiras */
-    private fun pipe(o: Out, f: Face, s: Float, y0: Float, y1: Float, d: Float, r: Float, c: FloatArray) {
+    internal fun pipe(o: Out, f: Face, s: Float, y0: Float, y1: Float, d: Float, r: Float, c: FloatArray) {
         val n = 6
         for (i in 0 until n) {
             val a0 = PI.toFloat() * i / n; val a1 = PI.toFloat() * (i + 1) / n; val am = (a0 + a1) / 2
@@ -154,15 +154,16 @@ object TechWall {
         for (b in f.bars) bar(o, f, b)
         // beirada do alto: contínua e bem marcada
         val s0 = if (f.inA) GRIP else -GRIP; val s1 = if (f.inB) f.len - GRIP else f.len + GRIP
-        slab(o, f, s0, s1, h - 0.1f, h, BACK, 0.12f, STEEL, 0.016f)
+        slab(o, f, s0, s1, h - 0.1f, h + 0.0015f, BACK, 0.12f, STEEL, 0.016f)
         neon(o, f, s0 + 0.03f, s1 - 0.03f, h - 0.074f, h - 0.052f, 0.1215f, CYAN)
     }
 
     /** divide a face em chapas de tamanhos diferentes e enfeita cada uma */
-    private fun split(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, seed: Int, node: Int, climb: Boolean) {
+    internal fun split(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, seed: Int, node: Int, climb: Boolean) {
         val w = s1 - s0; val h = y1 - y0
         val r = hash(node, 1, seed)
-        if ((w > 1.5f || h > 1.7f || (w > 0.9f && h > 0.9f && r < 0.6f)) && node < 4000) {
+        val k = f.big
+        if ((w > 1.5f * k || h > 1.7f * k || (w > 0.9f * k && h > 0.9f * k && r < 0.6f)) && node < 4000) {
             val c = 0.32f + 0.36f * hash(node, 2, seed)
             if (w / 1.5f > h / 1.7f) { val m = s0 + w * c; split(o, f, s0, m, y0, y1, seed, node * 2, climb); split(o, f, m, s1, y0, y1, seed, node * 2 + 1, climb) }
             else { val m = y0 + h * c; split(o, f, s0, s1, y0, m, seed, node * 2, climb); split(o, f, s0, s1, m, y1, seed, node * 2 + 1, climb) }

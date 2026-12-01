@@ -16,6 +16,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
     private lateinit var boxP: Gl.Prog; private var boxVao = 0
     private lateinit var wallP: Gl.Prog; private var wallMesh = emptyList<Pair<Int, Int>>()
+    private lateinit var skyP: Gl.Prog; private var skyVao = 0; private var skyN = 0
+    /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
+    private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float)
+    private var city = emptyList<CityMesh>()
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -59,9 +63,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
         }
         boxVao = vao(cube.toFloatArray(), intArrayOf(3, 3))
-        wallP = Gl.Prog(Shaders.WALL_VS, Shaders.WALL_FS); wallMesh = emptyList()
+        wallP = Gl.Prog(Shaders.WALL_VS, Shaders.WALL_FS); wallMesh = emptyList(); city = emptyList()
+        skyP = Gl.Prog(Shaders.SKY_VS, Shaders.SKY_FS)
+        TechCity.skyline().let { skyVao = vao(it, intArrayOf(3, 3, 3)); skyN = it.size / TechWall.STRIDE }
         // chão
-        floorVao = vao(floatArrayOf(-120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, -120f, 120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, 120f), intArrayOf(3))
+        floorVao = vao(floatArrayOf(-260f, 0f, -260f, -260f, 0f, 260f, 260f, 0f, -260f, 260f, 0f, -260f, -260f, 0f, 260f, 260f, 0f, 260f), intArrayOf(3))
         // barras de som em anel
         val d = ArrayList<Float>(); val N = 96
         for (i in 0 until N) {
@@ -173,6 +179,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
+        val street = g.mode == 3 && !g.viewer
+        if (street) {   // céu e cidade ao fundo
+            glDisable(GL_DEPTH_TEST); glUseProgram(skyP.id); glUniformMatrix4fv(skyP.u("uVP"), 1, false, VP, 0)
+            glUniform3f(skyP.u("uOff"), g.cam[0], 0f, g.cam[2]); glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLES, 0, skyN); glEnable(GL_DEPTH_TEST)
+            if (city.isEmpty()) city = g.course.boxes.filter { TechCity.has(it) }.map { b ->
+                val m = TechCity.build(b, g.course)
+                CityMesh(b, vao(m, intArrayOf(3, 3, 3)), m.size / TechWall.STRIDE, (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f)
+            }
+        }
         // chão
         glUseProgram(floorP.id)
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
@@ -187,6 +202,17 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
         // obstáculos (o vidro, transparente, por último)
         if (!g.viewer) {
+            if (g.mode == 3) {
+                if (wallMesh.isEmpty()) wallMesh = (g.course.walls.map { TechWall.build(it) } + g.course.panels.map { TechWall.build(it) })
+                    .map { vao(it, intArrayOf(3, 3, 3)) to it.size / TechWall.STRIDE }
+                glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
+                glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
+                for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
+                for (m in city) {
+                    if (!m.box.visible || m.box.ghost || hypot(m.x - g.cam[0], m.z - g.cam[2]) - m.r > 90f) continue
+                    glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n)
+                }
+            }
             glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
             glBindVertexArray(boxVao)
             val boxes = Arena.boxes
@@ -194,20 +220,13 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false) }
                 for (b in boxes) {
                     if (!b.visible || b.style == 9 || (b.style == 5 || b.ghost) != (pass == 1)) continue
+                    if (street && pass == 0) continue   // na pista os sólidos são as malhas detalhadas
                     glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
                     glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), if (b.ghost && b.style != 5) 8 else b.style)
                     glDrawArrays(GL_TRIANGLES, 0, 36)
                 }
             }
             glDisable(GL_BLEND); glDepthMask(true)
-            if (g.mode == 3) {
-                if (wallMesh.isEmpty()) wallMesh = (g.course.walls.map { TechWall.build(it) } + g.course.panels.map { TechWall.build(it) })
-                    .map { vao(it, intArrayOf(3, 3, 3)) to it.size / TechWall.STRIDE }
-                glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
-                glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
-                for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
-                glBindVertexArray(0)
-            }
         }
         // lutadores
         glUseProgram(skinP.id)

@@ -95,7 +95,28 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
     const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;out vec3 w;void main(){w=P;gl_Position=uVP*vec4(P,1.);}"""
     const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;out vec4 o;
-void main(){vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
+float hs(vec2 q){return fract(sin(dot(q,vec2(12.9,78.2)))*43758.5);}
+float ln(float x,float half_,float f){return 1.-smoothstep(half_,half_+f*1.5,abs(x));}
+void street(){
+ vec2 p=w.xz,fw=fwidth(p);float d=length(p-uC);
+ vec2 id=floor(p/2.),q=p-id*2.-1.;float h=hs(id);
+ vec3 c=vec3(.040,.034,.075)*(.82+.36*h);
+ c*=1.-.55*max(ln(abs(q.x)-1.,.014,fw.x),ln(abs(q.y)-1.,.014,fw.y));
+ c+=vec3(.035,.03,.07)*max(ln(abs(q.x)-.955,.006,fw.x),ln(abs(q.y)-.955,.006,fw.y));
+ float fine=clamp(1.-max(fw.x,fw.y)*9.,0.,1.);
+ float inner=step(max(abs(q.x),abs(q.y)),.72);
+ if(h>.86)c*=1.-.45*inner*fine*step(.5,fract(q.y*6.));
+ else if(h<.07){float e=max(abs(q.x),abs(q.y));c+=vec3(.06,.35,.5)*ln(e-.72,.008,max(fw.x,fw.y))*(.5+.5*uBeat);}
+ c+=vec3(.09,.075,.16)*fine*step(length(abs(q)-.86),.028);
+ float lx=mod(p.x+7.,14.)-7.,lz=mod(p.y+7.,18.)-9.;
+ c+=vec3(.1,.8,1.)*(ln(lx,.022,fw.x)*.5+exp(-abs(lx)*3.5)*.055);
+ c+=vec3(1.,.18,.75)*(ln(lz,.022,fw.y)*.42+exp(-abs(lz)*3.5)*.045);
+ float dash=step(.55,fract(p.y*.25-uBar*.125));c+=vec3(.2,.9,1.)*ln(abs(lx)-.16,.008,fw.x)*dash*.25;
+ float wet=hs(floor(p*.35))*.5+hs(floor(p*.35+.5))*.5;c+=vec3(.05,.02,.09)*smoothstep(.55,.95,wet);
+ float sh=smoothstep(.62,.05,length(p-uA))*.75;c*=1.-sh;
+ o=vec4(mix(c,vec3(.028,.018,.062),smoothstep(24.,62.,d)),1.);}
+void main(){if(uPk>.5){street();return;}
+ vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
  vec2 id=floor(p);float h=fract(sin(dot(id+floor(uBar),vec2(12.9,78.2)))*43758.5);
  vec3 tile=mix(vec3(1.,.15,.8),vec3(.15,.75,1.),step(.5,fract(h*7.)))*step(.82,h)*(.05+.2*uBeat);
  float d=length(p-uC),fade=1.-smoothstep(9.,20.,d);vec3 c=vec3(.025,.018,.055)+tile*fade+vec3(.85,.25,1.)*line*(.25+.4*uBeat)*fade;
@@ -115,7 +136,7 @@ void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.
  if(uStyle==2){base=vec3(.10,.09,.22)*(.8+.4*top);neon=vec3(.15,.8,1.);}
  if(uStyle==3){base=vec3(.13,.09,.22)*(.75+.4*top+.3*a.x);grid*=2.2;}
  if(uStyle==4){base=vec3(.55,.30,.12)*(.65+.3*top+.25*a.x);neon=vec3(1.,.75,.2);}
- if(uStyle==5){base=vec3(.45,.8,1.)*.5;neon=vec3(.8,.95,1.);grid=0.;alpha=.28+.6*edge;}
+ if(uStyle==5){vec2 q=a.x>.5?l.zy:l.xy;base=vec3(.16,.62,.85)*.55;neon=vec3(.55,.95,1.);vec2 k=abs(fract(q*4.)-.5);grid=(1.-smoothstep(.0,.03,.5-max(k.x,k.y)))*.22;float scan=step(.5,fract(q.y*22.));float glint=smoothstep(.06,.0,abs(fract((q.x+q.y)*.55)-.5));base+=vec3(.25,.5,.6)*glint;alpha=.24+.05*scan+.2*glint+.3*grid+.6*edge;}
  if(uStyle==6){base=vec3(.78,.46,.16)*(.5+.5*top+.25*a.x);neon=vec3(1.,.78,.3);edge*=.45;grid=0.;}
  if(uStyle==7){base=vec3(.16,.62,.58)*(.5+.5*top+.25*a.x);neon=vec3(.4,1.,.85);edge*=.45;grid=0.;}
  if(uStyle==8){base=vec3(.2,.14,.34);grid=0.;alpha=.07+.4*edge;}
@@ -125,14 +146,17 @@ void main(){n=N;c=C;w=P;gl_Position=uVP*vec4(P,1.);}"""
     const val WALL_FS = """in vec3 n,c,w;uniform vec3 uEye;uniform float uBeat;out vec4 o;
 float h(vec3 p){p=fract(p*.3183099+.1)*17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 void main(){
- if(dot(n,n)<.25){o=vec4(c*(.92+.2*uBeat),1.);return;}
+ float fog=smoothstep(28.,95.,length(w-uEye));vec3 bg=vec3(.075,.035,.14);
+ if(dot(n,n)<.25){o=vec4(mix(c*(.92+.2*uBeat),bg,fog*.6),1.);return;}
  vec3 nn=normalize(n),v=normalize(uEye-w),l=normalize(vec3(.35,.72,-.6));
  float sun=max(dot(nn,l),0.),side=max(dot(nn,normalize(vec3(-.8,.3,.5))),0.);
  vec3 light=vec3(.55,.5,.68)+vec3(.62,.62,.66)*sun+vec3(.34,.16,.46)*side+vec3(.1)*nn.y;
  float spec=pow(max(dot(nn,normalize(l+v)),0.),28.)*.28;
  float fine=clamp(1.3-length(fwidth(w))*35.,0.,1.);
  float grain=1.+fine*.09*(h(floor(w*38.))-.5);
- o=vec4(c*light*grain+vec3(.5,.7,1.)*spec,1.);}"""
+ o=vec4(mix(c*light*grain+vec3(.5,.7,1.)*spec,bg,fog*.82),1.);}"""
+    const val SKY_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;uniform vec3 uOff;out vec3 c;void main(){c=C;gl_Position=uVP*vec4(P+uOff,1.);}"""
+    const val SKY_FS = """in vec3 c;out vec4 o;void main(){o=vec4(c,1.);}"""
     const val BAR_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 C;uniform mat4 uVP;uniform float uT,uBeat;out vec4 col;
 void main(){float h=.35+1.9*abs(sin(C.x*2.39+uT*1.7))*(.35+.65*abs(sin(C.x*.77-uT*.9)))*(.55+.45*uBeat);vec3 p=P;p.y*=h*1.6;
  col=vec4(mix(vec3(.9,.12,.75),vec3(.1,.7,1.),C.y),(1.-P.y)*.5+.06);gl_Position=uVP*vec4(p,1.);}"""
