@@ -8,7 +8,7 @@ import android.view.View
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
-enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, ANTERIOR, PROXIMA, ACRO }
+enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, ANTERIOR, PROXIMA }
 
 /** Estado de entrada compartilhado entre a interface (UI thread) e o jogo (GL thread). */
 class Input {
@@ -52,7 +52,6 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.ESQUIVA, label = "ESQUIVA", col = 0xff5cf2b0.toInt()),
         B(Btn.AGACHAR, label = "AGACHAR", col = 0xffb8b0d8.toInt()),
         B(Btn.PULAR, label = "PULAR", col = 0xffffd23d.toInt()),
-        B(Btn.ACRO, label = "ACRO", col = 0xffff7a3d.toInt()),
         B(Btn.PAUSA, label = "II", col = 0xffffffff.toInt()),
         B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt()),
         B(Btn.ANTERIOR, label = "◀", col = 0xff2de2ff.toInt()),
@@ -60,8 +59,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
     )
     /** na pista de parkour só aparecem os botões de movimento */
     private var layoutParkour = false
-    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ACRO || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA
-        else b != Btn.ANTERIOR && b != Btn.PROXIMA && b != Btn.ACRO
+    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA
+        else b != Btn.ANTERIOR && b != Btn.PROXIMA
     private val ptrBtn = HashMap<Int, Btn>()
     private var stickId = -1; private var stickOX = 0f; private var stickOY = 0f; private var stickPX = 0f; private var stickPY = 0f
     private var camId = -1; private var camLX = 0f; private var camLY = 0f
@@ -87,7 +86,6 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         if (hud.parkour) {
             set(Btn.PULAR, bx, by, 10.5f * u)
             set(Btn.AGACHAR, bx - 23 * u, by + 3 * u, 8.5f * u)
-            set(Btn.ACRO, bx - 5 * u, by - 23 * u, 8f * u)
         }
         layoutParkour = hud.parkour
     }

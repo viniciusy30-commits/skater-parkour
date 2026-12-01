@@ -414,7 +414,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun press(b: Btn) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
-        if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ACRO) && recovering() && stickMag() > 0.3f) cutRecovery()
+        if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
         when (b) {
             Btn.ANTERIOR -> if (mode == 3) goSpot(course.spot - 1)
             Btn.PROXIMA -> if (mode == 3) goSpot(course.spot + 1)
@@ -430,7 +430,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Btn.PULAR -> if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
             Btn.AGACHAR -> if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
-            Btn.ACRO -> if (mode == 3) acroPress()
             Btn.MIRA -> {
                 lockMode = !lockMode
                 if (lockMode && P.tgt?.targetable != true) P.tgt = nearest(10f)
@@ -1089,7 +1088,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun travTick(moving: Boolean, dt: Float) {
         if (fx != null) { fxTick(moving, dt); return }
-        if (ac != null) { acTick(moving, dt); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
         if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
@@ -1246,185 +1244,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun recovering(): Boolean {
         val m = fx
         if (P.st == St.TRAV && m != null) return P.f.time * 30f >= m.land + 3
-        val a = ac
-        if (P.st == St.TRAV && a != null) return a.next == null && P.f.time * 30f >= a.land + 3
         return P.st == St.SLIDE && slPk && slPhase == 3 && P.f.time * 30f >= 42f
     }
     private fun cutRecovery() {
-        if (P.st == St.SLIDE) slideEnd(true) else if (ac != null) acEnd(true) else fxEnd(true)
-    }
-
-    // ---------- acrobacias ----------
-    /* [land]: quadro em que já tocou o chão; [out]: quadro em que já pode voltar a correr; [next]: captura emendada no quadro [out] */
-    private class Ac(val clip: String, val rate: Float, val land: Int, val out: Int, val next: Ac? = null, val nextAt: Int = 0)
-    private val AC_RUN = listOf(Ac("T_Movement_FrontFlipJump_fromRuntoRun", 1.05f, 28, 33),
-        Ac("T_Movement_DiveForwardRoll_fromRun_toRun", 1.15f, 36, 46), Ac("T_Movement_FrontCartwheelFlip", 1.15f, 40, 46))
-    private val AC_STAND = listOf(Ac("T_Movement_Backflip", 1.05f, 26, 34), Ac("T_Movement_Backhandspring_WholeSequence", 1.15f, 36, 42),
-        Ac("T_Movement_CartWheelLeft", 1.05f, 21, 23), Ac("T_Movement_CartWheelRight", 1.05f, 21, 23))
-    private val AC_HOP = Ac("T_Movement_FrogJump_91cmHeight_runTo_SquatIdle", 1.15f, 22, 22,
-        next = Ac("T_Movement_FrogJump_91cmHeight_JumpForward_toRun", 1.15f, 23, 29), nextAt = 2)
-    private val AC_STOP = Ac("GS_Run_Stop_F_Rfoot", 1.05f, 0, 40)
-    private val acPush = FloatArray(2)
-    private fun acTrack(n: String): MTrack? = ledgeTracks[n] ?: db?.tracks?.get(n)
-    private val AC_SIDE_L = Ac("T_Movement_LazyVault_Left", 1.25f, 31, 38)
-    private val AC_SIDE_R = Ac("T_Movement_LazyVault_Right", 1.25f, 31, 38)
-    private val HOP_FACE = 2.36f; private val SIDE_X = 0.3f; private val SIDE_H = 0.72f
-    private var ac: Ac? = null; private var acRunTurn = 0; private var acStandTurn = 0; private var acWant = 0f
-    private var acX = 0f; private var acY = 0f; private var acZ = 0f; private var acYaw = 0f; private var acT0 = 0f; private var acBlend = 0.35f
-    private var acOX = 0f; private var acOY = 0f; private var acOZ = 0f; private var acOYaw = 0f; private var acV = 0f; private var acPrevX = 0f; private var acPrevZ = 0f
-
-    private fun acroPress() {
-        if (P.st != St.LOCO && P.st != St.CROUCH) return
-        val f = P.f
-        if (f.y - Arena.ground(f.x, f.z, f.y) > 0.1f) return
-        val run = P.spd >= 3.0f && stickMag() > 0.3f
-        if (run) {
-            if (tryHop() || trySide()) return
-            for (i in AC_RUN.indices) {
-                val m = AC_RUN[(acRunTurn + i) % AC_RUN.size]
-                val yaw = stickYaw()
-                if (acClear(m, f.x, f.y, f.z, yaw)) { acRunTurn = (acRunTurn + i + 1) % AC_RUN.size; startAcro(m, f.x, f.y, f.z, yaw, 0, 0.22f); return }
-            }
-        } else {
-            for (i in AC_STAND.indices) {
-                val m = AC_STAND[(acStandTurn + i) % AC_STAND.size]
-                if (acClear(m, f.x, f.y, f.z, f.yaw)) { acStandTurn = (acStandTurn + i + 1) % AC_STAND.size; startAcro(m, f.x, f.y, f.z, f.yaw, 0, 0.25f); return }
-            }
-        }
-        say("SEM ESPAÇO", Color.rgb(255, 210, 61))
-    }
-
-    /** o caminho inteiro da manobra está livre e no mesmo chão? */
-    private fun acClear(m: Ac, x: Float, y: Float, z: Float, yaw: Float): Boolean {
-        val tr = ledgeTracks[m.clip] ?: return false
-        if (!P.f.has(m.clip)) return false
-        val s = sin(yaw); val c = cos(yaw)
-        var i = 0
-        while (i < tr.n) {
-            val tx = tr.data[i * 4]; val tz = tr.data[i * 4 + 2]
-            val px = x + c * tx + s * tz; val pz = z - s * tx + c * tz
-            if (abs(Arena.ground(px, pz, y) - y) > 0.05f) return false
-            for (b in Arena.boxes) if (b.solid && b.h > y + 0.1f && b.y0 < y + 2.4f && px > b.x0 - 0.5f && px < b.x1 + 0.5f && pz > b.z0 - 0.5f && pz < b.z1 + 0.5f) return false
-            i += 2
-        }
-        return true
-    }
-
-    /** salto do sapo: mureta baixa e funda logo à frente */
-    private fun tryHop(): Boolean {
-        val f = P.f
-        if (P.st != St.LOCO || P.spd < 3.0f || stickMag() <= 0.3f || f.y > 0.3f) return false
-        val a = stickYaw()
-        if (abs(cos(a)) < 0.8f) return false
-        val s = if (cos(a) > 0f) 1f else -1f
-        for (b in course.hops) {
-            if (f.x < b.x0 + 0.35f || f.x > b.x1 - 0.35f) continue
-            val d = if (s > 0f) b.z0 - f.z else f.z - b.z1
-            if (d < 1.4f || d > 4.8f) continue
-            val tr = ledgeTracks[AC_HOP.clip] ?: return false
-            if (d > HOP_FACE + 0.1f) { acWant = t + 0.6f; return true }
-            acWant = 0f
-            var from = 0
-            while (from < 10 && tr.data[from * 4 + 2] < HOP_FACE - d) from++
-            startAcro(AC_HOP, f.x, 0f, (if (s > 0f) b.z0 else b.z1) - s * HOP_FACE, if (s > 0f) 0f else PI.toFloat(), from, 0.22f)
-            return true
-        }
-        return false
-    }
-
-    /** salto de lado: correndo ao lado de uma mureta comprida, passa para o outro lado dela */
-    private fun trySide(): Boolean {
-        val f = P.f
-        if (f.y > 0.3f) return false
-        val a = stickYaw()
-        if (abs(cos(a)) < 0.85f) return false
-        val s = if (cos(a) > 0f) 1f else -1f
-        for (b in course.sides) {
-            val rx = (b.x0 + b.x1) / 2f
-            val left = (rx - f.x) * s          // + = mureta à esquerda de quem corre
-            if (abs(left) < 0.1f || abs(left) > 1.1f) continue
-            val a0 = f.z + s * 1.4f; val a1 = f.z + s * 3.3f
-            if (min(a0, a1) < b.z0 || max(a0, a1) > b.z1) continue
-            val m = if (left > 0f) AC_SIDE_L else AC_SIDE_R
-            if (!f.has(m.clip) || ledgeTracks[m.clip] == null) return false
-            startAcro(m, rx - s * (if (left > 0f) SIDE_X else -SIDE_X), 0f, f.z, if (s > 0f) 0f else PI.toFloat(), 0, 0.22f)
-            return true
-        }
-        return false
-    }
-
-    /** começa a captura com a origem em (x, y, z) virada para [yaw]; a diferença até onde ele está some aos poucos */
-    private fun startAcro(m: Ac, x: Float, y: Float, z: Float, yaw: Float, from: Int, fade: Float, blend: Float = 0.35f) {
-        val f = P.f; val tr = acTrack(m.clip) ?: return
-        val s = sin(yaw); val c = cos(yaw)
-        val tx = tr.data[from * 4]; val ty = tr.data[from * 4 + 1]; val tz = tr.data[from * 4 + 2]
-        ac = m; acX = x; acY = y; acZ = z; acYaw = yaw; acT0 = t; acBlend = blend
-        acOX = f.x - (x + c * tx + s * tz); acOY = f.y - (y + ty); acOZ = f.z - (z - s * tx + c * tz)
-        acOYaw = M.angDiff(f.yaw, yaw)
-        acPrevX = tx; acPrevZ = tz; acV = P.spd
-        P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
-        if (P.spd > 2f) f.liveNext = true
-        playGs(m.clip, fade, speed = m.rate, at = from / 30f)
-        if (m !== AC_STOP) audio.whoosh()
-    }
-
-    private fun acTick(moving: Boolean, dt: Float) {
-        val f = P.f; val m = ac!!; val tr = acTrack(m.clip)
-        if (tr == null || f.name != m.clip) { f.gripW = 0f; f.gripFlat = false; f.gripOne = null; ac = null; P.st = St.LOCO; return }
-        tr.at(f.time, trk)
-        val k = 1f - M.smooth(M.clamp((t - acT0) / acBlend, 0f, 1f))
-        val s = sin(acYaw); val c = cos(acYaw)
-        f.x = acX + c * trk[0] + s * trk[2] + acOX * k
-        f.z = acZ - s * trk[0] + c * trk[2] + acOZ * k
-        f.y = acY + trk[1] + acOY * k
-        f.yaw = acYaw + acOYaw * k
-        if (m === AC_STOP) {   // freando: não entra em obstáculo
-            Arena.push(f.x, f.y, f.z, acPush); f.x = acPush[0]; f.z = acPush[1]; f.y = Arena.ground(f.x, f.z, f.y)
-        }
-        val fr = f.time * 30f
-        fun ramp(a: Float, b: Float) = M.smooth(M.clamp((fr - a) / (b - a), 0f, 1f))
-        // pequenos ajustes de altura para o corpo não entrar no chão nem na mureta
-        if (m.clip.contains("DiveForwardRoll")) f.y += 0.11f * ramp(24f, 29f) * (1f - ramp(36f, 44f))
-        if (m === AC_HOP) f.y += 0.16f * ramp(11f, 16f) * (1f - ramp(19f, 22f)) + 0.03f * ramp(16f, 20f)
-        if (m === AC_HOP.next) f.y += 0.03f * (1f - ramp(8f, 14f))
-        if (m === AC_SIDE_L || m === AC_SIDE_R) {
-            // a mão do lado da mureta apoia no topo dela enquanto as pernas passam
-            f.gripW = ramp(10f, 14f) * (1f - ramp(21f, 25f))
-            f.gripOne = if (m === AC_SIDE_L) "Left" else "Right"; f.gripFlat = true; f.gripIn = c; f.gripRest = 99f
-            f.gripY = acY + SIDE_H + 0.05f; f.gripZ = acZ + c * 1.76f; f.clearZ0 = 0f; f.clearZ1 = 0f
-        }
-        if (dt > 0f) acV += (hypot(trk[0] - acPrevX, trk[2] - acPrevZ) / dt - acV) * min(1f, dt * 10f)
-        acPrevX = trk[0]; acPrevZ = trk[2]
-        val n = m.next
-        if (n != null) {
-            if (fr >= m.out) {
-                // o segundo pulo parte de onde o primeiro pousou
-                val end = tr.n - 1
-                val ex = tr.data[end * 4]; val ey = tr.data[end * 4 + 1]; val ez = tr.data[end * 4 + 2]
-                startAcro(n, acX + c * ex + s * ez, acY + ey, acZ - s * ex + c * ez, acYaw, m.nextAt, 0.2f, 0.3f)
-            }
-            return
-        }
-        // soltou o analógico numa manobra de corrida: emenda na parada de corrida em vez de travar no meio da passada
-        if (!moving && fr >= m.out && m !== AC_STOP && m !in AC_STAND) {
-            val st = acTrack(AC_STOP.clip)
-            if (st != null) {
-                val sx = st.data[2 * 4]; val sz = st.data[2 * 4 + 2]; val cy = cos(f.yaw); val sy = sin(f.yaw)
-                startAcro(AC_STOP, f.x - (cy * sx + sy * sz), Arena.ground(f.x, f.z, f.y), f.z - (-sy * sx + cy * sz), f.yaw, 2, 0.26f, 0.2f)
-                return
-            }
-        }
-        val done = f.done || fr >= tr.n - 1.5f || (m === AC_STOP && fr >= m.out)
-        if (done || (moving && (m === AC_STOP || fr >= m.out))) acEnd(moving)
-    }
-
-    private fun acEnd(moving: Boolean) {
-        val f = P.f; val m = ac ?: return
-        val sp = if (!moving) 0f else M.clamp(acV, 3.8f, 5f)
-        svx = sin(f.yaw) * sp; svz = cos(f.yaw) * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, f.y)
-        f.gripW = 0f; f.gripFlat = false; f.gripOne = null
-        ac = null; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.25f
-        if (moving) resumeRun(6f, 0.42f)
+        if (P.st == St.SLIDE) slideEnd(true) else fxEnd(true)
     }
 
     // ---------- deslize ----------
@@ -2326,7 +2149,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; slPk = false; ac = null; acWant = 0f; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2353,7 +2176,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); return }
         if (a.st == St.TRAV) { travTick(moving, dt); return }
         if (fxWant > t && a.st == St.LOCO && tryFence() && a.st == St.TRAV) return
-        if (acWant > t && a.st == St.LOCO && tryHop() && a.st == St.TRAV) return
         if (ledgeWant > t && a.st == St.LOCO && tryHang() && a.st == St.HANG) return
         if (barWant > t && a.st == St.LOCO && trySwing() && a.st == St.SWING) return
         if (a.st == St.SWING) { swingTick(moving, dt); return }

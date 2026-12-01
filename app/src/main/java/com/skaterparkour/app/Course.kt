@@ -35,9 +35,6 @@ class Course {
     val bars = ArrayList<Bar>()
     val walls = ArrayList<ClimbWall>()
     val fences = ArrayList<Fence>()
-    /** muretas fundas para o salto do sapo (atravessadas em X) e muretas ao comprido para o salto de lado */
-    val hops = ArrayList<Box>()
-    val sides = ArrayList<Box>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
 
@@ -73,14 +70,6 @@ class Course {
     private val BAR_TOP = 1.45f
     /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
     private val DECK_TOP = Arena.HIGH
-    private fun hop(x: Float, z: Float, half: Float = 2f) {
-        val b = Box(x - half, x + half, z, z + 0.4f, 0.8f, style = 3, auto = false)
-        b.see = true; boxes.add(b); hops.add(b)
-    }
-    private fun side(x: Float, z: Float, len: Float) {
-        val b = Box(x - 0.05f, x + 0.05f, z, z + len, 0.72f, style = 3, auto = false)
-        b.see = true; boxes.add(b); sides.add(b)
-    }
     private fun climbWall(x: Float, z: Float) {
         walls.add(ClimbWall(x, z))
         boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
@@ -169,12 +158,6 @@ class Course {
 
         spot("DESLIZE", "correndo: AGACHAR desliza por baixo  •  PULAR passa por cima", 54f, 6f)
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
-
-        spot("ACROBACIAS", "ACRO: correndo ou parado faz uma manobra, uma diferente a cada toque", 70f, 14f)
-
-        spot("SALTOS ACRO", "correndo: ACRO antes da mureta baixa (salto do sapo) ou ao lado da mureta comprida", 86f, 6f)
-        hop(86f, 17f); hop(86f, 28f)
-        side(86.45f, 37f, 6f); side(86.25f, 50f, 6f)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)
