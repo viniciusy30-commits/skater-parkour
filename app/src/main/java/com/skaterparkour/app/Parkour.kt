@@ -9,8 +9,8 @@ import kotlin.math.*
  */
 class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Float, val y0: Float = 0f, val style: Int = 0, val auto: Boolean = true, var solid: Boolean = true) {
     var angle = 0f; var pivY = 0f; var pivZ = 0f; var lift = 0f; var visible = true
-    /** peça fina: em vez de puxar a câmera, fica transparente ([fade]) quando tapa o personagem */
-    var see = false; var fade = 1f
+    /** peça fina: em vez de puxar a câmera para perto, ela olha por cima */
+    var see = false
 }
 
 /** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */

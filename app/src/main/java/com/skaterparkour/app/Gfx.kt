@@ -105,7 +105,7 @@ void main(){vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smooth
  o=vec4(mix(vec3(.028,.018,.062),c,1.-smoothstep(16.,40.,d)),1.);}"""
     const val BOX_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;uniform mat4 uVP;uniform vec3 uMin,uSize,uRot;out vec3 l,n,s;
 void main(){l=P*uSize;s=uSize;n=N;vec3 w=uMin+l;if(uRot.x!=0.){float c=cos(uRot.x),q=sin(uRot.x);vec2 r=w.yz-uRot.yz;w.yz=uRot.yz+vec2(r.x*c-r.y*q,r.x*q+r.y*c);}gl_Position=uVP*vec4(w,1.);}"""
-    const val BOX_FS = """in vec3 l,n,s;uniform float uBeat;uniform int uStyle;uniform float uFade;out vec4 o;
+    const val BOX_FS = """in vec3 l,n,s;uniform float uBeat;uniform int uStyle;out vec4 o;
 void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.x,d.z):min(d.x,d.y);
  float edge=1.-smoothstep(.025,.055,e);float top=step(.5,n.y);
  vec3 base=vec3(.07,.045,.14)*(.75+.5*top+.25*a.x);vec3 neon=mix(vec3(1.,.2,.85),vec3(.15,.8,1.),step(1.5,s.y));
@@ -118,7 +118,7 @@ void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.
  if(uStyle==5){base=vec3(.45,.8,1.)*.5;neon=vec3(.8,.95,1.);grid=0.;alpha=.28+.6*edge;}
  if(uStyle==6){base=vec3(.78,.46,.16)*(.5+.5*top+.25*a.x);neon=vec3(1.,.78,.3);edge*=.45;grid=0.;}
  if(uStyle==7){base=vec3(.16,.62,.58)*(.5+.5*top+.25*a.x);neon=vec3(.4,1.,.85);edge*=.45;grid=0.;}
- o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha*uFade);}"""
+ o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha);}"""
     const val BAR_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 C;uniform mat4 uVP;uniform float uT,uBeat;out vec4 col;
 void main(){float h=.35+1.9*abs(sin(C.x*2.39+uT*1.7))*(.35+.65*abs(sin(C.x*.77-uT*.9)))*(.55+.45*uBeat);vec3 p=P;p.y*=h*1.6;
  col=vec4(mix(vec3(.9,.12,.75),vec3(.1,.7,1.),C.y),(1.-P.y)*.5+.06);gl_Position=uVP*vec4(p,1.);}"""

@@ -163,8 +163,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             for (pass in 0..1) {
                 if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false) }
                 for (b in boxes) {
-                    if (!b.visible || (b.style == 5 || b.fade < 0.97f) != (pass == 1)) continue
-                    glUniform1f(boxP.u("uFade"), b.fade)
+                    if (!b.visible || (b.style == 5) != (pass == 1)) continue
                     glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
                     glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), b.style)
                     glDrawArrays(GL_TRIANGLES, 0, 36)
