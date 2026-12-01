@@ -1254,6 +1254,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // ---------- plataformas: passo largo e subida de 1,70 m ----------
     private val PL_STEP = "T_Platform_StepAcross"; private val PL_UP = "T_Platform_170cm_ClimbOver_fromRun"
+    private val PL_JUMP = "T_Platform_JumpAcross_WholeSequence"
+    /** no clipe do salto: até onde vai o último apoio, onde começa a aterrissagem, e o maior vão que ele cobre */
+    private val J_NEAR = 1.33f; private val J_FAR = 3.95f; private val J_GAP = 2.55f
     /** no clipe: meio do vão do passo largo e face do muro da subida (metros a partir do começo) */
     private val STEP_MID = 1.0f; private val UP_FACE = 2.95f; private val UP_RISE = 1.65f
     private var pl = ""; private var plFace = 0f; private var plX = 0f; private var plZ = 0f; private var plY = 0f; private var plH = 0f; private var plYaw = 0f
@@ -1292,11 +1295,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         return true
     }
 
-    /** na beira de uma plataforma, com outra logo adiante na mesma altura: um passo largo por cima do vão */
+    /** vão à frente entre duas plataformas da mesma altura: passo largo devagar, salto do pack nos outros casos */
     private fun tryStepAcross(a: Float): Boolean {
         val f = P.f
-        val tr = ledgeTracks[PL_STEP] ?: return false
-        if (!f.has(PL_STEP) || f.y < 0.3f || P.spd > 4.4f) return false
+        if (f.y < 0.3f) return false
         val sx = sin(a); val sz = cos(a)
         val ax = if (abs(sz) > 0.8f) 0 else if (abs(sx) > 0.8f) 1 else return false
         val s = if ((if (ax == 0) sz else sx) > 0f) 1f else -1f
@@ -1304,26 +1306,64 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         fun lo(b: Box) = if (ax == 0) b.z0 else b.x0
         fun hi(b: Box) = if (ax == 0) b.z1 else b.x1
         fun across(b: Box) = if (ax == 0) v > b.x0 + 0.25f && v < b.x1 - 0.25f else v > b.z0 + 0.25f && v < b.z1 - 0.25f
+        fun level(b: Box) = b.solid && abs(b.h - f.y) <= 0.05f && across(b)
         for (b in Arena.boxes) {
-            if (!b.solid || abs(b.h - f.y) > 0.05f || !across(b) || u < lo(b) - 0.1f || u > hi(b) + 0.1f) continue
+            if (!level(b) || u < lo(b) - 0.1f || u > hi(b) + 0.1f) continue
             val edge = if (s > 0f) hi(b) else lo(b)
             val d = (edge - u) * s
-            if (d > 1.5f) continue
-            for (n in Arena.boxes) {
-                if (n === b || !n.solid || abs(n.h - f.y) > 0.05f || !across(n)) continue
-                val gap = ((if (s > 0f) lo(n) else hi(n)) - edge) * s
-                if (gap < 0.35f || gap > 1.05f || hi(n) - lo(n) < 0.9f) continue
+            var n: Box? = null; var gap = 1e9f
+            for (o in Arena.boxes) {
+                if (o === b || !level(o)) continue
+                if (((if (s > 0f) hi(o) else lo(o)) - edge) * s <= 0.05f) continue
+                val g = ((if (s > 0f) lo(o) else hi(o)) - edge) * s
+                if (g < gap) { gap = g; n = o }
+            }
+            val far = n ?: continue
+            if (gap < 0.35f || gap > J_GAP) continue
+            val len = hi(far) - lo(far)
+            val yaw = if (ax == 0) (if (s > 0f) 0f else PI.toFloat()) else (PI.toFloat() / 2f) * s
+            val run = P.spd >= 3.0f && stickMag() > 0.3f
+            if (!run && gap <= 1.05f) {
+                val tr = ledgeTracks[PL_STEP] ?: return false
+                if (!f.has(PL_STEP) || len < 0.9f || d > 1.5f) continue
                 if (d > 1.0f) { if (P.spd < 0.6f) return false; plWant = t + 0.5f; return true }
                 val mid = edge + s * gap / 2f
-                val yaw = if (ax == 0) (if (s > 0f) 0f else PI.toFloat()) else (PI.toFloat() / 2f) * s
-                val ex = if (ax == 0) f.x else mid; val ez = if (ax == 0) mid else f.z
                 plNear = 0f
                 // o personagem está a (d + gap/2) do meio do vão; no clipe ele começa a STEP_MID
-                startPlatform(PL_STEP, 0, yaw, ex, ez, STEP_MID, 0f, STEP_MID - (d + gap / 2f), 0f, 0f)
+                startPlatform(PL_STEP, 0, yaw, if (ax == 0) f.x else mid, if (ax == 0) mid else f.z, STEP_MID, 0f, STEP_MID - (d + gap / 2f) - tr.data[2], 0f, 0f)
                 return true
             }
+            val tr = ledgeTracks[PL_JUMP] ?: return false
+            if (!f.has(PL_JUMP)) return false
+            // correndo entra já na passada do impulso; devagar, começa um pouco antes
+            val from = if (run) 14 else 6
+            val z0 = tr.data[from * 4 + 2]
+            val nearMax = J_FAR - gap
+            if (d > nearMax - z0) {
+                if (!run && d > nearMax - z0 + 0.4f) continue
+                if (run) { if (d > 4.5f) continue; plWant = t + 0.5f; return true }
+            }
+            // onde a borda cai dentro do clipe (e a plataforma do outro lado tem de comportar a aterrissagem)
+            val near = M.clamp(z0 + d, J_NEAR, nearMax)
+            if (near + gap + len < 5.2f) continue
+            if (!clearPath(f.x, f.z, f.y, sin(yaw), cos(yaw), d + gap, d + gap + 5.9f - near - gap)) continue
+            val ex = if (ax == 0) f.x else edge; val ez = if (ax == 0) edge else f.z
+            plNear = 0f
+            startPlatform(PL_JUMP, from, yaw, ex, ez, near, 0f, near - d - z0, 0f, 0f)
+            return true
         }
         return false
+    }
+
+    /** nada mais alto no caminho depois do vão */
+    private fun clearPath(x: Float, z: Float, y: Float, sx: Float, sz: Float, a: Float, b: Float): Boolean {
+        var d = a
+        while (d <= b + 0.2f) {
+            val px = x + sx * d; val pz = z + sz * d
+            if (Arena.boxes.any { it.solid && it.h > y + 0.3f && it.y0 < y + 1.8f && px > it.x0 - 0.3f && px < it.x1 + 0.3f && pz > it.z0 - 0.3f && pz < it.z1 + 0.3f }) return false
+            d += 0.25f
+        }
+        return true
     }
 
     /** (x, z) = ponto do mundo que corresponde ao quadro [face] do clipe; off = quanto o jogador está adiante da captura */
@@ -1334,7 +1374,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val run = P.spd >= 3.0f
         P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
         if (run) f.liveNext = true
-        playGs(clip, if (run) 0.2f else 0.25f, speed = if (clip == PL_UP) 1.1f else 1.15f, at = from / 30f)
+        playGs(clip, if (run) 0.2f else 0.25f, speed = if (clip == PL_UP) 1.1f else if (clip == PL_JUMP) 1.2f else 1.15f, at = from / 30f)
         audio.whoosh()
     }
 
@@ -1343,26 +1383,27 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (tr == null || f.name != pl) { pl = ""; P.st = St.LOCO; return }
         tr.at(f.time, trk)
         val fr = f.time * 30f
-        val up = pl == PL_UP
+        val up = pl == PL_UP; val jp = pl == PL_JUMP
         val z0 = tr.data[plFrom * 4 + 2]
         // a diferença de posição some junto com o avanço da própria captura, sem o corpo escorregar para trás
-        val far = tr.data[(if (up) 18 else 14) * 4 + 2]
+        val far = tr.data[(if (up) 18 else if (jp) 22 else 14) * 4 + 2]
         val k = 1f - M.clamp((trk[2] - z0) / max(0.2f, far - z0), 0f, 1f)
         // saindo de colado no muro: o quadril recua um pouco enquanto a perna sobe
         val back = if (up) plNear * M.smooth(M.clamp((fr - 11f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 17f) / 4f, 0f, 1f))) else 0f
         val along = trk[2] - plFace + plOff * k - back
         val blend = 1f - M.smooth(M.clamp((t - plT0) / 0.35f, 0f, 1f))
-        val side = trk[0] + plSide
+        val side = trk[0] * (if (jp) 0.3f else 1f) + plSide
         val s = sin(plYaw); val c = cos(plYaw)
         f.x = plX + c * side + s * along; f.z = plZ - s * side + c * along
         f.yaw = plYaw + plOYaw * blend
         f.y = if (up) plY + trk[1] * (plH / UP_RISE) + 0.065f * M.smooth(M.clamp((fr - 21f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 35f) / 6f, 0f, 1f)))
+            else if (jp) plY + trk[1]
             else plY + trk[1] + 0.04f * M.smooth(M.clamp((fr - 11f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 24f) / 8f, 0f, 1f)))
         // os dedos passam por cima da quina em vez de entrar nela
         if (up) f.y += 0.05f * M.smooth(M.clamp((fr - 13f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 20f) / 4f, 0f, 1f)))
-        val out = if (up) 34f else 22f
+        val out = if (up) 34f else if (jp) 52f else 22f
         if (f.done || fr >= tr.n - 1.5f || (moving && fr >= out)) {
-            val sp = if (!moving) 0f else if (up) 2.6f else 1.7f
+            val sp = if (!moving) 0f else if (up) 2.6f else if (jp) 4.2f else 1.7f
             svx = s * sp; svz = c * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, plY + plH + 0.05f)
             P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.5f
             val wasUp = up; pl = ""
