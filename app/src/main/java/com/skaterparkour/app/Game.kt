@@ -2273,6 +2273,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var pend = 0; private var pendT = 0f      // botão apertado no meio de um movimento: vale assim que der
     private var mvYaw = 0f; private var mvPrevYaw = 0f; private var mvBody = 0f; private var mvT = 0f
     private val mvO = FloatArray(3); private val mvErr = FloatArray(3); private val mvTrk = FloatArray(4); private val mvHand = FloatArray(3)
+    private val wHip = FloatArray(3); private var wHipY1 = 0f; private var wVy = 0f; private var wDt = 0.016f
     private var leapV = 0; private var leapFrom: Bar? = null; private var leapVy1 = -2.8f; private var leapVz1 = 0f
     // salto solto da barra: capturas do pack (soltura, queda, aterrissagem e o mortal)
     private val BF_JUMP = "T_BarSwing_ForwardAcross_SwingJump"; private val BF_FALL = "T_BarSwing_ForwardAcross_SwingJump_FallingLoop"
@@ -2376,6 +2377,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val f = P.f
         leapV = vert; leapFrom = bar; if (vert <= 0) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f; f.yaw = if (barDir > 0f) 0f else PI.toFloat()
         f.bone("Hips", boneTmp); flyY0 = boneTmp[1]; flyZ0 = boneTmp[2]
+        if (vert > 0 && mv == Mv.WIND) flyY0 += wVy * wDt     // a pose lida tem um quadro de atraso: o quadril já subiu mais um passo
         flyL0 = f.bodyApplied; barFrom[0] = f.x
         bar = next; barM = Bm.LEAP; barT0 = t; barLet = false; barNext = false
         barX = M.clamp(f.x, next.x - next.half + 0.4f, next.x + next.half - 0.4f)
@@ -2393,9 +2395,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             flyVz = (flyZ1 - flyZ0) / barDur * 1.12f          // sai forte e vai freando de leve
             flyVy = 2.6f; leapVz1 = (flyZ1 - flyZ0) / barDur * 0.8f; leapVy1 = -2.8f
         } else if (vert > 0) {      // para a barra de cima: impulso forte que vai morrendo, o corpo passa por trás dela
-            barDur = 0.62f
+            barDur = 0.5f
             flyVz = (flyZ1 - flyZ0) / barDur * 1.1f; leapVz1 = 0f
-            flyVy = (flyY1 - flyY0) / barDur * 2.3f; leapVy1 = 0f
+            flyVy = max((flyY1 - flyY0) / barDur * 2.0f, min(wVy, 3.2f)); leapVy1 = (flyY1 - flyY0) / barDur * 0.2f
         } else {                    // para a de baixo: joga o quadril para trás e cai acelerando até agarrar
             barDur = 0.6f
             flyVz = (flyZ1 - flyZ0) / barDur * 2.4f; leapVz1 = 0f
@@ -2669,6 +2671,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             camYaw += M.angDiff(f.yaw, mvPrevYaw); mvPrevYaw = f.yaw
         }
         f.bodyW = mvBody * max(0f, 1f - mvT / 0.22f)
+        if (mv == Mv.WIND) { f.bone("Hips", wHip); if (mvT > dt * 1.5f && dt > 0f) { wVy = (wHip[1] - wHipY1) / dt; wDt = dt }; wHipY1 = wHip[1] }
         // preso à barra pelas mãos; ao subir, o apoio passa para os pés
         val upJump = mv == Mv.WIND && (mvTo?.y ?: 0f) > b.y + 1f
         val foot = 0f
