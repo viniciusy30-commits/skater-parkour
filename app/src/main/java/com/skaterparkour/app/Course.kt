@@ -11,6 +11,14 @@ class Bar(val x: Float, val z: Float, val half: Float) { companion object { cons
 /** Faixa de piso liso, no sentido do eixo Z: correndo nela se desliza em pé. */
 class Slick(val x0: Float, val x1: Float, val z0: Float, val z1: Float)
 
+/**
+ * Janela numa parede atravessada no eixo X: meio [x], plano [z], meia largura do vão [half], peitoril [sill] e alto do vão [top].
+ * [kind]: 0 = passar por cima do peitoril, 1 = salto com os pés na frente, 2 = balanço na barra e chute no vidro.
+ */
+class Win(val x: Float, val z: Float, val half: Float, val sill: Float, val top: Float, val kind: Int, val glass: Box?, val parts: List<Box>) {
+    fun reset() { glass?.let { it.visible = true; it.solid = true } }
+}
+
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
 class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
 
@@ -40,6 +48,7 @@ class Course {
     val fences = ArrayList<Fence>()
     val ramps = ArrayList<Ramp>()
     val slicks = ArrayList<Slick>()
+    val windows = ArrayList<Win>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
@@ -55,6 +64,22 @@ class Course {
         val y = Bar.HEIGHT
         boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
+    }
+    /** parede de 4 m com uma janela no meio */
+    private fun window(x: Float, z: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
+        val half = if (kind == 0) 0.52f else 0.62f; val t = 0.06f; val high = max(3f, top + 0.65f)
+        val parts = listOf(
+            Box(x - 2f, x - half, z - t, z + t, high, style = 3, auto = false), Box(x + half, x + 2f, z - t, z + t, high, style = 3, auto = false),
+            Box(x - half, x + half, z - t, z + t, sill, style = 4, auto = false), Box(x - half, x + half, z - t, z + t, high, top, 3, auto = false))
+        parts.forEach { it.win = true; it.see = true }
+        boxes.addAll(parts)
+        val glass = if (glazed) Box(x - half, x + half, z - 0.012f, z + 0.012f, top, sill, 5, auto = false).also { it.see = true; it.win = true; boxes.add(it) } else null
+        if (kind == 2) {   // barra de apoio antes do vidro
+            val bz = z - 1.03f
+            boxes.add(Box(x - 0.9f, x + 0.9f, bz - 0.025f, bz + 0.025f, 2.205f, 2.155f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+            for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * 0.9f - 0.05f, x + s * 0.9f + 0.05f, bz - 0.05f, bz + 0.05f, 2.25f, style = 1, auto = false).also { it.see = true; it.win = true })
+        }
+        windows.add(Win(x, z, half, sill, top, kind, glass, parts))
     }
     /** cerca fina, com postes; o parkour dela tem animações próprias */
     private fun fence(x: Float, z: Float, h: Float, half: Float = 2f) {
@@ -186,6 +211,14 @@ class Course {
         slick(84f, 14f, 30f)
         spot("RAMPA 45°", "corra ou ande até a rampa para descer deslizando  •  segurando AGACHAR desce sentado", 98f, 8.5f, RAMP_TOP)
         block(98f, 6f, 5f, 8f, RAMP_TOP); ramp(98f, 14f, RAMP_TOP, 2.5f)
+
+        // janelas
+        spot("JANELAS", "PULAR perto da janela: passa por ela  •  com vidro, o primeiro PULAR quebra (segure para a frente que ele já atravessa)", 112f, 6f)
+        window(112f, 15f, 0, 0.8f, 1.95f, false); window(112f, 26f, 0, 0.8f, 1.95f, true)
+        spot("JANELA ALTA", "corra e PULAR antes da janela: salta com os pés na frente", 126f, 4f)
+        window(126f, 20f, 1, 1.35f, 2.55f, false)
+        spot("VIDRO NO ALTO", "corra e PULAR: balança na barra e arromba o vidro com os pés", 140f, 6f)
+        window(140f, 18f, 2, 1.35f, 2.4f, true)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)

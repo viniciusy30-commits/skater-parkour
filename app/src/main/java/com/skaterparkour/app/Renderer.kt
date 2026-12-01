@@ -33,6 +33,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var fxTrack: ByteArray? = null
     private var plTrack: ByteArray? = null
     private var glTrack: ByteArray? = null
+    private var wnTrack: ByteArray? = null
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
@@ -105,6 +106,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 plTrack = am.readAll("g/pl.trk")
                 ap.merge(AnimSet(am.readAll("g/gl.anm")))
                 glTrack = am.readAll("g/gl.trk")
+                ap.merge(AnimSet(am.readAll("g/wn.anm")))
+                wnTrack = am.readAll("g/wn.trk")
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
@@ -132,6 +135,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 fxTrack?.let { g.loadLedge(it) }; fxTrack = null
                 plTrack?.let { g.loadLedge(it) }; plTrack = null
                 glTrack?.let { g.loadLedge(it) }; glTrack = null
+                wnTrack?.let { g.loadLedge(it) }; wnTrack = null
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }
@@ -171,9 +175,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             for (pass in 0..1) {
                 if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false) }
                 for (b in boxes) {
-                    if (!b.visible || (b.style == 5) != (pass == 1)) continue
+                    if (!b.visible || (b.style == 5 || b.ghost) != (pass == 1)) continue
                     glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
-                    glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), b.style)
+                    glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), if (b.ghost && b.style != 5) 8 else b.style)
                     glDrawArrays(GL_TRIANGLES, 0, 36)
                 }
             }

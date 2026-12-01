@@ -13,6 +13,8 @@ class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Flo
     var see = false
     /** barra alta com vão embaixo que também dá para subir ou saltar por cima */
     var deck = false
+    /** parede com janela: a câmera passa por ela, que fica transparente quando está na frente do personagem */
+    var win = false; var ghost = false
 }
 
 /** Rampa de 45° que desce para +Z: começa em [z0] na altura [top] e chega ao chão [top] metros adiante. */

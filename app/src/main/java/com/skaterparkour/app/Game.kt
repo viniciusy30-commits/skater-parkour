@@ -812,6 +812,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.LOCO && P.st != St.CROUCH) return
         if (mode == 3 && tryWall()) return
         if (mode == 3 && tryFence()) return
+        if (tryWindow()) return
         if (tryPlatform()) return
         if (tryTraversal()) return
         if (mode == 3 && tryHang()) return
@@ -1090,6 +1091,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun travTick(moving: Boolean, dt: Float) {
         if (fx != null) { fxTick(moving, dt); return }
         if (pl.isNotEmpty()) { plTick(moving); return }
+        if (wn.isNotEmpty()) { winTick(moving); return }
         if (glOn) { glideTick(moving, dt); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
@@ -1424,6 +1426,137 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.5f
             val wasUp = up; pl = ""
             if (moving && stickMag() > 0.93f) resumeRun(if (wasUp) 3f else 6f, 0.42f)
+        }
+    }
+
+    // ---------- janelas ----------
+    private val WN_CLIMB = "T_Window_ClimbThrough"; private val WN_JUMP = "T_Window_JumpThrough_FeetFirst"
+    private val WN_BUST = "T_Window_BustThrough_FeetFirst"; private val WN_BREAK = "T_Window_BreakGlass"
+    private var wn = ""; private var wnW: Win? = null; private var wnS = 1f; private var wnZ = 0f; private var wnT0 = 0f; private var wnDur = 0.3f
+    private var wnOff = 0f; private var wnX = 0f; private var wnOY = 0f; private var wnRun = false; private var wnWant = 0f
+
+    /** onde a parede fica dentro de cada captura (metros a partir do começo) */
+    private fun wnWall(c: String) = if (c == WN_CLIMB) 0.52f else if (c == WN_JUMP) 3.6f else if (c == WN_BUST) 1.1f else 1.16f
+
+    private fun tryWindow(): Boolean {
+        if (P.st != St.LOCO || mode != 3) return false
+        val f = P.f
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        if (abs(cos(a)) < 0.8f) return false
+        val s = if (cos(a) > 0f) 1f else -1f
+        val run = P.spd >= 3.0f && stickMag() > 0.3f
+        for (w in course.windows) {
+            if (f.y > 0.2f || abs(f.x - w.x) > w.half + 0.25f) continue
+            val d = (w.z - f.z) * s
+            if (d < 0.15f || d > 6.5f) continue
+            val broken = w.glass == null || !w.glass.visible
+            fun later(reach: Float): Boolean { if (d > reach || P.spd < 0.6f) return false; wnWant = t + 0.5f; return true }
+            when {
+                w.kind == 0 -> {
+                    val clip = if (broken) WN_CLIMB else WN_BREAK
+                    val near = if (!broken) 1.9f else if (run) 1.15f else 1.0f
+                    if (d > near) return later(near + 2.6f)
+                    startWin(w, clip, 0, s, d, run); return true
+                }
+                w.kind == 1 -> {
+                    // o salto precisa de corrida; entra na passada que está à mesma distância da parede
+                    if (!run || d < 2.1f) continue
+                    if (d > 3.6f) return later(6.4f)
+                    val tr = ledgeTracks[WN_JUMP] ?: return false
+                    var from = 0
+                    while (from < 8 && tr.data[from * 4 + 2] < 3.6f - d) from++
+                    startWin(w, WN_JUMP, from, s, d, true); return true
+                }
+                else -> {
+                    // com o vidro já quebrado o chute também serve para passar de novo
+                    if (s < 0f || d < 1.4f) continue
+                    if (d > 2.5f) return later(5.5f)
+                    startWin(w, WN_BUST, 6, s, d, run); return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun startWin(w: Win, clip: String, from: Int, s: Float, d: Float, run: Boolean) {
+        val f = P.f; val tr = ledgeTracks[clip] ?: return
+        if (!f.has(clip)) return
+        wn = clip; wnW = w; wnS = s; wnZ = wnWall(clip); wnT0 = t; wnRun = run; wnWant = 0f
+        // diferença entre onde o personagem está e onde a captura começaria: some aos poucos
+        wnOff = -d - (tr.data[from * 4 + 2] - wnZ)
+        wnX = f.x - (w.x + s * tr.data[from * 4])
+        wnOY = M.angDiff(f.yaw, if (s > 0f) 0f else PI.toFloat())
+        // colado demais no peitoril: recua depressa, antes de a perna subir
+        wnDur = if (clip == WN_BUST) 0.45f else if (clip == WN_JUMP) 0.45f else if (wnOff > 0.05f) 0.14f else 0.35f
+        P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
+        if (run) f.liveNext = true
+        val rate = if (clip == WN_CLIMB) (if (run) 1.45f else 1.25f) else if (clip == WN_BREAK) 1.35f else 1.1f
+        playGs(clip, if (clip == WN_BUST) 0.32f else if (run) 0.2f else 0.25f, speed = rate, at = from / 30f)
+        audio.whoosh()
+    }
+
+    private fun shatter(w: Win) {
+        val g = w.glass ?: return
+        if (!g.visible) return
+        g.visible = false; g.solid = false
+        for (i in -1..1) for (j in 0..2) {
+            tmpA[0] = w.x + i * w.half * 0.6f; tmpA[1] = w.sill + (j + 0.5f) * (w.top - w.sill) / 3f; tmpA[2] = w.z
+            burst(tmpA, 0.55f, 0.85f, 1f, 7, 2.4f)
+        }
+        shake = max(shake, 0.3f); audio.hit(true)
+    }
+
+    private fun winTick(moving: Boolean) {
+        val f = P.f; val tr = ledgeTracks[wn]; val w = wnW
+        if (tr == null || w == null || f.name != wn) { wn = ""; P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        val fr = f.time * 30f
+        val blend = 1f - M.smooth(M.clamp((t - wnT0) / wnDur, 0f, 1f))
+        fun bump(a: Float, b: Float, c: Float, d: Float) = M.smooth(M.clamp((fr - a) / (b - a), 0f, 1f)) * (1f - M.smooth(M.clamp((fr - c) / (d - c), 0f, 1f)))
+        f.x = w.x + wnS * trk[0] + wnX * blend
+        f.z = w.z + wnS * (trk[2] - wnZ + wnOff * blend)
+        f.yaw = (if (wnS > 0f) 0f else PI.toFloat()) + wnOY * blend
+        f.y = when (wn) {
+            // os pés passam por cima da quina do peitoril
+            WN_CLIMB -> trk[1] + 0.12f * bump(3f, 7f, 10f, 14f) + 0.12f * bump(18f, 21f, 23f, 26f)
+            // o pulo até a barra sobe mais depressa que o ajuste de distância: as pernas chegam altas ao vidro
+            WN_BUST -> (trk[1] + 0.21f) * M.smooth(M.clamp((t - wnT0) / 0.24f, 0f, 1f))
+            else -> trk[1]
+        }
+        if (wn == WN_BREAK && fr >= 22f) shatter(w)
+        if (wn == WN_BUST && fr >= 12f && (w.z - f.z) * wnS < 1.1f) shatter(w)
+        val out = when (wn) { WN_CLIMB -> 28f; WN_JUMP -> 50f; WN_BUST -> 35f; else -> 40f }
+        // depois de quebrar o vidro, quem continua empurrando para a frente já atravessa
+        if (wn == WN_BREAK) {
+            if (fr >= out) {
+                val on = moving && cos(stickYaw()) * wnS > 0.5f
+                val d = (w.z - f.z) * wnS
+                wn = ""; P.st = St.LOCO; P.spd = 0f; svx = 0f; svz = 0f; mmT = 0f
+                if (on) startWin(w, WN_CLIMB, 0, wnS, d, false) else { f.y = 0f; hold = 0.4f }
+            }
+            return
+        }
+        if (f.done || fr >= tr.n - 1.5f || (moving && fr >= out)) {
+            val sp = if (!moving) 0f else if (wn == WN_JUMP) 5f else if (wn == WN_BUST) 3f else 1.7f
+            svx = 0f; svz = wnS * sp; P.spd = sp; f.y = 0f
+            val wasJump = wn == WN_JUMP
+            wn = ""; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.5f
+            if (moving && stickMag() > 0.93f) resumeRun(if (wasJump) 6f else 3f, 0.42f)
+        }
+    }
+
+    /** a parede fica transparente quando está entre a câmera e o personagem; o vidro volta quando se vai embora */
+    private fun windowsView() {
+        for (w in course.windows) {
+            val a = cam[2] - w.z; val b = cam[5] - w.z
+            var hide = abs(a) < 0.35f && abs(cam[0] - w.x) < 2.2f && cam[1] < w.top + 1f
+            if (!hide && a * b < 0f) {
+                val k = a / (a - b)
+                val x = cam[0] + (cam[3] - cam[0]) * k - w.x; val y = cam[1] + (cam[4] - cam[1]) * k
+                hide = abs(x) < 2.4f && y < w.top + 1.1f
+            }
+            w.parts.forEach { it.ghost = hide }
+            if (w.glass != null && !w.glass.visible && wn.isEmpty() && abs(P.f.z - w.z) + abs(P.f.x - w.x) > 9f) w.reset()
         }
     }
 
@@ -2464,7 +2597,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2492,6 +2625,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.TRAV) { travTick(moving, dt); return }
         if (fxWant > t && a.st == St.LOCO && tryFence() && a.st == St.TRAV) return
         if (plWant > t && a.st == St.LOCO && tryPlatform() && a.st == St.TRAV) return
+        if (wnWant > t && a.st == St.LOCO && tryWindow() && a.st == St.TRAV) return
         if (ledgeWant > t && a.st == St.LOCO && tryHang() && a.st == St.HANG) return
         if (barWant > t && a.st == St.LOCO && trySwing() && a.st == St.SWING) return
         if (a.st == St.SWING) { swingTick(moving, dt); return }
@@ -3009,7 +3143,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (abs(cy) < 0.2f) return pitch
         var best = pitch
         val reach = camDist * cos(pitch) + 0.4f
-        for (b in Arena.boxes) if (b.see && b.visible && (bars || b.y0 < 0.3f)) {
+        for (b in Arena.boxes) if (b.see && !b.win && b.visible && (bars || b.y0 < 0.3f)) {
             // barra: só conta depois de o personagem sair de baixo dela (por baixo dá para ver)
             if (b.style == 6 && pz > b.z0 - 0.1f && pz < b.z1 + 0.1f) continue
             val d = ((b.z0 + b.z1) * 0.5f - pz) / cy
@@ -3156,5 +3290,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         cam[0] = piv[0] + sin(yw) * cp * clearD + sin(t * 91f) * j
         cam[1] = max(0.15f, piv[1] + sin(pitch) * clearD + cos(t * 113f) * j)
         cam[2] = piv[2] + cos(yw) * cp * clearD
+        if (mode == 3) windowsView()
     }
 }
