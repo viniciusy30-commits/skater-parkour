@@ -33,6 +33,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var fxTrack: ByteArray? = null
     private var plTrack: ByteArray? = null
     private var glTrack: ByteArray? = null
+    private var bfTrack: ByteArray? = null
     private var wnTrack: ByteArray? = null
     @Volatile var error: String? = null
 
@@ -108,6 +109,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 glTrack = am.readAll("g/gl.trk")
                 ap.merge(AnimSet(am.readAll("g/wn.anm")))
                 wnTrack = am.readAll("g/wn.trk")
+                ap.merge(AnimSet(am.readAll("g/bf.anm")))
+                bfTrack = am.readAll("g/bf.trk")
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
@@ -136,6 +139,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 plTrack?.let { g.loadLedge(it) }; plTrack = null
                 glTrack?.let { g.loadLedge(it) }; glTrack = null
                 wnTrack?.let { g.loadLedge(it) }; wnTrack = null
+                bfTrack?.let { g.loadLedge(it) }; bfTrack = null
                 g.init(Fighter(Skel(d.first, d.second), true), List(Game.MAX_E) { Fighter(Skel(d.third.first, d.third.second), false) })
                 game = g; audio.start()
             }

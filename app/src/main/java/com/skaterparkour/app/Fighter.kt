@@ -48,6 +48,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         return aimed
     }
     private var fade = 1f
+    /** ainda no meio de uma troca de clipe */
+    val fading: Boolean get() = fade < 0.999f
     private var fadeDur = 0.15f
     private val cur = Pose(skel.n)
     private val from = Pose(skel.n)
@@ -134,7 +136,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         if (!loop && time > c.dur) time = c.dur
         fade = min(1f, fade + dt / fadeDur)
         flash = max(0f, flash - dt0 * 5f)
-        if (tilt != 0f) { tilt *= exp(-dt * 6.5f); if (abs(tilt) < 0.01f) tilt = 0f }
+        if (tilt != 0f && !tiltHeld) { tilt *= exp(-dt * 6.5f); if (abs(tilt) < 0.01f) tilt = 0f }
         // root motion
         if (rm) {
             skel.hipsAt(c, time, loop, hp1)
@@ -242,6 +244,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
     var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
     var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
+    var tiltHeld = false         // quem controla a inclinação é o jogo (voo solto da barra)
     var flip = 0f                   // inclinação do corpo todo em volta do quadril (voo entre barras)
     var pinW = 0f; var pinY = 0f; var pinZ = 0f   // quadril levado a um ponto do mundo: é ele que descreve o arco do voo
     private val probe = Pose(skel.n)

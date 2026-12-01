@@ -66,6 +66,7 @@ class Course {
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
     /** parede de 4 m com uma janela no meio */
+    private val WIN_GRIP = 2.15f
     private fun window(x: Float, z: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
         val half = if (kind == 0) 0.52f else 0.62f; val t = 0.06f; val high = max(3f, top + 0.65f)
         val parts = listOf(
@@ -74,8 +75,10 @@ class Course {
         parts.forEach { it.win = true; it.see = true }
         boxes.addAll(parts)
         val glass = if (glazed) Box(x - half, x + half, z - 0.012f, z + 0.012f, top, sill, 5, auto = false).also { it.see = true; it.win = true; boxes.add(it) } else null
-        if (kind == 2) {   // barra de apoio antes do vidro
-            val bz = z - 1.03f
+        if (kind == 1)   // travessa no vão: é nela que as mãos agarram durante o salto
+            boxes.add(Box(x - half, x + half, z - 0.025f, z + 0.025f, WIN_GRIP + 0.025f, WIN_GRIP - 0.025f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+        if (kind == 2) for (side in floatArrayOf(-1.03f, 1.03f)) {   // barra de apoio dos dois lados do vidro
+            val bz = z + side
             boxes.add(Box(x - 0.9f, x + 0.9f, bz - 0.025f, bz + 0.025f, 2.205f, 2.155f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
             for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * 0.9f - 0.05f, x + s * 0.9f + 0.05f, bz - 0.05f, bz + 0.05f, 2.25f, style = 1, auto = false).also { it.see = true; it.win = true })
         }
@@ -143,7 +146,7 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR salta (segure à frente: emenda)  •  AGACHAR desce", -38f, 6f)
+        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR salta (mais balanço, mais longe; de novo no ar: mortal)  •  AGACHAR desce", -38f, 6f)
         for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
 
         // beirada
@@ -170,11 +173,13 @@ class Course {
         spot("ESCADARIA", "PULAR em cada degrau", 0f, 8f)
         for (i in 1..4) block(0f, 11f + i * 4f, 5f, 4f, L * i)
         block(0f, 31f, 5f, 4f, L * 4)
+        for (i in 1..3) block(0f, 31f + i * 4f, 5f, 4f, L * (4 - i))   // descida do outro lado: dá para voltar subindo
 
         // 4: paredões
         spot("PAREDÕES", "PULAR de frente para escalar  •  duas vezes até o topo", 12f, 8f)
         block(12f, 14f, 6f, 6f, H)
         block(12f, 20f, 6f, 6f, H * 2)
+        block(12f, 26f, 6f, 6f, H)   // degrau do outro lado: dá para voltar escalando
 
         // 5: telhados com vãos
         spot("TELHADOS", "suba, corra e PULAR na beirada para atravessar o vão", 26f, 6f)
