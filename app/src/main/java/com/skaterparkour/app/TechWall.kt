@@ -63,14 +63,18 @@ object TechWall {
     }
 
     fun build(w: ClimbPanel): FloatArray {
-        val b = w.x; val a = b - ClimbPanel.DEPTH; val h = ClimbWall.H; val len = w.z1 - w.z0
+        val h = ClimbWall.H; val len = w.z1 - w.z0; val x = w.x; val far = x - w.dir * ClimbPanel.DEPTH
+        val a = min(x, far); val b = max(x, far)
         val o = Out()
         val faces = listOf(
-            Face(b, w.z0, b, w.z1, 1f, 0f, climbB = len, grip = ClimbPanel.EDGE),   // escalável
-            Face(b, w.z1, a, w.z1, 0f, 1f), Face(a, w.z1, a, w.z0, -1f, 0f), Face(a, w.z0, b, w.z0, 0f, -1f))
-        for ((i, f) in faces.withIndex()) face(o, f, i * 101 + 911)
+            // a escalável vai da coluna 0 para a esquerda de quem escala
+            if (w.dir > 0) Face(b, w.z0, b, w.z1, 1f, 0f, climbB = len, grip = ClimbPanel.EDGE)
+            else Face(a, w.z1, a, w.z0, -1f, 0f, climbB = len, grip = ClimbPanel.EDGE),
+            Face(b, w.z1, a, w.z1, 0f, 1f), Face(a, w.z0, b, w.z0, 0f, -1f),
+            if (w.dir > 0) Face(a, w.z1, a, w.z0, -1f, 0f) else Face(b, w.z0, b, w.z1, 1f, 0f))
+        for ((i, f) in faces.withIndex()) face(o, f, i * 101 + 911 + w.dir * 37)
         post(o, b, w.z0, h, PINK); post(o, b, w.z1, h, CYAN); post(o, a, w.z0, h, CYAN); post(o, a, w.z1, h, PINK)
-        deck(o, a, b, w.z0, w.z1, h, 11)
+        deck(o, a, b, w.z0, w.z1, h, 11 + w.dir)
         return o.data.copyOf(o.n)
     }
 

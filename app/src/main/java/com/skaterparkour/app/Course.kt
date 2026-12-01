@@ -50,18 +50,21 @@ class ClimbFace(val x: Float, val z: Float, val yaw: Float, val lo: Int, val hi:
     var right: ClimbFace? = null; var rightCol = 0; var rightIn = false
     /** outra parede do outro lado de um vão: olhando para ela, PULAR salta */
     var leftGap: ClimbFace? = null; var leftGapCol = 0; var rightGap: ClimbFace? = null; var rightGapCol = 0
+    /** parede de frente para esta, atrás de quem escala; saltando da coluna c chega-se na [backSum] - c */
+    var back: ClimbFace? = null; var backSum = 0
+    /** ângulo fixo da câmera (entre duas paredes ela olha de lado, sem entrar em nenhuma) */
+    var camYaw = Float.NaN
     /** eixo "esquerda" e eixo "frente" no mundo */
     val lx = kotlin.math.cos(yaw); val lz = -kotlin.math.sin(yaw)
     val fx = kotlin.math.sin(yaw); val fz = kotlin.math.cos(yaw)
 }
 /**
- * Parede avulsa, só com uma face escalável (virada para +X, em [x]), de [z0] a [z1]; chega-se nela saltando
- * de outra parede.
+ * Parede avulsa, só com uma face escalável, em [x], de [z0] a [z1]; [dir] = para que lado de X a face olha.
  */
-class ClimbPanel(val x: Float, val z0: Float) {
-    companion object { const val COLS = 4; const val EDGE = 0.28f; const val DEPTH = 1.6f }
-    val z1 = z0 + COLS * ClimbWall.HC + 2 * EDGE
-    val face = ClimbFace(x, z0 + EDGE, (-kotlin.math.PI / 2).toFloat(), 0, COLS)
+class ClimbPanel(val x: Float, val z0: Float, val cols: Int = 4, val dir: Int = 1) {
+    companion object { const val EDGE = 0.28f; const val DEPTH = 1.6f }
+    val z1 = z0 + cols * ClimbWall.HC + 2 * EDGE
+    val face = ClimbFace(x, if (dir > 0) z0 + EDGE else z1 - EDGE, (-dir * kotlin.math.PI / 2).toFloat(), 0, cols)
 }
 
 class ClimbWall(val x: Float, val z: Float) {
@@ -99,6 +102,8 @@ class Course {
     val bars = ArrayList<Bar>()
     val walls = ArrayList<ClimbWall>()
     val panels = ArrayList<ClimbPanel>()
+    /** todas as faces que dá para escalar */
+    val faces by lazy { walls.flatMap { it.faces } + panels.map { it.face } }
     val fences = ArrayList<Fence>()
     val ramps = ArrayList<Ramp>()
     val slicks = ArrayList<Slick>()
@@ -234,11 +239,27 @@ class Course {
         val wing = w.wing; val jump = 5     // distância do salto, em meias passadas
         // coluna da ponta da parede que avança e onde ela cai no mundo
         val endZ = wing.z + wing.lz * wing.lo * ClimbWall.HC
-        val p = ClimbPanel(wing.x, endZ - jump * ClimbWall.HC - ClimbPanel.COLS * ClimbWall.HC - ClimbPanel.EDGE)
-        wing.rightGap = p.face; wing.rightGapCol = ClimbPanel.COLS
+        val cols = 4
+        val p = ClimbPanel(wing.x, endZ - (jump + cols) * ClimbWall.HC - ClimbPanel.EDGE, cols)
+        wing.rightGap = p.face; wing.rightGapCol = cols
         p.face.leftGap = wing; p.face.leftGapCol = wing.lo
         panels.add(p)
-        boxes.add(Box(p.x - ClimbPanel.DEPTH, p.x, p.z0, p.z1, ClimbWall.H, style = 9))
+        panelBox(p)
+    }
+    private fun panelBox(p: ClimbPanel) {
+        val far = p.x - p.dir * ClimbPanel.DEPTH
+        boxes.add(Box(min(p.x, far), max(p.x, far), p.z0, p.z1, ClimbWall.H, style = 9))
+    }
+
+    /** parede de frente para a lateral de [w]: salta-se de uma para a outra, para trás */
+    private fun backPanel(w: ClimbWall) {
+        val a = w.side
+        val gap = 2 * ClimbWall.BACK + 2.85f      // o tamanho do salto para trás da animação
+        val p = ClimbPanel(a.x - a.fx * gap, a.z - ClimbPanel.EDGE, a.hi, -1)
+        a.back = p.face; a.backSum = a.hi; p.face.back = a; p.face.backSum = a.hi
+        // a câmera olha as duas de lado, pelo lado aberto
+        a.camYaw = 2.45f; p.face.camYaw = -2.45f
+        panels.add(p); panelBox(p)
     }
 
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
@@ -262,9 +283,10 @@ class Course {
         block(-52f, 14f, 9f, 5f, 3.0f)
 
         // escalada
-        spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  na ponta, olhando para a outra parede, PULAR salta  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
+        spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  olhando para a outra parede, PULAR salta  •  na lateral, para baixo + PULAR salta para trás  •  AGACHAR solta (no topo, na borda: desce)", -66f, 6f)
         climbWall(-66f, 14f)
         climbPanel(walls.last())
+        backPanel(walls.last())
 
         // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
         spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado", -84f, 4f)

@@ -428,7 +428,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
             Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && tryLadder(top = true)) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (tryWallDown() || tryLadder(top = true))) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -2645,9 +2645,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var from = 0
         if (run) while (from < 12 && tr.data[from * 4 + 2] < endZ + back - dist) from++
         val fw = cos(yaw)   // +1 ou -1: a parede está de frente em Z
-        mountX = x; mountZ = face - fw * (back + endZ); mountYaw = yaw; mountBaseY = fromY
+        val sw = sin(yaw)
+        mountX = x - sw * (back + endZ); mountZ = face - fw * (back + endZ); mountYaw = yaw; mountBaseY = fromY
         if (run) { mountScale = (toY - fromY) / endY; mountLift = 0f } else { mountScale = 1f; mountLift = toY - fromY - endY }
-        mountOff[0] = f.x - mountX; mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
+        mountOff[0] = f.x - (mountX + sw * tr.data[from * 4 + 2]); mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
         mountBlend = M.clamp(0.18f + abs(mountOff[1]) * 0.2f, 0.2f, 0.4f)
         mounted = false; mountT0 = t
         P.set(St.HANG, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
@@ -2663,9 +2664,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val fr = min(f.time * 30f, mountEnd)
         tr.at(fr / 30f, trk)
         val k = 1f - M.smooth(M.clamp((t - mountT0) / mountBlend, 0f, 1f))
-        val fw = cos(mountYaw)
-        f.x = mountX + fw * trk[0] + mountOff[0] * k
-        f.z = mountZ + fw * trk[2] + mountOff[1] * k
+        val fw = cos(mountYaw); val sw = sin(mountYaw)
+        f.x = mountX + fw * trk[0] + sw * trk[2] + mountOff[0] * k
+        f.z = mountZ - sw * trk[0] + fw * trk[2] + mountOff[1] * k
         f.y = mountBaseY + trk[1] * mountScale + mountLift * M.smooth(M.clamp((fr - 7f) / 19f, 0f, 1f))
         f.yaw = mountYaw + mountOff[3] * k
         if (hang != null) f.gripW = M.smooth(M.clamp((fr - (mountEnd - 9f)) / 7f, 0f, 1f))
@@ -2750,27 +2751,78 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val W_STAND = "T_Wall_Climb_End_toStanding"; private val W_LOOK = "T_Wall_Climb_Look"
     private var wFace: ClimbFace? = null; private var wDC = 0; private var wDR = 0; private var wLook = ""; private var wLookX = 0f; private var wLookY = 0f; private var wLookZ = 0f
 
-    // salto de uma parede para a outra, partindo do olhar para o lado
-    private var wGap: ClimbFace? = null; private var wGapCol = 0; private var wGapSide = 0; private var wGapT = -1f
-    private var wGapWant = false; private var wGapDip = -9f
-    private val wGapFrom = FloatArray(3)
-    private val GAP_WIND = 0.16f; private val GAP_FLY = 0.56f
-    private val GAP_IN = 18f; private val GAP_OUT = 35f   // trecho do salto com corrida em que ele voa e agarra
+    // saltos entre paredes (de lado e para trás) e a descida pelo topo, com as animações do pacote
+    private val W_JUMPL = "T_Climb_Leap_Left"; private val W_JUMPR = "T_Climb_Leap_Right"; private val W_JUMPB = "T_Climb_Leap_Behind"
+    private val W_FROMTOP = "T_Climb_Start_fromCliffTop"
+    private var wGap: ClimbFace? = null; private var wGapCol = 0; private var wGapT = -1f
+    private var wGapWant = false; private var wBackWant = 0f; private var wDownT = -1f
+    private val wGapFrom = FloatArray(4)
+
+    /** quão longe ([out]\[0], para fora) e em que coluna ([out]\[1]) o ponto está de uma face; false = fora da largura dela */
+    private fun faceAt(fc: ClimbFace, x: Float, z: Float, out: FloatArray): Boolean {
+        val rx = x - fc.x; val rz = z - fc.z
+        out[0] = -(rx * fc.fx + rz * fc.fz); out[1] = (rx * fc.lx + rz * fc.lz) / ClimbWall.HC
+        // do lado de uma quina de dentro a face continua até a outra parede
+        return out[1] > fc.lo - (if (fc.rightIn) 1.75f else 0.55f) && out[1] < fc.hi + (if (fc.leftIn) 1.75f else 0.55f)
+    }
+    private val faceTmp = FloatArray(2)
+
+    private fun wallBegin(fc: ClimbFace, col: Int, row: Int) {
+        wall = course.walls.first(); hang = null; wRow = row; wCol = col; wFace = fc; wLook = ""; wMove = null; wAuto = false
+        wGap = null; wGapWant = false; wBackWant = 0f; wDownT = -1f; P.f.gripFlat = false
+    }
 
     private fun tryWall(): Boolean {
         val f = P.f
         if (P.st != St.LOCO || f.y > 0.3f || !f.has(W_IDLE)) return false
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
-        if (cos(a) < 0.7f) return false
         val reach = if (P.spd < 2.2f) 1.5f else 3.0f
-        val w = course.walls.firstOrNull { f.x - it.x > -ClimbWall.EDGE_R + 0.2f && f.x - it.x < ClimbWall.EDGE_L && it.z - f.z in 0.2f..reach } ?: return false
-        val dist = w.z - f.z
+        var best: ClimbFace? = null; var dist = reach; var at = 0f
+        for (fc in course.faces) {
+            if (cos(M.angDiff(a, fc.yaw)) < 0.7f || !faceAt(fc, f.x, f.z, faceTmp)) continue
+            if (faceTmp[0] in 0.2f..dist) { best = fc; dist = faceTmp[0]; at = faceTmp[1] }
+        }
+        val fc = best ?: return false
         val run = P.spd >= 2.2f && dist > 1.2f
-        val col = M.clamp(Math.round((f.x - w.x) / ClimbWall.HC).toFloat(), w.front.lo.toFloat(), w.front.hi.toFloat()).toInt()
+        val col = M.clamp(Math.round(at).toFloat(), fc.lo.toFloat(), fc.hi.toFloat()).toInt()
         val row = if (run) 2 else 0
-        if (!startMount(run, w.x + col * ClimbWall.HC, w.z, 0f, dist, f.y, ClimbWall.Y0 + row * ClimbWall.ROW)) return false
-        wall = w; hang = null; wRow = row; wCol = col; wFace = w.front; wLook = ""; wMove = null; wAuto = false; wGap = null; wGapWant = false; wGapDip = -9f; f.gripFlat = false
+        if (!startMount(run, fc.x + fc.lx * col * ClimbWall.HC, fc.z + fc.lz * col * ClimbWall.HC, fc.yaw, dist, f.y, ClimbWall.Y0 + row * ClimbWall.ROW)) return false
+        wallBegin(fc, col, row)
         return true
+    }
+
+    /** AGACHAR no topo, perto da borda de uma face escalável: vira e desce para a parede */
+    private fun tryWallDown(): Boolean {
+        val f = P.f
+        if (P.st != St.LOCO || abs(f.y - ClimbWall.H) > 0.25f || !f.has(W_FROMTOP)) return false
+        var best: ClimbFace? = null; var score = 9f; var at = 0f
+        for (fc in course.faces) {
+            if (!faceAt(fc, f.x, f.z, faceTmp)) continue
+            val inside = -faceTmp[0]
+            if (inside < -0.15f || inside > 1.1f) continue
+            // vale a borda mais perto, de preferência a que ele está encarando
+            val s = inside + 0.2f * (1f - cos(M.angDiff(f.yaw, fc.yaw + PI.toFloat())))
+            if (s < score && (s < 1.25f)) { best = fc; score = s; at = faceTmp[1] }
+        }
+        val fc = best ?: return false
+        wallBegin(fc, M.clamp(Math.round(at).toFloat(), fc.lo.toFloat(), fc.hi.toFloat()).toInt(), ClimbWall.TOP_ROW)
+        P.set(St.HANG, t); P.move = null; mounted = true; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear(); f.gripW = 0f
+        wGapFrom[0] = f.x; wGapFrom[1] = f.y; wGapFrom[2] = f.z; wGapFrom[3] = f.yaw; wGapT = t
+        wallPlay(W_FROMTOP, 1.2f)
+        f.play(W_FROMTOP, 0.25f, false, 1.2f, 0f)
+        return true
+    }
+
+    /** ângulo de câmera próprio da face (ou da face para onde está saltando); NaN = seguir o personagem */
+    private fun camFace(): Float {
+        val from = wFace ?: return Float.NaN
+        val to = wGap ?: return from.camYaw
+        if (from.camYaw.isNaN() || to.camYaw.isNaN()) return to.camYaw
+        // gira conforme ele atravessa o vão (girar antes levaria a câmera para dentro da quina ao lado)
+        val ax = wallX(from, wCol); val az = wallZ(from, wCol)
+        val dx = wallX(to, wGapCol) - ax; val dz = wallZ(to, wGapCol) - az
+        val u = M.clamp(((P.f.x - ax) * dx + (P.f.z - az) * dz) / (dx * dx + dz * dz), 0f, 1f)
+        return from.camYaw + M.angDiff(to.camYaw, from.camYaw) * M.smooth(u)
     }
 
     private fun wallY(row: Int) = ClimbWall.Y0 + row * ClimbWall.ROW
@@ -2787,15 +2839,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             mounted = true; f.play(W_IDLE, 0.22f, true)
         }
         val bx = wallX(fc, wCol); val by = wallY(wRow); val bz = wallZ(fc, wCol)
-        if (wGap != null) { gapTick(fc, by); return }
+        if (wGap != null) { gapTick(fc, bx, by, bz); return }
         if (wLook.isNotEmpty()) { lookTick(fc, bx, by, bz); return }
         val m = wMove
         if (m == null) {
-            // o peso afunda um pouco logo depois de agarrar vindo de um salto
-            val v = M.clamp((t - wGapDip) / 0.34f, 0f, 1f)
-            f.x = bx; f.y = by - 0.11f * sin(PI.toFloat() * v) * (1f - 0.4f * v); f.z = bz; f.yaw = fc.yaw
-            if (v >= 0.6f && wallNext()) return
-            if (f.name != W_IDLE) f.play(W_IDLE, 0.18f, true)
+            f.x = bx; f.y = by; f.z = bz; f.yaw = fc.yaw
+            if (t < wBackWant && fc.back != null) { startBack(fc); return }
+            if (!wallNext() && f.name != W_IDLE) f.play(W_IDLE, 0.18f, true)
             return
         }
         val tr = ledgeTracks[m]
@@ -2803,6 +2853,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val last = (tr.n - 1).toFloat(); val fr = min(f.time * 30f, last)
         tr.at(fr / 30f, trk)
         val endX = tr.data[(tr.n - 1) * 4]; val endY = tr.data[(tr.n - 1) * 4 + 1]
+        if (m == W_FROMTOP) { fromTopTick(fc, tr, fr, last, bx, bz); return }
         val corner = m == W_OUTL || m == W_OUTR || m == W_INL || m == W_INR
         // ajusta o deslocamento da animação à grade das barras
         val sy = if (m == W_TOP) (ClimbWall.H - by) / endY else if (wDR != 0) wDR * ClimbWall.ROW / endY else 1f
@@ -2836,12 +2887,30 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             } else wCol += wDC
             wRow += wDR; wDC = 0; wDR = 0; wMove = null
             f.x = wallX(face, wCol); f.y = wallY(wRow); f.z = wallZ(face, wCol); f.yaw = face.yaw
-            if (!wallNext()) f.play(W_IDLE, 0.2f, true)
+            if (t < wBackWant && face.back != null) startBack(face) else if (!wallNext()) f.play(W_IDLE, 0.2f, true)
+        }
+    }
+
+    /** a animação começa em pé no topo, de frente para fora, e termina pendurado de frente para a parede */
+    private fun fromTopTick(fc: ClimbFace, tr: MTrack, fr: Float, last: Float, bx: Float, bz: Float) {
+        val f = P.f
+        val e = (tr.n - 1) * 4
+        val out = fc.yaw + PI.toFloat(); val c = cos(out); val s = sin(out)
+        val dx = trk[0] - tr.data[e]; val dz = trk[2] - tr.data[e + 2]
+        val k = 1f - M.smooth(M.clamp((t - wGapT) / 0.35f, 0f, 1f))
+        // de onde ele apertou o botão até o ponto em que a animação começa
+        val sx = bx - c * tr.data[e] - s * tr.data[e + 2]; val sz = bz + s * tr.data[e] - c * tr.data[e + 2]
+        f.x = bx + c * dx + s * dz + (wGapFrom[0] - sx) * k; f.z = bz - s * dx + c * dz + (wGapFrom[2] - sz) * k
+        f.y = ClimbWall.H + trk[1] * (ClimbWall.H - wallY(ClimbWall.TOP_ROW)) / -tr.data[e + 1]
+        f.yaw = out + trk[3] + M.angDiff(wGapFrom[3], out) * k
+        if (fr >= last - 0.6f) {
+            wMove = null; f.x = bx; f.y = wallY(wRow); f.z = bz; f.yaw = fc.yaw
+            if (!wallNext()) f.play(W_IDLE, 0.25f, true)
         }
     }
 
     private fun wallLeave(y: Float) {
-        wall = null; wFace = null; wMove = null; wAuto = false; wGap = null; wGapWant = false; P.f.y = y; svx = 0f; svz = 0f; P.spd = 0f
+        wall = null; wFace = null; wMove = null; wAuto = false; wGap = null; wGapWant = false; wBackWant = 0f; P.f.y = y; svx = 0f; svz = 0f; P.spd = 0f
         P.st = St.LOCO; mmT = 0f; hold = 0.35f
     }
 
@@ -2857,6 +2926,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val up = if (uy > 0.38f) 1 else if (uy < -0.38f) -1 else 0
         val side = if (ux > 0.38f) 1 else if (ux < -0.38f) -1 else 0
         if (up < 0) wAuto = false
+        if (up < 0 && side == 0 && fc.back != null) {
+            if (wDownT < 0f) wDownT = t
+            if (t - wDownT < 0.25f) return false
+        } else if (up >= 0) wDownT = -1f
         val room = if (side > 0) fc.hi - wCol else if (side < 0) wCol - fc.lo else 0
         if (wAuto || up > 0) {
             if (wRow >= ClimbWall.TOP_ROW) { wallPlay(W_TOP, 1.25f); return true }
@@ -2914,40 +2987,44 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun startGap(fc: ClimbFace) {
         val to = gapAhead(fc) ?: return
-        wGapSide = if (wLook.endsWith("Left")) 1 else -1
-        wGapCol = if (wGapSide > 0) fc.leftGapCol else fc.rightGapCol
-        wGap = to; wGapT = t; wGapWant = false; wLook = ""
-        wGapFrom[0] = P.f.x; wGapFrom[1] = P.f.y; wGapFrom[2] = P.f.z
+        val left = wLook.endsWith("Left")
+        startJump(to, if (left) fc.leftGapCol else fc.rightGapCol, if (left) W_JUMPL else W_JUMPR)
     }
 
-    private fun gapTick(fc: ClimbFace, by: Float) {
+    private fun startBack(fc: ClimbFace) {
+        val to = fc.back ?: return
+        startJump(to, (fc.backSum - wCol).coerceIn(to.lo, to.hi), W_JUMPB)
+    }
+
+    private fun startJump(to: ClimbFace, col: Int, clip: String) {
+        val f = P.f; if (!f.has(clip)) return
+        wGap = to; wGapCol = col; wGapT = t; wGapWant = false; wBackWant = 0f; wDownT = -1f; wLook = ""; wMove = null; wDC = 0; wDR = 0; wAuto = false
+        wGapFrom[0] = f.x; wGapFrom[1] = f.y; wGapFrom[2] = f.z; wGapFrom[3] = f.yaw
+        f.play(clip, 0.22f, false, 1.15f, 0f); audio.whoosh()
+    }
+
+    private fun gapTick(fc: ClimbFace, bx: Float, by: Float, bz: Float) {
         val f = P.f; val to = wGap ?: return
-        val age = t - wGapT; val side = wGapSide.toFloat()
-        // toma impulso: encolhe para o lado contrário
-        val wind = M.clamp(age / GAP_WIND, 0f, 1f)
-        val back = 0.13f * M.smooth(wind)
-        // a pose já vai mudando enquanto toma impulso, para os braços não darem um tranco
-        if (f.name != RUN_MOUNT) { f.play(RUN_MOUNT, 0.3f, false, (GAP_OUT - GAP_IN) / 30f / (GAP_WIND + GAP_FLY), GAP_IN / 30f); audio.whoosh() }
-        if (age < GAP_WIND) {
-            f.x = wGapFrom[0] - fc.lx * side * back; f.z = wGapFrom[2] - fc.lz * side * back
-            f.y = wGapFrom[1] - 0.07f * M.smooth(wind); f.yaw = fc.yaw + side * 0.1f * wind
-            return
-        }
-        val u = M.clamp((age - GAP_WIND) / GAP_FLY, 0f, 1f)
-        val k = u * 0.6f + M.smooth(u) * 0.4f
-        val sx = wGapFrom[0] - fc.lx * side * back; val sz = wGapFrom[2] - fc.lz * side * back
-        val sy = wGapFrom[1] - 0.07f
-        val ex = wallX(to, wGapCol); val ez = wallZ(to, wGapCol)
-        val air = sin(PI.toFloat() * u)
-        f.x = sx + (ex - sx) * k - to.fx * 0.2f * air
-        f.z = sz + (ez - sz) * k - to.fz * 0.2f * air
-        f.y = sy + (by - sy) * k + 0.34f * air
-        // o corpo vira para onde vai e se acerta de frente antes de agarrar
-        f.yaw = to.yaw + side * (0.1f * (1f - u) + 0.62f * sin(PI.toFloat() * M.clamp(u * 1.3f, 0f, 1f)))
-        if (u >= 1f) {
-            wFace = to; wCol = wGapCol; wGap = null; wGapDip = t
-            f.x = ex; f.y = by; f.z = ez; f.yaw = to.yaw
-            f.play(W_IDLE, 0.16f, true); audio.whoosh()
+        val tr = ledgeTracks[f.name]
+        if (tr == null) { wGap = null; return }
+        val last = (tr.n - 1).toFloat(); val fr = min(f.time * 30f, last); val e = (tr.n - 1) * 4
+        tr.at(fr / 30f, trk)
+        // estica o deslocamento da animação até o ponto exato da outra parede
+        val ex = wallX(to, wGapCol) - bx; val ez = wallZ(to, wGapCol) - bz
+        val along = ex * fc.lx + ez * fc.lz; val ahead = ex * fc.fx + ez * fc.fz
+        val behind = f.name == W_JUMPB
+        // quanto do percurso já foi: guia a parte que a animação não tem (trocar de coluna no salto para trás)
+        val u = M.smooth(M.clamp((fr - 17f) / (last - 21f), 0f, 1f))
+        val tx = if (behind) trk[0] + (along - tr.data[e]) * u else trk[0] * along / tr.data[e]
+        val tz = if (behind) trk[2] * ahead / tr.data[e + 2] else trk[2] + ahead * u
+        val k = 1f - M.smooth(M.clamp((t - wGapT) / 0.25f, 0f, 1f))
+        f.x = bx + fc.lx * tx + fc.fx * tz + (wGapFrom[0] - bx) * k; f.z = bz + fc.lz * tx + fc.fz * tz + (wGapFrom[2] - bz) * k
+        f.y = by + trk[1] + (wGapFrom[1] - by) * k
+        f.yaw = fc.yaw + trk[3]
+        if (fr >= last - 0.6f) {
+            wFace = to; wCol = wGapCol; wGap = null
+            f.x = wallX(to, wCol); f.y = by; f.z = wallZ(to, wCol); f.yaw = to.yaw
+            f.play(W_IDLE, 0.2f, true); audio.whoosh()
         }
     }
 
@@ -2956,13 +3033,20 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val fc = wFace
         if (wall == null || fc == null || wGap != null) return
         if (mounted && gapAhead(fc) != null) { wGapWant = true; return }
+        // para baixo + PULAR, com parede atrás: salta para ela
+        if (mounted && wLook.isEmpty() && input.stickY < -0.4f && abs(input.stickX) < 0.5f && wMove != W_FROMTOP) {
+            val m = wMove
+            if (m == null) { if (fc.back != null) { startBack(fc); return } }
+            else if ((m == W_DNL || m == W_DNR) && fc.back != null && P.f.time * 30f < 7f) { startBack(fc); return }
+            else if (m != W_TOP) { wBackWant = t + 0.9f; return }
+        }
         if (mounted && wMove == null && wLook.isEmpty() && wRow + 3 <= ClimbWall.TOP_ROW && P.f.has(W_LEAP)) { wallPlay(W_LEAP, 1.25f, 0, 3); audio.whoosh() }
         else wAuto = true
     }
 
     private val W_FALL = "T_Wall_Climb_DeathFall_"
     private fun dropWall() {
-        val f = P.f; if (wall == null) return
+        val f = P.f; if (wall == null || (wMove == W_FROMTOP && f.time * 30f < 44f)) return
         // solta empurrando-se para longe da face em que está
         val face = wFace?.yaw ?: 0f
         wall = null; wFace = null; wMove = null; wLook = ""; wAuto = false; wGap = null; wGapWant = false; f.yaw = face; svx = -sin(face) * 0.9f; svz = -cos(face) * 0.9f; P.spd = 0.9f; f.y = max(f.y, 0.02f)
@@ -3905,9 +3989,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val onLadder = mode == 3 && P.st == St.TRAV && ldOn > 0 && ldOn != 5
         if (onLadder && !dragging) camYaw += M.angDiff(PI.toFloat(), camYaw) * min(1f, dt * 2.6f)
         // no balanço a câmera abre para o lado: mostra o arco e a barra não tapa o personagem
-        swingCam += ((if (onLadder) 0.62f else if (mode == 3 && P.st == St.SWING) 0.78f else if (mode == 3 && P.st == St.HANG) (if (wall != null) (if (wFace === wall?.front) -0.35f else 0.35f) else 0.55f) else if (mode == 3 && P.st == St.WALLRUN) (if (wrChain) 0.07f else 0.6f * wrSide) else 0f) - swingCam) * min(1f, dt * 3.5f)
+        swingCam += ((if (onLadder) 0.62f else if (mode == 3 && P.st == St.SWING) 0.78f else if (mode == 3 && P.st == St.HANG) (if (wall != null) (if (!camFace().isNaN()) 0f else if (wFace === wall?.front) -0.35f else 0.35f) else 0.55f) else if (mode == 3 && P.st == St.WALLRUN) (if (wrChain) 0.07f else 0.6f * wrSide) else 0f) - swingCam) * min(1f, dt * 3.5f)
         // na parede de escalada a câmera acompanha a face em que ele está (inclusive dobrando a quina)
-        if (mode == 3 && P.st == St.HANG && wall != null && !dragging) camYaw += M.angDiff(P.f.yaw + PI.toFloat(), camYaw) * min(1f, dt * 2.6f)
+        if (mode == 3 && P.st == St.HANG && wall != null && !dragging) {
+            val fixed = if (wMove == W_TOP) Float.NaN else camFace()   // subindo no topo volta para trás dele
+            camYaw += M.angDiff(if (fixed.isNaN()) P.f.yaw + PI.toFloat() else fixed, camYaw) * min(1f, dt * 2.6f)
+        }
         var pitch = camPitch; var yw = camYaw
         if (mode == 3) {
             // não atravessa paredes: com algo no caminho, a câmera sobe para olhar por cima; se ainda não couber, chega mais perto
