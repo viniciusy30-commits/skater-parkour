@@ -2641,7 +2641,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val c = cos(mvYaw); val sn = sin(mvYaw); val ex = tr.data[last * 4]; val ez = tr.data[last * 4 + 2]
             mvErr[0] = -(c * ex + sn * ez); mvErr[2] = b.z + barDir * mvHand[2] - (mvO[2] - sn * ex + c * ez)
         }
-        if (k == Mv.WIND) { mvO[0] = f.x; mvO[1] = f.y; mvO[2] = f.z }
         barM = Bm.MOVE; barLet = false; barNext = false; barAmp = 0f; barPow = 0f
         f.mix = null
         val from = 0f
@@ -2661,7 +2660,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         tr.at(now, mvTrk)
         fun ramp(a: Float, z: Float) = M.smooth(M.clamp((fr - a) / (z - a), 0f, 1f))
         val c = cos(mvYaw); val sn = sin(mvYaw)
-        if (mv != Mv.WIND) {
+        run {
             val e = if (mv == Mv.TURN) M.smooth(u) else 0f
             f.x = mvO[0] + c * mvTrk[0] + sn * mvTrk[2] + mvErr[0] * e
             f.y = mvO[1] + mvTrk[1]
@@ -2673,9 +2672,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         // preso à barra pelas mãos; ao subir, o apoio passa para os pés
         val upJump = mv == Mv.WIND && (mvTo?.y ?: 0f) > b.y + 1f
         val foot = 0f
-        f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y * foot; f.anchorZ = b.z; f.anchorW = if (mv == Mv.WIND) 1f - ramp(7f, 10f) else 1f; f.anchorFoot = foot
+        f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y * foot; f.anchorZ = b.z; f.anchorW = if (mv == Mv.WIND) 0f else 1f; f.anchorFoot = foot
         f.perchLean = PERCH_LEAN; f.perchW = 0f; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD * foot
-        f.gripW = when (mv) { Mv.WIND -> 1f - ramp(6f, 10f); else -> 1f }
+        f.gripW = when (mv) { Mv.WIND -> 0f; else -> 1f }
         val shim = mv == Mv.SHIM_L || mv == Mv.SHIM_R
         // movimentos se emendam: um comando novo corta o final do que está em andamento
         val done = when (mv) {
