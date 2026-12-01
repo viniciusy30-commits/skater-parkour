@@ -20,6 +20,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float)
     private var city = emptyList<CityMesh>()
+    private val rip = FloatArray(16)
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -208,6 +209,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
         val pk = g.mode == 3 && !g.viewer
         glUniform2f(floorP.u("uC"), if (pk) g.P.f.x else 0f, if (pk) g.P.f.z else 0f); glUniform1f(floorP.u("uPk"), if (pk) 1f else 0f)
+        for (i in 0 until 4) { val q = g.rips.getOrNull(i); rip[i * 4] = q?.x ?: 0f; rip[i * 4 + 1] = q?.z ?: 0f; rip[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip[i * 4 + 3] = q?.k ?: 0f }
+        glUniform4fv(floorP.u("uRip"), 4, rip, 0)
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
         // obstáculos (o vidro, transparente, por último)
         if (!g.viewer) {

@@ -233,6 +233,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         waves()
         for (p in parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 6f * dt }
         parts.removeAll { it.life <= 0 }
+        puddleTick()
         shake = max(0f, shake - dt * 4.5f)
         if (fever && t > feverUntil) { fever = false; groove = 0.25f; say("FIM DO FEVER", Color.rgb(176, 112, 255)) }
         if (!fever) groove = max(0f, groove - dt * 0.012f)
@@ -578,6 +579,53 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private val tmpA = FloatArray(3); private val tmpB = FloatArray(3)
+
+    // ---------- poças: ondulação e gotinhas quando o pé pisa ----------
+    /** ondulação na poça: posição, instante e força */
+    class Rip(val x: Float, val z: Float, val t0: Float, val k: Float)
+    val rips = ArrayList<Rip>()
+    private val footUp = booleanArrayOf(true, true); private val footPos = FloatArray(3)
+    private fun fract(v: Float) = v - floor(v)
+    private fun hs2(qx: Float, qy: Float): Float {
+        var kx = fract(qx * 0.1031f); var ky = fract(qy * 0.1031f); var kz = fract(qx * 0.1031f)
+        val d = kx * (ky + 33.33f) + ky * (kz + 33.33f) + kz * (kx + 33.33f)
+        kx += d; ky += d; kz += d
+        return fract((kx + ky) * kz)
+    }
+    private fun vn2(px: Float, py: Float): Float {
+        val ix = floor(px); val iy = floor(py); var fx = px - ix; var fy = py - iy
+        fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy)
+        val a = hs2(ix, iy); val b = hs2(ix + 1f, iy); val c = hs2(ix, iy + 1f); val d = hs2(ix + 1f, iy + 1f)
+        return (a + (b - a) * fx) * (1f - fy) + (c + (d - c) * fx) * fy
+    }
+    /** a mesma máscara de poça do chão (Gfx.FLOOR_FS): 0 seco, 1 dentro da poça */
+    fun puddle(x: Float, z: Float): Float {
+        val v = vn2(x * 0.21f + 3f, z * 0.21f + 3f) * 0.72f + vn2(x * 0.9f, z * 0.9f) * 0.28f
+        val u = M.clamp((v - 0.5f) / 0.12f, 0f, 1f)
+        return u * u * (3f - 2f * u)
+    }
+    private fun puddleTick() {
+        if (mode != 3 || viewer) { if (rips.isNotEmpty()) rips.clear(); return }
+        rips.removeAll { t - it.t0 > 1.1f }
+        val f = P.f
+        if (f.y > 0.4f) { footUp[0] = false; footUp[1] = false; return }
+        for (i in 0..1) {
+            f.bone(if (i == 0) "LeftToeBase" else "RightToeBase", footPos)
+            val y = footPos[1]
+            if (y > 0.13f) { footUp[i] = true; continue }
+            if (y > 0.06f || !footUp[i]) continue
+            footUp[i] = false
+            val x = footPos[0]; val z = footPos[2]
+            if (Arena.ground(x, z, f.y) > 0.05f || puddle(x, z) < 0.55f) continue
+            val e = M.clamp(0.35f + P.spd * 0.11f, 0.35f, 1f)
+            if (rips.size >= 4) rips.removeAt(0)
+            rips.add(Rip(x, z, t, e))
+            repeat(2 + (e * 5f).toInt()) {
+                val a = rnd.nextFloat() * 6.283f; val v = (0.25f + rnd.nextFloat() * 0.5f) * (0.5f + e)
+                parts.add(Part(x, 0.03f, z, cos(a) * v, 0.9f + rnd.nextFloat() * 0.9f * e, sin(a) * v, 0.38f + rnd.nextFloat() * 0.12f, 0.5f, 0.55f, 0.82f, 1f, 0.028f + rnd.nextFloat() * 0.022f))
+            }
+        }
+    }
     private fun impact(a: Actor, o: Actor, mv: Move, h: Hit) {
         if (o.st == St.DOWN || o.st == St.PAIR || !o.active) return
         a.f.pose(); a.f.bone(h.limb, tmpA)
@@ -2386,7 +2434,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val more = nextBar(b) != null && (barNext || pushingOn())
                 if (pend != 0 && !more && barFr >= 10f) { hangAt(PI.toFloat() * 0.8f, 0.5f); runPending() }
                 else if (more && barFr >= 11f) { hangAt(PI.toFloat() * 0.4f, 0.9f); barNext = false; barLet = true }
-                else if (barFr >= 14f) hangAt(PI.toFloat() * 0.62f, 0.42f)   // entra no balanço com as pernas já indo para a frente, na mesma velocidade
+                else if (barFr >= 10f) hangAt(1.16f, 0.7f)   // pernas da captura estão atrás e paradas (quadro 10): o pêndulo começa daí, mesma pose e velocidade zero
             }
             Bm.HANG -> {
                 // pêndulo: o analógico dá impulso; sem ele o balanço vai morrendo

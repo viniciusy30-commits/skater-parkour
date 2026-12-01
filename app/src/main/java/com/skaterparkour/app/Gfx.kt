@@ -94,7 +94,7 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  if(uRobot>.5){float m=smoothstep(.12,.4,t.g-t.r)*smoothstep(.45,.75,t.b);c=mix(c,uGlow*(1.3+uBeat*.5)*uPower,m);c=mix(c,c*.25,1.-min(uPower,1.));c+=uGlow*f*max(uPower-1.,0.)*1.5;}
  c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
     const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;out vec3 w;void main(){w=P;gl_Position=uVP*vec4(P,1.);}"""
-    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;out vec4 o;
+    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;uniform vec4 uRip[4];out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float ln(float x,float half_,float f){return 1.-smoothstep(half_,half_+f*1.5,abs(x));}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
@@ -120,6 +120,8 @@ void street(){
  vec3 sc=mix(vec3(1.,.72,.1),mix(vec3(.1,.85,1.),vec3(1.,.12,.14),step(.5,hs(vec2(floor(k.x*.5),3.)))),step(.45,hs(vec2(floor(k.x*.37),1.))));
  vec3 refl=sky*1.25+sc*s*(.46+.14*uBeat)*(1.-smoothstep(.25,.75,r.y));
  c=mix(c*(1.-.4*pud),refl,fres*(.16+.78*pud));
+ float rp=0.;for(int i=0;i<4;i++){float a=uRip[i].z;if(a>=0.&&a<1.1){float dd=length(p-uRip[i].xy);float fd=(1.-a/1.1)*uRip[i].w;float r1=.1+a*.8;rp+=exp(-pow((dd-r1)*13.,2.))*fd+exp(-pow((dd-r1*.6)*17.,2.))*fd*.45;}}
+ c+=vec3(.42,.62,.82)*rp*pud*.32;
  float sh=smoothstep(.62,.05,length(p-uA))*.75;c*=1.-sh;
  o=vec4(mix(c,vec3(.15,.083,.062),smoothstep(22.,60.,d)),1.);}
 void main(){if(uPk>.5){street();return;}
