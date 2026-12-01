@@ -53,6 +53,9 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val from = Pose(skel.n)
     val out = Pose(skel.n)
     private var hasPose = false
+    /** a próxima troca mantém o clipe antigo andando durante a mistura (em vez de congelar a última pose) */
+    var liveNext = false
+    private var old: Clip? = null; private var oldT = 0f; private var oldSpeed = 1f; private var oldTrack: MTrack? = null
     private val mixPose = Pose(skel.n); private val base = Pose(skel.n); private var mixT = 0f
     private val hp0 = FloatArray(3); private val hp1 = FloatArray(3)
     private val restHips = floatArrayOf(md.restT[skel.hips * 3], md.restT[skel.hips * 3 + 1], md.restT[skel.hips * 3 + 2])
@@ -68,6 +71,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     fun play(n: String, fade: Float = 0.15f, loop: Boolean = false, speed: Float = 1f, at: Float = 0f, rm: Boolean = false, pair: Boolean = false) {
         val c = skel.anims[n] ?: return
         if (hasPose) { from.copyFrom(out); this.fade = 0f } else this.fade = 1f
+        old = if (liveNext && hasPose) clip else null; oldT = time; oldSpeed = this.speed; oldTrack = track; liveNext = false
         fadeDur = max(0.001f, fade)
         mix = null
         clip = c; time = at; stripX = 0f; stripZ = 0f; this.speed = speed; this.loop = loop; this.rm = rm; this.pair = pair; lockXZ = false; track = null; rootTurn = 0f
@@ -156,6 +160,19 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             skel.sample(mc, mixT, true, mixPose); mixT += dt0
             base.copyFrom(cur); skel.blend(base, mixPose, min(1f, mixW), cur)
         }
+        val o = old
+        if (o != null && fade < 1f) {
+            oldT = min(o.dur, oldT + dt * oldSpeed)
+            skel.sample(o, oldT, false, from)
+            val ot = oldTrack
+            if (ot != null && !ot.loop) {
+                ot.at(oldT, trB)
+                val ca = cos(trB[3]); val sa = sin(trB[3])
+                val dx = from.hips[0] - trB[0]; val dz = from.hips[2] - trB[2]
+                from.hips[0] = ca * dx - sa * dz; from.hips[2] = sa * dx + ca * dz; from.hips[1] -= trB[1]
+                if (hipsK >= 0) M.preRotY(-trB[3], from.r, hipsK * 4)
+            }
+        } else old = null
         if (fade < 1f) skel.blend(from, cur, M.smooth(fade), out) else out.copyFrom(cur)
         hasPose = true
     }

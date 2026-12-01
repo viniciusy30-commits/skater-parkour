@@ -414,6 +414,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun press(b: Btn) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
+        if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
         when (b) {
             Btn.ANTERIOR -> if (mode == 3) goSpot(course.spot - 1)
             Btn.PROXIMA -> if (mode == 3) goSpot(course.spot + 1)
@@ -1112,13 +1113,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** saindo de um movimento já correndo: emenda direto no ciclo da corrida */
-    private fun resumeRun(rightFoot: Boolean, fade: Float) {
-        val loop = if (stickMag() >= 0.93f) "GS_Sprint_Loop_F" else "GS_Run_Loop_F"
+    private fun resumeRun(sprintFrame: Float, fade: Float) {
+        val sprint = stickMag() >= 0.93f
+        val loop = if (sprint) "GS_Sprint_Loop_F" else "GS_Run_Loop_F"
         if (db?.tracks?.containsKey(loop) != true) return
-        // entra no ciclo com o mesmo pé na frente
-        val fr = if (loop == "GS_Sprint_Loop_F") (if (rightFoot) 6f else 13f) else (if (rightFoot) 8f else 18f)
-        playGs(loop, fade, loop = true, at = fr / 30f)
-        P.locoClip = loop; mmSince = 0f; mmT = 0.35f; steadyT = 1f; steadyYaw = stickYaw(); steadySpd = if (loop == "GS_Sprint_Loop_F") 5.9f else 4.2f
+        // entra no ciclo na passada que combina com a pose; a captura antiga segue andando durante a mistura
+        P.f.liveNext = true
+        playGs(loop, fade, loop = true, at = (if (sprint) sprintFrame else sprintFrame + 4f) / 30f)
+        P.locoClip = loop; mmSince = 0f; mmT = fade; steadyT = 1f; steadyYaw = stickYaw(); steadySpd = if (sprint) 5.9f else 4.2f
         lastVX = sin(steadyYaw) * steadySpd; lastVZ = cos(steadyYaw) * steadySpd
     }
 
@@ -1128,11 +1130,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
      * que combina com a distância até a cerca de verdade; apertando cedo, o comando espera a passada certa.
      * [maxFrom]: último quadro em que ainda dá para entrar; [out]: quadro em que já voltou a correr.
      */
-    private class Fx(val clip: String, val at: Float, val maxFrom: Int, val out: Int, val rightFoot: Boolean = true)
-    private val FX_LOW = listOf(Fx("T_Fence_91cm_JumpOver_FromRunToRun", 2.56f, 14, 35), Fx("T_Fence_91cm_SitSpin_fromRunToRun", 2.75f, 14, 39), Fx("T_Fence_91cm_CatJump", 3.4f, 14, 46, false))
-    private val FX_STAND = Fx("T_Fence_91cm_JumpOver", 1.45f, 12, 44)
-    private val FX_MID = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.65f, 12, 36)
-    private val FX_TALL = Fx("T_Fence_345cm_ClimbOver_SitSpin", 2.75f, 12, 66)
+    private class Fx(val clip: String, val at: Float, val maxFrom: Int, val land: Int, val out: Int, val sprintFrame: Float = 14f)
+    private val FX_LOW = listOf(Fx("T_Fence_91cm_JumpOver_FromRunToRun", 2.56f, 14, 34, 50), Fx("T_Fence_91cm_SitSpin_fromRunToRun", 2.75f, 14, 38, 52), Fx("T_Fence_91cm_CatJump", 3.4f, 14, 44, 54))
+    private val FX_STAND = Fx("T_Fence_91cm_JumpOver", 1.45f, 12, 40, 52, 2f)
+    private val FX_MID = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.65f, 12, 34, 50)
+    private val FX_TALL = Fx("T_Fence_345cm_ClimbOver_SitSpin", 2.75f, 12, 62, 76, 2f)
+    private var fxEx = 0f; private var fxPrevZ = 0f; private var fxV = 0f
     private var fx: Fx? = null; private var fxTurn = 0; private var fxWant = 0f
     private var fxX = 0f; private var fxZ = 0f; private var fxY = 0f; private var fxDir = 1f
     private var fxOX = 0f; private var fxOZ = 0f; private var fxOYaw = 0f; private var fxT0 = 0f
@@ -1164,6 +1167,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         while (from < move.maxFrom && tr.data[from * 4 + 2] < move.at - d) from++
         fx = move; fxDir = s; fxX = f.x; fxZ = n.z - s * move.at; fxY = 0f; fxT0 = t
         fxOX = 0f; fxOZ = f.z - (fxZ + s * tr.data[from * 4 + 2])
+        fxEx = 0f; fxPrevZ = tr.data[from * 4 + 2]; fxV = P.spd
         val yaw = if (s > 0f) 0f else PI.toFloat()
         fxOYaw = M.angDiff(f.yaw, yaw)
         P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
@@ -1178,25 +1182,46 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         tr.at(f.time, trk)
         val k = 1f - M.smooth(M.clamp((t - fxT0) / 0.35f, 0f, 1f))
         f.x = fxX + fxDir * trk[0] + fxOX * k
-        f.z = fxZ + fxDir * trk[2] + fxOZ * k
+        // depois de tocar o chão o corpo não perde o embalo enquanto a captura se recompõe
+        val fr = f.time * 30f
+        val dz = max(0f, trk[2] - fxPrevZ); fxPrevZ = trk[2]
+        if (moving && fr >= m.land) {
+            val floor = if (m === FX_TALL) 3.6f * M.smooth(M.clamp((fr - 66f) / 9f, 0f, 1f)) else 4.8f
+            fxEx += max(0f, floor * dt - dz)
+        }
+        if (dt > 0f) fxV = fxV + (max(dz / dt, 0f) - fxV) * min(1f, dt * 10f)
+        f.z = fxZ + fxDir * (trk[2] + fxEx) + fxOZ * k
         f.y = fxY + trk[1]
         f.yaw = (if (fxDir > 0f) 0f else PI.toFloat()) + fxOYaw * k
-        val fr = f.time * 30f
         // as capturas correm bem mais devagar que o jogo: acelera cada trecho até chegar perto da velocidade da corrida
         if (m !== FX_STAND) {
             tr.at(f.time + 0.1f, trk0)
             val v = abs(trk0[2] - trk[2]) * 10f
-            val rate = if (m === FX_TALL) 1.45f else M.clamp(5.8f / max(v, 0.1f), 1.35f, if (m.clip.contains("SitSpin")) 2.05f else 1.75f)
-            f.speed += (rate - f.speed) * min(1f, dt * 14f)
+            // na aterrissagem toca quase no tempo original, para o corpo absorver e se recompor
+            val rate = if (fr >= m.land) (if (m === FX_TALL) 1.2f else 1.3f) else if (m === FX_TALL) 1.45f else M.clamp(5.8f / max(v, 0.1f), 1.35f, if (m.clip.contains("SitSpin")) 2.05f else 1.75f)
+            f.speed += (rate - f.speed) * min(1f, dt * 9f)
         }
         // na cerca alta o corpo encosta na grade enquanto sobe
         if (m === FX_TALL) f.z += fxDir * 0.18f * M.smooth(M.clamp((fr - 9f) / 6f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 29f) / 8f, 0f, 1f)))
-        if (f.done || fr >= tr.n - 1.5f || (moving && fr >= m.out)) {
-            val sp = if (!moving) 0f else if (m === FX_TALL) 3.5f else if (stickMag() >= 0.93f) 5.8f else 4.2f
-            svx = 0f; svz = fxDir * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, f.y)
-            fx = null; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.25f
-            if (moving) resumeRun(m.rightFoot, if (m === FX_TALL) 0.3f else 0.26f)
-        }
+        if (f.done || fr >= tr.n - 1.5f || (moving && fr >= m.out)) fxEnd(moving)
+    }
+
+    private fun fxEnd(moving: Boolean) {
+        val f = P.f; val m = fx ?: return
+        val sp = if (!moving) 0f else if (m === FX_TALL) 3.6f else M.clamp(fxV, 4.2f, 5.6f)
+        svx = 0f; svz = fxDir * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, f.y)
+        fx = null; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.25f
+        if (moving) resumeRun(m.sprintFrame, 0.4f)
+    }
+
+    /** na recuperação (já de pé no chão) um novo comando pode cortar o final */
+    private fun recovering(): Boolean {
+        val m = fx
+        if (P.st == St.TRAV && m != null) return P.f.time * 30f >= m.land + 3
+        return P.st == St.SLIDE && slPk && slPhase == 2 && P.f.time * 30f >= 8f
+    }
+    private fun cutRecovery() {
+        if (P.st == St.SLIDE) slideEnd(true) else fxEnd(true)
     }
 
     // ---------- deslize ----------
@@ -1226,15 +1251,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             // o deslize ganha velocidade na descida e vai perdendo devagar
             0 -> { step = slV * dt; if (f.time * 30f >= 19f) { slPhase = 1; slT = t; playGs(SL_LOOP, 0.12f, loop = true) } }
             1 -> {
-                val under = lowAhead(1.0f, 3.4f)
+                val under = lowAhead(1.0f, 4.4f)
                 slV = max(if (under) 5.4f else 4.2f, slV - dt * 1.5f)
                 step = slV * dt
                 val keep = input.held[Btn.AGACHAR.ordinal] && slV > 4.4f
-                if (t - slT > 0.12f && !keep && !under) { slPhase = 2; slT = t; playGs(SL_OUT, 0.1f, speed = 1.5f) }
+                if (t - slT > 0.12f && !keep && !under) { slPhase = 2; slT = t; P.f.liveNext = true; playGs(SL_OUT, 0.2f, speed = 0.95f) }
             }
             else -> {
                 // levantando: correndo mantém o embalo; parado, vai freando até ficar em pé
-                slV = if (stickMag() > 0.3f) max(5.8f, slV - dt * 2f) else max(0f, slV - dt * 11f)
+                // apoia e sobe com calma, depois os passos ganham ritmo
+                f.speed += ((if (f.time * 30f < 10f) 0.95f else 1.3f) - f.speed) * min(1f, dt * 8f)
+                slV = if (stickMag() > 0.3f) (if (slV > 5.1f) max(5.1f, slV - dt * 3f) else min(5.1f, slV + dt * 3f)) else max(0f, slV - dt * 11f)
                 step = slV * dt
             }
         }
@@ -1246,14 +1273,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.y = g
         if (slPhase == 2) {
             val run = stickMag() > 0.3f
-            // ainda meio abaixado já emenda na passada: levanta correndo
-            if (f.done || (run && f.time * 30f >= 8.5f)) {
-                slPk = false; P.spd = if (!run) 0f else if (stickMag() >= 0.93f) 5.8f else 4.2f
-                svx = sin(slideYaw) * P.spd; svz = cos(slideYaw) * P.spd
-                P.st = St.LOCO; P.stT = t; mmT = 0f; hold = if (run) 0f else 0.2f; idleFor = 0f
-                if (run) resumeRun(true, 0.32f)
-            }
+            // levanta a animação inteira (apoia, sobe, primeiros passos) e só então emenda no ciclo
+            if (f.done || (run && f.time * 30f >= 21f)) slideEnd(run)
         }
+    }
+
+    private fun slideEnd(run: Boolean) {
+        slPk = false; P.spd = if (!run) 0f else M.clamp(slV, 4.2f, 5.6f)
+        svx = sin(slideYaw) * P.spd; svz = cos(slideYaw) * P.spd
+        P.st = St.LOCO; P.stT = t; mmT = 0f; hold = if (run) 0f else 0.2f; idleFor = 0f
+        if (run) resumeRun(15f, 0.4f)
     }
 
     // ---------- barra de balanço ----------
@@ -2393,7 +2422,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun actorTick(a: Actor, dt: Float) {
         a.f.x += a.f.vx * dt; a.f.z += a.f.vz * dt; val k = exp(-dt * 6f); a.f.vx *= k; a.f.vz *= k
         if (a.st != St.PAIR && a.st != St.TRAV && a.st != St.SWING && a.st != St.HANG && a.st != St.WALLRUN) {
-            val wall = Arena.push(a.f.x, a.f.y, a.f.z, pushed, if (a.isPlayer && a.st == St.SLIDE && slPk) SL_TALL else 1.5f)
+            val wall = Arena.push(a.f.x, a.f.y, a.f.z, pushed, if (a.isPlayer && a.st == St.SLIDE && slPk && !(slPhase == 2 && a.f.time * 30f >= 9f)) SL_TALL else 1.5f)
             // inimigo barrado por uma caixa: contorna pela ponta mais próxima (quina deste lado, depois a do outro)
             if (!a.isPlayer && a.st == St.LOCO) {
                 if (wall != null && t >= a.detourUntil) {
