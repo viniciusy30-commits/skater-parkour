@@ -277,7 +277,9 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     /** mãos travadas num ponto do mundo (barra, quina): o corpo inteiro é que se ajeita em volta delas */
     var anchorW = 0f; var anchorY = 0f; var anchorZ = 0f
-    var anchorFoot = 0f   // 0 prende pelas mãos; 1 prende pelos pés (agachado em cima da barra)
+    var anchorFoot = 0f
+    /** em pé/agachado sobre uma barra: cada pé apoiado no topo dela (perchY/perchZ) e as mãos abertas para fora das pernas (gripSpread) */
+    var perchW = 0f; var perchY = 0f; var perchZ = 0f; var gripSpread = 0f   // 0 prende pelas mãos; 1 prende pelos pés (agachado em cima da barra)
     var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
     var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
     var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
@@ -355,7 +357,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 }
                 palm(side, pn)
                 val pz = -s * pn[0] + c * pn[2]; val l = sqrt(pn[1] * pn[1] + pz * pz).coerceAtLeast(0.2f)
-                val dx = s * grip[2] + c * grip[0]; val dz = gripZ - pz / l * GRIP_R - z
+                val sp = if (side == "Left") gripSpread else -gripSpread
+                val dx = s * grip[2] + c * grip[0] + c * sp; val dz = gripZ - pz / l * GRIP_R - z - s * sp
                 o[0] = c * dx - s * dz; o[1] = gripY - pn[1] / l * GRIP_R - y; o[2] = s * dx + c * dz
             }
             // braço esticado que não alcança: o corpo inteiro chega mais perto da barra
@@ -383,6 +386,14 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val w = 1f - M.smooth(M.clamp(out / 0.2f, 0f, 1f))
             val low = clearY - y - grip[1]
             if (w > 0f && low > 0f) skel.reach(md.node(one + "Arm"), md.node(one + "ForeArm"), md.node(one + "HandMiddle1"), grip[0], grip[1] + low, grip[2], w)
+        }
+        if (perchW > 0f) {
+            val c = cos(yaw); val s = sin(yaw)
+            for (side in SIDES) {
+                skel.local(md.node(side + "ToeBase"), p0)
+                val dx = c * p0[0] + s * p0[2]; val dz = perchZ - z
+                skel.reach(md.node(side + "UpLeg"), md.node(side + "Leg"), md.node(side + "ToeBase"), c * dx - s * dz, perchY - y, s * dx + c * dz, perchW)
+            }
         }
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
