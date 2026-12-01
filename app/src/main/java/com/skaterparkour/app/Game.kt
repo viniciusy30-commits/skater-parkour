@@ -116,7 +116,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
-        viewer = false; mode = 3; Arena.boxes = course.boxes
+        viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps
         startWave(true)
         enemies.forEach { it.active = false; it.alive = false }
         goSpot(at)
@@ -145,10 +145,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** reinicia a partida a partir da onda 1 */
     fun reset() { if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
-    fun startFight() { viewer = false; Arena.boxes = Arena.fight; mode = 0; wave = 1; startWave(true) }
+    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); mode = 0; wave = 1; startWave(true) }
 
     fun startTraining(attacks: Boolean) {
-        viewer = false; Arena.boxes = Arena.fight; mode = if (attacks) 2 else 1
+        viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); mode = if (attacks) 2 else 1
         startWave(true)
         enemies.forEachIndexed { i, e ->
             e.active = i == 0
@@ -428,7 +428,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
             Btn.PULAR -> if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.AGACHAR -> if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -1090,6 +1090,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun travTick(moving: Boolean, dt: Float) {
         if (fx != null) { fxTick(moving, dt); return }
         if (pl.isNotEmpty()) { plTick(moving); return }
+        if (glOn) { glideTick(moving, dt); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
         if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
@@ -1409,6 +1410,144 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val wasUp = up; pl = ""
             if (moving && stickMag() > 0.93f) resumeRun(if (wasUp) 3f else 6f, 0.42f)
         }
+    }
+
+    // ---------- deslize em pé: piso liso e rampa de 45° ----------
+    /** no clipe: onde começa a descida e quanto a saída ainda anda na rampa */
+    private val GL_EDGE = 1.23f; private val GL_TAIL = 3.17f; private val GL_DROP = 3.21f
+    private var glOn = false; private var glRamp: Ramp? = null; private var glSit = false; private var glPhase = 0; private var glA = 0f
+    private var glPrev = 0f; private var glX = 0f; private var glDir = 1f; private var glZ = 0f; private var glEnd = 0f
+    private var glT = 0f; private var glDY = 0f; private var glDA = 0f; private var glOYaw = 0f; private var glSitWant = 0f
+    private fun glClip(ph: Int) = "T_Slide_" + (if (glRamp == null) "Floor_Standing_" else if (glSit) "45Degree_Slope_Sitting_" else "45Degree_Slope_") + (if (ph == 0) "Start" else if (ph == 1) "Loop" else "End")
+
+    /** rampa logo à frente (para o AGACHAR escolher descer sentado em vez do deslize rasteiro) */
+    private fun rampNear(): Boolean = Arena.ramps.any { P.f.x > it.x0 && P.f.x < it.x1 && abs(P.f.y - it.top) < 0.1f && it.z0 - P.f.z in -0.05f..3.2f && cos(P.f.yaw) > 0.5f }
+
+    private fun tryGlide(moving: Boolean, moveYaw: Float): Boolean {
+        val f = P.f
+        if (mode != 3 || !ledgeTracks.containsKey("T_Slide_45Degree_Slope_Start")) return false
+        val sit = input.held[Btn.AGACHAR.ordinal] || glSitWant > t
+        val fwd = if (moving) cos(moveYaw) else cos(f.yaw)
+        for (r in Arena.ramps) {
+            if (f.x < r.x0 + 0.1f || f.x > r.x1 - 0.1f) continue
+            val x = M.clamp(f.x, r.x0 + 0.45f, r.x1 - 0.45f)
+            val d = r.z0 - f.z
+            // chegando por cima, de frente para a descida
+            if (abs(f.y - r.top) < 0.1f && d > -0.12f && d < 1.1f && moving && fwd > 0.5f && P.spd > 0.6f) {
+                glRamp = r; glSit = sit
+                val tr = ledgeTracks[glClip(0)] ?: return false
+                var from = 0
+                while (from < 8 && tr.data[from * 4 + 2] < GL_EDGE - d) from++
+                startGlide(x, 0, from, (tr.data[from * 4 + 2] - GL_EDGE), -d, 1f)
+                return true
+            }
+            // já em cima da rampa (caiu ou andou para ela): entra direto no deslize
+            val a = f.z - r.z0
+            if (a > 0.05f && a < r.top - 0.7f && abs(f.y - r.surface(f.z)) < 0.2f) {
+                glRamp = r; glSit = sit
+                val tail = r.top - GL_TAIL
+                if (a < tail) startGlide(x, 1, 0, a, a, 1f)
+                else {
+                    val tr = ledgeTracks[glClip(2)] ?: return false
+                    var from = 0
+                    while (from < 22 && tr.data[from * 4 + 2] < a - tail) from++
+                    startGlide(x, 2, from, tail + tr.data[from * 4 + 2], a, 1f)
+                }
+                return true
+            }
+        }
+        if (moving && P.spd >= 3.8f && f.y < 0.05f) for (k in course.slicks) {
+            if (f.x < k.x0 + 0.2f || f.x > k.x1 - 0.2f || abs(cos(moveYaw)) < 0.85f || cos(f.yaw) * cos(moveYaw) < 0f) continue
+            val dir = if (cos(moveYaw) > 0f) 1f else -1f
+            val inZ = (f.z - (if (dir > 0f) k.z0 else k.z1)) * dir
+            val left = ((if (dir > 0f) k.z1 else k.z0) - f.z) * dir
+            if (inZ < 0f || left < 4.5f) continue
+            glRamp = null; glSit = false
+            glDir = dir; glZ = f.z; glEnd = left
+            startGlide(M.clamp(f.x, k.x0 + 0.45f, k.x1 - 0.45f), 0, 3, 0f, 0f, dir)
+            return true
+        }
+        return false
+    }
+
+    /** [along] = posição na pista que a captura pede; [real] = onde o corpo está (a diferença some em um instante) */
+    private fun startGlide(x: Float, ph: Int, from: Int, along: Float, real: Float, dir: Float) {
+        val f = P.f
+        glOn = true; glX = x - f.x; glDir = dir; glPhase = ph; glA = along; glT = t; glDA = real - along; glSitWant = 0f
+        glOYaw = M.angDiff(f.yaw, if (dir > 0f) 0f else PI.toFloat())
+        val tr = ledgeTracks[glClip(ph)]!!
+        glPrev = tr.data[from * 4 + 2]
+        glDY = f.y - glY(tr.data[from * 4 + 1], tr.data[from * 4 + 2], ph, from.toFloat())
+        glX0 = x
+        P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
+        f.liveNext = true
+        playGs(glClip(ph), 0.22f, loop = ph == 1, speed = 1.1f, at = from / 30f)
+        audio.whoosh()
+    }
+    private var glX0 = 0f
+
+    /** altura do personagem para o quadro atual (as capturas encostam na superfície exatamente nesta altura) */
+    private fun glY(ry: Float, rz: Float, ph: Int, fr: Float): Float {
+        val r = glRamp ?: return 0f
+        val seat = if (glSit) 1f else 0f
+        return when (ph) {
+            0 -> r.top + ry + 0.12f * seat * M.smooth(M.clamp((fr - 9f) / 5f, 0f, 1f))
+            1 -> r.top - glA + ry + rz + 0.12f + 0.12f * seat
+            else -> GL_DROP + ry + 0.12f * seat * (1f - M.smooth(M.clamp(fr / 6f, 0f, 1f)))
+        }
+    }
+
+    private fun glideTick(moving: Boolean, dt: Float) {
+        val f = P.f; val tr = ledgeTracks[glClip(glPhase)]
+        if (tr == null || f.name != glClip(glPhase)) { glOn = false; P.st = St.LOCO; return }
+        // apertou AGACHAR ainda no começo: desce sentado
+        if (glPhase == 0 && glRamp != null && !glSit && (input.held[Btn.AGACHAR.ordinal] || glSitWant > t) && f.time * 30f < 9f) {
+            glSit = true; glSitWant = 0f
+            playGs(glClip(0), 0.1f, speed = 1.1f, at = f.time)
+            return
+        }
+        // a trilha do ciclo não repete sozinha: dá a volta aqui junto com a pose
+        tr.at(if (glPhase == 1) f.time % ((tr.n - 1) / 30f) else f.time, trk)
+        val fr = f.time * 30f
+        var dz = trk[2] - glPrev
+        if (glPhase == 1 && dz < -0.5f) dz += tr.data[(tr.n - 1) * 4 + 2] - tr.data[2]   // o ciclo recomeçou
+        glPrev = trk[2]
+        glA += dz
+        val blend = 1f - M.smooth(M.clamp((t - glT) / 0.3f, 0f, 1f))
+        val along = glA + glDA * blend
+        val r = glRamp
+        f.x = glX0 - glX * blend + glDir * trk[0] * 0.3f
+        f.z = if (r != null) r.z0 + along else glZ + glDir * along
+        f.y = (if (glPhase == 1 && r != null) r.top - along + trk[1] + trk[2] + 0.12f + (if (glSit) 0.12f else 0f) else glY(trk[1], trk[2], glPhase, fr)) + glDY * blend
+        if (r != null && f.z > r.end) f.y = max(f.y, 0f)
+        // na entrada o pé passa rente à quina enquanto a corrida vira deslize: um leve respiro evita afundar
+        if (glPhase == 0 && r != null) f.y += 0.065f * sin(PI.toFloat() * M.clamp((t - glT) / 0.28f, 0f, 1f))
+        f.yaw = (if (glDir > 0f) 0f else PI.toFloat()) + glOYaw * blend
+        when (glPhase) {
+            0 -> if (f.done || fr >= tr.n - 1.5f) glNext(1)
+            1 -> if (if (r != null) glA >= r.top - GL_TAIL else glEnd - glA <= 2.6f) glNext(2)
+            else -> {
+                val out = if (r != null) 31f else 15f
+                if (f.done || fr >= (if (r != null) 46f else 40f) || (moving && fr >= out)) {
+                    val sp = if (!moving) 0f else 3.8f
+                    svx = 0f; svz = glDir * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, f.y + 0.2f)
+                    glOn = false; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.5f
+                    if (moving) resumeRun(6f, 0.45f)
+                }
+            }
+        }
+    }
+    private fun glNext(ph: Int) {
+        val f = P.f; val r = glRamp
+        val before = f.y
+        glPhase = ph; glT = t
+        // a saída da rampa é amarrada ao pé dela; a pequena diferença some em um instante
+        if (ph == 2 && r != null) { glDA = glA - (r.top - GL_TAIL); glA = r.top - GL_TAIL } else glDA = 0f
+        glX = 0f; glOYaw = 0f
+        val tr = ledgeTracks[glClip(ph)]!!
+        glPrev = tr.data[2]
+        glDY = before - (if (ph == 1) (if (r != null) r.top - glA + 0.12f + (if (glSit) 0.12f else 0f) else 0f) else glY(tr.data[1], tr.data[2], ph, 0f))
+        playGs(glClip(ph), 0.15f, loop = ph == 1, speed = 1.1f)
     }
 
     // ---------- deslize ----------
@@ -2310,7 +2449,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2344,6 +2483,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.HANG) { hangTick(dt, moving, moveYaw); return }
         if (a.st == St.SLIDE) { slideTick(dt); svx = sin(slideYaw) * a.spd; svz = cos(slideYaw) * a.spd; return }
         if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); svx = sin(f.yaw) * a.spd; svz = cos(f.yaw) * a.spd; idleFor = 0f; return }
+        if (tryGlide(moving, moveYaw)) return
         val g = Arena.ground(f.x, f.z, f.y)
         if (f.y > g + 0.25f) { startFall(); return }
         f.y = g
@@ -2876,6 +3016,37 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             pz > b.z0 - 0.15f && pz < b.z1 + 0.15f && py > b.y0 + b.lift - 0.12f && py < b.h + b.lift + 0.15f
         }
     }
+    private var rampUp = 0f
+    /** menor inclinação a partir de [pitch] em que a câmera fica por cima das rampas */
+    private fun overRamp(pitch: Float, yaw: Float): Float {
+        var p = pitch
+        while (p < 1.33f) {
+            var ok = true; var d = 0.6f
+            while (d <= camDist && ok) {
+                val x = piv[0] + sin(yaw) * cos(p) * d; val y = piv[1] + sin(p) * d; val z = piv[2] + cos(yaw) * cos(p) * d
+                if (Arena.ramps.any { x > it.x0 - 0.2f && x < it.x1 + 0.2f && z > it.z0 && z < it.end && y < it.surface(z) + 0.35f }) ok = false
+                d += 0.2f
+            }
+            // chegando, descendo ou ao pé da rampa: o topo não pode esconder as pernas (e a câmera sobe aos poucos)
+            if (ok) for (r in Arena.ramps) {
+                val f = P.f
+                if (f.x < r.x0 || f.x > r.x1 || f.z < r.z0 - 3.5f || f.z > r.end + 2.5f || (!glOn && f.y > r.top - 0.1f && (f.y > r.top + 0.5f || cos(f.yaw) < 0.5f))) continue
+                val tx = piv[0] + sin(yaw) * cos(p) * camDist; val ty = piv[1] + sin(p) * camDist; val tz = piv[2] + cos(yaw) * cos(p) * camDist
+                // mira nos pés, um pouco à frente do corpo
+                val fz = max(f.z, r.z0) + 0.4f
+                val fy = min(f.y + 0.3f, (if (fz < r.end) r.surface(fz) else 0f) + 0.12f)
+                var k = 0.06f
+                while (k < 1f && ok) {
+                    val x = f.x + (tx - f.x) * k; val y = fy + (ty - fy) * k; val z = fz + (tz - fz) * k
+                    if (x > r.x0 && x < r.x1 && z < r.end && z > r.z0 - 6f && y < min(r.top, r.surface(max(z, r.z0))) + 0.08f) ok = false
+                    k += 0.03f
+                }
+            }
+            if (ok) break
+            p += 0.04f
+        }
+        return p
+    }
     private fun camera(dt: Float) {
         if (input.camDX != 0f || input.camDY != 0f) lastDrag = t
         camYaw -= input.camDX * 0.0065f; input.camDX = 0f
@@ -2959,6 +3130,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 overPitch(pitch, yw, piv[0] + camVX * 0.4f, low, piv[2] + camVZ * 0.4f, 0.9f, barJump), land) - pitch)
             seeUp += (need - seeUp) * (if (snap) 1f else min(1f, dt * (if (need > seeUp) 10f else 2.6f)))
             pitch = min(1.35f, pitch + seeUp)
+            val rampNeed = overRamp(pitch, yw) - pitch
+            rampUp += (rampNeed - rampUp) * (if (snap) 1f else min(1f, dt * (if (rampNeed > rampUp) 3.8f else 2.2f)))
+            pitch = min(1.35f, pitch + rampUp)
             val free = max(clearAt(pitch, yw), 1.2f)   // nunca entra no personagem
             clearD = if (snap || free < clearD) free else clearD + (free - clearD) * min(1f, dt * 3f)
         } else clearD = camDist

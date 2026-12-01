@@ -8,6 +8,9 @@ class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z
 /** Barra de balanço, atravessada no eixo X. */
 class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.75f } }
 
+/** Faixa de piso liso, no sentido do eixo Z: correndo nela se desliza em pé. */
+class Slick(val x0: Float, val x1: Float, val z0: Float, val z1: Float)
+
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
 class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
 
@@ -35,10 +38,13 @@ class Course {
     val bars = ArrayList<Bar>()
     val walls = ArrayList<ClimbWall>()
     val fences = ArrayList<Fence>()
+    val ramps = ArrayList<Ramp>()
+    val slicks = ArrayList<Slick>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
     private val STEP = 1.65f
+    private val RAMP_TOP = Arena.HIGH * 3f
 
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
@@ -72,6 +78,15 @@ class Course {
     private val BAR_TOP = 1.45f
     /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
     private val DECK_TOP = Arena.HIGH
+    private fun slick(x: Float, z0: Float, z1: Float, half: Float = 1.5f) {
+        slicks.add(Slick(x - half, x + half, z0, z1))
+        boxes.add(Box(x - half, x + half, z0, z1, 0.012f, style = 7, auto = false, solid = false))
+    }
+    private fun ramp(x: Float, z: Float, top: Float, half: Float = 2f) {
+        ramps.add(Ramp(x - half, x + half, z, top))
+        // desenho: uma laje girada 45 graus em volta da quina de cima
+        boxes.add(Box(x - half, x + half, z, z + top * 1.41421f, top, top - 0.18f, 3, auto = false, solid = false).also { it.angle = (PI / 4).toFloat(); it.pivY = top; it.pivZ = z })
+    }
     private fun climbWall(x: Float, z: Float) {
         walls.add(ClimbWall(x, z))
         boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
@@ -165,6 +180,12 @@ class Course {
         spot("PLATAFORMAS", "suba, ande até o vão e PULAR: passo largo  •  correndo ou parado no muro alto: PULAR sobe", 70f, 6f)
         block(70f, 11f, 4f, 3f, L); block(70f, 14.9f, 4f, 4f, L); block(70f, 19.8f, 4f, 4f, L)
         block(70f, 33f, 5f, 4f, STEP); block(70f, 37f, 5f, 5f, STEP * 2)
+
+        // deslizes: em pé no piso liso e numa rampa de 45°
+        spot("DESLIZE EM PÉ", "corra pela faixa lisa: ele desliza em pé", 84f, 4f)
+        slick(84f, 14f, 30f)
+        spot("RAMPA 45°", "corra ou ande até a rampa para descer deslizando  •  segurando AGACHAR desce sentado", 98f, 8.5f, RAMP_TOP)
+        block(98f, 6f, 5f, 8f, RAMP_TOP); ramp(98f, 14f, RAMP_TOP, 2.5f)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)

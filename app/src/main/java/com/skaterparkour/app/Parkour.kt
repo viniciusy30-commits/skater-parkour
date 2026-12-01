@@ -15,6 +15,12 @@ class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Flo
     var deck = false
 }
 
+/** Rampa de 45° que desce para +Z: começa em [z0] na altura [top] e chega ao chão [top] metros adiante. */
+class Ramp(val x0: Float, val x1: Float, val z0: Float, val top: Float) {
+    val end get() = z0 + top
+    fun surface(z: Float) = top - M.clamp(z - z0, 0f, top)
+}
+
 /** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */
 class Ledge(val box: Box, val ex: Float, val ez: Float, val nx: Float, val nz: Float, val dist: Float, val depth: Float)
 
@@ -39,10 +45,13 @@ object Arena {
     /** obstáculos em uso (arena de luta ou pista de parkour) */
     @Volatile var boxes: List<Box> = fight
 
+    @Volatile var ramps: List<Ramp> = emptyList()
+
     /** altura do chão sob (x, z), considerando só o que está até um pouco acima dos pés */
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = 0f
         for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
+        for (r in ramps) if (x >= r.x0 && x <= r.x1 && z > r.z0 && z < r.end && r.surface(z) <= y + 0.3f) g = max(g, r.surface(z))
         return g
     }
 
@@ -56,6 +65,13 @@ object Arena {
             val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
             val m = min(min(l, rr), min(d, u)); hit = b
             if (m == l) px = b.x0 - r else if (m == rr) px = b.x1 + r else if (m == d) pz = b.z0 - r else pz = b.z1 + r
+        }
+        // debaixo da rampa não se entra: só se anda nela vindo de cima
+        for (r in ramps) {
+            if (px <= r.x0 - 0.28f || px >= r.x1 + 0.28f || pz <= r.z0 || pz >= r.end || y >= r.surface(pz) - 0.06f) continue
+            val l = px - (r.x0 - 0.28f); val rr = r.x1 + 0.28f - px; val u = r.end - pz
+            val m = min(u, min(l, rr))
+            if (m == u) pz = r.end else if (m == l) px = r.x0 - 0.28f else px = r.x1 + 0.28f
         }
         out[0] = px; out[1] = pz
         return hit
