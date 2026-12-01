@@ -177,8 +177,8 @@ class Course {
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
 
         // plataformas: vãos curtos (passo largo) e degraus de 1,65 m
-        spot("PLATAFORMAS", "suba, ande até o vão e PULAR: passo largo  •  correndo ou parado no muro alto: PULAR sobe", 70f, 6f)
-        block(70f, 11f, 4f, 3f, L); block(70f, 14.9f, 4f, 4f, L); block(70f, 19.8f, 4f, 4f, L)
+        spot("PLATAFORMAS", "1º vão (curto): PULAR = passada larga  •  2º vão (grande): PULAR = salto  •  no muro alto: PULAR sobe", 70f, 6f)
+        block(70f, 11f, 4f, 3f, L); block(70f, 14.9f, 4f, 4f, L); block(70f, 20.9f, 4f, 4f, L)
         block(70f, 33f, 5f, 4f, STEP); block(70f, 37f, 5f, 5f, STEP * 2)
 
         // deslizes: em pé no piso liso e numa rampa de 45°
