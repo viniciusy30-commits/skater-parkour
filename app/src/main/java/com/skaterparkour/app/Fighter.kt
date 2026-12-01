@@ -197,11 +197,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var gripOne: String? = null
     /** beirada em qualquer face: plano da quina dado pela normal (gripNX, gripNZ) e [gripE]; vale no lugar de [gripZ] */
     var gripFace = false; var gripNX = 0f; var gripNZ = 1f; var gripE = 0f
-    /** dobrando a quina: a mão segue a captura, empurrada [GRIP_PUSH] para a frente (peso 0..1) */
-    var gripTurn = 0f; private val GRIP_PUSH = 0.25f
-    /** quina para fora: as duas bordas (normal x, normal z, plano); [lip] liga o ajuste que impede o braço de cortar a quina */
-    var lip = false; val lipA = FloatArray(3); val lipB = FloatArray(3)
-    private val sho = FloatArray(3)
+    /** mãos apoiadas em pontos fixos do mundo (esquerda x,y,z; direita x,y,z), com peso [handW]: usado nas quinas */
+    var handW = 0f; val handAt = FloatArray(6)
     /** obstáculo que a mão de [gripOne] não atravessa: altura do topo e faixa em Z (clearZ1 <= clearZ0 = desligado) */
     var clearY = 0f; var clearZ0 = 0f; var clearZ1 = 0f
     /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
@@ -344,19 +341,10 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                         ez = wz + gripNZ * d; ex += gripNX * d
                     }
                     o[0] = c * ex - s * ez; o[1] = gripY - y + up; o[2] = s * ex + c * ez
-                    if (gripFace && gripTurn > 0f) {
-                        o[0] += (grip[0] - o[0]) * gripTurn; o[2] += (grip[2] + GRIP_PUSH - o[2]) * gripTurn
-                    }
-                    if (gripFace && lip) {
-                        // a mão fica na borda do lado em que o ombro está, para o braço não passar por dentro da quina
-                        skel.local(md.node(side + "Arm"), sho)
-                        var wx = x + c * o[0] + s * o[2]; var wz = z - s * o[0] + c * o[2]
-                        val sx = x + c * sho[0] + s * sho[2]; val sz = z - s * sho[0] + c * sho[2]
-                        val outA = max(0f, lipA[2] - (sx * lipA[0] + sz * lipA[1])); val outB = max(0f, lipB[2] - (sx * lipB[0] + sz * lipB[1]))
-                        val k = if (outA + outB > 1e-4f) M.smooth(outA / (outA + outB)) else 0.5f
-                        val inA = max(0f, wx * lipA[0] + wz * lipA[1] - lipA[2]) * k; val inB = max(0f, wx * lipB[0] + wz * lipB[1] - lipB[2]) * (1f - k)
-                        wx -= lipA[0] * inA + lipB[0] * inB; wz -= lipA[1] * inA + lipB[1] * inB
-                        o[0] = c * (wx - x) - s * (wz - z); o[2] = s * (wx - x) + c * (wz - z)
+                    if (gripFace && handW > 0f) {
+                        val k = if (side == "Left") 0 else 3
+                        val wx = handAt[k] - x; val wz = handAt[k + 2] - z
+                        o[0] += (c * wx - s * wz - o[0]) * handW; o[1] += (handAt[k + 1] - y - o[1]) * handW; o[2] += (s * wx + c * wz - o[2]) * handW
                     }
                     return
                 }
