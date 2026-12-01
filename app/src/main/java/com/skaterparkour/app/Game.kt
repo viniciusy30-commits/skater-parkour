@@ -1549,6 +1549,25 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** paredão alto demais para subir direto: só com corrida dá para pisar na parede, ganhar impulso e agarrar */
     private val STEP = "GS_Traversal_Climb_Start_2_5_run_F_Lfoot"
     private val STEP_PLANT = 24f; private val STEP_CATCH = 31f; private val STEP_HANDS = 2.37f; private val STEP_SPD = 3.2f
+    /** arco do quadril do pé na parede até assentar pendurado: uma curva só, sem trancos */
+    private var arcT = -1f; private var arcY = 0f; private var arcZ = 0f; private var arcVY = 0f; private var arcVZ = 0f
+    private var hipY = 0f; private var hipZ = 0f; private var hipT = 0f
+    /** onde o quadril fica, em relação ao root, na animação de pendurado */
+    private val HIP_UP = 1.28f; private val HIP_IN = 0.05f; private val ARC_END = 1.1f
+    /** mola amortecida: parte de [p0] com velocidade [v0] e assenta em [end] */
+    private fun spring(p0: Float, v0: Float, end: Float, w: Float, z: Float, s: Float): Float {
+        val a = p0 - end; val wd = w * sqrt(1f - z * z)
+        return end + exp(-z * w * s) * (a * cos(wd * s) + (v0 + z * w * a) / wd * sin(wd * s))
+    }
+    private fun arcTick(l: Ledge) {
+        if (arcT < 0f) return
+        val f = P.f; val s = t - arcT
+        val endY = l.box.h - HANG_DOWN + HIP_UP; val endZ = l.ez - l.nz * (HANG_BACK - HIP_IN)
+        f.pinY = spring(arcY, arcVY, endY, 9f, 0.75f, s)
+        f.pinZ = spring(arcZ, arcVZ, endZ, 7.5f, 0.88f, s)
+        f.pinW = 1f - M.smooth(M.clamp((s - (ARC_END - 0.3f)) / 0.3f, 0f, 1f))
+        if (s >= ARC_END) { arcT = -1f; f.pinW = 0f }
+    }
     private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
     private fun tryHang(): Boolean {
         val f = P.f
@@ -1564,7 +1583,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val yaw = atan2(l.nx, l.nz); val fw = cos(yaw)
         var from = 0
         while (from < 17 && tr.data[from * 4 + 2] < info.edge - l.dist) from++
-        stepFoot = false; stepEdge = info.edge
+        stepFoot = false; stepEdge = info.edge; arcT = -1f; hipT = 0f; f.pinW = 0f
         stepE = l.box.h + 0.05f - STEP_HANDS - f.y
         mountX = hx; mountZ = l.ez - fw * info.edge; mountYaw = yaw; mountBaseY = f.y
         mountOff[0] = f.x - mountX; mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
@@ -1605,6 +1624,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         // só a primeira perna pisa na parede: a outra continua pendurada para baixo
         f.legSide = if (f.footSide == "Right") "Left" else "Right"; f.legClip = LEDGE_IDLE
         f.legW = M.smooth(M.clamp((fr - (STEP_PLANT - 5f)) / 6f, 0f, 1f))
+        // no empurrão da perna o quadril passa a seguir o arco até o ponto de pendurado, sem passar do alto e descer depois
+        if (arcT < 0f) {
+            f.bone("Hips", boneTmp)
+            if (fr >= STEP_PLANT + 1.5f && hipT > 0f && t > hipT) {
+                arcT = t; arcY = boneTmp[1]; arcZ = boneTmp[2]
+                arcVY = M.clamp((boneTmp[1] - hipY) / (t - hipT), 0f, 4.8f)
+                arcVZ = M.clamp((boneTmp[2] - hipZ) / (t - hipT), -1.5f, 1.5f)
+            }
+            hipY = boneTmp[1]; hipZ = boneTmp[2]; hipT = t
+        }
+        arcTick(l)
         return fr >= STEP_CATCH - 0.3f
     }
     private val boneTmp = FloatArray(3)
@@ -1663,21 +1693,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!mounted) {
             if (!stepTick(l)) return
             mounted = true; mountedAt = t; f.footW = 0f
-            mountOff[0] = f.x - hangX; mountOff[1] = f.z - z; mountOff[2] = f.y - y
-            f.play(LEDGE_IDLE, 0.38f, true)
+            mountOff[0] = f.x - hangX
+            f.play(LEDGE_IDLE, 0.55f, true)
             audio.whoosh()
         }
         f.legW = if (f.legW > 0f) max(0f, 1f - M.smooth(M.clamp((t - mountedAt - 0.3f) / 0.25f, 0f, 1f))) else 0f
         // depois de agarrar, o peso desce até os braços esticarem
         val rest = 1f - M.smooth(M.clamp((t - mountedAt) / 0.42f, 0f, 1f))
-        // os pés batem na parede e o quadril fica um pouco afastado enquanto o corpo assenta
-        val q = M.clamp((t - mountedAt) / 0.5f, 0f, 1f); val clear = 0.17f * sin(min(1f, q * 1.35f) * PI.toFloat())
-        f.yaw = yaw; f.z = z + mountOff[1] * rest - l.nz * clear; f.gripW = min(1f, f.gripW + dt * 8f)
-        if (hangUp && t - mountedAt > 0.25f) { climbHang(); return }
+        arcTick(l)
+        f.yaw = yaw; f.z = z; f.gripW = min(1f, f.gripW + dt * 8f)
+        if (hangUp && t - mountedAt > 0.25f && (arcT < 0f || t - arcT > 0.72f)) { climbHang(); return }
         if (f.name != LEDGE_IDLE && f.name != LEDGE_L && f.name != LEDGE_R) f.play(LEDGE_IDLE, 0.2f, true)
-        // o peso do corpo assenta quando as mãos pegam
-        val s = M.clamp((t - mountedAt) / 0.4f, 0f, 1f)
-        var up = -0.05f * sin(s * PI.toFloat()) + mountOff[2] * rest
+        var up = 0f
         val lo = l.box.x0 + 0.4f; val hi = l.box.x1 - 0.4f
         // lado: positivo = esquerda do personagem
         val side = if (moving) sin(moveYaw - yaw) else 0f
@@ -1702,7 +1729,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun climbHang() {
         val f = P.f; val l = hang ?: return
         if (!mounted) { hangUp = true; return }   // tocou antes de agarrar: sobe assim que pegar
-        f.legW = 0f
+        f.legW = 0f; f.pinW = 0f; arcT = -1f
         val n = firstOf("GS_Traversal_Climb_Start_2_5_stand_F_Lfoot", "GS_Traversal_Climb_Start_2_5_stand_F_Rfoot") ?: return
         val tr = db?.tracks?.get(n) ?: return
         var i = 0
@@ -1715,6 +1742,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun dropHang() {
         val f = P.f; val l = hang ?: return
+        f.pinW = 0f; arcT = -1f
         hang = null; svx = -l.nx * 0.9f; svz = -l.nz * 0.9f; P.spd = 0.9f
         airKind = "Stand"; airDir = "B"
         P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y
