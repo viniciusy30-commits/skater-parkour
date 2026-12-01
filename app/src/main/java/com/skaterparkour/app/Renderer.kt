@@ -201,7 +201,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
             glDisable(GL_BLEND); glDepthMask(true)
             if (g.mode == 3) {
-                if (wallMesh.isEmpty()) wallMesh = g.course.walls.map { val a = TechWall.build(it); vao(a, intArrayOf(3, 3, 3)) to a.size / TechWall.STRIDE }
+                if (wallMesh.isEmpty()) wallMesh = (g.course.walls.map { TechWall.build(it) } + g.course.panels.map { TechWall.build(it) })
+                    .map { vao(it, intArrayOf(3, 3, 3)) to it.size / TechWall.STRIDE }
                 glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
                 glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
                 for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }

@@ -62,6 +62,18 @@ object TechWall {
         return o.data.copyOf(o.n)
     }
 
+    fun build(w: ClimbPanel): FloatArray {
+        val b = w.x; val a = b - ClimbPanel.DEPTH; val h = ClimbWall.H; val len = w.z1 - w.z0
+        val o = Out()
+        val faces = listOf(
+            Face(b, w.z0, b, w.z1, 1f, 0f, climbB = len, grip = ClimbPanel.EDGE),   // escalável
+            Face(b, w.z1, a, w.z1, 0f, 1f), Face(a, w.z1, a, w.z0, -1f, 0f), Face(a, w.z0, b, w.z0, 0f, -1f))
+        for ((i, f) in faces.withIndex()) face(o, f, i * 101 + 911)
+        post(o, b, w.z0, h, PINK); post(o, b, w.z1, h, CYAN); post(o, a, w.z0, h, CYAN); post(o, a, w.z1, h, PINK)
+        deck(o, a, b, w.z0, w.z1, h, 11)
+        return o.data.copyOf(o.n)
+    }
+
     private fun hash(x: Int, y: Int, s: Int): Float {
         var h = x * 374761393 + y * 668265263 + s * 1442695041
         h = (h xor (h ushr 13)) * 1274126177

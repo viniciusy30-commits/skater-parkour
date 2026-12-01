@@ -48,10 +48,22 @@ class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: 
 class ClimbFace(val x: Float, val z: Float, val yaw: Float, val lo: Int, val hi: Int) {
     var left: ClimbFace? = null; var leftCol = 0; var leftIn = false
     var right: ClimbFace? = null; var rightCol = 0; var rightIn = false
+    /** outra parede do outro lado de um vão: olhando para ela, PULAR salta */
+    var leftGap: ClimbFace? = null; var leftGapCol = 0; var rightGap: ClimbFace? = null; var rightGapCol = 0
     /** eixo "esquerda" e eixo "frente" no mundo */
     val lx = kotlin.math.cos(yaw); val lz = -kotlin.math.sin(yaw)
     val fx = kotlin.math.sin(yaw); val fz = kotlin.math.cos(yaw)
 }
+/**
+ * Parede avulsa, só com uma face escalável (virada para +X, em [x]), de [z0] a [z1]; chega-se nela saltando
+ * de outra parede.
+ */
+class ClimbPanel(val x: Float, val z0: Float) {
+    companion object { const val COLS = 4; const val EDGE = 0.28f; const val DEPTH = 1.6f }
+    val z1 = z0 + COLS * ClimbWall.HC + 2 * EDGE
+    val face = ClimbFace(x, z0 + EDGE, (-kotlin.math.PI / 2).toFloat(), 0, COLS)
+}
+
 class ClimbWall(val x: Float, val z: Float) {
     companion object {
         const val Y0 = -0.08f; const val ROW = 0.66f; const val TOP_ROW = 5; const val HC = 0.505f
@@ -86,6 +98,7 @@ class Course {
     var spot = 0
     val bars = ArrayList<Bar>()
     val walls = ArrayList<ClimbWall>()
+    val panels = ArrayList<ClimbPanel>()
     val fences = ArrayList<Fence>()
     val ramps = ArrayList<Ramp>()
     val slicks = ArrayList<Slick>()
@@ -216,6 +229,18 @@ class Course {
         boxes.add(Box(a - 1.6f, a, z - 3.4f, z + 5f, ClimbWall.H, style = 9))
     }
 
+    /** parede avulsa em linha com a parede que avança de [w], depois de um vão: salta-se de uma para a outra */
+    private fun climbPanel(w: ClimbWall) {
+        val wing = w.wing; val jump = 5     // distância do salto, em meias passadas
+        // coluna da ponta da parede que avança e onde ela cai no mundo
+        val endZ = wing.z + wing.lz * wing.lo * ClimbWall.HC
+        val p = ClimbPanel(wing.x, endZ - jump * ClimbWall.HC - ClimbPanel.COLS * ClimbWall.HC - ClimbPanel.EDGE)
+        wing.rightGap = p.face; wing.rightGapCol = ClimbPanel.COLS
+        p.face.leftGap = wing; p.face.leftGapCol = wing.lo
+        panels.add(p)
+        boxes.add(Box(p.x - ClimbPanel.DEPTH, p.x, p.z0, p.z1, ClimbWall.H, style = 9))
+    }
+
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
 
     fun trackSpot(x: Float, z: Float) {
@@ -237,8 +262,9 @@ class Course {
         block(-52f, 14f, 9f, 5f, 3.0f)
 
         // escalada
-        spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
+        spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  na ponta, olhando para a outra parede, PULAR salta  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
         climbWall(-66f, 14f)
+        climbPanel(walls.last())
 
         // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
         spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado", -84f, 4f)
