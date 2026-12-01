@@ -2478,7 +2478,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Bm.LEAP -> {
                 val u = M.clamp((t - barT0) / barDur, 0f, 1f)
                 if (u > 0f) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f
-                if (f.name != BAR_FLY) { barSet(BAR_FLY, if (leapV < 0) 5.6f else 3f, if (leapV < 0) 0.24f else 0.17f); f.mix = null }
+                if (f.name != BAR_FLY) { barSet(BAR_FLY, if (leapV < 0) 5.6f else 3f, if (leapV < 0) 0.24f else if (leapV > 0) 0.25f else 0.17f); if (leapV <= 0) f.mix = null }
                 // encolhe, abre os braços à frente e estica para agarrar
                 barFr = if (leapV < 0) M.lerp(5.6f, FLY_CATCH, M.smooth(u)) else if (leapV > 0) (if (u < 0.45f) M.lerp(3f, 4.4f, M.smooth(u / 0.45f)) else M.lerp(4.4f, UP_CATCH, M.smooth((u - 0.45f) / 0.55f))) else if (u < 0.22f) M.lerp(3f, 3.8f, u / 0.22f) else if (u < 0.7f) M.lerp(3.8f, 6.4f, (u - 0.22f) / 0.48f) else M.lerp(6.4f, FLY_CATCH, (u - 0.7f) / 0.3f)
                 f.time = barFr / 30f
@@ -2674,12 +2674,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val foot = 0f
         f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y * foot; f.anchorZ = b.z; f.anchorW = if (mv == Mv.WIND) 0f else 1f; f.anchorFoot = foot
         f.perchLean = PERCH_LEAN; f.perchW = 0f; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD * foot
-        f.gripW = when (mv) { Mv.WIND -> 0f; else -> 1f }
+        f.gripOne = if (mv == Mv.WIND) "Left" else null
+        f.gripW = when (mv) { Mv.WIND -> 1f - ramp(8f, 12.9f); else -> 1f }
         val shim = mv == Mv.SHIM_L || mv == Mv.SHIM_R
         // movimentos se emendam: um comando novo corta o final do que está em andamento
         val done = when (mv) {
             Mv.DOWN -> mvT >= dur - 3f / 30f
-            Mv.WIND -> fr >= 10f
+            Mv.WIND -> fr >= 13f
             Mv.UP -> mvT >= dur || (pend != 0 && fr >= 41f)
             Mv.TURN -> mvT >= dur || (pend != 0 && fr >= 27f)
             else -> mvT >= dur || (fr >= 15f && (pend != 0 || barStick() != (if (mv == Mv.SHIM_L) 2 else 3)))
@@ -2688,7 +2689,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!done) return
         when (mv) {
             Mv.UP -> { barM = Bm.TOP; f.playInPlace(TOP_IDLE, null, 0.18f, true, 1f, 0f); runPending() }
-            Mv.WIND -> { val to = mvTo ?: b; leapBar(to, if (to.y > b.y + 1f) 1 else 0) }
+            Mv.WIND -> { f.gripOne = null; val to = mvTo ?: b; leapBar(to, if (to.y > b.y + 1f) 1 else 0) }
             else -> {
                 if (mv == Mv.TURN) { barDir = -barDir; f.yaw = if (barDir > 0f) 0f else PI.toFloat() }
                 f.x = barX
