@@ -2716,9 +2716,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun barPress() {
         if (barM == Bm.TOP) { jumpFromTop(); return }
         if (barM == Bm.HANG && !barLet) {
-            // empurrando para a frente: pega embalo e salta; sem isso, sobe na barra
-            if (barStick() == 1) { barLet = true; return }
-            if (startMove(Mv.UP)) return
+            // PULAR pendurado: pega embalo e salta (sem subir na barra)
+            barLet = true; return
         }
         if (barM == Bm.MOVE || barM == Bm.LEAP || ((barM == Bm.REACH || barM == Bm.SETTLE) && barStick() != 1)) { pend = 1; pendT = t; return }
         if (barM == Bm.FLY) { if (!bfFlip) bfWant = true; return }
