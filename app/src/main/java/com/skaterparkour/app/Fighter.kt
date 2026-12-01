@@ -193,6 +193,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var gripFlat = false; var gripIn = 1f; var gripRest = 0f
     /** só esta mão se apoia ("Left"/"Right"); null = as duas */
     var gripOne: String? = null
+    /** obstáculo que a mão de [gripOne] não atravessa: altura do topo e faixa em Z (clearZ1 <= clearZ0 = desligado) */
+    var clearY = 0f; var clearZ0 = 0f; var clearZ1 = 0f
     /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
     var mix: String? = null; var mixW = 0f
     /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
@@ -308,12 +310,23 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 skel.local(md.node(side + "Arm"), p0); skel.local(md.node(side + "ForeArm"), p1); skel.local(md.node(side + "HandMiddle1"), grip)
                 val len = dist(p0, p1) + dist(p1, grip) - 0.006f
                 val d = dist(p0, goal)
-                if (d > len) { val k = (1f - len / d) * 0.5f * gripW; mx += (goal[0] - p0[0]) * k; my += (goal[1] - p0[1]) * k; mz += (goal[2] - p0[2]) * k }
+                if (d > len) { val k = (1f - len / d) * (if (gripOne != null) 1f else 0.5f) * gripW; mx += (goal[0] - p0[0]) * k; my += (goal[1] - p0[1]) * k; mz += (goal[2] - p0[2]) * k }
             }
             if (gripFlat) mz = minOf(mz, 0f)   // na beirada o corpo nunca é puxado para dentro da parede
-            skel.shift(mx, my, mz)
+            if (gripOne == null) skel.shift(mx, my, mz) else skel.shift(0f, maxOf(my, -0.07f), 0f)   // com uma mão só o braço alcança: puxar o corpo enfiava as pernas na barra
             for (side in SIDES) if (gripOne == null || side == gripOne) { target(side, goal); skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), md.node(side + "HandMiddle1"), goal[0], goal[1], goal[2], gripW) }
             for (side in SIDES) if (gripOne == null || side == gripOne) curl(side, gripW)
+        }
+        val one = gripOne
+        if (one != null && clearZ1 > clearZ0) {
+            // soltando o apoio, a mão passa por cima do obstáculo em vez de varrer por dentro dele
+            val cs = cos(yaw); val sn = sin(yaw)
+            skel.local(md.node(one + "HandMiddle1"), grip)
+            val wz = z - sn * grip[0] + cs * grip[2]
+            val out = max(clearZ0 - wz, wz - clearZ1)
+            val w = 1f - M.smooth(M.clamp(out / 0.2f, 0f, 1f))
+            val low = clearY - y - grip[1]
+            if (w > 0f && low > 0f) skel.reach(md.node(one + "Arm"), md.node(one + "ForeArm"), md.node(one + "HandMiddle1"), grip[0], grip[1] + low, grip[2], w)
         }
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)

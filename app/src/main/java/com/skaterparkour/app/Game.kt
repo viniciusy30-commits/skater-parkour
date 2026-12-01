@@ -1221,9 +1221,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.04f; f.gripZ = fxZ + fxDir * (m.at - 0.01f)
         }
         if (m === FX_BAR) {
-            f.y += 0.6f * M.smooth(M.clamp((fr - 12f) / 8f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 29f) / 5f, 0f, 1f)))
+            // sobe um pouco mais na chegada (pernas livram a quina) e assenta para a mão apoiar
+            f.y += 0.18f * M.smooth(M.clamp((fr - 12f) / 6f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 29f) / 5f, 0f, 1f))) +
+                0.16f * M.smooth(M.clamp((fr - 13f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 19f) / 4f, 0f, 1f)))
             f.gripW = M.smooth(M.clamp((fr - 16f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 26f) / 3f, 0f, 1f)))
-            f.gripOne = "Left"; f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.08f; f.gripZ = fxZ + fxDir * (m.at + 0.02f)
+            f.clearY = fxY + fxH + 0.05f; f.clearZ0 = fxZ + fxDir * m.at - 0.3f; f.clearZ1 = fxZ + fxDir * m.at + 0.3f
+            f.gripOne = "Left"; f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.05f; f.gripZ = fxZ + fxDir * (m.at - 0.18f)
         }
         if (f.done || fr >= tr.n - 1.5f || (moving && fr >= m.out)) fxEnd(moving)
     }

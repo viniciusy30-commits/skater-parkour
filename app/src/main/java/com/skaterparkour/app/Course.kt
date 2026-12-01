@@ -67,7 +67,7 @@ class Course {
         for (i in first until boxes.size) boxes[i].see = true
     }
     private val SLIDE_GAP = 0.76f
-    private val BAR_TOP = 1.7f
+    private val BAR_TOP = 1.45f
     /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
     private val DECK_TOP = Arena.HIGH
     private fun climbWall(x: Float, z: Float) {
