@@ -25,6 +25,14 @@ class Pit(val x: Float, val z: Float, val half: Float, val top: Float, val parts
 /** Fileira de tocos ao longo do eixo Z, para saltar num pé só: [zs] são os meios, na altura [h]. */
 class Stilts(val x: Float, val zs: FloatArray, val h: Float)
 
+/** Escada de mão encostada numa parede virada para -Z: meio [x], face da parede [z] e altura do topo [h]. */
+class Ladder(val x: Float, val z: Float, val h: Float) {
+    companion object {
+        /** altura (acima do chão) do alto de um degrau e distância entre eles */
+        const val STEP = 0.1475f; const val FIRST = 0.43f - 2 * STEP
+    }
+}
+
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
 class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
 
@@ -57,6 +65,7 @@ class Course {
     val windows = ArrayList<Win>()
     val pits = ArrayList<Pit>()
     val stilts = ArrayList<Stilts>()
+    val ladders = ArrayList<Ladder>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
@@ -148,6 +157,20 @@ class Course {
         for (c in zs) boxes.add(Box(x - 0.18f, x + 0.18f, c - 0.21f, c + 0.15f, L, style = 4, auto = false).also { it.see = true })
         block(x, z0 - 4f, 4f, 4f, L); block(x, zs.last() + 0.95f, 4f, 4f, L)
         stilts.add(Stilts(x, zs, L))
+    }
+    /** escada de mão: as medidas são as da captura (o personagem fica a 0,50 da parede) */
+    private fun ladder(x: Float, z: Float, h: Float) {
+        fun part(x0: Float, x1: Float, z0: Float, z1: Float, y: Float, y0: Float) = boxes.add(Box(x0, x1, z0, z1, y, y0, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+        val a = z - 0.19f; val b = z - 0.135f
+        for (s in floatArrayOf(-1f, 1f)) {
+            val i = x + s * 0.235f; val o = x + s * 0.29f
+            part(min(i, o), max(i, o), a, b + 0.005f, h + 0.55f, 0f)
+            for (y in floatArrayOf(0.6f, h * 0.5f, h - 0.25f)) part(min(i, o), max(i, o), b, z, y, y - 0.05f)   // presilhas na parede
+        }
+        var y = Ladder.FIRST
+        while (y < h - 0.05f) { if (y > 0.05f) part(x - 0.24f, x + 0.24f, a, b, y, y - 0.035f); y += Ladder.STEP }
+        block(x, z, 4f, 7f, h)
+        ladders.add(Ladder(x, z, h))
     }
     private fun slick(x: Float, z0: Float, z1: Float, half: Float = 1.5f) {
         slicks.add(Slick(x - half, x + half, z0, z1))
@@ -272,6 +295,9 @@ class Course {
         pit(80f, 72f)
         spot("SALTOS NUMA PERNA", "PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir  •  para trás: vira  •  AGACHAR desce", 112f, 62f)
         stiltLine(112f, 71f, 5)
+
+        spot("ESCADA DE MÃO", "PULAR na escada: sobe  •  analógico para cima/baixo  •  AGACHAR escorrega  •  em cima, PULAR de frente para a beirada desce", 130f, 63f)
+        ladder(130f, 70f, 4.26f)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)

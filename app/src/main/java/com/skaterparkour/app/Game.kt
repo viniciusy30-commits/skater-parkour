@@ -427,8 +427,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
-            Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
+            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -813,6 +813,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3 && tryWall()) return
         if (mode == 3 && tryFence()) return
         if (tryWindow()) return
+        if (tryLadder()) return
         if (tryPit()) return
         if (tryStilts()) return
         if (tryPlatform()) return
@@ -1097,6 +1098,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (glOn) { glideTick(moving, dt); return }
         if (holeOn > 0) { pitTick(moving); return }
         if (skOn > 0) { stiltTick(); return }
+        if (ldOn > 0) { ladderTick(dt); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
         if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
@@ -1657,6 +1659,159 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         svx = sin(a) * 2.4f; svz = cos(a) * 2.4f; P.spd = 2.4f
         startFall()
         P.st = St.TRAV; skOn = 5     // até sair de cima do toco; depois é uma queda normal
+    }
+
+    // ---------- escada de mão ----------
+    private val LD = "T_Ladder_Climb_"; private val LDS = "T_Ladder_Slide_Down_"
+    /** altura do corpo parado no degrau de baixo, quanto sobe em cada passada completa e meia, e quanto as saídas medem */
+    private val LD_LOW = 0.38f; private val LD_CYCLE = 0.59f; private val LD_HALF_UP = 0.27f; private val LD_HALF_DOWN = 0.31f
+    private val LD_TOP = 1.52f; private val LD_IN = 1.81f
+    /** distância do corpo até a parede, na escada */
+    private val LD_OFF = 0.50f
+    /** 0 fora; 1 subindo do chão; 2 parado; 3 passada para cima; 4 para baixo; 5 saindo no topo; 6 entrando por cima; 7/8/9 escorregando; 10 descendo para o chão */
+    private var ldOn = 0; private var ldAt: Ladder? = null; private var ldY = 0f; private var ldHalf = false; private var ldBuf = 0f; private var ldWant = 0f; private var ldSlide = 0f
+    private var ldOX = 0f; private var ldOZ = 0f; private var ldOYaw = 0f; private var ldT = 0f; private var ldV = 0f; private var ldStopY = 0f
+
+    private fun tryLadder(): Boolean {
+        val f = P.f
+        if (P.st != St.LOCO || mode != 3 || !f.has(LD + "Up_Start")) return false
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        val run = P.spd >= 3.0f && stickMag() > 0.3f
+        for (l in course.ladders) {
+            val side = abs(f.x - l.x)
+            val up = abs(f.y) < 0.1f && cos(a) > 0.7f
+            val down = abs(f.y - l.h) < 0.1f && cos(a) < -0.5f
+            if (!up && !down) continue
+            if (up) {
+                val d = l.z - LD_OFF - f.z
+                if (d < -0.3f || side > 0.8f + max(0f, d - 1f) * 0.4f) continue
+                if (d > 1.1f) { if (P.spd < 0.6f || d > (if (run) 4.5f else 2.6f)) continue; ldBuf = t + 0.6f; return true }
+                ladderEnter(l, 1, 0f, f.x - l.x, f.z - (l.z - LD_OFF + 0.02f), M.angDiff(f.yaw, 0f), LD + "Up_Start", run)
+            } else {
+                val d = f.z - l.z
+                if (d < -0.05f || side > 0.9f || d > 1.5f) { if (d > 1.5f && d < 4f && side < 1.2f && P.spd > 0.6f) { ldBuf = t + 0.6f; return true }; continue }
+                ladderEnter(l, 6, l.h, f.x - l.x, f.z - (l.z + LD_IN_Z), M.angDiff(f.yaw, PI.toFloat()), LD + "Down_Start", run)
+            }
+            ldBuf = 0f
+            return true
+        }
+        return false
+    }
+    /** onde a captura que entra por cima começa, medido para dentro da beirada */
+    private val LD_IN_Z = 0.39f
+
+    private fun ladderEnter(l: Ladder, mode: Int, y: Float, ox: Float, oz: Float, oyaw: Float, clip: String, run: Boolean) {
+        val f = P.f
+        ldAt = l; ldOn = mode; ldY = y; ldOX = ox; ldOZ = oz; ldOYaw = oyaw; ldT = t; ldWant = 0f; ldSlide = 0f; ldHalf = false
+        P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
+        if (run) f.liveNext = true
+        playGs(clip, if (run) 0.2f else 0.25f, speed = 1.3f)
+        audio.whoosh()
+    }
+
+    private fun ladderPlay(mode: Int, clip: String, fade: Float, speed: Float = 1.35f, loop: Boolean = false) { ldOn = mode; ldT = t; playGs(clip, fade, loop = loop, speed = speed) }
+
+    /** parado no degrau: decide o próximo movimento */
+    private fun ladderNext(fade: Float): Boolean {
+        val l = ldAt ?: return false
+        val held = input.held
+        val slide = ldSlide > t || held[Btn.AGACHAR.ordinal]
+        val up = !slide && (input.stickY > 0.4f || ldWant > t)
+        val down = !slide && input.stickY < -0.4f
+        val top = l.h - LD_TOP
+        if (slide) {
+            ldSlide = 0f
+            if (ldY > LD_LOW + 0.15f) { ldV = 0f; ladderPlay(7, LDS + "Start", fade, 1.2f) } else ladderPlay(10, LD + "Down_End", 0.2f)
+            return true
+        }
+        if (up) {
+            ldWant = 0f
+            when {
+                ldY > top - 0.15f -> ladderPlay(5, LD + "End_toPlatform", fade, 1.3f)
+                ldY + LD_CYCLE > top + 0.1f -> { ldHalf = true; ladderPlay(3, LD + "Up_Loop", fade) }
+                else -> { ldHalf = false; ladderPlay(3, LD + "Up_Loop", fade) }
+            }
+            return true
+        }
+        if (down) {
+            when {
+                ldY < LD_LOW + 0.15f -> ladderPlay(10, LD + "Down_End", fade)
+                ldY - LD_CYCLE < LD_LOW - 0.1f -> { ldHalf = true; ladderPlay(4, LD + "Down_Loop", fade) }
+                else -> { ldHalf = false; ladderPlay(4, LD + "Down_Loop", fade) }
+            }
+            return true
+        }
+        return false
+    }
+
+    private fun ladderTick(dt: Float) {
+        val f = P.f; val l = ldAt
+        val tr = ledgeTracks[f.name]
+        if (l == null || tr == null) { ldOn = 0; P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        val fr = f.time * 30f
+        val z = l.z - LD_OFF
+        val end = f.done || fr >= tr.n - 1.5f
+        when (ldOn) {
+            1 -> {   // do chão para a escada
+                val k = 1f - M.smooth(M.clamp((t - ldT) / 0.3f, 0f, 1f))
+                f.x = l.x + trk[0] + ldOX * k; f.z = z + 0.02f + trk[2] + ldOZ * k; f.y = trk[1]; f.yaw = ldOYaw * k
+                if (end) { ldY = LD_LOW; if (!ladderNext(0.06f)) ladderPlay(2, LD + "Idle", 0.15f, 1f, true) }
+            }
+            6 -> {   // de cima da plataforma para a escada (a captura começa de costas para a parede)
+                val k = 1f - M.smooth(M.clamp((t - ldT) / 0.35f, 0f, 1f))
+                f.x = l.x - trk[0] + ldOX * k; f.z = l.z + LD_IN_Z - trk[2] + ldOZ * k; f.y = l.h + trk[1]
+                f.yaw = PI.toFloat() + trk[3] + ldOYaw * k
+                if (end) { ldY = l.h - LD_IN; f.y = ldY; f.z = z; f.yaw = 0f; if (!ladderNext(0.15f)) ladderPlay(2, LD + "Idle", 0.2f, 1f, true) }
+            }
+            2 -> { f.x = l.x; f.z = z; f.y = ldY; f.yaw = 0f; if (t - ldT > 0.05f) ladderNext(0.12f) }
+            3, 4 -> {
+                val dir = if (ldOn == 3) 1f else -1f
+                f.x = l.x; f.z = z + trk[2]; f.y = ldY + trk[1]; f.yaw = 0f
+                // meia passada: para no quadro 10, para chegar certo ao último degrau
+                if (end || (ldHalf && fr >= 10f)) {
+                    ldY += if (ldHalf) (if (dir > 0f) LD_HALF_UP else -LD_HALF_DOWN) else dir * LD_CYCLE
+                    val half = ldHalf; ldHalf = false
+                    if (!ladderNext(if (half) 0.25f else 0.06f)) ladderPlay(2, LD + "Idle", if (half) 0.3f else 0.15f, 1f, true)
+                }
+            }
+            5 -> {
+                f.x = l.x + trk[0]; f.z = z + trk[2]; f.y = ldY + trk[1] + (l.h - LD_TOP - ldY) * M.smooth(M.clamp(fr / 14f, 0f, 1f)); f.yaw = 0f
+                val moving = stickMag() > 0.3f
+                if (end || (moving && fr >= 26f)) ladderLeave(l.h, if (moving) 1.6f else 0f)
+            }
+            7 -> {
+                f.x = l.x; f.z = z + trk[2]; f.y = ldY + trk[1]; f.yaw = 0f
+                if (end) { ldY += trk[1]; ldStopY = -1f; ladderPlay(8, LDS + "Loop", 0.05f, 1f, true) }
+            }
+            8 -> {
+                ldV = min(2.9f, ldV + 9f * dt); ldY -= ldV * dt
+                // soltando o AGACHAR, para no próximo degrau; senão vai até embaixo
+                val low = LD_LOW - 0.11f
+                if (!input.held[Btn.AGACHAR.ordinal] && ldStopY < 0f) {
+                    var s = low; while (s + 0.295f <= ldY - 0.08f) s += 0.295f
+                    ldStopY = s
+                }
+                val stop = max(low, ldStopY)
+                if (ldY <= stop) { ldY = stop; ladderPlay(9, LDS + "End", 0.08f, 1.2f) }
+                f.x = l.x; f.z = z; f.y = ldY; f.yaw = 0f
+                if (ldOn == 9) shake = max(shake, 0.12f)
+            }
+            9 -> {
+                f.x = l.x; f.z = z + trk[2] * (1f - M.smooth(M.clamp(fr / 15f, 0f, 1f))); f.y = ldY + trk[1]; f.yaw = 0f
+                if (end) { ldY += trk[1]; if (!ladderNext(0.12f)) ladderPlay(2, LD + "Idle", 0.15f, 1f, true) }
+            }
+            10 -> {
+                f.x = l.x + trk[0]; f.z = z + 0.02f + trk[2]; f.y = max(0f, trk[1] + (ldY - LD_LOW) * (1f - M.smooth(M.clamp(fr / 14f, 0f, 1f)))); f.yaw = 0f
+                if (end) ladderLeave(0f, 0f)
+            }
+        }
+    }
+
+    private fun ladderLeave(y: Float, sp: Float) {
+        val f = P.f
+        ldOn = 0; ldWant = 0f; ldSlide = 0f; f.y = y
+        svx = sin(f.yaw) * sp; svz = cos(f.yaw) * sp; P.spd = sp; P.st = St.LOCO; mmT = 0f; hold = if (sp > 0f) 0f else 0.35f
     }
 
     // ---------- janelas ----------
@@ -2950,7 +3105,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; ldOn = 0; ldBuf = 0f; ldWant = 0f; ldSlide = 0f; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2981,6 +3136,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (wnWant > t && a.st == St.LOCO && tryWindow() && a.st == St.TRAV) return
         if (holeWant > t && a.st == St.LOCO && tryPit() && a.st == St.TRAV) return
         if (skBuf > t && a.st == St.LOCO && tryStilts() && a.st == St.TRAV) return
+        if (ldBuf > t && a.st == St.LOCO && tryLadder() && a.st == St.TRAV) return
         if (ledgeWant > t && a.st == St.LOCO && tryHang() && a.st == St.HANG) return
         if (barWant > t && a.st == St.LOCO && trySwing() && a.st == St.SWING) return
         if (a.st == St.SWING) { swingTick(moving, dt); return }
@@ -3601,8 +3757,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         fovKick *= (1f - min(1f, dt * 6f))
         fov = 54f + fovKick
         val j = shake * 0.045f
+        // na escada a câmera vai para trás de quem escala (olhando para a parede), um pouco de lado
+        val onLadder = mode == 3 && P.st == St.TRAV && ldOn > 0 && ldOn != 5
+        if (onLadder && !dragging) camYaw += M.angDiff(PI.toFloat(), camYaw) * min(1f, dt * 2.6f)
         // no balanço a câmera abre para o lado: mostra o arco e a barra não tapa o personagem
-        swingCam += ((if (mode == 3 && P.st == St.SWING) 0.78f else if (mode == 3 && P.st == St.HANG) (if (wall != null) 0.35f else 0.55f) else if (mode == 3 && P.st == St.WALLRUN) (if (wrChain) 0.07f else 0.6f * wrSide) else 0f) - swingCam) * min(1f, dt * 3.5f)
+        swingCam += ((if (onLadder) 0.62f else if (mode == 3 && P.st == St.SWING) 0.78f else if (mode == 3 && P.st == St.HANG) (if (wall != null) 0.35f else 0.55f) else if (mode == 3 && P.st == St.WALLRUN) (if (wrChain) 0.07f else 0.6f * wrSide) else 0f) - swingCam) * min(1f, dt * 3.5f)
         var pitch = camPitch; var yw = camYaw
         if (mode == 3) {
             // não atravessa paredes: com algo no caminho, a câmera sobe para olhar por cima; se ainda não couber, chega mais perto
