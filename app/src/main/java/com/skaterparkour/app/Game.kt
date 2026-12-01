@@ -1525,11 +1525,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val blend = 1f - M.smooth(M.clamp((t - wnT0) / wnDur, 0f, 1f))
         fun bump(a: Float, b: Float, c: Float, d: Float) = M.smooth(M.clamp((fr - a) / (b - a), 0f, 1f)) * (1f - M.smooth(M.clamp((fr - c) / (d - c), 0f, 1f)))
         f.x = w.x + wnS * trk[0] + wnX * (1f - M.smooth(M.clamp((t - wnT0) / wnDurX, 0f, 1f)))
-        // salto alto: o corpo se ajeita para as mãos ficarem na travessa enquanto passa por baixo dela
+        // salto alto: o corpo se ajeita para as mãos ficarem no batente enquanto passa por baixo dele
         val reach = if (wn == WN_JUMP) gripShift(fr) else 0f
         f.z = w.z + wnS * (trk[2] - wnZ + wnOff * blend + reach)
         if (wn == WN_JUMP) {
-            f.gripFlat = false; f.gripOne = null; f.gripY = 2.15f; f.gripZ = w.z
+            f.gripFlat = false; f.gripOne = null; f.gripY = 2.2f; f.gripZ = w.z - wnS * 0.11f
             f.gripW = M.smooth(M.clamp((fr - 15f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 29.5f) / 3f, 0f, 1f)))
         }
         f.yaw = (if (wnS > 0f) 0f else PI.toFloat()) + wnOY * blend
@@ -1563,14 +1563,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
-    /** quanto o corpo avança além da captura para a mão (que escorrega ~30 cm nela) ficar parada na travessa */
+    /** quanto o corpo avança além da captura para a mão (que escorrega ~30 cm nela) ficar parada no batente */
     private fun gripShift(fr: Float): Float {
         if (fr <= 11f || fr >= 38f) return 0f
-        if (fr < 20f) return 0.355f * M.smooth((fr - 11f) / 9f)
+        if (fr < 20f) return GRIP_SHIFT[0] * M.smooth((fr - 11f) / 9f)
         if (fr < 30f) { val k = ((fr - 20f) / 2f).toInt(); val u = (fr - 20f) / 2f - k; return GRIP_SHIFT[k] + (GRIP_SHIFT[k + 1] - GRIP_SHIFT[k]) * u }
         return GRIP_SHIFT[5] * (1f - M.smooth((fr - 30f) / 8f))
     }
-    private val GRIP_SHIFT = floatArrayOf(0.355f, 0.285f, 0.215f, 0.135f, 0.08f, 0.03f)
+    private val GRIP_SHIFT = floatArrayOf(0.245f, 0.175f, 0.105f, 0.025f, -0.03f, -0.08f)
 
     /** a parede fica transparente quando está entre a câmera e o personagem; o vidro volta quando se vai embora */
     private fun windowsView() {

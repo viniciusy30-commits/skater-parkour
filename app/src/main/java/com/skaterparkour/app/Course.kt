@@ -66,17 +66,23 @@ class Course {
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
     /** parede de 4 m com uma janela no meio */
-    private val WIN_GRIP = 2.15f
     private fun window(x: Float, z: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
         val half = if (kind == 0) 0.52f else 0.62f; val t = 0.06f; val high = max(3f, top + 0.65f)
-        val parts = listOf(
+        val parts = mutableListOf(
             Box(x - 2f, x - half, z - t, z + t, high, style = 3, auto = false), Box(x + half, x + 2f, z - t, z + t, high, style = 3, auto = false),
             Box(x - half, x + half, z - t, z + t, sill, style = 4, auto = false), Box(x - half, x + half, z - t, z + t, high, top, 3, auto = false))
         parts.forEach { it.win = true; it.see = true }
         boxes.addAll(parts)
         val glass = if (glazed) Box(x - half, x + half, z - 0.012f, z + 0.012f, top, sill, 5, auto = false).also { it.see = true; it.win = true; boxes.add(it) } else null
-        if (kind == 1)   // travessa no vão: é nela que as mãos agarram durante o salto
-            boxes.add(Box(x - half, x + half, z - 0.025f, z + 0.025f, WIN_GRIP + 0.025f, WIN_GRIP - 0.025f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+        if (kind == 1) {   // batente: moldura de madeira no alto do vão (dos dois lados), onde as mãos agarram
+            fun frame(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, y0: Float) = boxes.add(Box(x0, x1, z0, z1, h, y0, 4, auto = false, solid = false).also { it.see = true; it.win = true })
+            for (side in floatArrayOf(-1f, 1f)) {
+                val a = z + side * t; val b = z + side * (t + 0.08f)
+                frame(x - half - 0.1f, x + half + 0.1f, min(a, b), max(a, b), top + 0.05f, top)
+                val c = z + side * (t + 0.025f)
+                for (e in floatArrayOf(-1f, 1f)) { val i = x + e * half; val o = x + e * (half + 0.08f); frame(min(i, o), max(i, o), min(a, c), max(a, c), top, sill); parts.add(boxes.last()) }   // as laterais somem junto com a parede
+            }
+        }
         if (kind == 2) for (side in floatArrayOf(-1.03f, 1.03f)) {   // barra de apoio dos dois lados do vidro
             val bz = z + side
             boxes.add(Box(x - 0.9f, x + 0.9f, bz - 0.025f, bz + 0.025f, 2.205f, 2.155f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
@@ -221,7 +227,7 @@ class Course {
         spot("JANELAS", "PULAR perto da janela: passa por ela  •  com vidro, o primeiro PULAR quebra (segure para a frente que ele já atravessa)", 112f, 6f)
         window(112f, 15f, 0, 0.8f, 1.95f, false); window(112f, 26f, 0, 0.8f, 1.95f, true)
         spot("JANELA ALTA", "corra e PULAR antes da janela: salta com os pés na frente", 126f, 4f)
-        window(126f, 20f, 1, 1.35f, 2.55f, false)
+        window(126f, 20f, 1, 1.35f, 2.175f, false)
         spot("VIDRO NO ALTO", "corra e PULAR: balança na barra e arromba o vidro com os pés", 140f, 6f)
         window(140f, 18f, 2, 1.35f, 2.4f, true)
 
