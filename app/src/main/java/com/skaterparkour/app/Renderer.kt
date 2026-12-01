@@ -181,6 +181,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
         val street = g.mode == 3 && !g.viewer
         if (street) {   // céu e cidade ao fundo
+            glClearColor(TechCity.ZENITH[0], TechCity.ZENITH[1], TechCity.ZENITH[2], 1f); glClear(GL_COLOR_BUFFER_BIT)
             glDisable(GL_DEPTH_TEST); glUseProgram(skyP.id); glUniformMatrix4fv(skyP.u("uVP"), 1, false, VP, 0)
             glUniform3f(skyP.u("uOff"), g.cam[0], 0f, g.cam[2]); glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLES, 0, skyN); glEnable(GL_DEPTH_TEST)
             if (city.isEmpty()) city = g.course.boxes.filter { TechCity.has(it) }.map { b ->
@@ -191,7 +192,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // chão
         glUseProgram(floorP.id)
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
-        glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
+        glUniform3f(floorP.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
         val sh = FloatArray(16); var ns = 0
         for (e in g.active) { if (ns >= 8) break; sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++ }
         glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)

@@ -15,15 +15,21 @@ object TechWall {
     private const val GRIP = 0.135f       // quanto a barra sai da face
     internal const val BACK = -0.1f        // fundo das frestas
 
-    internal val CYAN = floatArrayOf(0.16f, 0.92f, 1f)
-    internal val PINK = floatArrayOf(1f, 0.18f, 0.72f)
-    internal val AMBER = floatArrayOf(1f, 0.66f, 0.14f)
-    internal val PLATES = arrayOf(floatArrayOf(0.17f, 0.18f, 0.27f), floatArrayOf(0.22f, 0.17f, 0.33f),
-        floatArrayOf(0.13f, 0.14f, 0.21f), floatArrayOf(0.25f, 0.27f, 0.37f))
-    internal val DARK = floatArrayOf(0.06f, 0.06f, 0.1f)
-    internal val STEEL = floatArrayOf(0.5f, 0.53f, 0.66f)
-    internal val GRIPC = floatArrayOf(0.27f, 0.29f, 0.42f)
-    internal val PIPE = floatArrayOf(0.34f, 0.3f, 0.46f)
+    internal val CYAN = floatArrayOf(0.2f, 0.93f, 1f)
+    internal val RED = floatArrayOf(1f, 0.17f, 0.2f)
+    internal val YELLOW = floatArrayOf(0.99f, 0.86f, 0.05f)
+    internal val WARM = floatArrayOf(1f, 0.74f, 0.42f)
+    /** concreto e chapa fria */
+    internal val PLATES = arrayOf(floatArrayOf(0.27f, 0.26f, 0.245f), floatArrayOf(0.21f, 0.215f, 0.215f),
+        floatArrayOf(0.15f, 0.155f, 0.165f), floatArrayOf(0.34f, 0.315f, 0.275f))
+    /** tinta de contêiner, já gasta */
+    internal val PAINTS = arrayOf(floatArrayOf(0.4f, 0.145f, 0.085f), floatArrayOf(0.07f, 0.24f, 0.26f),
+        floatArrayOf(0.52f, 0.37f, 0.055f), floatArrayOf(0.2f, 0.215f, 0.15f), floatArrayOf(0.3f, 0.07f, 0.065f))
+    internal val DARK = floatArrayOf(0.048f, 0.048f, 0.052f)
+    internal val STEEL = floatArrayOf(0.44f, 0.42f, 0.38f)
+    internal val YPAINT = floatArrayOf(0.8f, 0.64f, 0.04f)
+    internal val STENCIL = floatArrayOf(0.66f, 0.63f, 0.55f)
+    internal val PIPE = floatArrayOf(0.36f, 0.2f, 0.11f)
 
     /** uma barra de pega: de [s0] a [s1] ao longo da face, com o alto em [y] */
     internal class Bar(val s0: Float, val s1: Float, val y: Float, val neon: FloatArray)
@@ -56,7 +62,7 @@ object TechWall {
             Face(a, z - 3.4f, a, z, 1f, 0f, inB = true, climbB = 3.4f, grip = 3.4f - ClimbWall.IN))   // parede que avança
         for ((i, f) in faces.withIndex()) face(o, f, i * 101 + 7)
         // colunas nas quinas de fora
-        post(o, b, z, h, CYAN); post(o, a, z - 3.4f, h, PINK); post(o, a - 1.6f, z - 3.4f, h, CYAN); post(o, b, z + 5f, h, PINK)
+        post(o, b, z, h, CYAN); post(o, a, z - 3.4f, h, RED); post(o, a - 1.6f, z - 3.4f, h, CYAN); post(o, b, z + 5f, h, RED)
         post(o, a - 1.6f, z + 5f, h, CYAN)
         deck(o, a, b, z, z + 5f, h, 3); deck(o, a - 1.6f, a, z - 3.4f, z + 5f, h - 0.002f, 5)
         return o.data.copyOf(o.n)
@@ -73,7 +79,7 @@ object TechWall {
             Face(b, w.z1, a, w.z1, 0f, 1f), Face(a, w.z0, b, w.z0, 0f, -1f),
             if (w.dir > 0) Face(a, w.z1, a, w.z0, -1f, 0f) else Face(b, w.z0, b, w.z1, 1f, 0f))
         for ((i, f) in faces.withIndex()) face(o, f, i * 101 + 911 + w.dir * 37)
-        post(o, b, w.z0, h, PINK); post(o, b, w.z1, h, CYAN); post(o, a, w.z0, h, CYAN); post(o, a, w.z1, h, PINK)
+        post(o, b, w.z0, h, RED); post(o, b, w.z1, h, CYAN); post(o, a, w.z0, h, CYAN); post(o, a, w.z1, h, RED)
         deck(o, a, b, w.z0, w.z1, h, 11 + w.dir)
         return o.data.copyOf(o.n)
     }
@@ -98,7 +104,7 @@ object TechWall {
                     val dy = bar.y - 0.07f - y
                     if (dy < -0.12f || dy > 0.34f || s < bar.s0 - 0.12f || s > bar.s1 + 0.12f) continue
                     val k = if (dy >= 0f) 1f - dy / 0.34f else 1f + dy / 0.12f
-                    val t = 0.34f * k * k
+                    val t = 0.17f * k * k
                     r += bar.neon[0] * t; g += bar.neon[1] * t; b += bar.neon[2] * t
                 }
             }
@@ -150,12 +156,12 @@ object TechWall {
         split(o, f, if (f.inA) 0.05f else 0f, f.len - if (f.inB) 0.05f else 0f, 0.14f, h - 0.1f, seed, 1, climb)
         // rodapé e faixa do alto
         slab(o, f, 0f, f.len, 0f, 0.13f, BACK, 0.025f, PLATES[2])
-        neon(o, f, 0.04f, f.len - 0.04f, 0.098f, 0.112f, 0.027f, if (climb) PINK else CYAN)
+        neon(o, f, 0.04f, f.len - 0.04f, 0.098f, 0.112f, 0.027f, if (climb) RED else CYAN)
         for (b in f.bars) bar(o, f, b)
         // beirada do alto: contínua e bem marcada
         val s0 = if (f.inA) GRIP else -GRIP; val s1 = if (f.inB) f.len - GRIP else f.len + GRIP
-        slab(o, f, s0, s1, h - 0.1f, h + 0.0015f, BACK, 0.12f, STEEL, 0.016f)
-        neon(o, f, s0 + 0.03f, s1 - 0.03f, h - 0.074f, h - 0.052f, 0.1215f, CYAN)
+        slab(o, f, s0, s1, h - 0.1f, h + 0.0015f, BACK, 0.12f, YPAINT, 0.016f)
+        neon(o, f, s0 + 0.03f, s1 - 0.03f, h - 0.07f, h - 0.056f, 0.1215f, YELLOW)
     }
 
     /** divide a face em chapas de tamanhos diferentes e enfeita cada uma */
@@ -174,16 +180,17 @@ object TechWall {
         // na face escalável as chapas ficam recuadas, porque o corpo passa rente
         val d = if (climb) -0.07f + 0.05f * hash(node, 3, seed) else -0.06f + 0.11f * hash(node, 3, seed)
         val col = PLATES[(hash(node, 4, seed) * PLATES.size).toInt().coerceAtMost(PLATES.size - 1)]
+        val paint = PAINTS[(hash(node, 10, seed) * PAINTS.size).toInt().coerceAtMost(PAINTS.size - 1)]
         val kind = hash(node, 5, seed)
-        val neonC = if (hash(node, 6, seed) < 0.55f) CYAN else PINK
+        val neonC = if (hash(node, 6, seed) < 0.5f) CYAN else if (hash(node, 6, seed) < 0.8f) RED else WARM
         when {
-            kind < 0.17f && b - a > 0.35f && hi - lo > 0.35f -> {        // saída de ar
+            kind < 0.13f && b - a > 0.35f && hi - lo > 0.35f -> {        // saída de ar
                 slab(o, f, a, b, lo, hi, BACK, d, col)
                 slab(o, f, a + 0.07f, b - 0.07f, lo + 0.07f, hi - 0.07f, BACK, d + 0.004f, DARK, 0.002f)
                 var y = lo + 0.1f
                 while (y < hi - 0.12f) { slab(o, f, a + 0.09f, b - 0.09f, y, y + 0.035f, d, d + 0.022f, STEEL, 0.01f); y += 0.085f }
             }
-            kind < 0.34f && b - a > 0.4f -> {                            // tubos
+            kind < 0.25f && b - a > 0.4f -> {                            // tubos
                 slab(o, f, a, b, lo, hi, BACK, BACK + 0.012f, DARK)
                 val n = max(2, ((b - a) / 0.17f).toInt().coerceAtMost(4))
                 for (i in 0 until n) {
@@ -193,12 +200,28 @@ object TechWall {
                 }
                 slab(o, f, a, b, lo, lo + 0.07f, BACK, d, col); slab(o, f, a, b, hi - 0.07f, hi, BACK, d, col)
             }
+            kind < 0.46f && b - a > 0.35f -> {                           // chapa ondulada de contêiner
+                slab(o, f, a, b, lo, hi, BACK, d - 0.012f, paint, 0.006f)
+                val n = max(2, ((b - a) / 0.13f).toInt())
+                for (i in 0 until n) {
+                    val s = a + (b - a) * i / n; val w2 = (b - a) / n
+                    slab(o, f, s + w2 * 0.18f, s + w2 * 0.74f, lo + 0.05f, hi - 0.05f, d - 0.013f, d + 0.008f, paint, 0.016f)
+                }
+                if (hash(node, 11, seed) < 0.45f && hi - lo > 0.42f && b - a > 0.55f)
+                    glyphs(o, f, a + 0.1f, min(b - 0.08f, a + 0.62f), lo + (hi - lo) * 0.45f, lo + (hi - lo) * 0.45f + 0.17f, d + 0.0095f, seed + node, STENCIL, false)
+            }
+            kind < 0.52f && b - a > 0.5f && hi - lo > 0.3f -> {          // letreiro aceso
+                slab(o, f, a, b, lo, hi, BACK, d, DARK)
+                val m = (lo + hi) / 2; val gh = min(0.2f, (hi - lo) * 0.42f)
+                glyphs(o, f, a + 0.1f, b - 0.1f, m - gh * 0.35f, m + gh * 0.65f, d + 0.0015f, seed + node, neonC, true)
+                neon(o, f, a + 0.1f, a + 0.1f + (b - a - 0.2f) * (0.4f + 0.5f * hash(node, 12, seed)), m - gh * 0.62f, m - gh * 0.62f + 0.018f, d + 0.0015f, if (neonC === RED) WARM else RED)
+            }
             else -> {
                 slab(o, f, a, b, lo, hi, BACK, d, col)
                 // sobreposta menor
-                if (kind > 0.72f && b - a > 0.45f && hi - lo > 0.4f) {
+                if (kind > 0.78f && b - a > 0.45f && hi - lo > 0.4f) {
                     val ix = (b - a) * 0.16f; val iy = (hi - lo) * 0.18f
-                    slab(o, f, a + ix, b - ix, lo + iy, hi - iy, d - 0.005f, d + 0.022f, PLATES[3], 0.02f)
+                    slab(o, f, a + ix, b - ix, lo + iy, hi - iy, d - 0.005f, d + 0.022f, if (hash(node, 13, seed) < 0.35f) paint else PLATES[2], 0.02f)
                 }
                 // parafusos nos cantos
                 if (b - a > 0.3f && hi - lo > 0.3f) for (i in 0..3) {
@@ -206,25 +229,46 @@ object TechWall {
                     slab(o, f, bs, bs + 0.025f, by, by + 0.025f, d - 0.004f, d + 0.012f, STEEL, 0.006f)
                 }
                 val deco = hash(node, 7, seed)
-                val top = d + if (kind > 0.72f) 0.024f else 0.002f
-                if (deco < 0.2f && b - a > 0.4f) {                       // fio de neon deitado, com um degrau
+                val top = d + if (kind > 0.78f) 0.024f else 0.002f
+                if (deco < 0.08f && b - a > 0.4f) {                      // fio de luz deitado, com um degrau
                     val y = lo + (hi - lo) * (0.3f + 0.4f * hash(node, 8, seed)); val m = a + (b - a) * (0.35f + 0.3f * hash(node, 9, seed))
                     neon(o, f, a + 0.09f, m, y, y + 0.016f, top, neonC)
                     neon(o, f, m - 0.016f, m, y, min(y + 0.1f, hi - 0.04f), top + 0.0005f, neonC)
                     neon(o, f, m - 0.016f, b - 0.09f, min(y + 0.084f, hi - 0.056f), min(y + 0.1f, hi - 0.04f), top, neonC)
-                } else if (deco < 0.33f && hi - lo > 0.45f) {            // fio em pé
+                } else if (deco < 0.14f && hi - lo > 0.45f) {            // lâmpada em pé
                     val s = a + (b - a) * (0.2f + 0.6f * hash(node, 8, seed))
-                    neon(o, f, s, s + 0.018f, lo + 0.08f, hi - 0.08f, top, neonC)
-                } else if (deco < 0.45f && b - a > 0.4f) {               // fileira de luzes
-                    for (i in 0 until 4) neon(o, f, a + 0.1f + i * 0.055f, a + 0.13f + i * 0.055f, hi - 0.12f, hi - 0.095f, top, if (i == 3) AMBER else neonC)
-                } else if (deco < 0.52f && b - a > 0.5f) {               // listras de aviso
+                    slab(o, f, s - 0.02f, s + 0.04f, lo + 0.07f, hi - 0.07f, d - 0.004f, top + 0.006f, DARK, 0.006f)
+                    neon(o, f, s, s + 0.02f, lo + 0.1f, hi - 0.1f, top + 0.0075f, neonC)
+                } else if (deco < 0.24f && b - a > 0.4f) {               // fileira de luzes
+                    for (i in 0 until 4) neon(o, f, a + 0.1f + i * 0.055f, a + 0.13f + i * 0.055f, hi - 0.12f, hi - 0.095f, top, if (i == 3) RED else neonC)
+                } else if (deco < 0.36f && b - a > 0.5f) {               // listras de aviso
                     var s = a + 0.1f
-                    while (s < min(b - 0.14f, a + 0.55f)) {
-                        quad(o, f, arrayOf(p(s, lo + 0.07f, top), p(s + 0.04f, lo + 0.07f, top), p(s + 0.09f, lo + 0.14f, top), p(s + 0.05f, lo + 0.14f, top)), 0f, 0f, 1f, AMBER, true)
+                    while (s < min(b - 0.14f, a + 0.6f)) {
+                        quad(o, f, arrayOf(p(s, lo + 0.07f, top), p(s + 0.045f, lo + 0.07f, top), p(s + 0.095f, lo + 0.15f, top), p(s + 0.05f, lo + 0.15f, top)), 0f, 0f, 1f, YPAINT, lit = false)
                         s += 0.09f
                     }
+                } else if (deco < 0.55f && b - a > 0.45f && hi - lo > 0.3f) {   // marcação pintada
+                    glyphs(o, f, a + 0.11f, min(b - 0.09f, a + 0.55f), hi - 0.2f, hi - 0.09f, top, seed + node * 3, if (deco < 0.43f) YPAINT else STENCIL, false)
                 }
             }
+        }
+    }
+
+    /** letras inventadas em blocos (não são de nenhum alfabeto): de [s0] a [s1], entre [y0] e [y1] */
+    internal fun glyphs(o: Out, f: Face, s0: Float, s1: Float, y0: Float, y1: Float, d: Float, seed: Int, c: FloatArray, glow: Boolean) {
+        val h = y1 - y0; val w = h * 0.62f; val t = h * 0.17f
+        var s = s0; var k = 0
+        fun bar(a: Float, b: Float, lo: Float, hi: Float) = quad(o, f, arrayOf(p(a, lo, d), p(b, lo, d), p(b, hi, d), p(a, hi, d)), 0f, 0f, 1f, c, glow, false)
+        while (s + w <= s1 + 0.001f) {
+            val q = (hash(k, 3, seed) * 127f).toInt() or 1
+            if (q and 1 != 0) bar(s, s + w, y1 - t, y1)
+            if (q and 2 != 0) bar(s, s + w, y0, y0 + t)
+            if (q and 4 != 0) bar(s, s + t, y0 + t, y1 - t)
+            if (q and 8 != 0) bar(s + w - t, s + w, y0 + t, y1 - t)
+            if (q and 16 != 0) bar(s + t, s + w - t, y0 + (h - t) / 2, y0 + (h + t) / 2)
+            if (q and 32 != 0) bar(s + (w - t) / 2, s + (w + t) / 2, y0 + t, y0 + (h - t) / 2)
+            if (q < 16) bar(s + w - t, s + w, y0 + t, y1 - t)
+            s += w + t * 1.1f; k++
         }
     }
 
@@ -244,7 +288,7 @@ object TechWall {
                 val half = 0.035f + 0.035f * hash(i, j, seed + 42)
                 val s1 = if (cut < end) cut - half else end
                 // a maioria ciano, para a pega ser lida de longe
-                f.bars.add(Bar(from, s1, y, if (hash(i, j, seed + 41) < 0.74f) CYAN else PINK))
+                f.bars.add(Bar(from, s1, y, if (hash(i, j, seed + 41) < 0.8f) YELLOW else CYAN))
                 from = cut + half; n = 0
             }
         }
@@ -252,8 +296,8 @@ object TechWall {
 
     private fun bar(o: Out, f: Face, b: Bar) {
         // o alto fica na altura exata da mão
-        slab(o, f, b.s0, b.s1, b.y - 0.052f, b.y, 0.055f, GRIP, GRIPC, 0.014f)
-        neon(o, f, b.s0 + 0.035f, b.s1 - 0.035f, b.y - 0.036f, b.y - 0.018f, GRIP + 0.0012f, b.neon)
+        slab(o, f, b.s0, b.s1, b.y - 0.052f, b.y, 0.055f, GRIP, if (b.neon === YELLOW) YPAINT else STEEL, 0.014f)
+        neon(o, f, b.s0 + 0.035f, b.s1 - 0.035f, b.y - 0.034f, b.y - 0.022f, GRIP + 0.0012f, b.neon)
         // ponteiras escuras separam bem uma barra da outra
         if (b.s0 > 0f) slab(o, f, b.s0 - 0.004f, b.s0 + 0.024f, b.y - 0.058f, b.y + 0.001f, 0.05f, GRIP + 0.004f, DARK, 0.008f)
         if (b.s1 < f.len) slab(o, f, b.s1 - 0.024f, b.s1 + 0.004f, b.y - 0.058f, b.y + 0.001f, 0.05f, GRIP + 0.004f, DARK, 0.008f)
@@ -284,7 +328,7 @@ object TechWall {
             val a = x0 + (x1 - x0) * i / nx; val b = x0 + (x1 - x0) * (i + 1) / nx
             val c = z0 + (z1 - z0) * j / nz; val d = z0 + (z1 - z0) * (j + 1) / nz
             flat(a + 0.015f, b - 0.015f, c + 0.015f, d - 0.015f, y, PLATES[(hash(i, j, seed) * 4).toInt().coerceAtMost(3)])
-            if (hash(i, j, seed + 1) < 0.25f) flat(a + 0.15f, b - 0.15f, c + 0.1f, c + 0.116f, y + 0.002f, if (hash(i, j, seed + 2) < 0.5f) CYAN else PINK, true)
+            if (hash(i, j, seed + 1) < 0.16f) flat(a + 0.15f, b - 0.15f, c + 0.1f, c + 0.15f, y + 0.002f, YPAINT)
         }
     }
 }
