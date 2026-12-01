@@ -279,13 +279,13 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var anchorW = 0f; var anchorY = 0f; var anchorZ = 0f
     var anchorFoot = 0f
     /** em pé/agachado sobre uma barra: cada pé apoiado no topo dela (perchY/perchZ) e as mãos abertas para fora das pernas (gripSpread) */
-    var perchW = 0f; var perchY = 0f; var perchZ = 0f; var gripSpread = 0f   // 0 prende pelas mãos; 1 prende pelos pés (agachado em cima da barra)
+    var legSwing = 0f; var perchLean = 0f; var perchW = 0f; var perchY = 0f; var perchZ = 0f; var gripSpread = 0f   // 0 prende pelas mãos; 1 prende pelos pés (agachado em cima da barra)
     var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
     var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
     var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
     var tiltHeld = false         // quem controla a inclinação é o jogo (voo solto da barra)
     var flip = 0f                   // inclinação do corpo todo em volta do quadril (voo entre barras)
-    var pinW = 0f; var pinY = 0f; var pinZ = 0f   // quadril levado a um ponto do mundo: é ele que descreve o arco do voo
+    var pinXon = false; var pinX = 0f; var pinW = 0f; var pinY = 0f; var pinZ = 0f   // quadril levado a um ponto do mundo: é ele que descreve o arco do voo
     private val probe = Pose(skel.n)
     private val pivot = FloatArray(3)
     /** meio das mãos de um clipe num instante, em relação ao root (x, altura, frente) */
@@ -298,6 +298,15 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     fun pose() {
         skel.fk(layers(out))
+        if (legSwing != 0f) {
+            // pernas soltas balançam com a inércia do corpo (positivo: vão para trás)
+            for (side in SIDES) { val ul = md.node(side + "UpLeg"); if (ul >= 0) { skel.local(ul, p0); skel.rotate(ul, p0, 1f, 0f, 0f, legSwing) } }
+        }
+        if (perchW > 0f && perchLean != 0f) {
+            // agachado: o tronco sobe um pouco, senão a jaqueta se afasta da calça na cintura
+            val sp = md.node("Spine")
+            if (sp >= 0) { skel.local(sp, p0); skel.rotate(sp, p0, 1f, 0f, 0f, perchLean * perchW) }
+        }
         if (bodyW > 0f) {
             // o corpo todo balança em volta da barra
             skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)
@@ -315,6 +324,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val c = cos(yaw); val s = sin(yaw)
             skel.local(md.node("Hips"), p0)
             y += (pinY - (y + p0[1])) * pinW; z += (pinZ - (z - s * p0[0] + c * p0[2])) * pinW
+            if (pinXon) x += (pinX - (x + c * p0[0] + s * p0[2])) * pinW
         }
         if (anchorW > 0f) {
             val c = cos(yaw); val s = sin(yaw)

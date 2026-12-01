@@ -2219,7 +2219,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val MV_CLIP = mapOf(Mv.SHIM_L to "P_Hanging_Move_L", Mv.SHIM_R to "P_Hanging_Move_R", Mv.TURN to "P_Hanging_180_L",
         Mv.UP to "T_Climb_End_toNarrowEdge_Squat", Mv.DOWN to "T_Climb_End_toNarrowEdge_Squat", Mv.WIND to "T_Climb_LeapForward_fromSquat")
     private val TOP_IDLE = "T_Climb_Squat_Idle"; private val PERCH_JUMP = "T_Climb_LeapForward_fromSquat"
-    private val PERCH_TOE = 0.08f; private val PERCH_SPREAD = -0.1f
+    private val PERCH_LEAN = -0.4f; private val PERCH_TOE = 0.08f; private val PERCH_SPREAD = -0.1f
     private val PERCH_Y = 0.05f; private val PERCH_HIP = 0.4f
     private var mv = Mv.UP; private var mvTo: Bar? = null; private var mvLock = false
     private var pend = 0; private var pendT = 0f      // botão apertado no meio de um movimento: vale assim que der
@@ -2249,6 +2249,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val LEGS = 0.5f             // quanto das pernas da captura entra no balanço
     private val SWING_BOOST = 0.24f     // abertura a mais no embalo que antecede o salto
     private val CATCH_ANG = -0.56f      // chega na barra seguinte com o corpo atrás dela
+    private val LEG_SWING = 0.5f
     private val UP_ANG = -0.12f; private val UP_CATCH = 5.2f
     private val FLY_CATCH = 8.5f        // quadro da captura em que as mãos fecham na barra
 
@@ -2283,7 +2284,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun reachBar(b: Bar, clip: String, from: Float, dur: Float, arc: Float) {
         val f = P.f
         val fromGround = P.st == St.LOCO
-        bar = b; barM = Bm.REACH; pend = 0; mvLock = false; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; barT0 = t; barDur = dur; barArc = arc; barLet = false; barNext = false; barFree = 0f
+        bar = b; barM = Bm.REACH; pend = 0; mvLock = false; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f; barT0 = t; barDur = dur; barArc = arc; barLet = false; barNext = false; barFree = 0f
         barFr0 = from; barEnd = if (clip == BAR_IDLE) 0f else CATCH_FR; barClip = clip; barFr = from
         barFrom[0] = f.x; barFrom[1] = f.y; barFrom[2] = f.z; barX = M.clamp(f.x, b.x - b.half + 0.4f, b.x + b.half - 0.4f)
         P.set(St.SWING, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
@@ -2308,7 +2309,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun swingPose(phase: Float, amp: Float) {
         val f = P.f
-        if (f.name != BAR_SWING) barSet(BAR_SWING, swingFr(phase), 0.36f)
+        if (f.name != BAR_SWING) barSet(BAR_SWING, swingFr(phase), 0.5f)
         barFr = swingFr(phase); f.time = barFr / 30f
         f.mix = BAR_IDLE; f.mixW = 1f - LEGS * M.smooth(amp)
     }
@@ -2325,7 +2326,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
      */
     private fun leapBar(next: Bar, vert: Int = 0) {
         val f = P.f
-        leapV = vert; leapFrom = bar; if (vert <= 0) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.yaw = if (barDir > 0f) 0f else PI.toFloat()
+        leapV = vert; leapFrom = bar; if (vert <= 0) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f; f.yaw = if (barDir > 0f) 0f else PI.toFloat()
         f.bone("Hips", boneTmp); flyY0 = boneTmp[1]; flyZ0 = boneTmp[2]
         flyL0 = f.bodyApplied; barFrom[0] = f.x
         bar = next; barM = Bm.LEAP; barT0 = t; barLet = false; barNext = false
@@ -2358,6 +2359,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun swingTick(moving: Boolean, dt: Float) {
         val f = P.f; val b = bar
+        if (barM != Bm.LEAP && f.legSwing != 0f) f.legSwing *= exp(-dt * 7f)
         if (b == null) { P.st = St.LOCO; f.anchorW = 0f; f.bodyW = 0f; return }
         f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y; f.anchorZ = b.z
         when (barM) {
@@ -2384,7 +2386,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val more = nextBar(b) != null && (barNext || pushingOn())
                 if (pend != 0 && !more && barFr >= 10f) { hangAt(PI.toFloat() * 0.8f, 0.5f); runPending() }
                 else if (more && barFr >= 11f) { hangAt(PI.toFloat() * 0.4f, 0.9f); barNext = false; barLet = true }
-                else if (barFr >= 15f) hangAt(PI.toFloat() * 0.8f, 0.42f)
+                else if (barFr >= 14f) hangAt(PI.toFloat() * 0.62f, 0.42f)   // entra no balanço com as pernas já indo para a frente, na mesma velocidade
             }
             Bm.HANG -> {
                 // pêndulo: o analógico dá impulso; sem ele o balanço vai morrendo
@@ -2422,12 +2424,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 else if (barLet && (barAmp < 0.2f || (f.bodyW >= 1f && go))) flyOff()
             }
             Bm.MOVE -> moveTick(dt)
-            Bm.TOP -> { f.x = barX; f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y; f.anchorZ = b.z; f.gripW = 1f; f.anchorW = 1f; f.anchorFoot = 1f; f.perchW = 1f; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD; f.bodyW = 0f }
+            Bm.TOP -> { f.x = barX; f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y; f.anchorZ = b.z; f.gripW = 1f; f.anchorW = 1f; f.anchorFoot = 1f; f.perchLean = PERCH_LEAN; f.perchW = 1f; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD; f.bodyW = 0f }
             Bm.FLY -> flyTick(dt)
             Bm.LAND -> flyLandTick(dt)
             Bm.LEAP -> {
                 val u = M.clamp((t - barT0) / barDur, 0f, 1f)
-                if (u > 0f) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f
+                if (u > 0f) f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f
                 if (f.name != BAR_FLY) { barSet(BAR_FLY, if (leapV < 0) 5.6f else 3f, if (leapV < 0) 0.24f else 0.17f); f.mix = null }
                 // encolhe, abre os braços à frente e estica para agarrar
                 barFr = if (leapV < 0) M.lerp(5.6f, FLY_CATCH, M.smooth(u)) else if (leapV > 0) (if (u < 0.45f) M.lerp(3f, 4.4f, M.smooth(u / 0.45f)) else M.lerp(4.4f, UP_CATCH, M.smooth((u - 0.45f) / 0.55f))) else if (u < 0.22f) M.lerp(3f, 3.8f, u / 0.22f) else if (u < 0.7f) M.lerp(3.8f, 6.4f, (u - 0.22f) / 0.48f) else M.lerp(6.4f, FLY_CATCH, (u - 0.7f) / 0.3f)
@@ -2438,6 +2440,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val vz1 = leapVz1; val vy1 = leapVy1
                 f.pinZ = h0 * flyZ0 + h1 * barDur * flyVz + h2 * flyZ1 + h3 * barDur * vz1
                 f.pinY = h0 * flyY0 + h1 * barDur * flyVy + h2 * flyY1 + h3 * barDur * vy1 + (if (leapV == 0) 0.2f * 16f * u2 * (1f - u) * (1f - u) else 0f)
+                f.legSwing = LEG_SWING * sin(u * PI.toFloat() * 1.25f) * (if (leapV < 0) -0.6f else 1f)
                 f.pinW = 1f; f.bodyW = 0f; f.gripW = M.smooth(M.clamp((u - 0.74f) / 0.26f, 0f, 1f))
                 f.flip = M.lerp(flyL0, flyL1, M.smooth(M.clamp(u / 0.85f, 0f, 1f)))
                 f.anchorW = M.smooth(M.clamp((u - 0.84f) / 0.16f, 0f, 1f))
@@ -2465,7 +2468,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
      * PULAR de novo no ar dá um mortal. O quadril segue a parábola e as capturas cuidam do corpo.
      */
     private fun flyOff(perch: Boolean = false) {
-        val f = P.f; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f
+        val f = P.f; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f
         if (!f.has(BF_JUMP) || !f.has(BF_FLIP) || !ledgeTracks.containsKey(BF_JUMP)) { leaveBar(4.4f, 1.8f, "Sprint"); return }
         val k = M.clamp((barAmp - 0.1f) / 0.9f, 0f, 1f).pow(1.25f)
         f.bone("Hips", boneTmp); bfY = boneTmp[1]; bfZ = boneTmp[2]
@@ -2556,7 +2559,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.tilt = f.bodyApplied
         svx = sin(f.yaw) * speed; svz = cos(f.yaw) * speed; P.spd = speed
         airKind = kind; airDir = "F"; bar = null; barFree = 0f; barFreeT = t
-        f.mix = null; f.gripW = 0f; f.anchorW = 0f; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.bodyW = 0f; f.flip = 0f; f.pinW = 0f; pend = 0
+        f.mix = null; f.gripW = 0f; f.anchorW = 0f; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f; f.bodyW = 0f; f.flip = 0f; f.pinW = 0f; pend = 0
         P.set(St.AIR, t); airPhase = 1; vy = up; peakY = f.y; idleFor = 0f
         playGs("GS_Jump_Loop_Fall", 0.34f, loop = true)
     }
@@ -2603,7 +2606,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val f = P.f; val b = bar ?: return
         val n = MV_CLIP.getValue(mv); val tr = ledgeTracks[n] ?: return
         val dur = (tr.n - 1) / 30f
-        val speed = when (mv) { Mv.SHIM_L, Mv.SHIM_R -> 1.15f; Mv.TURN -> 1.45f; Mv.UP -> 1.2f; Mv.DOWN -> 1.25f; Mv.WIND -> 1.5f }
+        val speed = when (mv) { Mv.SHIM_L, Mv.SHIM_R -> 1.15f; Mv.TURN -> 1.45f; Mv.UP -> 1.2f; Mv.DOWN -> 1.0f; Mv.WIND -> 1.5f }
         mvT += dt * speed
         val now = if (mv == Mv.DOWN) max(0f, dur - mvT) else if (mv == Mv.WIND) min(14f / 30f, 4f / 30f + mvT) else min(dur, mvT)
         f.time = now; val fr = now * 30f; val u = now / dur
@@ -2623,12 +2626,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val upJump = mv == Mv.WIND && (mvTo?.y ?: 0f) > b.y + 1f
         val foot = when (mv) { Mv.UP, Mv.DOWN -> ramp(13f, 25f); Mv.WIND -> 1f; else -> 0f }
         f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y * foot; f.anchorZ = b.z; f.anchorW = if (upJump) 1f - ramp(6.5f, 8.2f) else 1f; f.anchorFoot = foot
-        f.perchW = if (upJump) f.anchorW else foot; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD * foot
+        f.perchLean = PERCH_LEAN; f.perchW = if (upJump) f.anchorW else foot; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD * foot
         f.gripW = if (mv == Mv.WIND) 1f - ramp(4f, 8f) else 1f
         val shim = mv == Mv.SHIM_L || mv == Mv.SHIM_R
         // movimentos se emendam: um comando novo corta o final do que está em andamento
         val done = when (mv) {
-            Mv.DOWN -> mvT >= dur
+            Mv.DOWN -> mvT >= dur - 6f / 30f
             Mv.WIND -> fr >= (if (upJump) 8.2f else 13.9f)
             Mv.UP -> mvT >= dur || (pend != 0 && fr >= 24f)
             Mv.TURN -> mvT >= dur || (pend != 0 && fr >= 27f)
@@ -2722,12 +2725,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun arcTick(l: Ledge) {
         if (arcT < 0f) return
         val f = P.f; val s = t - arcT
-        val endY = l.box.h - HANG_DOWN + HIP_UP; val endZ = l.ez - l.nz * (HANG_BACK - HIP_IN)
+        val endY = l.box.h - HANG_DOWN + HIP_UP
         f.pinY = spring(arcY, arcVY, endY, 9f, 0.75f, s)
-        f.pinZ = spring(arcZ, arcVZ, endZ, 7.5f, 0.88f, s)
+        if (stepX) { f.pinXon = true; f.pinX = spring(arcZ, arcVZ, l.ex - l.nx * (HANG_BACK - HIP_IN), 7.5f, 0.88f, s) }
+        else f.pinZ = spring(arcZ, arcVZ, l.ez - l.nz * (HANG_BACK - HIP_IN), 7.5f, 0.88f, s)
         f.pinW = 1f - M.smooth(M.clamp((s - (ARC_END - 0.3f)) / 0.3f, 0f, 1f))
-        if (s >= ARC_END) { arcT = -1f; f.pinW = 0f }
+        if (s >= ARC_END) { arcT = -1f; f.pinW = 0f; f.pinXon = false }
     }
+    private var stepX = false   // a parede que se pisa está virada para X (e não para Z)
     private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
     private fun tryHang(): Boolean {
         val f = P.f
@@ -2735,27 +2740,29 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val info = gs[STEP] ?: return false; val tr = db?.tracks?.get(STEP) ?: return false
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
         val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), 4.8f, 2.36f, 3.3f) ?: return false
-        if (abs(l.nz) < 0.9f || gapBefore(l) || l.dist < 0.9f) return false
+        if (gapBefore(l) || l.dist < 0.9f) return false
+        stepX = abs(l.nx) > 0.5f
         // apertou um pouco cedo: guarda o comando e salta no ponto certo da passada
         if (l.dist > 3.4f) { if (stickMag() <= 0.3f) return false; ledgeWant = t + 0.45f; return true }
         ledgeWant = 0f
-        var hx = M.clamp(l.ex, l.box.x0 + 0.4f, l.box.x1 - 0.4f)
+        var hx = if (stepX) M.clamp(l.ez, l.box.z0 + 0.4f, l.box.z1 - 0.4f) else M.clamp(l.ex, l.box.x0 + 0.4f, l.box.x1 - 0.4f)
         // longe o bastante de uma parede que saia ao lado
         for (s in intArrayOf(-1, 1)) { val w = innerFace(l, hx - s * 0.3f, s) ?: continue; if ((w.first - hx) * s < 0.5f) hx = w.first - s * 0.5f }
-        val yaw = atan2(l.nx, l.nz); val fw = cos(yaw)
+        val yaw = atan2(l.nx, l.nz); val fw = cos(yaw); val sw = sin(yaw)
+        f.pinXon = false
         var from = 0
         while (from < 17 && tr.data[from * 4 + 2] < info.edge - l.dist) from++
         stepFoot = false; stepEdge = info.edge; arcT = -1f; hipT = 0f; f.pinW = 0f
         stepE = l.box.h + 0.05f - STEP_HANDS - f.y
-        mountX = hx; mountZ = l.ez - fw * info.edge; mountYaw = yaw; mountBaseY = f.y
-        mountOff[0] = f.x - mountX; mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
+        mountX = if (stepX) l.ex - sw * info.edge else hx; mountZ = if (stepX) hx else l.ez - fw * info.edge; mountYaw = yaw; mountBaseY = f.y
+        mountOff[0] = f.x - (mountX + sw * tr.data[from * 4 + 2]); mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
         mountBlend = M.clamp(0.18f + abs(mountOff[1]) * 0.2f, 0.18f, 0.35f)
         mounted = false; mountT0 = t
         P.set(St.HANG, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
         playGs(STEP, 0.14f, speed = 1.15f, at = from / 30f)
         f.gripW = 0f; f.footW = 0f
         hang = l; wall = null; hangUp = false; hangU = hx
-        f.gripFlat = true; f.gripIn = l.nz; f.gripFace = true; f.handW = 0f; lcClip = null
+        f.gripFlat = true; f.gripIn = if (l.nz != 0f) l.nz else 1f; f.gripFace = true; f.handW = 0f; lcClip = null
         audio.whoosh()
         return true
     }
@@ -2766,9 +2773,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val fr = min(f.time * 30f, STEP_CATCH)
         tr.at(fr / 30f, trk)
         val k = 1f - M.smooth(M.clamp((t - mountT0) / mountBlend, 0f, 1f))
-        val fw = cos(mountYaw)
-        f.x = mountX + fw * trk[0] + mountOff[0] * k
-        f.z = mountZ + fw * trk[2] + mountOff[1] * k
+        val fw = cos(mountYaw); val sw = sin(mountYaw)
+        f.x = mountX + fw * trk[0] + sw * trk[2] + mountOff[0] * k
+        f.z = mountZ - sw * trk[0] + fw * trk[2] + mountOff[1] * k
         // quase toda a altura que falta vem do empurrão da perna contra a parede
         val lift = stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f)))
         f.y = mountBaseY + trk[1] + lift
@@ -2777,7 +2784,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!stepFoot && fr >= STEP_PLANT - 2f) {
             stepFoot = true
             f.bone(f.footSide + "ToeBase", boneTmp)
-            f.footX = boneTmp[0]; f.footZ = l.ez - l.nz * 0.13f
+            f.footX = if (stepX) l.ex - l.nx * 0.13f else boneTmp[0]; f.footZ = if (stepX) boneTmp[2] else l.ez - l.nz * 0.13f
             tr.at(STEP_PLANT / 30f, trk)
             f.footY = mountBaseY + trk[1] + stepE * 0.12f + 0.42f
         }
@@ -2790,11 +2797,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (arcT < 0f) {
             f.bone("Hips", boneTmp)
             if (fr >= STEP_PLANT + 1.5f && hipT > 0f && t > hipT) {
-                arcT = t; arcY = boneTmp[1]; arcZ = boneTmp[2]
+                val nc = if (stepX) boneTmp[0] else boneTmp[2]
+                arcT = t; arcY = boneTmp[1]; arcZ = nc
                 arcVY = M.clamp((boneTmp[1] - hipY) / (t - hipT), 0f, 4.8f)
-                arcVZ = M.clamp((boneTmp[2] - hipZ) / (t - hipT), -1.5f, 1.5f)
+                arcVZ = M.clamp((nc - hipZ) / (t - hipT), -1.5f, 1.5f)
             }
-            hipY = boneTmp[1]; hipZ = boneTmp[2]; hipT = t
+            hipY = boneTmp[1]; hipZ = if (stepX) boneTmp[0] else boneTmp[2]; hipT = t
         }
         arcTick(l)
         return fr >= STEP_CATCH - 0.3f
