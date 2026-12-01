@@ -2759,7 +2759,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** posição do corpo pendurado em relação à quina (medidas da animação) */
     private val HANG_BACK = 0.33f; private val HANG_DOWN = 2.16f
     /** parede baixa: pendurado com as pernas dobradas e os pés na parede (clipe do pack) */
-    private val LOW_IDLE = "P_Ledge_Idle"; private val HANG_LOW = 1.38f; private var lowH = false
+    private val LOW_IDLE = "P_Ledge_Idle"; private val LOW_L = "P_Ledge_Move_L_RM"; private val LOW_R = "P_Ledge_Move_R_RM"; private val HANG_LOW = 1.38f; private var lowH = false
     private fun hd() = if (lowH) HANG_LOW else HANG_DOWN
     private fun hb() = if (lowH) 0.46f else HANG_BACK
     private fun tryLowHang(): Boolean {
@@ -2954,18 +2954,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (f.handW > 0f) f.handW = max(0f, f.handW - dt * 3.5f)
         if (side0) f.z = l.ez - l.nz * hb() else f.x = l.ex - l.nx * hb()
         if (hangUp && t - mountedAt > 0.25f && (arcT < 0f || t - arcT > 0.72f)) { climbHang(); return }
-        if (f.name != idle && f.name != LEDGE_L && f.name != LEDGE_R) f.play(idle, 0.2f, true)
+        if (f.name != idle && f.name != LEDGE_L && f.name != LEDGE_R && f.name != LOW_L && f.name != LOW_R) f.play(idle, 0.2f, true)
         var up = 0f
         // lado: positivo = esquerda do personagem
         val side = if (moving) sin(moveYaw - yaw) else 0f
         // sentido ao longo da face para onde ele quer ir
         val dir = (if (side > 0f) 1 else -1) * (if ((if (side0) cos(yaw) else -sin(yaw)) > 0f) 1 else -1)
-        val push = !lowH && abs(side) > 0.45f
-        val turn = if (push) cornerAhead(l, hangU, dir)?.takeIf { roomToHang(it.next, it.to, 0.25f) } else null
+        val push = abs(side) > 0.45f
+        val turn = if (push && !lowH) cornerAhead(l, hangU, dir)?.takeIf { roomToHang(it.next, it.to, 0.25f) } else null
         val limit = turn?.at ?: (spanEnd(l, dir) - dir * 0.4f)
         val go = push && (limit - hangU) * dir > 0.01f
         if (push && !go && turn != null && arcT < 0f && rest <= 0f) { startCorner(l, turn, side > 0f); return }
-        val want = if (!go) idle else if (side > 0f) LEDGE_L else LEDGE_R
+        val want = if (!go) idle else if (lowH) (if (side > 0f) LOW_L else LOW_R) else if (side > 0f) LEDGE_L else LEDGE_R
         if (f.name != want) { f.play(want, 0.18f, true, if (go) 1.3f else 1f); hangPrev = 0f }
         val tr = ledgeTracks[f.name]
         if (go && tr != null) {
