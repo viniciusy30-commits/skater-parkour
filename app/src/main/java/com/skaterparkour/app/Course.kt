@@ -116,7 +116,7 @@ class Course {
     /** degrau alto: a medida da subida de 1,70 m */
     private val STEP = 1.65f
     private val RAMP_TOP = Arena.HIGH * 3f
-    private val TOWER = 2.9f   // distância entre as barras da torre
+    private val TOWER = 2.4f   // distância entre as barras da torre
 
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
@@ -276,7 +276,7 @@ class Course {
 
         // barras
         spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico: cima balança, lados anda, baixo vira  •  PULAR sobe na barra  •  cima + PULAR salta (de novo no ar: mortal)  •  AGACHAR desce", -38f, 6f)
-        for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
+        for (i in 0 until 4) bar(-38f, 17f + i * 3.8f, 3.6f)
 
         // torre: barras uma em cima da outra
         spot("TORRE DE BARRAS", "pendurado: PULAR sobe e agacha na barra  •  em cima: PULAR pula para a de cima, AGACHAR volta  •  pendurado: AGACHAR cai para a de baixo", -31f, 8f)

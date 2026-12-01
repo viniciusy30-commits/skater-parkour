@@ -2347,7 +2347,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun nextBar(b: Bar) = course.bars.filter { abs(barX - it.x) < it.half - 0.3f && abs(it.y - b.y) < 0.1f && (it.z - b.z - barDir * 0.5f) * barDir in 0.5f..5.5f }.minByOrNull { abs(it.z - b.z) }
     /** barra logo acima (up = 1) ou logo abaixo (up = -1) desta */
-    private fun stacked(b: Bar, up: Float) = course.bars.filter { abs(it.z - b.z) < 0.2f && abs(barX - it.x) < it.half - 0.3f && (it.y - b.y) * up in 2.5f..3.3f }.minByOrNull { abs(it.y - b.y) }
+    private fun stacked(b: Bar, up: Float) = course.bars.filter { abs(it.z - b.z) < 0.2f && abs(barX - it.x) < it.half - 0.3f && (it.y - b.y) * up in 2.0f..2.8f }.minByOrNull { abs(it.y - b.y) }
     /** analógico empurrado para a frente: segue direto para a próxima barra */
     private fun pushingOn() = stickMag() > 0.5f && cos(M.angDiff(stickYaw(), P.f.yaw)) > 0.5f
 
@@ -2393,9 +2393,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             flyVz = (flyZ1 - flyZ0) / barDur * 1.12f          // sai forte e vai freando de leve
             flyVy = 2.6f; leapVz1 = (flyZ1 - flyZ0) / barDur * 0.8f; leapVy1 = -2.8f
         } else if (vert > 0) {      // para a barra de cima: impulso forte que vai morrendo, o corpo passa por trás dela
-            barDur = 0.5f
-            flyVz = (flyZ1 - flyZ0) / barDur * 2.2f; leapVz1 = 0f
-            flyVy = (flyY1 - flyY0) / barDur * 1.6f; leapVy1 = 0f
+            barDur = 0.62f
+            flyVz = (flyZ1 - flyZ0) / barDur * 1.1f; leapVz1 = 0f
+            flyVy = (flyY1 - flyY0) / barDur * 2.3f; leapVy1 = 0f
         } else {                    // para a de baixo: joga o quadril para trás e cai acelerando até agarrar
             barDur = 0.6f
             flyVz = (flyZ1 - flyZ0) / barDur * 2.4f; leapVz1 = 0f
