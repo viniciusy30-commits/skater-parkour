@@ -812,6 +812,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.LOCO && P.st != St.CROUCH) return
         if (mode == 3 && tryWall()) return
         if (mode == 3 && tryFence()) return
+        if (tryPlatform()) return
         if (tryTraversal()) return
         if (mode == 3 && tryHang()) return
         ledgeWant = 0f
@@ -1088,6 +1089,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun travTick(moving: Boolean, dt: Float) {
         if (fx != null) { fxTick(moving, dt); return }
+        if (pl.isNotEmpty()) { plTick(moving); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
         if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
@@ -1248,6 +1250,124 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     private fun cutRecovery() {
         if (P.st == St.SLIDE) slideEnd(true) else fxEnd(true)
+    }
+
+    // ---------- plataformas: passo largo e subida de 1,70 m ----------
+    private val PL_STEP = "T_Platform_StepAcross"; private val PL_UP = "T_Platform_170cm_ClimbOver_fromRun"
+    /** no clipe: meio do vão do passo largo e face do muro da subida (metros a partir do começo) */
+    private val STEP_MID = 1.0f; private val UP_FACE = 2.95f; private val UP_RISE = 1.65f
+    private var pl = ""; private var plFace = 0f; private var plX = 0f; private var plZ = 0f; private var plY = 0f; private var plH = 0f; private var plYaw = 0f
+    private var plFrom = 0; private var plOff = 0f; private var plSide = 0f; private var plOYaw = 0f; private var plT0 = 0f; private var plNear = 0f; private var plWant = 0f
+
+    private fun tryPlatform(): Boolean {
+        if (P.st != St.LOCO || mode != 3) return false
+        val f = P.f
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        return tryClimbUp(a) || tryStepAcross(a)
+    }
+
+    /** muro de uns 1,70 m à frente: sobe correndo (ou parado, perto dele) */
+    private fun tryClimbUp(a: Float): Boolean {
+        val f = P.f
+        val tr = ledgeTracks[PL_UP] ?: return false
+        if (!f.has(PL_UP)) return false
+        val run = P.spd >= 3.0f && stickMag() > 0.3f
+        val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), if (run) 4.6f else 1.9f, 1.5f, 1.8f) ?: return false
+        if (l.depth < 0.7f || gapBefore(l)) return false
+        // com um degrau ou obstáculo antes (escadaria), quem decide é o parkour normal
+        val first = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), l.dist, 0.3f, 4f, true)
+        if (first != null && first.box !== l.box && first.dist < l.dist - 0.05f) return false
+        if (l.dist > UP_FACE + 0.1f) {
+            if (!run) return false
+            plWant = t + 0.5f; return true       // um pouco cedo: sobe quando chegar na distância certa
+        }
+        // começa no quadro que está à mesma distância do muro (no máximo até o último apoio antes do salto)
+        var from = if (run) 0 else 9
+        while (from < 12 && tr.data[from * 4 + 2] < UP_FACE - l.dist) from++
+        val yaw = atan2(l.nx, l.nz)
+        // posição de quem está jogando em relação à face: ao longo da direção e para o lado
+        val side = (f.x - l.ex) * cos(yaw) - (f.z - l.ez) * sin(yaw)
+        plNear = M.clamp((1.05f - l.dist) * 0.32f, 0f, 0.25f)
+        startPlatform(PL_UP, from, yaw, l.ex, l.ez, UP_FACE, l.box.h - f.y, (UP_FACE - l.dist) - tr.data[from * 4 + 2], 0f, side)
+        return true
+    }
+
+    /** na beira de uma plataforma, com outra logo adiante na mesma altura: um passo largo por cima do vão */
+    private fun tryStepAcross(a: Float): Boolean {
+        val f = P.f
+        val tr = ledgeTracks[PL_STEP] ?: return false
+        if (!f.has(PL_STEP) || f.y < 0.3f || P.spd > 4.4f) return false
+        val sx = sin(a); val sz = cos(a)
+        val ax = if (abs(sz) > 0.8f) 0 else if (abs(sx) > 0.8f) 1 else return false
+        val s = if ((if (ax == 0) sz else sx) > 0f) 1f else -1f
+        val u = if (ax == 0) f.z else f.x; val v = if (ax == 0) f.x else f.z
+        fun lo(b: Box) = if (ax == 0) b.z0 else b.x0
+        fun hi(b: Box) = if (ax == 0) b.z1 else b.x1
+        fun across(b: Box) = if (ax == 0) v > b.x0 + 0.25f && v < b.x1 - 0.25f else v > b.z0 + 0.25f && v < b.z1 - 0.25f
+        for (b in Arena.boxes) {
+            if (!b.solid || abs(b.h - f.y) > 0.05f || !across(b) || u < lo(b) - 0.1f || u > hi(b) + 0.1f) continue
+            val edge = if (s > 0f) hi(b) else lo(b)
+            val d = (edge - u) * s
+            if (d > 1.5f) continue
+            for (n in Arena.boxes) {
+                if (n === b || !n.solid || abs(n.h - f.y) > 0.05f || !across(n)) continue
+                val gap = ((if (s > 0f) lo(n) else hi(n)) - edge) * s
+                if (gap < 0.35f || gap > 1.05f || hi(n) - lo(n) < 0.9f) continue
+                if (d > 1.0f) { if (P.spd < 0.6f) return false; plWant = t + 0.5f; return true }
+                val mid = edge + s * gap / 2f
+                val yaw = if (ax == 0) (if (s > 0f) 0f else PI.toFloat()) else (PI.toFloat() / 2f) * s
+                val ex = if (ax == 0) f.x else mid; val ez = if (ax == 0) mid else f.z
+                plNear = 0f
+                // o personagem está a (d + gap/2) do meio do vão; no clipe ele começa a STEP_MID
+                startPlatform(PL_STEP, 0, yaw, ex, ez, STEP_MID, 0f, STEP_MID - (d + gap / 2f), 0f, 0f)
+                return true
+            }
+        }
+        return false
+    }
+
+    /** (x, z) = ponto do mundo que corresponde ao quadro [face] do clipe; off = quanto o jogador está adiante da captura */
+    private fun startPlatform(clip: String, from: Int, yaw: Float, x: Float, z: Float, face: Float, rise: Float, off: Float, ox: Float, side: Float) {
+        val f = P.f
+        pl = clip; plFrom = from; plYaw = yaw; plX = x; plZ = z; plFace = face; plY = f.y; plH = rise
+        plOff = off; plSide = side; plT0 = t; plWant = 0f; plOYaw = M.angDiff(f.yaw, yaw)
+        val run = P.spd >= 3.0f
+        P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
+        if (run) f.liveNext = true
+        playGs(clip, if (run) 0.2f else 0.25f, speed = if (clip == PL_UP) 1.1f else 1.15f, at = from / 30f)
+        audio.whoosh()
+    }
+
+    private fun plTick(moving: Boolean) {
+        val f = P.f; val tr = ledgeTracks[pl]
+        if (tr == null || f.name != pl) { pl = ""; P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        val fr = f.time * 30f
+        val up = pl == PL_UP
+        val z0 = tr.data[plFrom * 4 + 2]
+        // a diferença de posição some junto com o avanço da própria captura, sem o corpo escorregar para trás
+        val far = tr.data[(if (up) 18 else 14) * 4 + 2]
+        val k = 1f - M.clamp((trk[2] - z0) / max(0.2f, far - z0), 0f, 1f)
+        // saindo de colado no muro: o quadril recua um pouco enquanto a perna sobe
+        val back = if (up) plNear * M.smooth(M.clamp((fr - 11f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 17f) / 4f, 0f, 1f))) else 0f
+        val along = trk[2] - plFace + plOff * k - back
+        val blend = 1f - M.smooth(M.clamp((t - plT0) / 0.35f, 0f, 1f))
+        val side = trk[0] + plSide
+        val s = sin(plYaw); val c = cos(plYaw)
+        f.x = plX + c * side + s * along; f.z = plZ - s * side + c * along
+        f.yaw = plYaw + plOYaw * blend
+        f.y = if (up) plY + trk[1] * (plH / UP_RISE) + 0.065f * M.smooth(M.clamp((fr - 21f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 35f) / 6f, 0f, 1f)))
+            else plY + trk[1] + 0.04f * M.smooth(M.clamp((fr - 11f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 24f) / 8f, 0f, 1f)))
+        // os dedos passam por cima da quina em vez de entrar nela
+        if (up) f.y += 0.05f * M.smooth(M.clamp((fr - 13f) / 5f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 20f) / 4f, 0f, 1f)))
+        val out = if (up) 34f else 22f
+        if (f.done || fr >= tr.n - 1.5f || (moving && fr >= out)) {
+            val sp = if (!moving) 0f else if (up) 2.6f else 1.7f
+            svx = s * sp; svz = c * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, plY + plH + 0.05f)
+            P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.5f
+            val wasUp = up; pl = ""
+            if (moving && stickMag() > 0.93f) resumeRun(if (wasUp) 3f else 6f, 0.42f)
+        }
     }
 
     // ---------- deslize ----------
@@ -2149,7 +2269,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2176,6 +2296,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); return }
         if (a.st == St.TRAV) { travTick(moving, dt); return }
         if (fxWant > t && a.st == St.LOCO && tryFence() && a.st == St.TRAV) return
+        if (plWant > t && a.st == St.LOCO && tryPlatform() && a.st == St.TRAV) return
         if (ledgeWant > t && a.st == St.LOCO && tryHang() && a.st == St.HANG) return
         if (barWant > t && a.st == St.LOCO && trySwing() && a.st == St.SWING) return
         if (a.st == St.SWING) { swingTick(moving, dt); return }

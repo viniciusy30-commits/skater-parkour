@@ -37,6 +37,8 @@ class Course {
     val fences = ArrayList<Fence>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
+    /** degrau alto: a medida da subida de 1,70 m */
+    private val STEP = 1.65f
 
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
@@ -158,6 +160,11 @@ class Course {
 
         spot("DESLIZE", "correndo: AGACHAR desliza por baixo  •  PULAR passa por cima", 54f, 6f)
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
+
+        // plataformas: vãos curtos (passo largo) e degraus de 1,65 m
+        spot("PLATAFORMAS", "suba, ande até o vão e PULAR: passo largo  •  correndo ou parado no muro alto: PULAR sobe", 70f, 6f)
+        block(70f, 11f, 4f, 3f, L); block(70f, 14.9f, 4f, 4f, L); block(70f, 19.8f, 4f, 4f, L)
+        block(70f, 33f, 5f, 4f, STEP); block(70f, 37f, 5f, 5f, STEP * 2)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)
