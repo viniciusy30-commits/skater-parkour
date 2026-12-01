@@ -2472,7 +2472,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 else if (barLet && (barAmp < 0.2f || (f.bodyW >= 1f && go))) flyOff()
             }
             Bm.MOVE -> moveTick(dt)
-            Bm.TOP -> { f.x = barX; f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y + 0.022f * sin(t * 1.9f) + 0.012f * sin(t * 0.7f + 1f); f.anchorZ = b.z + 0.012f * sin(t * 0.95f); f.gripW = 1f; f.anchorW = 1f; f.anchorFoot = 1f; f.perchLean = PERCH_LEAN + 0.035f * sin(t * 0.95f + 0.6f); f.perchW = 1f; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD; f.bodyW = 0f; f.gripW = 0f }
+            Bm.TOP -> { f.x = barX; f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y; f.anchorZ = b.z; f.gripW = 1f; f.anchorW = 1f; f.anchorFoot = 0f; f.perchLean = 0f; f.perchW = 0f; f.gripSpread = 0f; f.bodyW = 0f; f.legSwing = 0.11f * sin(t * 1.7f) + 0.05f * sin(t * 0.83f + 1.3f) }
             Bm.FLY -> flyTick(dt)
             Bm.LAND -> flyLandTick(dt)
             Bm.LEAP -> {
@@ -2672,10 +2672,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.bodyW = mvBody * max(0f, 1f - mvT / 0.22f)
         // preso à barra pelas mãos; ao subir, o apoio passa para os pés
         val upJump = mv == Mv.WIND && (mvTo?.y ?: 0f) > b.y + 1f
-        val foot = when (mv) { Mv.UP -> ramp(30f, 40f); Mv.DOWN -> 1f - ramp(4f, 16f); Mv.WIND -> 1f; else -> 0f }
+        val foot = when (mv) { Mv.UP -> 0f; Mv.DOWN -> 1f - ramp(4f, 16f); Mv.WIND -> 1f; else -> 0f }
         f.gripY = b.y; f.gripZ = b.z; f.anchorY = b.y + PERCH_Y * foot; f.anchorZ = b.z; f.anchorW = if (mv == Mv.WIND) 1f - ramp(7f, 10f) else 1f; f.anchorFoot = foot
         f.perchLean = PERCH_LEAN; f.perchW = if (mv == Mv.WIND) f.anchorW else foot; f.perchY = b.y + PERCH_TOE; f.perchZ = b.z + barDir * 0.06f; f.gripSpread = PERCH_SPREAD * foot
-        f.gripW = when (mv) { Mv.WIND -> 0f; Mv.UP -> 1f - ramp(28f, 34f); Mv.DOWN -> ramp(14f, 22f); else -> 1f }
+        f.gripW = when (mv) { Mv.WIND -> 0f; Mv.UP -> 1f; Mv.DOWN -> ramp(14f, 22f); else -> 1f }
         val shim = mv == Mv.SHIM_L || mv == Mv.SHIM_R
         // movimentos se emendam: um comando novo corta o final do que está em andamento
         val done = when (mv) {
