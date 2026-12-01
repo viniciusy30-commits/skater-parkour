@@ -6,7 +6,7 @@ import kotlin.math.*
 class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z: Float, val yaw: Float = 0f)
 
 /** Barra de balanço, atravessada no eixo X. */
-class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.75f } }
+class Bar(val x: Float, val z: Float, val half: Float, val y: Float = HEIGHT) { companion object { const val HEIGHT = 2.75f } }
 
 /** Faixa de piso liso, no sentido do eixo Z: correndo nela se desliza em pé. */
 class Slick(val x0: Float, val x1: Float, val z0: Float, val z1: Float)
@@ -116,16 +116,16 @@ class Course {
     /** degrau alto: a medida da subida de 1,70 m */
     private val STEP = 1.65f
     private val RAMP_TOP = Arena.HIGH * 3f
+    private val TOWER = 2.9f   // distância entre as barras da torre
 
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
     private fun rail(x: Float, z: Float, w: Float = 4f, h: Float = L) = block(x, z, w, 0.3f, h, 3)
     /** barra na altura da pegada, com um poste de cada lado */
-    private fun bar(x: Float, z: Float, half: Float = 2f) {
-        bars.add(Bar(x, z, half))
-        val y = Bar.HEIGHT
+    private fun bar(x: Float, z: Float, half: Float = 2f, y: Float = Bar.HEIGHT, posts: Boolean = true) {
+        bars.add(Bar(x, z, half, y))
         boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
-        for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
+        if (posts) for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
     /** parede de 4 m com uma janela no meio */
     private fun window(x: Float, z: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
@@ -275,8 +275,12 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico balança  •  PULAR salta (mais balanço, mais longe; de novo no ar: mortal)  •  AGACHAR desce", -38f, 6f)
+        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico: frente balança, lados anda, trás vira  •  PULAR balançando salta (de novo no ar: mortal), parado sobe  •  AGACHAR desce", -38f, 6f)
         for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
+
+        // torre: barras uma em cima da outra
+        spot("TORRE DE BARRAS", "parado: PULAR sobe na barra; em cima, PULAR vai para a de cima e AGACHAR volta  •  pendurado, AGACHAR desce para a de baixo", -31f, 8f)
+        for (i in 0 until 3) bar(-31f, 14f, 2.4f, Bar.HEIGHT + i * TOWER, posts = i == 2)
 
         // beirada
         spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico (também nas quinas)  •  PULAR sobe, AGACHAR solta  •  lá em cima, AGACHAR na borda se pendura", -52f, 6f)
