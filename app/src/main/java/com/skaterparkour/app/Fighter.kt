@@ -195,6 +195,13 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var gripFlat = false; var gripIn = 1f; var gripRest = 0f
     /** só esta mão se apoia ("Left"/"Right"); null = as duas */
     var gripOne: String? = null
+    /** beirada em qualquer face: plano da quina dado pela normal (gripNX, gripNZ) e [gripE]; vale no lugar de [gripZ] */
+    var gripFace = false; var gripNX = 0f; var gripNZ = 1f; var gripE = 0f
+    /** dobrando a quina: a mão segue a captura, empurrada [GRIP_PUSH] para a frente (peso 0..1) */
+    var gripTurn = 0f; private val GRIP_PUSH = 0.25f
+    /** quina para fora: as duas bordas (normal x, normal z, plano); [lip] liga o ajuste que impede o braço de cortar a quina */
+    var lip = false; val lipA = FloatArray(3); val lipB = FloatArray(3)
+    private val sho = FloatArray(3)
     /** obstáculo que a mão de [gripOne] não atravessa: altura do topo e faixa em Z (clearZ1 <= clearZ0 = desligado) */
     var clearY = 0f; var clearZ0 = 0f; var clearZ1 = 0f
     /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
@@ -248,7 +255,9 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     }
     /** fecha os dedos em volta da barra: cada falange é girada para acompanhar o contorno dela */
     private fun curl(side: String, w: Float) {
-        val c = cos(yaw); val s = sin(yaw)   // no espaço do personagem a barra corre em (c, 0, s)
+        // no espaço do personagem a barra corre em (c, 0, s); na beirada de qualquer face é sempre de lado a lado
+        val face = gripFlat && gripFace
+        val c = if (face) 1f else cos(yaw); val s = if (face) 0f else sin(yaw)
         val cy = gripY - y; val cz = gripZ - z
         // posição de um nó vista de lado: altura e profundidade em relação ao centro da barra
         fun flat(nd: Int, o: FloatArray) { skel.local(nd, q0); o[0] = q0[1] - cy; o[1] = -s * q0[0] + c * q0[2] - cz }
@@ -262,7 +271,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val len = sqrt((p1[0] - p0[0]) * (p1[0] - p0[0]) + (p1[1] - p0[1]) * (p1[1] - p0[1]))
             val ang = atan2(p0[0], p0[1]) + turn * 2f * asin(min(1f, len / (2f * WRAP_R)))
             val want = atan2(sin(ang) * WRAP_R - p0[0], cos(ang) * WRAP_R - p0[1])
-            var d = (if (gripFlat) (if (gripIn > 0f) -0.12f else PI.toFloat() + 0.12f) else want) - atan2(p1[0] - p0[0], p1[1] - p0[1])
+            var d = (if (gripFlat) (if (face || gripIn > 0f) -0.12f else PI.toFloat() + 0.12f) else want) - atan2(p1[0] - p0[0], p1[1] - p0[1])
             d = atan2(sin(d), cos(d))
             skel.local(a, q0); skel.rotate(a, q0, c, 0f, s, -d * w)
         }
@@ -327,8 +336,28 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 if (gripFlat) {
                     // a mão só sai da quina quando a própria animação a levanta
                     val up = max(0f, grip[1] + y - gripRest) * 0.35f
-                    val ex = s * grip[2] + c * grip[0]; val ez = gripZ - z
+                    var ex = s * grip[2] + c * grip[0]; var ez = gripZ - z
+                    if (gripFace) {
+                        // a mão fica onde a animação a põe ao longo da quina, encostada no plano da face
+                        val wz = -s * grip[0] + c * grip[2]
+                        val d = gripE - ((x + ex) * gripNX + (z + wz) * gripNZ)
+                        ez = wz + gripNZ * d; ex += gripNX * d
+                    }
                     o[0] = c * ex - s * ez; o[1] = gripY - y + up; o[2] = s * ex + c * ez
+                    if (gripFace && gripTurn > 0f) {
+                        o[0] += (grip[0] - o[0]) * gripTurn; o[2] += (grip[2] + GRIP_PUSH - o[2]) * gripTurn
+                    }
+                    if (gripFace && lip) {
+                        // a mão fica na borda do lado em que o ombro está, para o braço não passar por dentro da quina
+                        skel.local(md.node(side + "Arm"), sho)
+                        var wx = x + c * o[0] + s * o[2]; var wz = z - s * o[0] + c * o[2]
+                        val sx = x + c * sho[0] + s * sho[2]; val sz = z - s * sho[0] + c * sho[2]
+                        val outA = max(0f, lipA[2] - (sx * lipA[0] + sz * lipA[1])); val outB = max(0f, lipB[2] - (sx * lipB[0] + sz * lipB[1]))
+                        val k = if (outA + outB > 1e-4f) M.smooth(outA / (outA + outB)) else 0.5f
+                        val inA = max(0f, wx * lipA[0] + wz * lipA[1] - lipA[2]) * k; val inB = max(0f, wx * lipB[0] + wz * lipB[1] - lipB[2]) * (1f - k)
+                        wx -= lipA[0] * inA + lipB[0] * inB; wz -= lipA[1] * inA + lipB[1] * inB
+                        o[0] = c * (wx - x) - s * (wz - z); o[2] = s * (wx - x) + c * (wz - z)
+                    }
                     return
                 }
                 palm(side, pn)

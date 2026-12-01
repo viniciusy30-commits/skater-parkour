@@ -279,8 +279,9 @@ class Course {
         for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
 
         // beirada
-        spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico  •  PULAR sobe, AGACHAR solta", -52f, 6f)
+        spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico (também nas quinas)  •  PULAR sobe, AGACHAR solta", -52f, 6f)
         block(-52f, 14f, 9f, 5f, 3.0f)
+        block(-55.5f, 11.8f, 2f, 2.2f, 3.0f)   // sai para a frente na ponta direita: quina para dentro
 
         // escalada
         spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  olhando para a outra parede, PULAR salta  •  na lateral, para baixo + PULAR salta para trás  •  AGACHAR solta (no topo, na borda: desce)", -66f, 6f)
