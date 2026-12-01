@@ -163,12 +163,12 @@ class Course {
         fun part(x0: Float, x1: Float, z0: Float, z1: Float, y: Float, y0: Float) = boxes.add(Box(x0, x1, z0, z1, y, y0, 1, auto = false, solid = false).also { it.see = true; it.win = true })
         val a = z - 0.19f; val b = z - 0.135f
         for (s in floatArrayOf(-1f, 1f)) {
-            val i = x + s * 0.235f; val o = x + s * 0.29f
+            val i = x + s * 0.2f; val o = x + s * 0.24f
             part(min(i, o), max(i, o), a, b + 0.005f, h + 0.55f, 0f)
             for (y in floatArrayOf(0.6f, h * 0.5f, h - 0.25f)) part(min(i, o), max(i, o), b, z, y, y - 0.05f)   // presilhas na parede
         }
         var y = Ladder.FIRST
-        while (y < h - 0.05f) { if (y > 0.05f) part(x - 0.24f, x + 0.24f, a, b, y, y - 0.035f); y += Ladder.STEP }
+        while (y < h - 0.05f) { if (y > 0.05f) part(x - 0.21f, x + 0.21f, a, b, y, y - 0.035f); y += Ladder.STEP }
         block(x, z, 4f, 7f, h)
         ladders.add(Ladder(x, z, h))
     }
@@ -296,7 +296,7 @@ class Course {
         spot("SALTOS NUMA PERNA", "PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir  •  para trás: vira  •  AGACHAR desce", 112f, 62f)
         stiltLine(112f, 71f, 5)
 
-        spot("ESCADA DE MÃO", "PULAR na escada: sobe  •  analógico para cima/baixo  •  AGACHAR escorrega  •  em cima, PULAR de frente para a beirada desce", 130f, 63f)
+        spot("ESCADA DE MÃO", "PULAR na escada: sobe  •  analógico para cima/baixo  •  AGACHAR escorrega  •  em cima, AGACHAR de frente para a beirada desce", 130f, 63f)
         ladder(130f, 70f, 4.26f)
 
         // 8: circuito

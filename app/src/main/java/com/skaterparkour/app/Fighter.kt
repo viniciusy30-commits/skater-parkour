@@ -201,6 +201,36 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var mix: String? = null; var mixW = 0f
     /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
     var footW = 0f; var footX = 0f; var footY = 0f; var footZ = 0f; var footSide = "Right"
+    /** escorregando na escada: mãos e pés abraçam as laterais por fora (peso, x do centro, z do centro, meia distância) */
+    var railW = 0f; var railX = 0f; var railZ = 0f; var railHalf = 0.22f
+    private fun rails() {
+        val c = cos(yaw); val s = sin(yaw)
+        val cx = c * (railX - x) - s * (railZ - z); val cz = s * (railX - x) + c * (railZ - z)   // eixo da escada no espaço do personagem
+        val w = railW; val arc = sin(w * PI.toFloat())   // no meio da troca contorna a lateral por trás
+        skel.local(md.node("LeftFoot"), q0); val footH = q0[1]
+        for (side in SIDES) {
+            val k = if (side == "Left") 1f else -1f
+            // pé: encostado do lado de fora, na mesma altura do outro, apontando para a frente
+            val foot = md.node(side + "Foot"); val toe = md.node(side + "ToeBase")
+            skel.local(foot, p0)
+            val fx = cx + k * (railHalf + 0.07f)
+            skel.reach(md.node(side + "UpLeg"), md.node(side + "Leg"), foot,
+                p0[0] + (fx - p0[0]) * w, p0[1] + (footH - p0[1]) * w, p0[2] + (cz - 0.105f - p0[2]) * w - 0.12f * arc, 1f)
+            skel.local(foot, p0); skel.local(toe, p1)
+            val turn = atan2(-k * 0.1f, 1f) - atan2(p1[0] - p0[0], p1[2] - p0[2])
+            skel.rotate(foot, p0, 0f, 1f, 0f, atan2(sin(turn), cos(turn)) * w)
+            // mão: palma na face de fora, dedos dando a volta por trás da lateral
+            val hand = md.node(side + "HandMiddle1")
+            skel.local(hand, p0)
+            val hx = cx + k * (railHalf + 0.043f)
+            skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), hand,
+                p0[0] + (hx - p0[0]) * w, p0[1], p0[2] + (cz + 0.026f - p0[2]) * w - 0.07f * arc, 1f)
+            for (finger in FINGERS) for (j in 1..3) {
+                val a = md.node(side + "Hand" + finger + j); if (a < 0) continue
+                skel.local(a, q0); skel.rotate(a, q0, 0f, 1f, 0f, -k * (if (j == 1) 0.5f else 0.7f) * w)
+            }
+        }
+    }
     private val grip = FloatArray(3); private val goal = FloatArray(3); private val p0 = FloatArray(3); private val p1 = FloatArray(3)
     private val SIDES = arrayOf("Left", "Right")
     private val FINGERS = arrayOf("Index", "Middle", "Ring", "Pinky")
@@ -287,6 +317,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             val c = cos(yaw); val s = sin(yaw); val dx = footX - x; val dz = footZ - z
             skel.reach(md.node(footSide + "UpLeg"), md.node(footSide + "Leg"), md.node(footSide + "ToeBase"), c * dx - s * dz, footY - y, s * dx + c * dz, footW)
         }
+        if (railW > 0f) rails()
         if (gripW > 0f) {
             val c = cos(yaw); val s = sin(yaw)
             // alvo de cada mão no espaço do personagem, mantendo-a no mesmo ponto ao longo da barra

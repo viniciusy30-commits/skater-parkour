@@ -428,7 +428,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
             Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && tryLadder(top = true)) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -1670,9 +1670,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val LD_OFF = 0.50f
     /** 0 fora; 1 subindo do chão; 2 parado; 3 passada para cima; 4 para baixo; 5 saindo no topo; 6 entrando por cima; 7/8/9 escorregando; 10 descendo para o chão */
     private var ldOn = 0; private var ldAt: Ladder? = null; private var ldY = 0f; private var ldHalf = false; private var ldBuf = 0f; private var ldWant = 0f; private var ldSlide = 0f
+    /** entrou agachando: o AGACHAR só vira escorregar depois de ser solto */
+    private var ldDuckLock = false
     private var ldOX = 0f; private var ldOZ = 0f; private var ldOYaw = 0f; private var ldT = 0f; private var ldV = 0f; private var ldStopY = 0f
 
-    private fun tryLadder(): Boolean {
+    private fun tryLadder(top: Boolean = false): Boolean {
         val f = P.f
         if (P.st != St.LOCO || mode != 3 || !f.has(LD + "Up_Start")) return false
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
@@ -1681,7 +1683,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val side = abs(f.x - l.x)
             val up = abs(f.y) < 0.1f && cos(a) > 0.7f
             val down = abs(f.y - l.h) < 0.1f && cos(a) < -0.5f
-            if (!up && !down) continue
+            // PULAR sobe por baixo; AGACHAR desce por cima
+            if (if (top) !down else !up) continue
             if (up) {
                 val d = l.z - LD_OFF - f.z
                 if (d < -0.3f || side > 0.8f + max(0f, d - 1f) * 0.4f) continue
@@ -1689,7 +1692,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 ladderEnter(l, 1, 0f, f.x - l.x, f.z - (l.z - LD_OFF + 0.02f), M.angDiff(f.yaw, 0f), LD + "Up_Start", run)
             } else {
                 val d = f.z - l.z
-                if (d < -0.05f || side > 0.9f || d > 1.5f) { if (d > 1.5f && d < 4f && side < 1.2f && P.spd > 0.6f) { ldBuf = t + 0.6f; return true }; continue }
+                if (d < -0.05f || side > 0.9f || d > 1.5f) continue
                 ladderEnter(l, 6, l.h, f.x - l.x, f.z - (l.z + LD_IN_Z), M.angDiff(f.yaw, PI.toFloat()), LD + "Down_Start", run)
             }
             ldBuf = 0f
@@ -1702,7 +1705,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun ladderEnter(l: Ladder, mode: Int, y: Float, ox: Float, oz: Float, oyaw: Float, clip: String, run: Boolean) {
         val f = P.f
-        ldAt = l; ldOn = mode; ldY = y; ldOX = ox; ldOZ = oz; ldOYaw = oyaw; ldT = t; ldWant = 0f; ldSlide = 0f; ldHalf = false
+        ldAt = l; ldOn = mode; ldY = y; ldOX = ox; ldOZ = oz; ldOYaw = oyaw; ldT = t; ldWant = 0f; ldSlide = 0f; ldHalf = false; ldDuckLock = mode == 6
         P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
         if (run) f.liveNext = true
         playGs(clip, if (run) 0.2f else 0.25f, speed = 1.3f)
@@ -1715,7 +1718,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun ladderNext(fade: Float): Boolean {
         val l = ldAt ?: return false
         val held = input.held
-        val slide = ldSlide > t || held[Btn.AGACHAR.ordinal]
+        val slide = ldSlide > t || (held[Btn.AGACHAR.ordinal] && !ldDuckLock)
         val up = !slide && (input.stickY > 0.4f || ldWant > t)
         val down = !slide && input.stickY < -0.4f
         val top = l.h - LD_TOP
@@ -1749,6 +1752,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val tr = ledgeTracks[f.name]
         if (l == null || tr == null) { ldOn = 0; P.st = St.LOCO; return }
         tr.at(f.time, trk)
+        if (!input.held[Btn.AGACHAR.ordinal]) ldDuckLock = false
+        // escorregando, as mãos e os pés vão para as laterais; some ao voltar para os degraus
+        f.railW = when (ldOn) {
+            7 -> M.smooth(M.clamp(f.time * 30f / (tr.n - 2f), 0f, 1f))
+            8 -> 1f
+            9 -> 1f - M.smooth(M.clamp(f.time * 30f / (tr.n - 2f), 0f, 1f))
+            else -> 0f
+        }
+        f.railX = l.x; f.railZ = l.z - 0.1625f
         val fr = f.time * 30f
         val z = l.z - LD_OFF
         val end = f.done || fr >= tr.n - 1.5f
@@ -1810,7 +1822,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun ladderLeave(y: Float, sp: Float) {
         val f = P.f
-        ldOn = 0; ldWant = 0f; ldSlide = 0f; f.y = y
+        ldOn = 0; ldWant = 0f; ldSlide = 0f; f.y = y; f.railW = 0f
         svx = sin(f.yaw) * sp; svz = cos(f.yaw) * sp; P.spd = sp; P.st = St.LOCO; mmT = 0f; hold = if (sp > 0f) 0f else 0.35f
     }
 
@@ -3105,7 +3117,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; ldOn = 0; ldBuf = 0f; ldWant = 0f; ldSlide = 0f; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; P.f.railW = 0f; ldOn = 0; ldBuf = 0f; ldWant = 0f; ldSlide = 0f; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
