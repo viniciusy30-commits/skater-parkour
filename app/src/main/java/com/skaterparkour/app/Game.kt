@@ -2737,7 +2737,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
     }
 
-    // ---------- escalada na rocha ----------
+    // ---------- escalada na parede ----------
     private val W_IDLE = "T_Wall_Climb_4Limbs_Hold_Idle"; private val W_UPL = "T_Wall_Climb_Up_LeftHand"; private val W_UPR = "T_Wall_Climb_Up_RightHand"
     private val W_DNL = "T_Wall_Climb_Down_LeftHand"; private val W_DNR = "T_Wall_Climb_Down_RightHand"; private val W_LEFT = "T_Wall_Climb_Left"; private val W_RIGHT = "T_Wall_Climb_Right"
     private val W_LEAP = "T_Climb_Leap_Up"; private val W_TOP = "T_Climb_End_toCliffTop"
@@ -2793,7 +2793,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         tr.at(fr / 30f, trk)
         val endX = tr.data[(tr.n - 1) * 4]; val endY = tr.data[(tr.n - 1) * 4 + 1]
         val corner = m == W_OUTL || m == W_OUTR || m == W_INL || m == W_INR
-        // ajusta o deslocamento da animação à grade das saliências
+        // ajusta o deslocamento da animação à grade das barras
         val sy = if (m == W_TOP) (ClimbWall.H - by) / endY else if (wDR != 0) wDR * ClimbWall.ROW / endY else 1f
         val sx = if (wDC != 0 && !corner) abs(wDC) * ClimbWall.HC / abs(endX) else 1f
         val tx = trk[0] * sx; val tz = trk[2]
@@ -2836,7 +2836,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun wallPlay(n: String, speed: Float, dc: Int = 0, dr: Int = 0) { wMove = n; wDC = dc; wDR = dr; P.f.play(n, 0.12f, false, speed, 0f) }
 
-    /** escolhe o próximo passo conforme o analógico; false = fica parado segurando a rocha */
+    /** escolhe o próximo passo conforme o analógico; false = fica parado segurando a parede */
     private fun wallNext(): Boolean {
         val fc = wFace ?: return false
         val mag = hypot(input.stickX, input.stickY)
@@ -2896,7 +2896,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
-    /** PULAR na parede: um salto para cima na rocha; perto do topo, sobe de uma vez */
+    /** PULAR na parede: um salto para cima na parede; perto do topo, sobe de uma vez */
     private fun wallJump() {
         if (wall == null) return
         if (mounted && wMove == null && wLook.isEmpty() && wRow + 3 <= ClimbWall.TOP_ROW && P.f.has(W_LEAP)) { wallPlay(W_LEAP, 1.25f, 0, 3); audio.whoosh() }

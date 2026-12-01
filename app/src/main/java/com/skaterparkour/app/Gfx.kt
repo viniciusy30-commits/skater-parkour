@@ -120,18 +120,19 @@ void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.
  if(uStyle==7){base=vec3(.16,.62,.58)*(.5+.5*top+.25*a.x);neon=vec3(.4,1.,.85);edge*=.45;grid=0.;}
  if(uStyle==8){base=vec3(.2,.14,.34);grid=0.;alpha=.07+.4*edge;}
  o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha);}"""
-    const val ROCK_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;out vec3 n,c,w;
+    const val WALL_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;out vec3 n,c,w;
 void main(){n=N;c=C;w=P;gl_Position=uVP*vec4(P,1.);}"""
-    const val ROCK_FS = """in vec3 n,c,w;out vec4 o;
+    const val WALL_FS = """in vec3 n,c,w;uniform vec3 uEye;uniform float uBeat;out vec4 o;
 float h(vec3 p){p=fract(p*.3183099+.1)*17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(mix(h(i),h(i+vec3(1.,0.,0.)),f.x),mix(h(i+vec3(0.,1.,0.)),h(i+vec3(1.,1.,0.)),f.x),f.y),
-  mix(mix(h(i+vec3(0.,0.,1.)),h(i+vec3(1.,0.,1.)),f.x),mix(h(i+vec3(0.,1.,1.)),h(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}
-void main(){vec3 nn=normalize(n);float sun=max(dot(nn,normalize(vec3(.35,.72,-.6))),0.),side=max(dot(nn,normalize(vec3(-.8,.3,.5))),0.);
- vec3 light=vec3(.34,.33,.43)+vec3(.78,.72,.64)*sun+vec3(.22,.30,.46)*side+vec3(.08)*nn.y;
- float near=clamp(1.3-length(fwidth(w))*35.,0.,1.);
- float grain=1.+near*(.2*(vn(w*17.)-.5)+.14*(vn(w*41.)-.5));
- o=vec4(c*light*grain,1.);}"""
+void main(){
+ if(dot(n,n)<.25){o=vec4(c*(.92+.2*uBeat),1.);return;}
+ vec3 nn=normalize(n),v=normalize(uEye-w),l=normalize(vec3(.35,.72,-.6));
+ float sun=max(dot(nn,l),0.),side=max(dot(nn,normalize(vec3(-.8,.3,.5))),0.);
+ vec3 light=vec3(.55,.5,.68)+vec3(.62,.62,.66)*sun+vec3(.34,.16,.46)*side+vec3(.1)*nn.y;
+ float spec=pow(max(dot(nn,normalize(l+v)),0.),28.)*.28;
+ float fine=clamp(1.3-length(fwidth(w))*35.,0.,1.);
+ float grain=1.+fine*.09*(h(floor(w*38.))-.5);
+ o=vec4(c*light*grain+vec3(.5,.7,1.)*spec,1.);}"""
     const val BAR_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 C;uniform mat4 uVP;uniform float uT,uBeat;out vec4 col;
 void main(){float h=.35+1.9*abs(sin(C.x*2.39+uT*1.7))*(.35+.65*abs(sin(C.x*.77-uT*.9)))*(.55+.45*uBeat);vec3 p=P;p.y*=h*1.6;
  col=vec4(mix(vec3(.9,.12,.75),vec3(.1,.7,1.),C.y),(1.-P.y)*.5+.06);gl_Position=uVP*vec4(p,1.);}"""

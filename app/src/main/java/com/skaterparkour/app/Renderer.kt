@@ -15,7 +15,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile private var pendingAction: String? = null
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
     private lateinit var boxP: Gl.Prog; private var boxVao = 0
-    private lateinit var rockP: Gl.Prog; private var rocks = emptyList<Pair<Int, Int>>()
+    private lateinit var wallP: Gl.Prog; private var wallMesh = emptyList<Pair<Int, Int>>()
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -59,7 +59,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
         }
         boxVao = vao(cube.toFloatArray(), intArrayOf(3, 3))
-        rockP = Gl.Prog(Shaders.ROCK_VS, Shaders.ROCK_FS); rocks = emptyList()
+        wallP = Gl.Prog(Shaders.WALL_VS, Shaders.WALL_FS); wallMesh = emptyList()
         // chão
         floorVao = vao(floatArrayOf(-120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, -120f, 120f, 0f, -120f, -120f, 0f, 120f, 120f, 0f, 120f), intArrayOf(3))
         // barras de som em anel
@@ -201,9 +201,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
             glDisable(GL_BLEND); glDepthMask(true)
             if (g.mode == 3) {
-                if (rocks.isEmpty()) rocks = g.course.walls.map { val a = Rock.build(it); vao(a, intArrayOf(3, 3, 3)) to a.size / Rock.STRIDE }
-                glUseProgram(rockP.id); glUniformMatrix4fv(rockP.u("uVP"), 1, false, VP, 0)
-                for ((id, n) in rocks) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
+                if (wallMesh.isEmpty()) wallMesh = g.course.walls.map { val a = TechWall.build(it); vao(a, intArrayOf(3, 3, 3)) to a.size / TechWall.STRIDE }
+                glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
+                glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
+                for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
                 glBindVertexArray(0)
             }
         }

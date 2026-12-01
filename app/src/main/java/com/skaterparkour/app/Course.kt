@@ -38,7 +38,7 @@ class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: 
 
 /**
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
- * As saliências da rocha ficam onde as mãos e os pés da animação se apoiam.
+ * As barras de pega ficam onde as mãos e os pés da animação se apoiam.
  */
 /**
  * Uma face escalável. ([x], [z]) é o ponto da parede na coluna 0 e [yaw] o lado para onde se olha escalando.
@@ -211,7 +211,7 @@ class Course {
     private fun climbWall(x: Float, z: Float) {
         walls.add(ClimbWall(x, z))
         val a = x - ClimbWall.EDGE_R; val b = x + ClimbWall.EDGE_L
-        // estilo 9: só colisão; quem aparece é a malha de rocha (Rock)
+        // estilo 9: só colisão; quem aparece é a parede detalhada (TechWall)
         boxes.add(Box(a, b, z, z + 5f, ClimbWall.H, style = 9))
         boxes.add(Box(a - 1.6f, a, z - 3.4f, z + 5f, ClimbWall.H, style = 9))
     }
@@ -237,7 +237,7 @@ class Course {
         block(-52f, 14f, 9f, 5f, 3.0f)
 
         // escalada
-        spot("ESCALADA", "PULAR na rocha  •  analógico escala (também na diagonal e nas quinas)  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
+        spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  PULAR sobe rápido, AGACHAR solta", -66f, 6f)
         climbWall(-66f, 14f)
 
         // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
