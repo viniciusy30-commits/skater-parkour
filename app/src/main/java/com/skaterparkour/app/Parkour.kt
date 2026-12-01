@@ -11,6 +11,8 @@ class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Flo
     var angle = 0f; var pivY = 0f; var pivZ = 0f; var lift = 0f; var visible = true
     /** peça fina: em vez de puxar a câmera para perto, ela olha por cima */
     var see = false
+    /** barra alta com vão embaixo que também dá para subir ou saltar por cima */
+    var deck = false
 }
 
 /** Beirada que o personagem pode transpor: ponto na face, direção para dentro, altura e profundidade. */
@@ -63,7 +65,7 @@ object Arena {
     fun ledge(x: Float, y: Float, z: Float, fx: Float, fz: Float, maxDist: Float, minRise: Float, maxRise: Float, any: Boolean = false): Ledge? {
         var best: Ledge? = null
         for (b in boxes) {
-            if (!b.solid || b.y0 > 0.1f || (!b.auto && !any)) continue
+            if (!b.solid || (b.y0 > 0.1f && !b.deck) || (!b.auto && !any && !b.deck)) continue
             val rise = b.h - y
             if (rise < minRise || rise > maxRise) continue
             for (face in 0 until 4) {

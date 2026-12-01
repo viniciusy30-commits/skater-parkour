@@ -1138,6 +1138,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val FX_STAND = Fx("T_Fence_91cm_JumpOver", 1.45f, 12, 40, 52, 1.15f, 2f)
     private val FX_MID = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.65f, 12, 34, 40, 1.2f, 6f)
     private val FX_TALL = Fx("T_Fence_345cm_ClimbOver_SitSpin", 2.75f, 12, 62, 74, 1.12f, 2f)
+    /** barra alta e vazada: o mesmo salto com uma mão, passando mais alto */
+    private val FX_BAR = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.7f, 12, 34, 40, 1.15f, 6f)
     private var fxH = 0f; private var fxEx = 0f; private var fxPrevZ = 0f; private var fxV = 0f
     private var fx: Fx? = null; private var fxTurn = 0; private var fxWant = 0f
     private var fxX = 0f; private var fxZ = 0f; private var fxY = 0f; private var fxDir = 1f
@@ -1149,12 +1151,21 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
         if (abs(cos(a)) < 0.8f) return false
         val s = if (cos(a) > 0f) 1f else -1f
+        // barra funda correndo: apertando cedo, espera chegar na distância de subir nela
+        if (P.spd >= 3.0f && stickMag() > 0.3f && f.y < 0.3f) {
+            for (it in Arena.boxes) if (it.deck && it.z1 - it.z0 >= 1f && f.x > it.x0 + 0.3f && f.x < it.x1 - 0.3f) {
+                val dd = if (s > 0f) it.z0 - f.z else f.z - it.z1
+                if (dd in 2.7f..4.6f) { fxWant = t + 0.5f; return true }
+                if (dd in 0.9f..2.7f && fxWant > t) { fxWant = 0f; return tryTraversal() }
+            }
+        }
         val n = course.fences.filter { abs(f.x - it.x) < it.half - 0.35f && (it.z - f.z) * s > 0.35f && (it.z - f.z) * s < 4.6f && f.y < 0.3f }
             .minByOrNull { (it.z - f.z) * s } ?: return false
         val d = (n.z - f.z) * s
         val run = P.spd >= 3.0f
         var move = when {
             !run -> if (n.h < 1f && d < 1.9f) FX_STAND else return false
+            n.bar -> FX_BAR
             n.h < 1f -> FX_LOW[fxTurn % FX_LOW.size]
             n.h < 2f -> FX_MID
             else -> FX_TALL
@@ -1184,7 +1195,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun fxTick(moving: Boolean, dt: Float) {
         val f = P.f; val m = fx!!; val tr = ledgeTracks[m.clip]
-        if (tr == null || f.name != m.clip) { f.gripW = 0f; f.gripFlat = false; fx = null; P.st = St.LOCO; return }
+        if (tr == null || f.name != m.clip) { f.gripW = 0f; f.gripFlat = false; f.gripOne = null; fx = null; P.st = St.LOCO; return }
         tr.at(f.time, trk)
         val k = 1f - M.smooth(M.clamp((t - fxT0) / 0.35f, 0f, 1f))
         f.x = fxX + fxDir * trk[0] + fxOX * k
@@ -1209,6 +1220,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             f.gripW = M.smooth(M.clamp((fr - 23f) / 6f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 35f) / 3.5f, 0f, 1f)))
             f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.04f; f.gripZ = fxZ + fxDir * (m.at - 0.01f)
         }
+        if (m === FX_BAR) {
+            f.y += 0.6f * M.smooth(M.clamp((fr - 12f) / 8f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 29f) / 5f, 0f, 1f)))
+            f.gripW = M.smooth(M.clamp((fr - 16f) / 4f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - 26f) / 3f, 0f, 1f)))
+            f.gripOne = "Left"; f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.08f; f.gripZ = fxZ + fxDir * (m.at + 0.02f)
+        }
         if (f.done || fr >= tr.n - 1.5f || (moving && fr >= m.out)) fxEnd(moving)
     }
 
@@ -1216,7 +1232,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val f = P.f; val m = fx ?: return
         val sp = if (!moving) 0f else if (m === FX_TALL) 3f else M.clamp(fxV, 3.8f, 5f)
         svx = 0f; svz = fxDir * sp; P.spd = sp; f.y = Arena.ground(f.x, f.z, f.y)
-        f.gripW = 0f; f.gripFlat = false
+        f.gripW = 0f; f.gripFlat = false; f.gripOne = null
         fx = null; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.25f
         if (moving) resumeRun(m.runFrame, 0.42f)
     }
@@ -2130,7 +2146,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; slPk = false; P.f.gripFlat = false; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2771,8 +2787,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             camPX = piv[0]; camPZ = piv[2]
             val low = min(piv[1], Arena.ground(P.f.x, P.f.z, P.f.y) + 1.1f)
-            val need = max(0f, max(overPitch(pitch, yw, piv[0], piv[1], piv[2], 0.3f, true),
-                overPitch(pitch, yw, piv[0] + camVX * 0.4f, low, piv[2] + camVZ * 0.4f, 0.9f, false)) - pitch)
+            val barJump = P.st == St.TRAV && fx === FX_BAR
+            // saltando a barra alta ele cai logo atrás dela: a câmera já mira onde ele vai pousar
+            val land = if (barJump) overPitch(pitch, yw, piv[0], low, piv[2], 0.55f, true) else pitch
+            val need = max(0f, maxOf(overPitch(pitch, yw, piv[0], piv[1], piv[2], 0.3f, true),
+                overPitch(pitch, yw, piv[0] + camVX * 0.4f, low, piv[2] + camVZ * 0.4f, 0.9f, barJump), land) - pitch)
             seeUp += (need - seeUp) * (if (snap) 1f else min(1f, dt * (if (need > seeUp) 10f else 2.6f)))
             pitch = min(1.35f, pitch + seeUp)
             val free = max(clearAt(pitch, yw), 1.2f)   // nunca entra no personagem

@@ -9,7 +9,7 @@ class Spot(val name: String, val hint: String, val x: Float, val y: Float, val z
 class Bar(val x: Float, val z: Float, val half: Float) { companion object { const val HEIGHT = 2.75f } }
 
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
-class Fence(val x: Float, val z: Float, val half: Float, val h: Float)
+class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
 
 /**
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
@@ -59,11 +59,17 @@ class Course {
     /** barra baixa para passar deslizando por baixo, com [d] de comprimento */
     private fun lowBar(x: Float, z: Float, d: Float = 0.4f, half: Float = 2f) {
         val first = boxes.size
-        boxes.add(Box(x - half, x + half, z, z + d, 1.7f, SLIDE_GAP, 6, auto = false))
+        val deep = d >= 1f
+        boxes.add(Box(x - half, x + half, z, z + d, if (deep) DECK_TOP else BAR_TOP, SLIDE_GAP, 6, auto = false).also { it.deck = deep })
+        // a barra fina se salta por cima; a funda se sobe e passa correndo
+        if (!deep) fences.add(Fence(x, z + d / 2f, half, BAR_TOP, bar = true))
         for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.08f, x + s * half + 0.08f, z, z + d, SLIDE_GAP, style = 1, auto = false))
         for (i in first until boxes.size) boxes[i].see = true
     }
     private val SLIDE_GAP = 0.76f
+    private val BAR_TOP = 1.7f
+    /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
+    private val DECK_TOP = Arena.HIGH
     private fun climbWall(x: Float, z: Float) {
         walls.add(ClimbWall(x, z))
         boxes.add(Box(x - ClimbWall.HALF, x + ClimbWall.HALF, z, z + 5f, ClimbWall.H, style = 2))
@@ -150,7 +156,7 @@ class Course {
         spot("CERCAS", "corra e toque PULAR antes de cada cerca  •  na baixa, parado também dá", 40f, 6f)
         fence(40f, 17f, 0.84f); fence(40f, 29f, 0.84f); fence(40f, 41f, 1.22f); fence(40f, 53f, 1.22f); fence(40f, 66f, 3.35f)
 
-        spot("DESLIZE", "correndo, AGACHAR desliza  •  segure para deslizar mais", 54f, 6f)
+        spot("DESLIZE", "correndo: AGACHAR desliza por baixo  •  PULAR passa por cima", 54f, 6f)
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
 
         // 8: circuito

@@ -191,6 +191,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val GRIP_R = 0.045f
     /** beirada: mãos apoiadas em cima da quina, dedos esticados para dentro (gripIn = sentido em Z) */
     var gripFlat = false; var gripIn = 1f; var gripRest = 0f
+    /** só esta mão se apoia ("Left"/"Right"); null = as duas */
+    var gripOne: String? = null
     /** segundo clipe misturado por cima do atual (ex.: parado na barra x balançando); some ao trocar de clipe */
     var mix: String? = null; var mixW = 0f
     /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
@@ -301,6 +303,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             // braço esticado que não alcança: o corpo inteiro chega mais perto da barra
             var mx = 0f; var my = 0f; var mz = 0f
             for (side in SIDES) {
+                if (gripOne != null && side != gripOne) continue
                 target(side, goal)
                 skel.local(md.node(side + "Arm"), p0); skel.local(md.node(side + "ForeArm"), p1); skel.local(md.node(side + "HandMiddle1"), grip)
                 val len = dist(p0, p1) + dist(p1, grip) - 0.006f
@@ -309,8 +312,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
             }
             if (gripFlat) mz = minOf(mz, 0f)   // na beirada o corpo nunca é puxado para dentro da parede
             skel.shift(mx, my, mz)
-            for (side in SIDES) { target(side, goal); skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), md.node(side + "HandMiddle1"), goal[0], goal[1], goal[2], gripW) }
-            for (side in SIDES) curl(side, gripW)
+            for (side in SIDES) if (gripOne == null || side == gripOne) { target(side, goal); skel.reach(md.node(side + "Arm"), md.node(side + "ForeArm"), md.node(side + "HandMiddle1"), goal[0], goal[1], goal[2], gripW) }
+            for (side in SIDES) if (gripOne == null || side == gripOne) curl(side, gripW)
         }
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
