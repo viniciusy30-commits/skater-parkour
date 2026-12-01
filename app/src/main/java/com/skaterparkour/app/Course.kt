@@ -275,11 +275,11 @@ class Course {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
         // barras
-        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico: frente balança, lados anda, trás vira  •  PULAR balançando salta (de novo no ar: mortal), parado sobe  •  AGACHAR desce", -38f, 6f)
+        spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico: cima balança, lados anda, baixo vira  •  PULAR sobe na barra  •  cima + PULAR salta (de novo no ar: mortal)  •  AGACHAR desce", -38f, 6f)
         for (i in 0 until 4) bar(-38f, 17f + i * 4.9f, 3.6f)
 
         // torre: barras uma em cima da outra
-        spot("TORRE DE BARRAS", "parado: PULAR sobe na barra; em cima, PULAR vai para a de cima e AGACHAR volta  •  pendurado, AGACHAR desce para a de baixo", -31f, 8f)
+        spot("TORRE DE BARRAS", "pendurado: PULAR sobe e agacha na barra  •  em cima: PULAR pula para a de cima, AGACHAR volta  •  pendurado: AGACHAR cai para a de baixo", -31f, 8f)
         for (i in 0 until 3) bar(-31f, 14f, 2.4f, Bar.HEIGHT + i * TOWER, posts = i == 2)
 
         // beirada

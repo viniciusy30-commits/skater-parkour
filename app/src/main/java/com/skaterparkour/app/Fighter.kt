@@ -277,6 +277,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
 
     /** mãos travadas num ponto do mundo (barra, quina): o corpo inteiro é que se ajeita em volta delas */
     var anchorW = 0f; var anchorY = 0f; var anchorZ = 0f
+    var anchorFoot = 0f   // 0 prende pelas mãos; 1 prende pelos pés (agachado em cima da barra)
     var bodyW = 0f; var bodyAng = 0f   // pêndulo: ângulo do quadril em relação às mãos (positivo = à frente)
     var bodyApplied = 0f            // quanto o corpo foi girado neste quadro
     var tilt = 0f                   // inclinação que sobra depois de soltar a barra (gira no quadril e some)
@@ -316,7 +317,11 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         if (anchorW > 0f) {
             val c = cos(yaw); val s = sin(yaw)
             skel.local(md.node("LeftHandMiddle1"), p0); skel.local(md.node("RightHandMiddle1"), p1)
-            val hy = (p0[1] + p1[1]) * 0.5f; val hz = (-s * (p0[0] + p1[0]) + c * (p0[2] + p1[2])) * 0.5f
+            var hy = (p0[1] + p1[1]) * 0.5f; var hz = (-s * (p0[0] + p1[0]) + c * (p0[2] + p1[2])) * 0.5f
+            if (anchorFoot > 0f) {
+                skel.local(md.node("LeftToeBase"), p0); skel.local(md.node("RightToeBase"), p1)
+                hy += ((p0[1] + p1[1]) * 0.5f - hy) * anchorFoot; hz += ((-s * (p0[0] + p1[0]) + c * (p0[2] + p1[2])) * 0.5f - hz) * anchorFoot
+            }
             y += (anchorY - (y + hy)) * anchorW; z += (anchorZ - (z + hz)) * anchorW
         }
         if (footW > 0f) {
