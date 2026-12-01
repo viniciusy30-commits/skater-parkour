@@ -19,6 +19,12 @@ class Win(val x: Float, val z: Float, val half: Float, val sill: Float, val top:
     fun reset() { glass?.let { it.visible = true; it.solid = true } }
 }
 
+/** Buraco quadrado num tablado alto: meio ([x], [z]), meia largura [half] e altura do piso [top]; [parts] ficam transparentes para a câmera. */
+class Pit(val x: Float, val z: Float, val half: Float, val top: Float, val parts: List<Box>)
+
+/** Fileira de tocos ao longo do eixo Z, para saltar num pé só: [zs] são os meios, na altura [h]. */
+class Stilts(val x: Float, val zs: FloatArray, val h: Float)
+
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
 class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
 
@@ -49,6 +55,8 @@ class Course {
     val ramps = ArrayList<Ramp>()
     val slicks = ArrayList<Slick>()
     val windows = ArrayList<Win>()
+    val pits = ArrayList<Pit>()
+    val stilts = ArrayList<Stilts>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
@@ -112,6 +120,35 @@ class Course {
     private val BAR_TOP = 1.45f
     /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
     private val DECK_TOP = Arena.HIGH
+    /** tablado alto com um buraco no meio, em cima de quatro pilares (aberto por baixo), com escada do lado +X */
+    private fun pit(x: Float, z: Float) {
+        val top = L * 4; val under = top - 0.25f; val h = 0.62f; val r = 2f
+        val rx = 3.6f   // do lado da escada o tablado é mais comprido: dá para chegar correndo e saltar
+        val parts = listOf(
+            Box(x - r, x + rx, z - r, z - h, top, under, 3, auto = false), Box(x - r, x + rx, z + h, z + r, top, under, 3, auto = false),
+            Box(x - r, x - h, z - h, z + h, top, under, 3, auto = false), Box(x + h, x + rx, z - h, z + h, top, under, 3, auto = false))
+        boxes.addAll(parts)
+        // borda de madeira em volta do buraco
+        val e = 0.07f; val y = top + 0.012f
+        for (s in floatArrayOf(-1f, 1f)) {
+            val a = z + s * h; val b = z + s * (h + e); boxes.add(Box(x - h - e, x + h + e, min(a, b), max(a, b), y, top - 0.02f, 4, auto = false, solid = false))
+            val c = x + s * h; val d = x + s * (h + e); boxes.add(Box(min(c, d), max(c, d), z - h, z + h, y, top - 0.02f, 4, auto = false, solid = false))
+        }
+        for (cx in floatArrayOf(x - r + 0.16f, x + rx - 0.16f)) for (sz in floatArrayOf(-1f, 1f)) {
+            val cz = z + sz * (r - 0.16f)
+            boxes.add(Box(cx - 0.14f, cx + 0.14f, cz - 0.14f, cz + 0.14f, under, style = 1, auto = false).also { it.see = true })
+        }
+        for (i in 1..3) block(x + rx + 1.5f + (3 - i) * 3f, z - r, 3f, r * 2, L * i)
+        parts.forEach { it.see = true; it.win = true }
+        pits.add(Pit(x, z, h, top, parts))
+    }
+    /** duas plataformas com [n] tocos entre elas: [z0] é a beirada da primeira */
+    private fun stiltLine(x: Float, z0: Float, n: Int) {
+        val zs = FloatArray(n) { z0 + 0.95f + it * 1.85f }
+        for (c in zs) boxes.add(Box(x - 0.18f, x + 0.18f, c - 0.21f, c + 0.15f, L, style = 4, auto = false).also { it.see = true })
+        block(x, z0 - 4f, 4f, 4f, L); block(x, zs.last() + 0.95f, 4f, 4f, L)
+        stilts.add(Stilts(x, zs, L))
+    }
     private fun slick(x: Float, z0: Float, z1: Float, half: Float = 1.5f) {
         slicks.add(Slick(x - half, x + half, z0, z1))
         boxes.add(Box(x - half, x + half, z0, z1, 0.012f, style = 7, auto = false, solid = false))
@@ -230,6 +267,11 @@ class Course {
         window(126f, 20f, 1, 1.35f, 2.175f, false)
         spot("VIDRO NO ALTO", "corra e PULAR: balança na barra e arromba o vidro com os pés", 140f, 6f)
         window(140f, 18f, 2, 1.35f, 2.4f, true)
+
+        spot("BURACO", "suba a escada e PULAR perto do buraco: ele salta para dentro  •  saia por baixo", 96f, 72f, 0f, -(PI / 2).toFloat())
+        pit(80f, 72f)
+        spot("SALTOS NUMA PERNA", "PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir  •  para trás: vira  •  AGACHAR desce", 112f, 62f)
+        stiltLine(112f, 71f, 5)
 
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)

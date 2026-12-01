@@ -427,8 +427,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
-            Btn.PULAR -> if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
+            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -813,6 +813,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3 && tryWall()) return
         if (mode == 3 && tryFence()) return
         if (tryWindow()) return
+        if (tryPit()) return
+        if (tryStilts()) return
         if (tryPlatform()) return
         if (tryTraversal()) return
         if (mode == 3 && tryHang()) return
@@ -1093,6 +1095,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (pl.isNotEmpty()) { plTick(moving); return }
         if (wn.isNotEmpty()) { winTick(moving); return }
         if (glOn) { glideTick(moving, dt); return }
+        if (holeOn > 0) { pitTick(moving); return }
+        if (skOn > 0) { stiltTick(); return }
         val f = P.f; val l = ledge; val info = gs[f.name]; val tr = f.track
         if (f.gripW > 0f && !travHang) f.gripW = max(0f, f.gripW - 0.045f)   // mãos empurrando a quina enquanto o corpo sobe
         if (l == null || info == null || tr == null) { P.st = St.LOCO; return }
@@ -1427,6 +1431,232 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val wasUp = up; pl = ""
             if (moving && stickMag() > 0.93f) resumeRun(if (wasUp) 3f else 6f, 0.42f)
         }
+    }
+
+    // ---------- buraco ----------
+    private val HOLE_A = "T_Hole_JumpDown_Start"; private val HOLE_B = "T_Hole_JumpDown_End"
+    /** o salto avança isto até o meio do buraco; a queda da segunda captura mede [HOLE_DROP] */
+    private val HOLE_REACH = 0.99f; private val HOLE_DROP = 1.28f
+    private var holeOn = 0; private var holeWant = 0f; private var hoX = 0f; private var hoZ = 0f; private var hoX1 = 0f; private var hoZ1 = 0f
+    private var hoY = 0f; private var hoK = 1f; private var hoYaw = 0f; private var hoOY = 0f; private var hoFrom = 0; private var hoT = 0f; private var hoThud = false
+
+    private fun tryPit(): Boolean {
+        val f = P.f
+        if (P.st != St.LOCO || mode != 3) return false
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        val sx = sin(a); val sz = cos(a)
+        val alongX = abs(sx) > 0.76f
+        if (!alongX && abs(sz) <= 0.76f) return false
+        val tr = ledgeTracks[HOLE_A] ?: return false
+        if (!f.has(HOLE_A) || !f.has(HOLE_B)) return false
+        for (p in course.pits) {
+            if (abs(f.y - p.top) > 0.1f) continue
+            val s = if ((if (alongX) sx else sz) > 0f) 1f else -1f
+            val u = (if (alongX) p.x - f.x else p.z - f.z) * s     // até o meio do buraco
+            val side = abs(if (alongX) f.z - p.z else f.x - p.x)
+            val d = u - p.half                                     // até a borda
+            if (d < -0.02f || side > p.half + 0.45f + max(0f, d - 0.5f) * 0.4f) continue
+            val run = P.spd >= 3.0f && stickMag() > 0.3f
+            if (d > (if (run) 0.8f else 1.25f)) { if (P.spd < 0.6f || d > (if (run) 4.5f else 2.6f)) continue; holeWant = t + 0.6f; return true }
+            holeWant = 0f
+            hoYaw = if (alongX) (PI.toFloat() / 2f) * s else if (s > 0f) 0f else PI.toFloat()
+            hoOY = M.angDiff(f.yaw, hoYaw); hoFrom = if (run) 6 else 0; hoT = t; hoThud = false
+            val c = cos(hoYaw); val n = sin(hoYaw)
+            val rx = tr.data[hoFrom * 4]; val rz = tr.data[hoFrom * 4 + 2]
+            hoX = f.x - (c * rx + n * rz); hoZ = f.z - (-n * rx + c * rz)
+            hoX1 = p.x - n * HOLE_REACH; hoZ1 = p.z - c * HOLE_REACH
+            hoY = p.top; holeOn = 1
+            P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
+            if (run) f.liveNext = true
+            playGs(HOLE_A, if (run) 0.2f else 0.25f, speed = 1.15f, at = hoFrom / 30f)
+            audio.whoosh()
+            return true
+        }
+        return false
+    }
+
+    private fun pitTick(moving: Boolean) {
+        val f = P.f; val name = if (holeOn == 1) HOLE_A else HOLE_B
+        val tr = ledgeTracks[name]
+        if (tr == null || f.name != name) { holeOn = 0; P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        val fr = f.time * 30f
+        val c = cos(hoYaw); val n = sin(hoYaw)
+        // os passos até a borda corrigem a distância; no ar o corpo já está no rumo do meio do buraco
+        val w = if (holeOn == 1) M.smooth(M.clamp((fr - hoFrom) / (17f - hoFrom), 0f, 1f)) else 1f
+        val ox = M.lerp(hoX, hoX1, w); val oz = M.lerp(hoZ, hoZ1, w)
+        f.x = ox + c * trk[0] + n * trk[2]; f.z = oz - n * trk[0] + c * trk[2]
+        f.yaw = hoYaw + hoOY * (1f - M.smooth(M.clamp((t - hoT) / 0.3f, 0f, 1f)))
+        if (holeOn == 1) {
+            f.y = hoY + trk[1]
+            if (fr >= tr.n - 1.5f || f.done) {
+                // emenda a segunda captura no mesmo ponto e estica a queda até o chão
+                val last = tr.n - 1
+                val g = Arena.ground(f.x, f.z, 0.1f)
+                hoY = f.y; hoK = (f.y - g) / HOLE_DROP
+                hoX1 = f.x; hoZ1 = f.z; holeOn = 2
+                playGs(HOLE_B, 0.06f, speed = 1.15f)
+            }
+            return
+        }
+        f.y = max(0f, hoY + trk[1] * hoK)
+        if (!hoThud && fr >= 6.5f) { hoThud = true; shake = max(shake, 0.45f); audio.whoosh() }
+        if (f.done || (moving && fr >= 18f)) {
+            holeOn = 0; f.y = Arena.ground(f.x, f.z, f.y + 0.05f)
+            val sp = if (moving) 1.8f else 0f
+            svx = n * sp; svz = c * sp; P.spd = sp; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.4f
+            if (moving && stickMag() > 0.93f) resumeRun(3f, 0.45f)
+        }
+    }
+
+    /** o tablado fica transparente quando o personagem está embaixo dele ou caindo por dentro */
+    private fun pitView() {
+        for (p in course.pits) {
+            val under = P.f.y < p.top - 0.5f && abs(P.f.x - p.x) < 6f && abs(P.f.z - p.z) < 6f
+            p.parts.forEach { it.ghost = under }
+        }
+    }
+
+    // ---------- saltos numa perna ----------
+    /*
+     * Cada captura é presa pelo pé de apoio: (ax, az) é onde ele está no começo e (bx, bz) onde ele
+     * assenta no fim. Entre os quadros [air0] e [air1] o corpo passa de um apoio para o outro.
+     */
+    private class SkHop(val clip: String, val ax: Float, val az: Float, val bx: Float, val bz: Float, val air0: Float, val air1: Float, val chain: Float)
+    private val SK = "T_SingleLegJumps_"
+    private val SK_START = SkHop(SK + "LeftLeg_Start", 0f, 0f, 0.05f, 1.41f, 3f, 12f, 20f)
+    private val SK_LR = SkHop(SK + "LeftLeg_JumpForward_RightLegLand", 0f, 0.13f, -0.11f, 1.97f, 7f, 21f, 25f)
+    private val SK_RL = SkHop(SK + "RightLeg_JumpForward_LeftLegLand", 0f, 0.13f, 0.11f, 1.96f, 7f, 21f, 25f)
+    private val SK_END_L = SkHop(SK + "LeftLeg_End", 0f, 0.13f, 0f, 0.13f, 7f, 21f, 25f)
+    private val SK_END_R = SkHop(SK + "RightLeg_End", 0f, 0.13f, 0f, 0.13f, 7f, 21f, 25f)
+    private val SK_TURN_L = SkHop(SK + "LeftLeg_Turn_Right90", 0f, 0.14f, -0.06f, 0.19f, 11f, 21f, 24f)
+    private val SK_TURN_R = SkHop(SK + "RightLeg_Turn_Left90", 0f, 0.13f, 0.07f, 0.18f, 11f, 21f, 24f)
+    /** 0 = fora; 1 = saindo da plataforma ou entre tocos; 2 = parado num pé; 3 = virando; 4 = descendo na plataforma */
+    private var skOn = 0; private var skBuf = 0f; private var skWant = false; private var skLine: Stilts? = null
+    private var skI = 0; private var skDir = 1; private var skLeft = true; private var skHop = SK_START
+    private var skX0 = 0f; private var skZ0 = 0f; private var skX1 = 0f; private var skZ1 = 0f; private var skYaw = 0f; private var skOYaw = 0f
+    private var skCX = 0f; private var skCZ = 0f; private var skFade = 0.2f
+    private var skT = 0f; private var skTurns = 0; private var skPush = 0f
+
+    private fun tryStilts(): Boolean {
+        val f = P.f
+        if (P.st != St.LOCO || mode != 3) return false
+        val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
+        if (abs(cos(a)) < 0.76f || !f.has(SK_START.clip)) return false
+        val dir = if (cos(a) > 0f) 1 else -1
+        for (l in course.stilts) {
+            if (abs(f.y - l.h) > 0.08f) continue
+            val i = if (dir > 0) 0 else l.zs.size - 1
+            val d = (l.zs[i] - f.z) * dir
+            val side = abs(f.x - l.x)
+            if (d < 0.95f || side > 0.9f + max(0f, d - 2f) * 0.4f) continue
+            val run = P.spd >= 3.0f && stickMag() > 0.3f
+            if (d > (if (run) 1.75f else 2.1f)) { if (P.spd < 0.6f || d > (if (run) 5.5f else 3.4f)) continue; skBuf = t + 0.6f; return true }
+            skBuf = 0f; skLine = l; skI = i; skDir = dir; skLeft = true; skWant = false; skPush = 0f
+            val yaw = if (dir > 0) 0f else PI.toFloat()
+            skOYaw = M.angDiff(f.yaw, yaw); skYaw = yaw
+            P.set(St.TRAV, t); P.move = null; f.vx = 0f; f.vz = 0f; idleFor = 0f; queued.clear()
+            skHop = SK_START; skOn = 1; skT = t
+            skX0 = f.x; skZ0 = f.z; skCX = 0f; skCZ = 0f; skFade = 0.2f; skAim(l.x, l.zs[i])
+            if (run) f.liveNext = true
+            playGs(SK_START.clip, if (run) 0.2f else 0.25f, speed = 1.15f)
+            audio.whoosh()
+            return true
+        }
+        return false
+    }
+
+    /** a origem do fim põe o pé de apoio em cima de (px, pz) */
+    private fun skAim(px: Float, pz: Float) {
+        val c = cos(skYaw); val n = sin(skYaw); val h = skHop
+        skX1 = px - (c * h.bx + n * h.bz); skZ1 = pz - (-n * h.bx + c * h.bz)
+    }
+
+    private fun skPlay(h: SkHop, mode: Int, fade: Float) {
+        val l = skLine ?: return
+        val c = cos(skYaw); val n = sin(skYaw)
+        skHop = h; skOn = mode; skT = t; skOYaw = 0f; skFade = fade + 0.03f
+        skX0 = l.x - (c * h.ax + n * h.az); skZ0 = l.zs[skI] - (-n * h.ax + c * h.az)
+        if (mode == 1) { skI += skDir; skAim(l.x, l.zs[skI]) } else if (mode == 4) { skX1 = skX0; skZ1 = skZ0 } else skAim(l.x, l.zs[skI])
+        // a diferença entre as duas capturas some junto com a emenda, sem o pé pular de lugar
+        skCX = P.f.x - skX0; skCZ = P.f.z - skZ0
+        playGs(h.clip, fade, speed = if (mode == 3) 1.35f else 1.15f)
+        if (mode != 3) audio.whoosh()
+    }
+
+    /** próximo movimento a partir do toco: virar, saltar para o seguinte ou descer na plataforma */
+    private fun skNext(fade: Float): Boolean {
+        val l = skLine ?: return false
+        val m = stickMag(); val rel = if (m > 0.5f) cos(M.angDiff(stickYaw(), skYaw)) else 0f
+        if (rel < -0.6f) { skWant = false; skTurns = 2; skPlay(if (skLeft) SK_TURN_L else SK_TURN_R, 3, fade); return true }
+        if (!skWant && rel < 0.6f) return false
+        skWant = false
+        if (skI + skDir in l.zs.indices) { val h = if (skLeft) SK_LR else SK_RL; skLeft = !skLeft; skPlay(h, 1, fade) }
+        else skPlay(if (skLeft) SK_END_L else SK_END_R, 4, fade)
+        return true
+    }
+
+    private fun stiltTick() {
+        val f = P.f; val l = skLine
+        if (skOn == 5) {
+            val dt = t - skT; skT = t
+            vy -= 9f * dt; f.x += svx * dt; f.z += svz * dt; f.y += vy * dt
+            if (l == null || hypot(f.x - l.x, f.z - l.zs[skI]) > 0.6f) { skOn = 0; P.st = St.AIR }
+            return
+        }
+        val idle = SK + (if (skLeft) "Left" else "Right") + "Leg_Idle"
+        val name = if (skOn == 2) idle else skHop.clip
+        val tr = ledgeTracks[name]
+        if (l == null || tr == null || f.name != name) { skOn = 0; P.st = St.LOCO; return }
+        tr.at(f.time, trk)
+        val fr = f.time * 30f; val c = cos(skYaw); val n = sin(skYaw)
+        if (skOn == 2) {
+            val ax = if (skLeft) 0f else -0.06f; val az = if (skLeft) 0.12f else 0.01f
+            val w = M.smooth(M.clamp((t - skT) / 0.25f, 0f, 1f))
+            f.x = M.lerp(skX0, l.x - (c * ax + n * az), w); f.z = M.lerp(skZ0, l.zs[skI] - (-n * ax + c * az), w)
+            f.y = l.h; f.yaw = skYaw
+            if (t - skT > 0.1f) skNext(0.18f)
+            return
+        }
+        val h = skHop
+        val w = M.smooth(M.clamp((fr - h.air0) / (h.air1 - h.air0), 0f, 1f))
+        val k = 1f - M.smooth(M.clamp((t - skT) / skFade, 0f, 1f))
+        f.x = M.lerp(skX0, skX1, w) + c * trk[0] + n * trk[2] + skCX * k; f.z = M.lerp(skZ0, skZ1, w) - n * trk[0] + c * trk[2] + skCZ * k
+        f.y = l.h + trk[1]
+        f.yaw = skYaw + trk[3] + skOYaw * (1f - M.smooth(M.clamp((t - skT) / 0.3f, 0f, 1f)))
+        val end = f.done || fr >= tr.n - 1.5f
+        when (skOn) {
+            1 -> if (fr >= h.chain && skNext(0.2f)) return else if (end) {
+                // fica num pé só, sem o corpo sair do lugar
+                skX0 = f.x; skZ0 = f.z; skOn = 2; skT = t
+                playGs(idle, 0.25f, loop = true)
+            }
+            3 -> if (end) {
+                skYaw += trk[3]; skTurns--
+                if (skTurns > 0) { skPlay(h, 3, 0.08f) }
+                else { skDir = -skDir; skYaw = if (skDir > 0) 0f else PI.toFloat(); skX0 = f.x; skZ0 = f.z; skOn = 2; skT = t; skWant = false; playGs(idle, 0.2f, loop = true) }
+            }
+            4 -> {
+                val moving = stickMag() > 0.3f
+                if (end || (moving && fr >= 24f)) {
+                    skOn = 0; f.y = Arena.ground(f.x, f.z, l.h + 0.05f); f.yaw = skYaw
+                    val sp = if (moving) 2f else 0f
+                    svx = n * sp; svz = c * sp; P.spd = sp; P.st = St.LOCO; mmT = 0f; hold = if (moving) 0f else 0.4f
+                    if (moving && stickMag() > 0.93f) resumeRun(3f, 0.45f)
+                }
+            }
+        }
+    }
+
+    /** AGACHAR em cima de um toco: desce dele pelo lado */
+    private fun stiltDrop() {
+        if (skOn != 2) return
+        val f = P.f
+        skWant = false; skT = t
+        val m = stickMag(); val a = if (m > 0.3f) stickYaw() else f.yaw + PI.toFloat() / 2f
+        svx = sin(a) * 2.4f; svz = cos(a) * 2.4f; P.spd = 2.4f
+        startFall()
+        P.st = St.TRAV; skOn = 5     // até sair de cima do toco; depois é uma queda normal
     }
 
     // ---------- janelas ----------
@@ -2720,7 +2950,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -2749,6 +2979,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (fxWant > t && a.st == St.LOCO && tryFence() && a.st == St.TRAV) return
         if (plWant > t && a.st == St.LOCO && tryPlatform() && a.st == St.TRAV) return
         if (wnWant > t && a.st == St.LOCO && tryWindow() && a.st == St.TRAV) return
+        if (holeWant > t && a.st == St.LOCO && tryPit() && a.st == St.TRAV) return
+        if (skBuf > t && a.st == St.LOCO && tryStilts() && a.st == St.TRAV) return
         if (ledgeWant > t && a.st == St.LOCO && tryHang() && a.st == St.HANG) return
         if (barWant > t && a.st == St.LOCO && trySwing() && a.st == St.SWING) return
         if (a.st == St.SWING) { swingTick(moving, dt); return }
@@ -3414,6 +3646,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         cam[0] = piv[0] + sin(yw) * cp * clearD + sin(t * 91f) * j
         cam[1] = max(0.15f, piv[1] + sin(pitch) * clearD + cos(t * 113f) * j)
         cam[2] = piv[2] + cos(yw) * cp * clearD
-        if (mode == 3) windowsView()
+        if (mode == 3) { windowsView(); pitView() }
     }
 }
