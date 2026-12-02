@@ -61,6 +61,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var glTrack: ByteArray? = null
     private var bfTrack: ByteArray? = null
     private var p4Track: ByteArray? = null
+    private var paTrack: ByteArray? = null
     private var wcTrack: ByteArray? = null
     private var lcTrack: ByteArray? = null
     private var bmTrack: ByteArray? = null
@@ -156,6 +157,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 ap.merge(AnimSet(am.readAll("g/bm.anm")))
                 bmTrack = am.readAll("g/bm.trk")
                 ap.merge(AnimSet(am.readAll("g/pa.anm")))
+                paTrack = am.readAll("g/pa.trk")
                 ap.merge(AnimSet(am.readAll("g/ps.anm")))
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
@@ -187,6 +189,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 wnTrack?.let { g.loadLedge(it) }; wnTrack = null
                 bfTrack?.let { g.loadLedge(it) }; bfTrack = null
                 p4Track?.let { g.loadLedge(it) }; p4Track = null
+                paTrack?.let { g.loadLedge(it) }; paTrack = null
                 ldTrack?.let { g.loadLedge(it) }; ldTrack = null
                 wcTrack?.let { g.loadLedge(it) }; wcTrack = null
                 lcTrack?.let { g.loadLedge(it) }; lcTrack = null
