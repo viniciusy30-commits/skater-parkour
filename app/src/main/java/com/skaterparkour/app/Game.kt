@@ -3425,14 +3425,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun startLowAnim(k: Int) {
         val f = P.f
         if (k == 0) { f.play(LOW_IDLE, 0.35f, true); return }
-        lowAnim = k; laT = t; laS[0] = f.x; laS[1] = f.y; laS[2] = f.z
+        if (k == 3) f.bone("Hips", laHip)
+        lowAnim = k; laIdle = false; laT = t; laS[0] = f.x; laS[1] = f.y; laS[2] = f.z
         when (k) {
             1 -> f.play(LOW_ATT, 0.1f, false, 1f, 0f)
             2 -> f.play(LOW_UP, 0.15f, false, 1f, 0f)
             else -> f.play(LOW_DN, 0.2f, false, 1f, 0f)
         }
     }
-    private val lw0 = FloatArray(2); private val lwT = FloatArray(2)
+    private val lw0 = FloatArray(2); private val lwT = FloatArray(2); private val trkS = FloatArray(4); private var laIdle = false
+    private val laHip = FloatArray(3)
+    private val JU_HIP = floatArrayOf(0.91f, 0.88f, 0.78f, 0.72f, 0.67f, 0.71f, 0.89f, 1.15f)   // quadril do clipe de pulo a cada 2 quadros
     private fun lowPos(l: Ledge, d: Float, out: FloatArray) {
         if (alongX(l)) { out[0] = hangU; out[1] = l.ez + l.nz * d } else { out[0] = l.ex + l.nx * d; out[1] = hangU }
     }
@@ -3441,7 +3444,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val nm = when (lowAnim) { 1 -> LOW_ATT; 2 -> LOW_UP; else -> LOW_DN }
         val tr = ledgeTracks[nm] ?: run { lowAnim = 0; f.play(LOW_IDLE, 0.3f, true); return }
         val last = (tr.n - 1).toFloat(); val fr = min(f.time * 30f, last); val u = fr / last
-        tr.at(fr / 30f, trk); tr.at(0f, trk0)
+        if (lowAnim == 1) tr.at(fr / 30f, trk) else {
+            // média curta ao redor do quadro: tira os degraus do clipe sem mexer no começo nem no fim
+            val h = min(6f, min(fr, last - fr)).toInt(); trk.fill(0f)
+            for (i in -h..h) { tr.at((fr + i) / 30f, trkS); for (j in 0..3) trk[j] += trkS[j] / (2 * h + 1) }
+        }
+        tr.at(0f, trk0)
         val yaw = atan2(l.nx, l.nz); val c = cos(yaw); val sn = sin(yaw)
         val yH = l.box.h - HANG_LOW; val yT = l.box.h
         lowPos(l, -hb(), lw0); lowPos(l, LOW_TOP_IN, lwT)
@@ -3451,15 +3459,22 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var x: Float; var y: Float; var z: Float
         when (lowAnim) {
             1 -> {
-                // pulo de verdade: agacha, impulsiona com os braços para cima e a mão alcança a quina; o corpo sobe e assenta pendurado
-                val e = M.clamp((fr - 5f) / 11f, 0f, 1f); val ey = 1f - (1f - e) * (1f - e); val exz = M.smooth(M.clamp((fr - 3f) / 12f, 0f, 1f))
+                // pulo até a borda: o quadril sobe com o clipe (sem voar acima e despencar) e assenta na posição pendurada; o resto vem dele
+                val tf = (t - laT) * 30f
+                val exz = M.smooth(M.clamp((tf - 3f) / 12f, 0f, 1f))
                 x = laS[0] + (lw0[0] - laS[0]) * exz
                 z = laS[2] + (lw0[1] - laS[2]) * exz
-                y = (laS[1] + trk[1] - trk0[1]) * (1f - ey) + yH * ey
-                f.yaw = yaw + lowTurn * (1f - M.smooth(M.clamp(fr / 8f, 0f, 1f)))
-                f.gripW = M.smooth(M.clamp((fr - 11.5f) / 5f, 0f, 1f))
+                val ix = M.clamp(tf / 2f, 0f, 6.999f); val i0 = ix.toInt()
+                val tab = JU_HIP[i0] + (JU_HIP[i0 + 1] - JU_HIP[i0]) * (ix - i0)
+                val hangHip = yH + 0.32f
+                val hy = laS[1] + tab + (hangHip - laS[1] - tab) * M.smooth(M.clamp((tf - 12f) / 12f, 0f, 1f))
+                f.pinYon = true; f.pinZon = false; f.pinXon = false; f.pinW = 1f; f.pinY = hy
+                y = f.y
+                f.yaw = yaw + lowTurn * (1f - M.smooth(M.clamp(tf / 8f, 0f, 1f)))
+                f.gripW = M.smooth(M.clamp((tf - 10f) / 5f, 0f, 1f))
                 camYaw += M.angDiff(yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f)
-                if (fr >= 16f) { f.x = x; f.y = y; f.z = z; lowDone(); return }
+                if (!laIdle && tf >= 15f) { laIdle = true; f.play(LOW_IDLE, 0.3f, true) }
+                if (tf >= 25f) { f.pinW = 0f; f.pinZon = true; f.x = x; f.y = yH; f.z = z; lowDone(); return }
             }
             2 -> {
                 val y0 = trk0[1]; val z0 = trk0[2]; val x0 = trk0[0]
@@ -3481,7 +3496,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 f.yaw = yaw + lowTurn * back
                 f.gripW = M.smooth(M.clamp((fr - 12f) / 8f, 0f, 1f))
                 camYaw += M.angDiff(yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f) * M.smooth(M.clamp((t - laT) / 0.4f, 0f, 1f))
-                if (f.time >= last / 30f - 0.001f) { lowDone(); return }
+                // o quadril anda numa curva suave até a posição pendurada (o clipe, ao contrário, balança o corpo pra frente e pra trás)
+                val eh = M.smooth(M.clamp((fr - 1f) / (last - 4f), 0f, 1f))
+                val hx = lw0[0] + sn * -0.165f * 0f; val fwx = sin(yaw); val fwz = cos(yaw)
+                // no final o quadril cai de uma vez: suaviza só essa parte (entra aos poucos e desce em curva)
+                val hN = l.box.h + 0.39f; val hE = yH + 0.32f
+                f.pinYon = true; f.pinYw = M.smooth(M.clamp((fr - 15f) / 3f, 0f, 1f)); f.pinY = hN + (hE - hN) * M.smooth(M.clamp((fr - 17f) / 12f, 0f, 1f))
+                f.pinW = 1f; f.pinXon = true; f.pinZon = true
+                f.pinX = laHip[0] + (lw0[0] - 0.165f * fwx - laHip[0]) * eh
+                f.pinZ = laHip[2] + (lw0[1] - 0.165f * fwz - laHip[2]) * eh
+                if (f.time >= last / 30f - 0.001f) { f.pinW = 0f; f.pinXon = false; f.pinYon = true; f.pinYw = 1f; f.x = x; f.y = y; f.z = z; lowDone(); return }
             }
         }
         f.x = x; f.y = y; f.z = z
@@ -3490,7 +3514,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val f = P.f; val l = hang ?: return
         lowAnim = 0; mounted = true; mountedAt = t; settleT = t - 9f; downFrom.fill(0f); lowTurn = 0f; hangPrev = 0f
         f.gripW = 1f
-        f.play(LOW_IDLE, 0.25f, true)
+        if (f.name != LOW_IDLE) f.play(LOW_IDLE, 0.25f, true)
     }
     private fun lowUpDone() {
         val f = P.f; val l = hang ?: return
