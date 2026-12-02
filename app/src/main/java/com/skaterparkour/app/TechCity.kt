@@ -27,7 +27,7 @@ object TechCity {
 
     fun build(b: Box, c: Course): FloatArray {
         val o = TechWall.Out()
-        cyber = c.map == 1
+        cyber = c.map == 1 || c.map == 2
         val y1 = b.h; val y0 = b.y0
         val w = b.x1 - b.x0; val d = b.z1 - b.z0; val h = y1 - y0
         val seed = (b.x0 * 31f + b.z0 * 17f + y1 * 7f).toInt() * 13 + 5
@@ -49,7 +49,8 @@ object TechCity {
             b.win && w >= 0.3f && d <= 0.13f && h > 0.2f -> thinWall(o, b, seed)
             b.win && h <= 0.3f && w > 0.5f && d > 0.5f -> slabDeck(o, b, seed)
             b.style == 4 && w < 0.5f && d < 0.5f && h > 0.5f -> stilt(o, b)
-            min(w, d) < 0.29f || h < 0.2f -> beam(o, b, if (cyber) (if (b.style == 3) MAG else CYAN) else if (b.style == 3) RED else YELLOW)
+            min(w, d) < 0.29f || h < 0.2f -> beam(o, b, b.tint?.let { glowOf(it) } ?: if (cyber) (if (b.style == 3) MAG else CYAN) else if (b.style == 3) RED else YELLOW)
+            b.tint != null -> customBlock(o, b, seed)
             cyber -> cyberBlock(o, b, seed)
             else -> block(o, b, seed)
         }
@@ -306,6 +307,86 @@ object TechCity {
                 flat(o, px - 0.07f, px + 0.07f, pz - 0.07f, pz + 0.07f, yy + 0.001f, WARM, true)
         }
         if (y0 > 0.05f) flat(o, x0, x1, z0, z1, y0, NAVY2, down = true)
+    }
+
+
+    // ---------- peças do editor de mapas: cor e textura escolhidas pelo jogador ----------
+    private fun glowOf(t: FloatArray) = floatArrayOf(min(1f, t[0] * 1.2f + 0.04f), min(1f, t[1] * 1.2f + 0.04f), min(1f, t[2] * 1.2f + 0.04f))
+    private fun shade(t: FloatArray, k: Float, add: Float = 0.01f) = floatArrayOf(t[0] * k + add, t[1] * k + add, t[2] * k + add)
+
+    private fun customBlock(o: TechWall.Out, b: Box, seed: Int) {
+        val t = b.tint ?: return
+        val tex = b.tex
+        val y0 = b.y0; val y1 = b.h; val h = y1 - y0
+        val glow = glowOf(t); val dim = shade(t, 0.55f, 0f)
+        val dark = shade(t, 0.14f); val mid = shade(t, 0.26f, 0.014f); val lite = shade(t, 0.4f, 0.02f)
+        val rim = min(0.12f, h * 0.16f); val skirt = min(0.14f, h * 0.14f)
+        for ((i, f) in sides(b.x0, b.x1, b.z0, b.z1, 1.2f).withIndex()) {
+            val len = f.len
+            TechWall.quad(o, f, arrayOf(TechWall.p(0f, y0, BACK), TechWall.p(len, y0, BACK), TechWall.p(len, y1 - 0.005f, BACK), TechWall.p(0f, y1 - 0.005f, BACK)), 0f, 0f, 1f, dark)
+            val dense = len * h < 320f
+            if (h > 0.5f && len > 0.5f && dense) {
+                when (tex) {
+                    0 -> {   // painéis com frestas de luz
+                        val n = max(1, Math.round(len / 2.4f)); val pw = len / n
+                        for (j in 0 until n) {
+                            TechWall.slab(o, f, j * pw + 0.07f, (j + 1) * pw - 0.07f, y0 + skirt + 0.04f, y1 - rim - 0.05f, BACK, 0.012f, if ((i + j) % 2 == 0) mid else lite, 0.02f)
+                            if (h > 1.2f && j > 0) TechWall.neon(o, f, j * pw - 0.012f, j * pw + 0.012f, y0 + skirt + 0.12f, y1 - rim - 0.14f, 0.02f, dim)
+                        }
+                    }
+                    1 -> {   // liso, com uma faixa de luz no meio
+                        TechWall.slab(o, f, 0.05f, len - 0.05f, y0 + skirt + 0.04f, y1 - rim - 0.05f, BACK, 0.01f, mid, 0.02f)
+                        if (h > 0.9f) TechWall.neon(o, f, 0.1f, len - 0.1f, y0 + h * 0.5f - 0.02f, y0 + h * 0.5f + 0.02f, 0.016f, dim)
+                    }
+                    2 -> {   // listras verticais
+                        var s = 0.1f
+                        while (s + 0.25f < len - 0.1f) {
+                            TechWall.slab(o, f, s, s + 0.25f, y0 + skirt + 0.04f, y1 - rim - 0.05f, BACK, 0.012f, lite, 0.015f)
+                            if (h > 0.9f) TechWall.neon(o, f, s + 0.1f, s + 0.15f, y0 + skirt + 0.1f, y1 - rim - 0.1f, 0.02f, dim)
+                            s += 0.55f
+                        }
+                    }
+                    else -> {   // grade de luzes (janelinhas)
+                        TechWall.slab(o, f, 0.05f, len - 0.05f, y0 + skirt + 0.04f, y1 - rim - 0.05f, BACK, 0.008f, mid, 0.01f)
+                        var yy = y0 + skirt + 0.25f
+                        var row = 0
+                        while (yy + 0.28f < y1 - rim - 0.15f) {
+                            var s = 0.25f; var col = 0
+                            while (s + 0.3f < len - 0.2f) {
+                                if (TechWall.hash(col + i * 53, row, seed) < 0.62f) {
+                                    val e = 0.55f + 0.45f * TechWall.hash(row, col, seed + 3)
+                                    TechWall.neon(o, f, s, s + 0.3f, yy, yy + 0.28f, 0.02f, floatArrayOf(glow[0] * e, glow[1] * e, glow[2] * e))
+                                }
+                                s += 0.5f; col++
+                            }
+                            yy += 0.5f; row++
+                        }
+                    }
+                }
+            }
+            TechWall.slab(o, f, 0f, len, y0, y0 + skirt, BACK, 0.004f, mid)
+            TechWall.neon(o, f, 0.04f, len - 0.04f, y0 + skirt * 0.55f, y0 + skirt * 0.55f + 0.022f, 0.0075f, glow)
+            TechWall.slab(o, f, 0f, len, y1 - rim, y1 + 0.0015f, BACK, 0.008f, lite, 0.012f)
+            TechWall.neon(o, f, 0.025f, len - 0.025f, y1 - rim * 0.66f, y1 - rim * 0.66f + 0.024f, 0.0092f, glow)
+        }
+        // topo
+        val x0 = b.x0; val x1 = b.x1; val z0 = b.z0; val z1 = b.z1
+        flat(o, x0, x1, z0, z1, y1 - 0.004f, dark)
+        val nx = max(1, min(60, Math.round((x1 - x0) / 1.25f))); val nz = max(1, min(60, Math.round((z1 - z0) / 1.25f)))
+        for (i in 0 until nx) for (j in 0 until nz) {
+            val p0 = x0 + (x1 - x0) * i / nx; val p1 = x0 + (x1 - x0) * (i + 1) / nx
+            val q0 = z0 + (z1 - z0) * j / nz; val q1 = z0 + (z1 - z0) * (j + 1) / nz
+            val g = min(0.014f, min(p1 - p0, q1 - q0) * 0.08f)
+            val c = if (tex == 2 && (i + j) % 2 == 0) lite else if (tex == 3) mid else if (TechWall.hash(i, j, seed + 7) < 0.5f) mid else shade(t, 0.2f, 0.012f)
+            flat(o, p0 + g, p1 - g, q0 + g, q1 - g, y1, c)
+        }
+        val w = x1 - x0; val d = z1 - z0
+        if (w > 1.2f && d > 1.2f) {
+            val e = 0.1f; val th = 0.035f; val yy = y1 + 0.003f
+            flat(o, x0 + e, x1 - e, z0 + e, z0 + e + th, yy, glow, true); flat(o, x0 + e, x1 - e, z1 - e - th, z1 - e, yy, glow, true)
+            flat(o, x0 + e, x0 + e + th, z0 + e, z1 - e, yy, glow, true); flat(o, x1 - e - th, x1 - e, z0 + e, z1 - e, yy, glow, true)
+        }
+        if (y0 > 0.05f) flat(o, x0, x1, z0, z1, y0, dark, down = true)
     }
 
     /** conduto: tubo escuro com anéis de luz ao comprido */

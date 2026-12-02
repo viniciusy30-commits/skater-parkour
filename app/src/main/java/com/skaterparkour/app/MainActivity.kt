@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity() {
             "resume" -> setPaused(false)
             "restart" -> { renderer.action("restart"); setPaused(false) }
             "dance" -> { renderer.action("dance"); setPaused(false) }
+            "custom" -> { renderer.action("custom"); setPaused(false) }
+            "editor" -> startActivity(android.content.Intent(this, EditorActivity::class.java))
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
             "fight", "train", "train2", "viewer", "parkour", "city", "roofs" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
@@ -97,7 +99,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
     override fun onPause() { super.onPause(); glView.onPause(); if (!hud.loading) setPaused(true); audio.paused = true }
-    override fun onResume() { super.onResume(); glView.onResume(); if (!hud.paused) audio.paused = false }
+    override fun onResume() {
+        super.onResume(); glView.onResume(); if (!hud.paused) audio.paused = false
+        if (LevelStore.playNow) { LevelStore.playNow = false; renderer.action("custom"); setPaused(false) }
+    }
     override fun onDestroy() { audio.stop(); super.onDestroy() }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (hud.paused) setPaused(false) else setPaused(true) }

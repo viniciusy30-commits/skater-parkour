@@ -100,7 +100,7 @@ class Pad(val x: Float, val z: Float, val y: Float, val off: Box, val on: Box) {
 /** plataforma de checkpoint: acende quando o jogador sobe nela */
 class Cp(val x: Float, val y: Float, val z: Float, val idx: Int, val off: Box, val on: Box, val fx: Box? = null)
 
-class Course(val city: Boolean = false, val map: Int = 0) {
+class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = null) {
     val boxes = ArrayList<Box>()
     val spots = ArrayList<Spot>()
     var spot = 0
@@ -491,6 +491,111 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         pools.add(Pool("rio neon", -100f, 100f, -100f, 460f, floatArrayOf(-100f, 5f, 460f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
     }
 
+
+
+    // =====================================================================
+    // MAPA 2: MAPA FEITO NO EDITOR (peças, checkpoints, ondas e chegada vêm do [LLevel])
+    // =====================================================================
+    class CWave(val src: LWave) { var round = 0; var ring: List<Box> = emptyList() }
+    val cWaves = ArrayList<CWave>()
+    var curWave = -1
+    var goalPt: LPoint? = null; var goalR = 4f
+
+    private fun tintOf(c: Int) = floatArrayOf(((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f)
+
+    private fun buildCustom(L: LLevel) {
+        val hw = L.sizeW / 2f; val hd = L.sizeD / 2f
+        // muros em volta do mapa
+        if (L.border) {
+            val wt = tintOf(L.wallColor); val wh = 9f
+            for (r in listOf(floatArrayOf(-hw - 1f, hw + 1f, -hd - 1f, -hd), floatArrayOf(-hw - 1f, hw + 1f, hd, hd + 1f),
+                    floatArrayOf(-hw - 1f, -hw, -hd, hd), floatArrayOf(hw, hw + 1f, -hd, hd)))
+                boxes.add(Box(r[0], r[1], r[2], r[3], wh, 0f, 3, auto = false).also { it.tint = wt; it.tex = 1; it.see = true })
+        }
+        // peças
+        for (b in L.blocks) {
+            val tn = tintOf(b.color)
+            when (b.kind) {
+                K.RAMPA -> {
+                    ramp(b.x, b.z - b.h / 2f, b.h, b.w / 2f)
+                    boxes.last().let { it.tint = tn }
+                }
+                K.BARRA -> bar(b.x, b.z, b.w / 2f, b.h)
+                K.ESCORREGA -> slick(b.x, b.z - b.d / 2f, b.z + b.d / 2f, b.w / 2f)
+                K.PISCINA -> {
+                    val px0 = b.x - b.w / 2f; val px1 = b.x + b.w / 2f; val pz0 = b.z - b.d / 2f; val pz1 = b.z + b.d / 2f
+                    val dep = max(1.5f, b.h)
+                    pools.add(Pool("piscina", px0, px1, pz0, pz1, floatArrayOf(pz0, dep, pz1, dep), wl = -0.2f, respawnX = b.x, respawnZ = pz0 - 3f))
+                }
+                else -> for (p in b.parts()) {
+                    if (p[1] - p[0] < 0.05f || p[3] - p[2] < 0.05f || p[4] - p[5] < 0.05f) continue
+                    val st = if (b.kind == K.MURETA) 3 else 0
+                    boxes.add(Box(p[0], p[1], p[2], p[3], p[4], p[5], st, auto = b.kind != K.PILAR).also { it.tint = tn; it.tex = b.tex })
+                }
+            }
+        }
+        // chão de água: tudo fora das peças é água (cair volta ao último checkpoint)
+        if (L.floor == 1) {
+            val m = 30f
+            pools.add(Pool("agua", -hw - m, hw + m, -hd - m, hd + m, floatArrayOf(-hd - m, 5f, hd + m, 5f), wl = -0.05f, respawnX = L.spawn.x, respawnZ = L.spawn.z - 2f))
+        }
+        // checkpoints: o primeiro é o ponto de partida
+        val pts = ArrayList<LPoint>(); pts.add(L.spawn); pts.addAll(L.cps)
+        val s0 = spots.size
+        // na água, se o início não está sobre uma peça, ganha uma plataforma para não cair no começo
+        var spawnY = max(L.spawn.y, 0f)
+        if (L.floor == 1) {
+            var cov = false
+            for (b in L.blocks) {
+                if (b.kind != K.BLOCO && b.kind != K.PAREDE && b.kind != K.PILAR && b.kind != K.MURETA) continue
+                for (p in b.parts()) if (L.spawn.x >= p[0] && L.spawn.x <= p[1] && L.spawn.z >= p[2] && L.spawn.z <= p[3] && p[4] >= spawnY - 0.01f && p[4] <= spawnY + 0.3f) cov = true
+            }
+            if (!cov) {
+                spawnY = 0.3f
+                boxes.add(Box(L.spawn.x - 3f, L.spawn.x + 3f, L.spawn.z - 3f, L.spawn.z + 3f, 0.3f, 0f, 0, auto = true).also { it.tint = tintOf(L.wallColor); it.tex = 1 })
+            }
+        }
+        for ((i, p) in pts.withIndex()) {
+            val py = if (i == 0) spawnY else max(p.y, 0f)
+            spots.add(Spot(if (i == 0) "INÍCIO" else "CHECKPOINT $i", "", p.x, py, p.z, p.yaw))
+        }
+        for (i in s0 until spots.size) {
+            val sp = spots[i]
+            val off = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 18, true)
+            val on = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 19, true).also { it.visible = false }
+            val fx = dynBox(sp.x - 1.3f, sp.x + 1.3f, sp.z - 1.3f, sp.z + 1.3f, sp.y + 3.8f, sp.y + 0.22f, 20, false).also { it.visible = false }
+            cps.add(Cp(sp.x, sp.y, sp.z, i - s0, off, on, fx))
+        }
+        // chegada
+        L.goal?.let { g ->
+            goalPt = g; goalR = L.goalR
+            val gy = max(g.y, 0f); val r = L.goalR
+            dynBox(g.x - r, g.x + r, g.z - r, g.z + r, gy + 0.06f, gy, 7, false)
+            for (sx in floatArrayOf(g.x - r, g.x + r - 0.2f)) boxes.add(Box(sx, sx + 0.2f, g.z - 0.1f, g.z + 0.1f, gy + 3.2f, gy, 1, auto = false).also { it.see = true })
+            archAt(g.x - r + 0.6f, g.x + r - 0.6f, g.z, gy + 4.2f)
+        }
+        // ondas
+        for (w in L.waves) {
+            val cw = CWave(w)
+            if (w.lock) {
+                val r = w.r; val y = max(w.y, 0f); val t = 0.6f
+                cw.ring = listOf(
+                    dynBox(w.x - r, w.x + r, w.z - r - t, w.z - r, y + 5f, y, 3, false), dynBox(w.x - r, w.x + r, w.z + r, w.z + r + t, y + 5f, y, 3, false),
+                    dynBox(w.x - r - t, w.x - r, w.z - r, w.z + r, y + 5f, y, 3, false), dynBox(w.x + r, w.x + r + t, w.z - r, w.z + r, y + 5f, y, 3, false))
+                for (b in cw.ring) { b.visible = false; b.solid = false }
+            }
+            cWaves.add(cw)
+        }
+    }
+
+    /** liga ou desliga o cercado de uma onda com trava */
+    fun ringOn(i: Int, on: Boolean) { if (i in cWaves.indices) for (b in cWaves[i].ring) { b.visible = on; b.solid = on } }
+
+    /** volta o mapa do editor ao começo */
+    fun resetCustom() {
+        for (i in cWaves.indices) { cWaves[i].round = 0; ringOn(i, false) }
+        curWave = -1; windows.forEach { it.reset() }
+    }
 
     /** volta o mapa ao estado inicial (ou ao que o último checkpoint pede) */
     fun resetRoofs() {
@@ -997,7 +1102,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     }
 
     init {
-        if (map == 1) buildRoofs() else if (city) buildCity() else {
+        if (map == 2 && level != null) buildCustom(level) else if (map == 1) buildRoofs() else if (city) buildCity() else {
             grp("inicio") { g_inicio() }
             grp("bars") { g_bars() }
             grp("torreBarras") { g_torreBarras() }

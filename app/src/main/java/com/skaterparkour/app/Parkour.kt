@@ -17,6 +17,8 @@ class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Flo
     var win = false; var ghost = false
     /** peça que muda durante o jogo (portão, botão): desenhada à parte, não entra na malha fixa da cidade */
     var dyn = false
+    /** cor própria (mapas do editor): só desenho */
+    var tint: FloatArray? = null; var tex = 0
 }
 
 /** Morro suave: altura [h] no meio de (x, z), meia largura [rx] e meia profundidade [rz]; sobe e desce em cosseno. */

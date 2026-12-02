@@ -124,16 +124,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun openParkour(city: Boolean) { if (course.city != city || course.map != 0 || courseVer == 0) { course = Course(city); courseVer++ }; startParkour(0) }
     /** abre um mapa desenhado (1 = Telhados da Night City) */
     fun openMap(id: Int) { course = Course(false, id); courseVer++; startParkour(0) }
+    /** abre o mapa feito no editor */
+    fun openCustom(l: LLevel) { course = Course(false, 2, l); courseVer++; startParkour(0) }
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
         viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools; Arena.hills = course.hills
         startWave(true)
         enemies.forEach { it.active = false; it.alive = false }
         combat = false; fallT = 0f; mapT0 = t; doneAt = -1f
-        if (course.map == 1) course.resetRoofs()
+        if (course.map == 1) course.resetRoofs() else if (course.map == 2) course.resetCustom()
         goSpot(at)
         if (course.map == 1 && at == 0) { introT = 0f; introYaw = camYaw; holoDur = 2.6f; breakName = ""; say("SISTEMA ONLINE", Color.rgb(45, 226, 255)) }
-        else say(if (course.map == 1) "TELHADOS DA NIGHT CITY" else if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
+        else say(if (course.map == 2) (course.level?.name ?: "MEU MAPA").uppercase() else if (course.map == 1) "TELHADOS DA NIGHT CITY" else if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
     }
     /** leva o jogador ao começo de uma área da pista */
     /** holograma de nascimento: 0..1 = varredura de baixo para cima; -1 = desligado */
@@ -161,7 +163,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
         db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
         camYaw = s.yaw + PI.toFloat(); camPitch = 0.28f; camSnap = true
-        if (course.map == 1) { holoP = 0f; holoT0 = t; holoDur = 1.2f; introT = -1f }
+        if (course.map >= 1) { holoP = 0f; holoT0 = t; holoDur = 1.2f; introT = -1f }
     }
     fun loadMotion(bytes: ByteArray) { db = MotionDB(bytes) }
 
@@ -263,6 +265,90 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
+
+    // =====================================================================
+    // MAPA DO EDITOR: checkpoints, queda, ondas de inimigos e chegada
+    // =====================================================================
+    private fun customTick(dt: Float) {
+        val c = course; val f = P.f
+        if (holoP >= 0f) { holoP = (t - holoT0) / holoDur; if (holoP > 1.15f) holoP = -1f }
+        for (cp in c.cps) {
+            if (cp.idx > c.reached && abs(f.y - cp.y) < 0.8f && hypot(f.x - cp.x, f.z - cp.z) < 1.4f) {
+                c.reached = cp.idx; audio.whoosh(); say("CHECKPOINT", Color.rgb(45, 226, 255))
+            }
+            val lit = cp.idx <= c.reached
+            cp.on.visible = lit; cp.off.visible = !lit; cp.fx?.visible = lit && cp.idx > 0
+        }
+        // caiu na água do chão ou saiu do mundo: volta ao último checkpoint
+        val lv = c.level
+        val wet = lv != null && lv.floor == 1 && f.y < -0.25f && Arena.poolAt(f.x, f.z) != null
+        if (wet || f.y < -25f) {
+            fallT += dt
+            if (fallT > 0.8f) {
+                fallT = 0f
+                say("CAIU: VOLTANDO AO CHECKPOINT", Color.rgb(255, 61, 240))
+                goSpot(c.reached)
+                return
+            }
+        } else fallT = 0f
+        // ondas de inimigos
+        val cw = c.curWave
+        if (cw < 0) {
+            for ((i, w) in c.cWaves.withIndex()) {
+                val s = w.src
+                val trig = if (s.lock) s.r * 0.55f else s.r
+                if (w.round == 0 && s.rounds.isNotEmpty() && hypot(f.x - s.x, f.z - s.z) < trig && abs(f.y - s.y) < 3.5f) {
+                    c.curWave = i; w.round = 1; combat = true; c.ringOn(i, true)
+                    spawnCustomWave(s, 0); say(if (s.rounds.size == 1) "ONDA FINAL" else "ONDA 1", Color.rgb(255, 61, 240))
+                    break
+                }
+            }
+        } else {
+            val w = c.cWaves[cw]; val s = w.src
+            if (pair == null && P.st != St.DOWN && enemies.none { it.active && it.alive }) {
+                if (w.round < s.rounds.size) {
+                    w.round++
+                    spawnCustomWave(s, w.round - 1)
+                    say(if (w.round == s.rounds.size) "ONDA FINAL" else "ONDA ${w.round}", Color.rgb(255, 61, 240))
+                } else {
+                    w.round = -1; c.curWave = -1; combat = false; c.ringOn(cw, false)
+                    P.f.hp = min(100f, P.f.hp + 30f); say("ÁREA LIMPA", Color.rgb(45, 226, 255))
+                }
+            }
+        }
+        // chegada
+        val g = c.goalPt
+        if (g != null && doneAt < 0f && hypot(f.x - g.x, f.z - g.z) < c.goalR && abs(f.y - max(g.y, 0f)) < 2.5f) {
+            doneAt = t - mapT0
+            val sec = doneAt.toInt()
+            say("CHEGADA!  %d:%02d".format(sec / 60, sec % 60), Color.rgb(255, 210, 61))
+        }
+    }
+
+    /** uma rodada (sentinelas, brutamontes) de uma onda do editor, em volta do gatilho */
+    private fun spawnCustomWave(s: LWave, round: Int) {
+        val q = s.rounds[round.coerceIn(0, s.rounds.size - 1)]
+        val n = q[0]; val b = q[1]
+        val rad = M.clamp(s.r * 0.7f, 2.5f, 7f)
+        combo = 0; chain = 0; pair = null; pairE = null; party = false
+        val total = min(MAX_E, n + b)
+        enemies.forEachIndexed { i, e ->
+            e.active = i < total
+            if (!e.active) return@forEachIndexed
+            e.kind = if (i < b) 1 else 0
+            e.hpMax = if (e.kind == 1) 90f else 40f
+            e.name = if (e.kind == 1) "BRUTAMONTES" else "CYAN SENTINEL"
+            if (e.kind == 1) { e.glow[0] = 1f; e.glow[1] = 0.45f; e.glow[2] = 0.05f } else { e.glow[0] = 0.08f; e.glow[1] = 0.8f; e.glow[2] = 1f }
+            e.f.hp = e.hpMax; e.alive = true; e.st = St.LOCO; e.move = null; e.ect = null; e.unblock = false; e.getupAt = -1f
+            val a = i / max(1, total).toFloat() * 6.283f + 0.6f
+            e.f.vx = 0f; e.f.vz = 0f; e.teleK = 0f
+            e.f.x = s.x + sin(a) * rad; e.f.z = s.z + cos(a) * rad; e.f.y = max(s.y, Arena.terrain(e.f.x, e.f.z)); e.f.yaw = a + PI.toFloat()
+            e.orbit = if (rnd.nextBoolean()) 1f else -1f; e.orbitR = 2.7f + rnd.nextFloat() * 1.5f
+            e.f.play("KB_Idle_3", 0.2f, loop = true); e.locoClip = "KB_Idle_3"
+        }
+        nextAtk = t + BEAT * 5
+    }
+
     /** onda de [n] sentinelas e [b] brutamontes dentro da praça do mapa Telhados */
     private fun spawnRoofWave(n: Int, b: Int, room: Boolean = false) {
         val c = course; val pz = c.PLAZA
@@ -352,6 +438,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
         if (mode == 3) course.trackSpot(P.f.x, P.f.z)
         if (mode == 3 && course.map == 1) roofsTick(dt)
+        if (mode == 3 && course.map == 2) customTick(dt)
         lookAtCamera(dt); leanTick(dt * slow)
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
@@ -554,8 +641,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
         when (b) {
-            Btn.ANTERIOR -> if (mode == 3) goSpot(if (course.map == 1) max(0, course.spot - 1) else course.spot - 1)
-            Btn.PROXIMA -> if (mode == 3) { if (course.map != 1 || course.spot + 1 <= course.reached) goSpot(course.spot + 1) else say("AINDA TRANCADO", Color.rgb(255, 61, 240)) }
+            Btn.ANTERIOR -> if (mode == 3) goSpot(if (course.map >= 1) max(0, course.spot - 1) else course.spot - 1)
+            Btn.PROXIMA -> if (mode == 3) { if (course.map < 1 || course.spot + 1 <= course.reached) goSpot(course.spot + 1) else say("AINDA TRANCADO", Color.rgb(255, 61, 240)) }
             Btn.SOCO, Btn.CHUTE -> {
                 if (mode == 3 && !combat) return
                 if (P.st == St.PAIR || P.st == St.DOWN || P.st == St.GETUP || P.st == St.AIR || P.st == St.TRAV || P.st == St.SWING || P.st == St.WALLRUN) return
@@ -4503,7 +4590,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     /** PULAR parado ou correndo na borda: mergulha de cabeça se a trajetória cai em água funda */
     private fun tryPoolDive(): Boolean {
-        if (course.map == 1 || Arena.pools.isEmpty() || (P.st != St.LOCO && P.st != St.CROUCH)) return false
+        if (course.map >= 1 || Arena.pools.isEmpty() || (P.st != St.LOCO && P.st != St.CROUCH)) return false
         val f = P.f
         val mv = stickMag() > 0.3f
         val yaw = if (mv) stickYaw() else f.yaw
@@ -4524,7 +4611,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     /** PULAR no ar, de um lugar alto, sobre água funda: vira mergulho de cabeça */
     private fun tryAirDive(): Boolean {
-        if (course.map == 1 || Arena.pools.isEmpty() || dvKind != 0 || airPhase != 1) return false
+        if (course.map >= 1 || Arena.pools.isEmpty() || dvKind != 0 || airPhase != 1) return false
         val f = P.f
         val p = Arena.poolAt(f.x + svx * 0.4f, f.z + svz * 0.4f) ?: return false
         if (p.wl - p.floorAt(f.z) < 2.0f || f.y < p.wl + 1.1f) return false
