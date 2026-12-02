@@ -277,6 +277,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val pa = pn.filter { it.startsWith("PA_") }.groupBy { it.substring(3).substringBefore('/') }
         for ((folder, list) in pa.toSortedMap())
             vCats.add("Parkour: $folder" to list.map { VItem(it.substringAfter('/').replace('_', ' '), it, null, false, it.contains("Idle") || it.contains("Loop")) })
+        // pacote de natação (Swimming Animation Pack), uma categoria por pasta
+        val ps = pn.filter { it.startsWith("PS_") }.groupBy { it.substring(3).substringBefore('/') }
+        for ((folder, list) in ps.toSortedMap())
+            vCats.add("Natação: $folder" to list.map { nm ->
+                val lp = listOf("idle", "Loop", "forward", "backward", "left", "right", "walk", "Run", "floating").any { nm.contains(it) } && !nm.contains("transition")
+                VItem(nm.substringAfter('/').replace('_', ' '), nm, null, false, lp) })
         vCats.removeAll { it.second.isEmpty() }
     }
     fun startViewer() {

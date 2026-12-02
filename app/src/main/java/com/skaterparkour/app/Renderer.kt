@@ -136,6 +136,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 ap.merge(AnimSet(am.readAll("g/bm.anm")))
                 bmTrack = am.readAll("g/bm.trk")
                 ap.merge(AnimSet(am.readAll("g/pa.anm")))
+                ap.merge(AnimSet(am.readAll("g/ps.anm")))
                 gaspJson = String(am.readAll("g/gasp.json"), Charsets.UTF_8)
                 motion = am.readAll("g/gasp.mm")
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
