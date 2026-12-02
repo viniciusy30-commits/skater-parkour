@@ -4286,7 +4286,26 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     // ---------- salto para a água ----------
-    /** há água funda à frente (até onde o salto alcança)? começa o mergulho: de cabeça correndo, reto parado */
+    // O clipe Jump_A/B_Start do pack já é o mergulho inteiro: agacha (0,3 s), salta quase na horizontal a ~3,6 m/s e cai em parábola
+    // (o quadril do clipe acompanha exatamente isso), então Air_Loop e, ao tocar a água, o End com a trajetória do próprio clipe.
+    private val DV_PRE = 0.3f; private val DV_VY = 0.8f; private val DV_V = 3.6f
+    /** simula o salto: onde o quadril chega à altura da água? */
+    private fun diveLands(x0: Float, z0: Float, yaw: Float, y0: Float, preV: Float, vx: Float, vy0: Float): Pool? {
+        var x = x0 + sin(yaw) * preV * DV_PRE; var z = z0 + cos(yaw) * preV * DV_PRE
+        var y = y0 + 0.92f + 0.08f; var vy = vy0; var k = 0
+        while (k < 240) {
+            val p = Arena.poolAt(x, z)
+            if (p != null && vy < 0f && y <= p.wl + 0.94f) {
+                val ex = p.x1 - p.x0; val ez = p.z1 - p.z0
+                val inX = x > p.x0 + 0.6f && x < p.x1 - 0.6f; val inZ = z > p.z0 + 0.6f && z < p.z1 - 0.6f
+                return if (inX && inZ && p.wl - p.floorAt(z) > 1.2f && ex > 0f && ez > 0f) p else null
+            }
+            if (p == null && vy < 0f && y < Arena.ground(x, z, y0) + 0.35f) return null
+            vy -= 9f / 60f; y += vy / 60f; x += sin(yaw) * vx / 60f; z += cos(yaw) * vx / 60f; k++
+        }
+        return null
+    }
+    /** PULAR parado ou correndo na borda: mergulha de cabeça se a trajetória cai em água funda */
     private fun tryPoolDive(): Boolean {
         if (Arena.pools.isEmpty() || (P.st != St.LOCO && P.st != St.CROUCH)) return false
         val f = P.f
@@ -4294,59 +4313,42 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val yaw = if (mv) stickYaw() else f.yaw
         val here = Arena.poolAt(f.x, f.z)
         if (here != null && here.wl - here.floorAt(f.z) > 1.3f) return false
-        // procura o primeiro ponto de água funda no caminho
-        var d = 0.3f; var found: Pool? = null; var d0 = 0f
-        while (d <= 7f) {
-            val px = f.x + sin(yaw) * d; val pz = f.z + cos(yaw) * d
-            val p = Arena.poolAt(px, pz)
-            if (p != null && p.wl - p.floorAt(pz) > 2.2f) { found = p; d0 = d; break }
-            d += 0.25f
-        }
-        val p = found ?: return false
-        val kind = if (mv || P.spd > 1.2f) 1 else 2
-        // quanto o corpo precisa andar para cair dentro da água (depois do ápice)
-        val vy0 = if (kind == 1) 3.9f else 3.3f
-        val y0 = f.y + 0.9f; val target = p.wl + 0.94f
-        val disc = vy0 * vy0 + 18f * (y0 - target)
-        if (disc < 0f) return false
-        val tFall = 0.25f + (vy0 + sqrt(disc)) / 9f
-        val vx = (d0 + 0.9f) / tFall
-        if (vx > 6.2f) return false
-        startDive(kind, false, yaw, vx.coerceIn(if (kind == 1) 2.6f else 2.0f, 6.2f), vy0)
+        val run = if (mv) P.spd.coerceAtLeast(2.3f) else 2.3f
+        val vx = max(DV_V, if (mv) P.spd else 0f).coerceAtMost(6.2f)
+        // o impulso do clipe é quase horizontal (0,8 m/s); se não alcança a água, salta um pouco mais alto
+        var vy0 = -1f
+        for (c in floatArrayOf(DV_VY, 1.6f, 2.4f, 3.2f)) if (diveLands(f.x, f.z, yaw, f.y, run, vx, c) != null) { vy0 = c; break }
+        if (vy0 < 0f) return false
+        startDive(1, yaw, run, vx, vy0)
         return true
     }
-    private fun startDive(kind: Int, water: Boolean, yaw: Float, vx: Float, vy0: Float) {
+    private var dvPre = 0f
+    private fun startDive(kind: Int, yaw: Float, pre: Float, vx: Float, vy0: Float) {
         val a = P; val f = a.f
-        dvKind = kind; dvT0 = t; dvTake = false; dvWater = water; dvVx = vx; dvVy = vy0
+        dvKind = kind; dvT0 = t; dvTake = false; dvVx = vx; dvPre = pre; dvVy = vy0
         f.yaw = yaw
         a.set(St.AIR, t); airPhase = 1; peakY = f.y; airDir = "F"; airKind = "Walk"; this.vy = 0f
-        if (!water) { svx = sin(yaw) * a.spd.coerceAtLeast(0.5f); svz = cos(yaw) * a.spd.coerceAtLeast(0.5f) }
-        swFoot = !swFoot; swEnt = null; swTrans = ""
-        swPlay(if (kind == 1) (if (swFoot) "Jump_A_Start_l" else "Jump_A_Start_r") else (if (swFoot) "Jump_B_Start_l" else "Jump_B_Start_r"), 0.12f, false)
+        swFoot = !swFoot; swEnt = null; swTrans = ""; swPool = null
+        swPlay(if (swFoot) "Jump_A_Start_l" else "Jump_A_Start_r", 0.1f, false)
     }
     private fun diveTick(dt: Float): Boolean {
         val a = P; val f = a.f
-        val el = t - dvT0; val A = dvKind == 1
+        val el = t - dvT0
         if (!dvTake) {
-            // agacha para pegar impulso (ainda no chão)
-            val k = min(1f, dt * 5f)
-            svx += (sin(f.yaw) * dvVx * 0.6f - svx) * k; svz += (cos(f.yaw) * dvVx * 0.6f - svz) * k
-            if (!dvWater) { f.x += svx * dt; f.z += svz * dt; f.y = Arena.ground(f.x, f.z, f.y) }
+            // agachando: segue no ritmo da corrida/parado (0,7 m em 0,3 s) até o impulso do clipe
+            val k = min(1f, dt * 12f)
+            svx += (sin(f.yaw) * dvPre - svx) * k; svz += (cos(f.yaw) * dvPre - svz) * k
+            f.x += svx * dt; f.z += svz * dt; f.y = Arena.ground(f.x, f.z, f.y)
             a.spd = hypot(svx, svz)
-            if (el >= (if (A) 0.24f else 0.28f)) {
-                dvTake = true; vy = if (dvWater) 5.6f else dvVy; peakY = f.y
-                svx = sin(f.yaw) * dvVx; svz = cos(f.yaw) * dvVx
-                if (dvWater) splash(swPool ?: return true, f.x, f.z, 0.8f)
-            }
+            if (el >= DV_PRE) { dvTake = true; vy = dvVy; peakY = f.y; svx = sin(f.yaw) * dvVx; svz = cos(f.yaw) * dvVx }
             return true
         }
         vy -= 9f * dt; f.y += vy * dt; f.x += svx * dt; f.z += svz * dt; peakY = max(peakY, f.y)
         a.spd = hypot(svx, svz)
-        val air = if (A) "Jump_A_Air_Loop" else "Jump_B_Air_Loop"
-        if (f.name.contains("_Start") && (el > (if (A) 0.62f else 0.7f) || f.done)) swPlay(air, 0.25f, true)
+        if (f.name.contains("_Start") && (el > 0.93f || f.done)) swPlay("Jump_A_Air_Loop", 0.25f, true)
         f.bone("Hips", tmpA)
         val p = Arena.poolAt(f.x, f.z)
-        if (p != null && vy < 0f && tmpA[1] <= p.wl + 0.94f && p.wl - p.floorAt(f.z) > 0.9f) { beginEntry(p, A); return true }
+        if (p != null && vy < 0f && tmpA[1] <= p.wl + 0.94f && p.wl - p.floorAt(f.z) > 0.9f) { beginEntry(p, true); return true }
         val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
         if (vy < 0f && f.y <= g) { dvKind = 0; land(g); return true }
         return true
@@ -4434,11 +4436,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 vdir = moveYaw
                 val base: Float; val top: Float
                 when {
-                    under || vertical -> { clip = "forward_C"; base = 0.89f; top = 1.3f }
+                    under || vertical -> { clip = "forward_D"; base = 0.89f; top = 1.3f }
                     ar < 0.7f -> if (m < 0.55f) { clip = "forward_A_slow"; base = 0.59f; top = 0.9f } else { clip = "forward_A"; base = 1.17f; top = 1.6f }
                     ar < 1.25f -> { clip = if (left) "forward_A_Left" else "forward_A_Right"; base = 1.1f; top = 1.35f }
                     ar < 1.9f -> { clip = if (left) "left" else "right"; base = 0.52f; top = 0.85f }
-                    ar < 2.5f -> { clip = (if (m < 0.8f) "backward_C02" else "backward_C02") + (if (left) "_L" else "_R"); base = 0.89f; top = 1.1f }
+                    ar < 2.5f -> { clip = "backward_B"; base = 0.69f; top = 1.0f }
                     else -> if (m < 0.6f) { clip = "backward_A"; base = 0.65f; top = 0.9f } else { clip = "backward_B"; base = 0.69f; top = 1.05f }
                 }
                 val sp = M.lerp(base, top, ((m - 0.4f) / 0.6f).coerceIn(0f, 1f))
@@ -4451,7 +4453,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 swLane = s
                 val st = STROKES[s]
                 val base: Float; val top: Float
-                if (under || vertical) { clip = "forward_C"; base = 0.89f; top = 1.4f }
+                if (under || vertical) { clip = "forward_D"; base = 0.89f; top = 1.4f }
                 else if (m < 0.5f) { clip = if (turning) (if (left) "forward_A_Left_slow" else "forward_A_Right_slow") else "forward_A_slow"; base = 0.59f; top = 0.95f }
                 else { clip = st.clip + (if (turning && s != 2) (if (left) "_Left" else "_Right") else ""); base = st.base; top = st.top }
                 val sp = if (m < 0.5f && !(under || vertical)) M.lerp(0.55f, top, m / 0.5f) else M.lerp(base, top, ((m - 0.45f) / 0.55f).coerceIn(0f, 1f))
@@ -4469,10 +4471,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 swPhase == 3 -> "dying"
                 dive -> if (swDiveB) "Dive_B" else "Dive_A"
                 rise || swVy > 0.5f -> "to_surface"
-                under -> "idle_C"
-                swIdleT > 14f -> "floating"
-                swIdleT > 8f -> "idle_B"
-                swIdleT > 4f -> "idle_C"
+                under -> "idle_B"
                 else -> "idle_A"
             }
             if (clip == "drowning" || clip == "dead" || clip == "dying") loop = clip == "dead"
@@ -4487,7 +4486,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (swTrans.isNotEmpty()) { if (f.name == swTrans && !f.done) { } else swTrans = "" }
         if (swTrans.isEmpty()) {
             val prev = swClip.removePrefix(SW)
-            val prevIdle = prev == "idle_A" || prev == "idle_B" || prev == "floating"
+            val prevIdle = prev == "idle_A"
             val surfStroke = clip.startsWith("forward_") && clip != "forward_C"
             val prevStroke = prev.startsWith("forward_") && prev != "forward_C"
             when {
@@ -4495,7 +4494,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 prevIdle && surfStroke && !clip.contains("slow") && !clip.contains("Left") && !clip.contains("Right") && clip != "forward_E" -> swTransPlay("transition_idleA_to_fwdABD", 0.25f, 1.3f)
                 clip == "forward_C" && prevStroke && prev.length == 9 && prev != "forward_E" -> swTransPlay("transition_fwdABD_to_fwdC", 0.2f, 1.2f)
                 prev == "forward_C" && surfStroke && clip.length == 9 && clip != "forward_E" -> swTransPlay("transition_fwdC_to_fwdABD", 0.2f, 1.2f)
-                (clip == "Dive_A" || clip == "Dive_B") && !prev.startsWith("Dive") && !moving && surf -> swTransPlay("transition_idleA_to_dive", 0.25f, 1.1f)
+                (clip == "Dive_A" || clip == "Dive_B") && prev == "idle_A" && !moving && surf -> swTransPlay("transition_idleA_to_dive", 0.25f, 1.1f)
+                clip == "idle_B" && prev.startsWith("Dive") -> swTransPlay("transition_dive_to_idleB", 0.2f, 1.1f)
                 else -> swPlay(clip, if (clip.startsWith("forward") || clip == "left" || clip == "right" || clip.startsWith("backward")) 0.3f else 0.4f, loop, rate)
             }
         }
@@ -4551,13 +4551,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** PULAR dentro d'água: embaixo, nada para cima (segurando); na superfície, perto da borda sai escalando; longe dela, salta de golfinho */
     private fun swimAction() {
-        val a = P; val f = a.f; val p = swPool ?: return
+        val p = swPool ?: return
         if (swPhase != 0 || swEnt != null) return
-        f.bone("Head", tmpB)
-        if (tmpB[1] < p.wl - 0.25f) { swVy = max(swVy, 1.0f); return }
-        if (tryPoolExit(p)) return
-        val mv = stickMag() > 0.3f
-        startDive(1, true, if (mv) stickYaw() else f.yaw, if (mv) 3.2f else 2.2f, 5.6f)
+        P.f.bone("Head", tmpB)
+        if (tmpB[1] < p.wl - 0.25f) return        // embaixo: PULAR segurado sobe (swimTick)
+        tryPoolExit(p)                            // na superfície: só sai se estiver na borda
     }
 
     /** sai da piscina escalando a borda com a animação de escalada do pack */
