@@ -174,6 +174,17 @@ object TechCity {
     }
 
 
+    /** versão leve do contêiner de cenário (cor chapada e uma faixa de neon): usada de longe */
+    fun lite(b: Box): FloatArray {
+        val o = TechWall.Out()
+        val seed = (b.x0 * 31f + b.z0 * 17f + b.h * 7f).toInt() * 13 + 5
+        val t = TONES[(TechWall.hash(seed, 1, 8) * 4).toInt().coerceAtMost(3)]
+        solid(o, b.x0, b.x1, b.y0, b.h, b.z0, b.z1, floatArrayOf(t[0] * 4.5f, t[1] * 4.5f, t[2] * 4.5f), true)
+        val c = pick(seed, 3)
+        for (f in sides(b.x0, b.x1, b.z0, b.z1)) { if (f.len < 1f) continue; TechWall.neon(o, f, 0.15f, f.len - 0.15f, b.h - 0.35f, b.h - 0.2f, 0.02f, c) }
+        return o.data.copyOf(o.n)
+    }
+
     // ---------- cenário cyberpunk: pilares, arcos e cristais (só desenho, sem colisão) ----------
     private fun pick(seed: Int, k: Int) = NEONS[(TechWall.hash(seed, k, 21) * 5).toInt().coerceAtMost(4)]
     private val PSTEEL = arrayOf(floatArrayOf(0.16f, 0.15f, 0.2f), floatArrayOf(0.12f, 0.15f, 0.19f), floatArrayOf(0.19f, 0.14f, 0.17f), floatArrayOf(0.13f, 0.13f, 0.15f))

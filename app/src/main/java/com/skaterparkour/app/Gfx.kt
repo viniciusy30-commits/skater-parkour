@@ -235,6 +235,7 @@ vec2 wg(vec2 p,float t){
 void main(){
  if(dp<=0.)discard;
  vec2 p=w.xz;bool below=uEye.y<uWl;
+ float d0=length(p-uC);if(!below&&d0>59.){o=vec4(.15,.083,.062,.92);return;}
  vec2 g=wg(p,uT);float foam=0.;float neonA=0.;
  for(int i=0;i<8;i++){float a=uRip[i].z;if(a>=0.&&a<2.2){vec2 dv=p-uRip[i].xy;float dd=length(dv);float fd=(1.-a/2.2)*uRip[i].w;float r1=.12+a*1.15;
   float ring=exp(-pow((dd-r1)*7.,2.));float r2=exp(-pow((dd-r1*.62)*9.,2.))*.5;vec2 dir=dv/max(dd,.01);float sn=sin((dd-r1)*26.);

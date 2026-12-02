@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         glView.setEGLConfigChooser(MsaaChooser())
         glView.preserveEGLContextOnPause = true
         renderer = Renderer(this, input, hud, audio)
+        renderer.onResize = { tw, th -> runOnUiThread { glView.holder.setFixedSize(tw, th) } }
         glView.setRenderer(renderer)
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         hudView = HudView(this, input, hud) { a -> menu(a) }

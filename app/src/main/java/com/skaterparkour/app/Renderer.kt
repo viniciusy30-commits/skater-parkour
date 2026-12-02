@@ -18,7 +18,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private lateinit var wallP: Gl.Prog; private var wallMesh = emptyList<Pair<Int, Int>>()
     private lateinit var skyP: Gl.Prog; private var skyVao = 0; private var skyN = 0
     /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
-    private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float)
+    private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float, val lvao: Int = 0, val ln: Int = 0)
     private var city = emptyList<CityMesh>(); private var cityFor = -1
     private val rip = FloatArray(16)
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
@@ -190,7 +190,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }.start()
     }
 
-    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h) }
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h); if (resIdx == 0) { baseW = width; baseH = height } }
+    /** resolução dinâmica: se o quadro demora de forma contínua, a imagem é desenhada em menos pixels (só desce) */
+    var onResize: ((Int, Int) -> Unit)? = null
+    private var baseW = 0; private var baseH = 0; private var resIdx = 0; private var slowT = 0f; private var warm = 0
+    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f)
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
@@ -224,6 +228,13 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (g == null) return
         pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
+        if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 240) {
+            if (frameDt > 0.0185f) slowT += dt else slowT = 0f
+            if (slowT > 1.5f) {
+                resIdx++; slowT = 0f; warm = 0; frameDt = 0.0167f
+                onResize?.invoke((baseW * resScale[resIdx]).toInt(), (baseH * resScale[resIdx]).toInt())
+            }
+        }
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
@@ -243,7 +254,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform3f(skyP.u("uOff"), g.cam[0], 0f, g.cam[2]); glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLES, 0, skyN); glEnable(GL_DEPTH_TEST)
             if (city.isEmpty()) city = g.course.boxes.filter { TechCity.has(it) }.map { b ->
                 val m = TechCity.build(b, g.course)
-                CityMesh(b, vao(m, intArrayOf(3, 3, 3)), m.size / TechWall.STRIDE, (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f)
+                val lm = if (b.style == 0 && b.see && !b.solid) TechCity.lite(b) else null
+                CityMesh(b, vao(m, intArrayOf(3, 3, 3)), m.size / TechWall.STRIDE, (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f,
+                    if (lm != null) vao(lm, intArrayOf(3, 3, 3)) else 0, if (lm != null) lm.size / TechWall.STRIDE else 0)
             }
         }
         // chão
@@ -316,7 +329,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                         val fw = dx * fx + dz * fz; val lat = abs(-dx * fz + dz * fx)
                         if (fw < -m.r - 1f || lat - m.r > max(fw, 0f) * tanH + 4f) continue
                     }
-                    glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n)
+                    if (m.lvao != 0 && dist > 20f) { glBindVertexArray(m.lvao); glDrawArrays(GL_TRIANGLES, 0, m.ln) }
+                    else { glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n) }
                 }
             }
             glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
