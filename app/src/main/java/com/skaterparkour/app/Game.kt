@@ -1218,6 +1218,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private class Fx(val clip: String, val at: Float, val maxFrom: Int, val land: Int, val out: Int, val rate: Float, val runFrame: Float)
     private val FX_LOW = listOf(Fx("T_Fence_91cm_JumpOver_FromRunToRun", 2.56f, 14, 34, 40, 1.22f, 7f), Fx("T_Fence_91cm_SitSpin_fromRunToRun", 2.75f, 14, 38, 44, 1.2f, 6f), Fx("T_Fence_91cm_CatJump", 4.85f, 14, 44, 46, 1.12f, 5f))
     private val FX_STAND = Fx("T_Fence_91cm_JumpOver", 1.45f, 12, 40, 52, 1.15f, 2f)
+    private val FX_DROP = Fx("T_Fence_91cm_JumpOver_to_Wall_Climb_HangingIdle", 2.65f, 14, 999, 999, 1f, 7f)
+    private var fxN: Fence? = null
     private val FX_MID = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.65f, 12, 34, 40, 1.2f, 6f)
     private val FX_TALL = Fx("T_Fence_345cm_ClimbOver_SitSpin", 2.75f, 12, 62, 74, 1.12f, 2f)
     /** barra alta e vazada: o mesmo salto com uma mão, passando mais alto */
@@ -1241,11 +1243,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (dd in 0.9f..2.7f && fxWant > t) { fxWant = 0f; return tryTraversal() }
             }
         }
-        val n = course.fences.filter { abs(f.x - it.x) < it.half - 0.35f && (it.z - f.z) * s > 0.35f && (it.z - f.z) * s < 4.6f && f.y < 0.3f }
+        val n = course.fences.filter { abs(f.x - it.x) < it.half - 0.35f && (it.z - f.z) * s > 0.35f && (it.z - f.z) * s < 4.6f && f.y - it.y0 < 0.3f && f.y - it.y0 > -0.6f }
             .minByOrNull { (it.z - f.z) * s } ?: return false
         val d = (n.z - f.z) * s
         val run = P.spd >= 3.0f
         var move = when {
+            n.drop -> if (run && f.has(FX_DROP.clip)) FX_DROP else return false
             !run -> if (n.h < 1f && d < 1.9f) FX_STAND else return false
             n.bar -> FX_BAR
             n.h < 1f -> FX_LOW[fxTurn % FX_LOW.size]
@@ -1263,7 +1266,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         fxWant = 0f; if (n.h < 1f && run) fxTurn++
         var from = 0
         while (from < move.maxFrom && tr.data[from * 4 + 2] < move.at - d) from++
-        fx = move; fxH = n.h; fxDir = s; fxX = f.x; fxZ = n.z - s * move.at; fxY = 0f; fxT0 = t
+        fx = move; fxN = n; fxH = n.h; fxDir = s; fxX = f.x; fxZ = n.z - s * move.at; fxY = n.y0; fxT0 = t
         fxOX = 0f; fxOZ = f.z - (fxZ + s * tr.data[from * 4 + 2])
         fxEx = 0f; fxPrevZ = tr.data[from * 4 + 2]; fxV = P.spd
         val yaw = if (s > 0f) 0f else PI.toFloat()
@@ -1310,7 +1313,45 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             f.clearY = fxY + fxH + 0.05f; f.clearZ0 = fxZ + fxDir * m.at - 0.3f; f.clearZ1 = fxZ + fxDir * m.at + 0.3f
             f.gripFace = false; f.gripOne = "Left"; f.gripFlat = true; f.gripIn = fxDir; f.gripRest = 99f; f.gripY = fxY + fxH + 0.05f; f.gripZ = fxZ + fxDir * (m.at - 0.18f)
         }
+        if (m === FX_DROP) {
+            // as mãos agarram o topo da mureta enquanto o corpo cai do outro lado
+            f.gripW = M.smooth(M.clamp((fr - 27f) / 8f, 0f, 1f))
+            f.gripFace = false; f.gripFlat = true; f.gripIn = fxDir; f.gripOne = null; f.gripRest = 99f
+            f.gripY = fxY + fxH + 0.04f; f.gripZ = fxZ + fxDir * (m.at + 0.05f)
+            if (f.done || fr >= tr.n - 2f) fxToHang()
+            return
+        }
         if (f.done || fr >= tr.n - 1.5f || (moving && fr >= m.out)) fxEnd(moving)
+    }
+
+    /** fim do salto da mureta: quem caiu do outro lado fica pendurado na borda dela (mesmo pendurado da parede baixa) */
+    private var fdT = 0f; private var fdX0 = 0f; private var fdZ0 = 0f; private var fdHip = 0f
+    private fun fxToHang() {
+        val f = P.f; val n = fxN ?: return; val b = n.box ?: return
+        val s = fxDir
+        val l = Ledge(b, n.x, if (s > 0f) b.z1 else b.z0, 0f, -s, 0f, b.z1 - b.z0)
+        fx = null; fxN = null
+        f.bone("Hips", laHip); fdHip = laHip[1]; fdX0 = f.x; fdZ0 = f.z
+        lowH = true; hangU = M.clamp(f.x, b.x0 + 0.1f, b.x1 - 0.1f); lowTurn = 0f
+        P.set(St.HANG, t); P.move = null; f.vx = 0f; f.vz = 0f; P.spd = 0f; svx = 0f; svz = 0f; idleFor = 0f; queued.clear()
+        hang = l; wall = null; hangUp = false; mounted = true; mountedAt = t; mountOff[0] = 0f; arcT = -1f; downT = -1f; lcClip = null; plWant = 0f
+        downFrom.fill(0f); settleT = t - 9f; lowAnim = 0
+        f.legW = 0f; f.footW = 0f; f.handW = 0f; f.gripOne = null
+        f.gripFlat = true; f.gripFace = true; faceGrip(l); f.gripRest = 99f; f.gripW = 1f
+        f.play(LOW_IDLE, 0.45f, true)
+        fdT = t
+    }
+    private fun fdTick(dt: Float) {
+        val f = P.f; val l = hang ?: run { fdT = 0f; return }
+        val u = M.smooth(M.clamp((t - fdT) / 0.5f, 0f, 1f))
+        lowPos(l, -hb(), lw0)
+        val yH = l.box.h - HANG_LOW
+        f.x = fdX0 + (lw0[0] - fdX0) * u; f.z = fdZ0 + (lw0[1] - fdZ0) * u
+        f.yaw = atan2(l.nx, l.nz)
+        f.pinYon = true; f.pinZon = false; f.pinXon = false; f.pinW = 1f; f.pinY = fdHip + (yH + 0.32f - fdHip) * u
+        f.gripW = 1f
+        camYaw += M.angDiff(f.yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f)
+        if (t - fdT >= 0.5f) { fdT = 0f; f.pinW = 0f; f.pinZon = true; f.pinXon = false; f.x = lw0[0]; f.z = lw0[1]; f.y = yH; lowDone() }
     }
 
     private fun fxEnd(moving: Boolean) {
@@ -2964,6 +3005,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val y = l.box.h - hd(); val yaw = atan2(l.nx, l.nz); val side0 = alongX(l)
         val idle = if (lowH) LOW_IDLE else LEDGE_IDLE
         faceGrip(l); f.gripRest = y + 2.22f
+        if (fdT > 0f) { fdTick(dt); return }
         if (lowAnim != 0) { lowAnimTick(dt); return }
         if (downT >= 0f) { downTick(dt); return }
         if (lcClip != null) { if (lowH) lowCornerTick(dt, moving, moveYaw) else cornerTick(dt, moving, moveYaw); return }

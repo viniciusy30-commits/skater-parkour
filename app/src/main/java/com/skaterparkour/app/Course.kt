@@ -34,7 +34,7 @@ class Ladder(val x: Float, val z: Float, val h: Float) {
 }
 
 /** Cerca atravessada no eixo X: face no meio [z], meia largura [half] e altura [h]. */
-class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false)
+class Fence(val x: Float, val z: Float, val half: Float, val h: Float, val bar: Boolean = false, val drop: Boolean = false, val y0: Float = 0f, val box: Box? = null)
 
 /**
  * Parede de escalada: só ela pode ser escalada. [x] é o meio, [z] a face (virada para -Z).
@@ -283,7 +283,7 @@ class Course(val city: Boolean = false) {
         pools.add(Pool(name, x0 + ox, x1 + ox, z0 + oz, z1 + oz, pr, lanes = lanes, lock = lock, respawnX = respawnX + ox, respawnZ = respawnZ + oz))
     }
     private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(if (city) CITY_NAMES[name] ?: name else name, hint, x + ox, y, z + oz, yaw)) }
-    val CITY_NAMES = mapOf("INÍCIO" to "PRAÇA CENTRAL", "BARRAS DE BALANÇO" to "BECO DAS BARRAS", "TORRE DE BARRAS" to "TORRE DE ANTENAS", "BEIRADA" to "CORNIJA DO BANCO",
+    val CITY_NAMES = mapOf("QUEDA" to "MIRANTE DA MURETA", "INÍCIO" to "PRAÇA CENTRAL", "BARRAS DE BALANÇO" to "BECO DAS BARRAS", "TORRE DE BARRAS" to "TORRE DE ANTENAS", "BEIRADA" to "CORNIJA DO BANCO",
         "ESCALADA" to "PAREDÃO DA MEGACORP", "CORRIDA NA PAREDE" to "BECO ESTREITO", "MURETAS" to "AVENIDA DAS MURETAS", "BLOCOS" to "OBRA", "ESCADARIA" to "ESCADARIA DA ESTAÇÃO",
         "PAREDÕES" to "PÁTIO DE CONTÊINERES", "TELHADOS" to "TELHADOS DO DISTRITO", "SALTO E AGARRÃO" to "MARQUISE", "PULO PARA O ALTO" to "GARAGEM", "CERCAS" to "BECO DAS CERCAS",
         "DESLIZE" to "ESTACIONAMENTO", "PLATAFORMAS" to "DOCAS", "DESLIZE EM PÉ" to "RUA MOLHADA", "RAMPA 45°" to "RAMPA DO VIADUTO", "JANELAS" to "GALERIA", "JANELA ALTA" to "MEZANINO",
@@ -406,6 +406,16 @@ class Course(val city: Boolean = false) {
         fence(40f, 17f, 0.84f); fence(40f, 29f, 0.84f); fence(40f, 41f, 1.22f); fence(40f, 53f, 1.22f); fence(40f, 66f, 3.35f)
 
     }
+    private fun g_queda() {
+        // mureta de 91 cm na beirada de uma plataforma alta: correndo, PULAR passa por cima, cai do outro lado e fica pendurado na mureta
+        spot("QUEDA", "suba a escada e corra até a mureta  •  PULAR: salta, cai e fica pendurado", 154f, 4f)
+        fun bx(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, st: Int = 3): Box { val b = Box(x0 + ox, x1 + ox, z0 + oz, z1 + oz, h, 0f, st, auto = true); boxes.add(b); b.see = true; return b }
+        val top = 3f * L
+        bx(151.5f, 156.5f, 7f, 9f, L); bx(151.5f, 156.5f, 9f, 11f, 2f * L); bx(151.5f, 156.5f, 11f, 24.8f, top)
+        val par = Box(151.5f + ox, 156.5f + ox, 24.8f + oz, 25.0f + oz, top + 0.91f, 0f, 3, auto = false); boxes.add(par); par.see = true
+        for (sx in floatArrayOf(151.5f, 156.5f)) bx(sx - 0.07f, sx + 0.07f, 24.75f, 25.05f, top + 1.01f, 1).let { it.solid = true }
+        fences.add(Fence(154f + ox, 24.9f + oz, 2.5f, 0.91f, drop = true, y0 = top, box = par))
+    }
     private fun g_deslize() {
         spot("DESLIZE", "correndo: AGACHAR desliza por baixo  •  PULAR passa por cima", 54f, 6f)
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
@@ -509,6 +519,7 @@ class Course(val city: Boolean = false) {
         "agarrao" to floatArrayOf(-26.5f, -21.5f, 56.0f, 72.1f),
         "pulo" to floatArrayOf(-14.5f, -9.5f, 56.0f, 71.5f),
         "cercas" to floatArrayOf(37.9f, 42.1f, 6.0f, 66.1f),
+        "queda" to floatArrayOf(150.0f, 158.0f, 4.0f, 25.1f),
         "deslize" to floatArrayOf(51.9f, 56.1f, 6.0f, 57.4f),
         "plataformas" to floatArrayOf(67.5f, 72.5f, 6.0f, 42.0f),
         "slickG" to floatArrayOf(82.0f, 86.0f, 4.0f, 30.0f),
@@ -530,7 +541,7 @@ class Course(val city: Boolean = false) {
         "blocos" -> g_blocos(); "escadaria" -> g_escadaria(); "paredoes" -> g_paredoes(); "telhados" -> g_telhados(); "agarrao" -> g_agarrao(); "pulo" -> g_pulo()
         "cercas" -> g_cercas(); "deslize" -> g_deslize(); "plataformas" -> g_plataformas(); "slickG" -> g_slickG(); "rampaG" -> g_rampaG(); "janelas" -> g_janelas()
         "janelaAlta" -> g_janelaAlta(); "vidro" -> g_vidro(); "buraco" -> g_buraco(); "stiltsG" -> g_stiltsG(); "ladderG" -> g_ladderG(); "circuito" -> g_circuito()
-        "praia" -> g_praia(); "raias" -> g_raias(); "livre" -> g_livre(); "poco" -> g_poco()
+        "queda" -> g_queda(); "praia" -> g_praia(); "raias" -> g_raias(); "livre" -> g_livre(); "poco" -> g_poco()
     } }
 
     /** prédio de cidade num lote */
@@ -602,7 +613,7 @@ class Course(val city: Boolean = false) {
             Triple(-26f, 16f, listOf("muretas", "blocos", "escadaria", "paredoes", "circuito")),
             Triple(28f, 30f, listOf("cercas", "deslize", "slickG", "rampaG", "plataformas", "telhados")),
             Triple(82f, 6f, listOf("janelas", "janelaAlta", "vidro", "agarrao", "pulo", "buraco")),
-            Triple(142f, 150f, listOf("stiltsG", "ladderG")))
+            Triple(142f, 150f, listOf("stiltsG", "ladderG", "queda")))
         val placed = ArrayList<Pair<String, FloatArray>>()
         fun put(name: String, left: Float, bottom: Float) {
             val bb = GB[name]!!
@@ -730,6 +741,7 @@ class Course(val city: Boolean = false) {
             grp("janelas") { g_janelas() }
             grp("janelaAlta") { g_janelaAlta() }
             grp("vidro") { g_vidro() }
+            grp("queda") { g_queda() }
             grp("buraco") { g_buraco() }
             grp("stiltsG") { g_stiltsG() }
             grp("ladderG") { g_ladderG() }
