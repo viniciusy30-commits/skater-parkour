@@ -320,22 +320,45 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     /** mureta de [h] de altura total (do chão), atravessando o telhado todo */
     private fun roofRail(z: Float, h: Float, w: Float = 8f) = rail(0f, z, w, h)
 
+    /** trilho (mureta) de [x0] a [x1] */
+    private fun railAt(x0: Float, x1: Float, z: Float, h: Float) = blockAbs((x0 + x1) / 2f, z, x1 - x0, 0.3f, h, 3)
+
+    /** a água do mapa Telhados: tudo é água, menos o chão do beco e a ilhota ao pé da escada */
+    private fun roofWater(): WaterMask {
+        val nx = 200; val nz = 500; val ox0 = -100f; val oz0 = -100f
+        val bits = BooleanArray(nx * nz) { true }
+        fun land(x0: Float, x1: Float, z0: Float, z1: Float) {
+            for (j in 0 until nz) {
+                val cz = oz0 + j + 0.5f
+                if (cz < z0 || cz > z1) continue
+                for (i in 0 until nx) { val cx = ox0 + i + 0.5f; if (cx >= x0 && cx <= x1) bits[j * nx + i] = false }
+            }
+        }
+        land(-5f, 5f, ALLEY_Z, 160f)
+        land(9f, 29f, 212f, 226f)
+        return WaterMask(ox0, oz0, 1f, nx, nz, bits)
+    }
+
     private fun buildRoofs() {
         val T = Arena.HIGH; val T2 = T * 2f; val T3 = T * 3f; val U = 4 * L   // U = 3,44 m: sobe 1,3 m sobre o telhado de 2,14
-        // 1) terraço e telhados: vãos de 2,5 m, uma mureta no meio e um salto que sobe 1,3 m
+        // água neon embaixo de tudo: quem cai volta ao último checkpoint
+        pools.add(Pool("rio neon", -100f, 100f, -100f, 400f, floatArrayOf(-100f, 5f, 400f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
+        // 1) terraço em zigue-zague: vãos de 2,5 m, duas muretas, curva para a direita, volta para a esquerda e um salto que sobe 1,3 m
         roof(-4f, 4f, -2f, 12f, T)
-        roof(-4f, 4f, 14.5f, 24.5f, T); roofRail(19.5f, T + L)
-        roof(-4f, 4f, 27f, 35f, T)
-        roof(-4f, 4f, 37.5f, 46f, U)
-        // 2) corredor de neon: quatro paredes alternando os lados (6 m entre elas, 14 m de corrida antes da primeira) e duas muretas no fim
-        roof(-4f, 4f, 46f, 100f, U)
+        roof(-4f, 4f, 14.5f, 22f, T); railAt(-4f, 4f, 18f, T + L)
+        roof(6.5f, 15f, 14.5f, 22f, T)
+        roof(8f, 16f, 24.5f, 32f, T); railAt(8f, 16f, 28f, T + L)
+        roof(8f, 16f, 34.5f, 42f, U)
+        roof(-3f, 5.5f, 35f, 43f, U)
+        // 2) corredor de neon: só o começo e o fim têm chão. No meio são quatro paredes sobre a água, alternando os lados (6 m entre elas)
+        roof(-4f, 4f, 45.5f, 63f, U)
         for (i in 0 until 4) { val x = if (i % 2 == 0) 1.65f else -1.65f; boxes.add(Box(x - 0.25f, x + 0.25f, 60f + i * 6f, 68f + i * 6f, U + 3.6f, 0f, 3, auto = false)) }
-        roofRail(91f, U + L); roofRail(96f, U + L)
-        // descida: quatro degraus de L
+        roof(-4f, 4f, 81f, 100f, U); roofRail(91f, U + L); roofRail(96f, U + L)
+        // descida: três degraus de L até o chão do beco
         for (i in 0 until 3) blockAbs(0f, 100f + i * 4f, 6f, 4f, (3 - i) * L)
-        // 3) beco: duas janelas (a segunda com vidro), quatro barras e dois paredões; paredes fecham os lados das janelas
+        // 3) beco: duas janelas (a segunda com vidro), quatro barras e a subida; muros de neon fecham os lados
         val az = ALLEY_Z
-        tower(-14f, -4.6f, az - 12f, PLAZA[2], 30f, true); tower(4.6f, 14f, az - 12f, PLAZA[2], 30f, true)
+        for (sx in floatArrayOf(-5f, 4.6f)) boxes.add(Box(sx, sx + 0.4f, az, 160f, 6f, 0f, 3, auto = false).also { it.see = true })
         for ((wz, glass) in listOf(az + 8f to false, az + 19f to true)) {
             window(0f, wz, 0, 0.8f, 1.95f, glass)
             for (sx in intArrayOf(-1, 1)) boxes.add(Box(if (sx < 0) -4.6f else 2f, if (sx < 0) -2f else 4.6f, wz - 0.06f, wz + 0.06f, 3.1f, 0f, 3, auto = false).also { it.see = true })
@@ -367,28 +390,35 @@ class Course(val city: Boolean = false, val map: Int = 0) {
             val on = dynBox(px - 0.7f, px + 0.7f, pzz - 0.7f, pzz + 0.7f, ph + 0.1f, ph, 7, false).also { it.visible = false }
             pads.add(Pad(px, pzz, ph, off, on))
         }
-        // 6) depois do portão: telhado alto com vão, muretas, volta pela direita e escada de mão pela fachada (4,26 m)
+        // 6) depois do portão: telhados altos em curva (esquerda, volta para a direita), muretas e a escada de mão pela fachada (4,26 m)
         val g0 = P[3] + 0.4f; val lz = LADDER_Z
         roof(-4f, 4f, g0, g0 + 8f, T2)
-        roof(-4f, 4f, g0 + 11f, lz + 16f, T2); roofRail(g0 + 15f, T2 + L); roofRail(g0 + 20f, T2 + L)
-        roof(4f, 16f, lz + 7f, lz + 16f, T2)
+        roof(-4f, 4f, g0 + 11f, g0 + 18.6f, T2); roofRail(g0 + 15f, T2 + L)
+        roof(-13f, -6.5f, g0 + 10f, g0 + 18f, T2)
+        roof(-14f, -6.5f, g0 + 20.5f, g0 + 28f, T2); railAt(-14f, -6.5f, g0 + 24f, T2 + L)
+        roof(-4f, 5f, g0 + 23f, g0 + 30.6f, T2)
+        roof(7.5f, 16f, lz + 7f, lz + 16f, T2)
         ladder(13f, lz, 4.26f)
-        // 7) canal: entra correndo (a rampa afunda), nada 56 m e sai no cais; linha de chegada
-        val c0 = lz + 2f
-        addPool("canal", 18f, 34f, c0, c0 + 60f, floatArrayOf(c0, 0f, c0 + 4f, 3.5f, c0 + 56f, 3.5f, c0 + 60f, 0f), respawnX = 26f, respawnZ = c0 - 4f)
-        dynBox(18f, 34f, FINISH_Z, FINISH_Z + 0.3f, 0.05f, 0f, 7, false)
-        for (sx in floatArrayOf(18f, 33.8f)) boxes.add(Box(sx, sx + 0.2f, FINISH_Z, FINISH_Z + 0.3f, 3.2f, 0f, 1, auto = false).also { it.see = true })
-        // cidade em volta, só de cenário
-        tower(-44f, -18f, -10f, 100f, 46f, true); tower(-44f, -18f, 100f, 290f, 38f, true); tower(18f, 40f, -10f, 100f, 40f, true)
-        tower(18f, 40f, 100f, 215f, 52f, true); tower(38f, 70f, 216f, 300f, 44f, true); tower(-14f, 14f, 262f, 290f, 34f, true); tower(-14f, 14f, 290f, 320f, 40f, true)
-        tower(18f, 34f, 296f, 320f, 30f, true); tower(-60f, -44f, 100f, 300f, 56f, true); tower(70f, 100f, 216f, 300f, 60f, true)
+        // 7) trecho final sobre a água: sai da ilhota, sobe de degrau em degrau, faz uma curva em U e chega no cais
+        roof(20f, 26f, 228.5f, 234f, L)
+        roof(20f, 27f, 236.5f, 242f, T)
+        roof(20f, 27f, 244.5f, 252f, U)
+        roof(29.5f, 37f, 244.5f, 252f, U)
+        roof(29.5f, 37f, 254.5f, 262f, U); railAt(29.5f, 37f, 258f, U + L)
+        roof(20f, 27f, 257f, 264f, T)
+        roof(20f, 28f, 266.5f, 274f, T)
+        roof(18f, 34f, 276.5f, 298f, T)
+        dynBox(18f, 34f, FINISH_Z, FINISH_Z + 0.3f, T + 0.05f, T, 7, false)
+        for (sx in floatArrayOf(18f, 33.8f)) boxes.add(Box(sx, sx + 0.2f, FINISH_Z, FINISH_Z + 0.3f, T + 3.2f, T, 1, auto = false).also { it.see = true })
         // checkpoints: o último só vale depois que o jogador chega nele
-        spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos  •  mureta: PULAR por cima  •  o último salto sobe", 0f, T, 2f, 0f))
-        spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado  •  depois duas muretas", 0f, U, 50f, 0f))
+        spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos  •  siga a curva  •  mureta: PULAR por cima  •  caiu na água: volta ao checkpoint", 0f, T, 2f, 0f))
+        spots.add(Spot("MIRANTE NEON", "o último salto sobe  •  depois volte para a esquerda e siga para o corredor", 12f, U, 38f, -1.5708f))
+        spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado  •  só há chão no começo e no fim", 0f, U, 48f, 0f))
         spots.add(Spot("BECO DAS JANELAS", "janela com vidro: PULAR para quebrar  •  barras: PULAR agarra, cima balança  •  solte na direção do paredão para agarrar a beirada", 0f, 0f, ALLEY_Z + 3f, 0f))
         spots.add(Spot("PRAÇA", "ao entrar a porta fecha: três ondas  •  depois acione os 2 botões nos terraços do fundo", 0f, T2, P[2] - 3f, 0f))
-        spots.add(Spot("TELHADOS ALTOS", "siga até o fim, volte pela direita e AGACHAR na beirada da escada para descer pela fachada", 0f, T2, g0 + 1f, 0f))
-        spots.add(Spot("CANAL", "corra para a água e PULAR na borda: mergulha  •  nade até o cais e cruze a linha de chegada", 26f, 0f, c0 - 5f, 0f))
+        spots.add(Spot("TELHADOS ALTOS", "siga a curva dos telhados, volte pela direita e AGACHAR na beirada da escada para descer pela fachada", 0f, T2, g0 + 1f, 0f))
+        spots.add(Spot("DOCA", "pule da ilhota para as plataformas sobre a água, subindo a cada salto", 22f, 0f, 220f, 0f))
+        spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 23.5f, U, 248f, 1.5708f))
     }
 
     /** volta o mapa ao estado inicial (ou ao que o último checkpoint pede) */

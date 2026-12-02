@@ -140,6 +140,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val s = course.spots[course.spot]
         resetLoco(); queued.clear(); parts.clear(); P.f.gripW = 0f
         P.st = St.LOCO; P.stT = t; P.move = null; P.spd = 0f; P.f.vx = 0f; P.f.vz = 0f
+        P.f.swTilt = 0f; swPhase = 0; swAir = 1f; swClip = ""; swTrans = ""; svx = 0f; svz = 0f
         P.f.x = s.x; P.f.y = max(s.y, Arena.terrain(s.x, s.z)); P.f.z = s.z; P.f.yaw = s.yaw
         P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
         db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
@@ -183,26 +184,26 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun roofsTick(dt: Float) {
         val c = course; val f = P.f
         // checkpoints liberados conforme o jogador chega neles
-        val pz = c.PLAZA; val lz = c.LADDER_Z
+        val pz = c.PLAZA
         val k = when {
-            c.stage >= 5 && f.y < 0.5f && f.z > lz - 1f && f.x > 15f -> 5
-            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 4
-            f.z > pz[2] - 5f && f.y > 1.5f -> 3
-            f.z > c.ALLEY_Z + 1f && f.y < 0.5f -> 2
-            f.z > 50f && f.y > 1.5f -> 1
+            c.stage >= 5 && f.y > 3f && f.x > 18f && f.z > 243f -> 7
+            c.stage >= 5 && f.y < 0.5f && f.x > 8f && f.z > 210f && f.z < 227f -> 6
+            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 5
+            f.z > pz[2] - 5f && f.y > 1.5f -> 4
+            f.z > c.ALLEY_Z + 1f && f.z < pz[2] && f.y < 0.5f -> 3
+            f.z > 45f && f.y > 3f -> 2
+            f.z > 33f && f.y > 3f -> 1
             else -> 0
         }
         if (k > c.reached) c.reached = k
-        // caiu: em cima do chão onde só se chega caindo, volta ao checkpoint
-        val grounded = P.st == St.LOCO && f.y < 0.5f
-        val g0 = pz[3]
-        val fell = grounded && (f.z < c.ALLEY_Z - 14f || (c.stage >= 5 && f.z >= g0 && ((f.z >= lz + 7f && f.x < 17f) || (f.z < lz + 7f && f.x < 10f))))
-        if (fell) {
+        // caiu na água: volta ao último checkpoint
+        val wet = f.y < -0.25f && Arena.poolAt(f.x, f.z) != null
+        if (wet) {
             fallT += dt
-            if (fallT > 0.9f) {
+            if (fallT > 0.8f) {
                 fallT = 0f
-                say("CAIU: VOLTANDO AO CHECKPOINT", Color.rgb(255, 61, 240))
-                goSpot(if (f.z < c.ALLEY_Z) (if (f.z >= 40f && c.reached >= 1) 1 else 0) else 4)
+                say("CAIU NA ÁGUA: VOLTANDO AO CHECKPOINT", Color.rgb(255, 61, 240))
+                goSpot(c.reached)
                 return
             }
         } else fallT = 0f
@@ -232,7 +233,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         c.gate?.let { if (c.gateOpen && it.visible) { it.lift += dt * 3f; if (it.lift > 6f) it.visible = false } }
         // linha de chegada
-        if (doneAt < 0f && f.z > c.FINISH_Z && f.x > 16f && f.x < 36f) {
+        if (doneAt < 0f && f.z > c.FINISH_Z && f.x > 16f && f.x < 36f && f.y > 1.5f) {
             doneAt = t - mapT0
             val s = doneAt.toInt()
             say("CHEGADA!  %d:%02d".format(s / 60, s % 60), Color.rgb(255, 210, 61))

@@ -339,6 +339,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUseProgram(wp.id); glUniformMatrix4fv(wp.u("uVP"), 1, false, VP, 0)
             glUniform3f(wp.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(wp.u("uC"), g.bodyX, g.bodyZ)
             glUniform1f(wp.u("uT"), g.t); glUniform1f(wp.u("uBeat"), beat)
+            glUniform1f(wp.u("uNeon"), if (g.mode == 3 && g.course.map == 1) 1f else 0f)
             for (i in 0 until 8) { val q = g.wrips.getOrNull(i); rip8[i * 4] = q?.x ?: 0f; rip8[i * 4 + 1] = q?.z ?: 0f; rip8[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip8[i * 4 + 3] = q?.k ?: 0f }
             glUniform4fv(wp.u("uRip"), 8, rip8, 0)
             for (pg in poolGpu) { val p = pg.pool

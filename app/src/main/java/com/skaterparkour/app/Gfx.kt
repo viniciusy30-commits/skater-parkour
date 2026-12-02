@@ -225,7 +225,7 @@ void main(){
  float d=length(w.xz-uC);
  o=vec4(mix(c,vec3(.15,.083,.062),smoothstep(22.,60.,d)),1.);}"""
     const val WATER_VS = """layout(location=0)in vec3 P;layout(location=1)in float D;uniform mat4 uVP;out vec3 w;out float dp;void main(){w=P;dp=D;gl_Position=uVP*vec4(P,1.);}"""
-    const val WATER_FS = """in vec3 w;in float dp;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uT,uBeat,uWl;uniform vec4 uRip[8];out vec4 o;
+    const val WATER_FS = """in vec3 w;in float dp;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uT,uBeat,uWl,uNeon;uniform vec4 uRip[8];out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 vec2 wg(vec2 p,float t){
@@ -234,7 +234,7 @@ vec2 wg(vec2 p,float t){
 void main(){
  if(dp<=0.)discard;
  vec2 p=w.xz;bool below=uEye.y<uWl;
- vec2 g=wg(p,uT);float foam=0.;
+ vec2 g=wg(p,uT);float foam=0.;float neonA=0.;
  for(int i=0;i<8;i++){float a=uRip[i].z;if(a>=0.&&a<2.2){vec2 dv=p-uRip[i].xy;float dd=length(dv);float fd=(1.-a/2.2)*uRip[i].w;float r1=.12+a*1.15;
   float ring=exp(-pow((dd-r1)*7.,2.));float r2=exp(-pow((dd-r1*.62)*9.,2.))*.5;vec2 dir=dv/max(dd,.01);float sn=sin((dd-r1)*26.);
   g+=dir*(ring+r2)*sn*fd*.4;foam+=ring*fd*.2*step(dd,r1+.12);}}
@@ -253,7 +253,12 @@ void main(){
  vec3 body=mix(vec3(.05,.55,.68),vec3(.01,.1,.3),1.-exp(-dp*.5));
  vec3 L=normalize(vec3(-.35,.55,.6));float spec=pow(max(dot(reflect(v,nrm),L),0.),150.);
  vec3 col=mix(body,refl,fres)+spec*vec3(1.,.82,.6)*1.2;
+ if(uNeon>.5){float n1=vn(p*.45+uT*.12);vec3 nb=mix(vec3(.03,.02,.16),vec3(.0,.1,.26),n1);col=mix(col,nb+refl*.55,.6);
+  float s1=pow(max(0.,sin(p.x*.62+n1*3.2+uT*.35)),20.);float s2=pow(max(0.,sin(p.y*.62+vn(p*.4-uT*.1)*3.2-uT*.3+1.7)),20.);
+  vec3 nc=mix(vec3(.05,.9,1.),vec3(1.,.12,.85),step(.5,vn(floor(p*.18)*1.7+3.)));
+  col+=nc*(s1+s2)*(.65+.35*uBeat)*1.1;neonA=s1+s2;}
  float al=.26+.3*(1.-exp(-dp*.7))+.5*fres;
+ if(uNeon>.5)al=max(al,.6+.35*clamp(neonA,0.,1.));
  float edge=min(min(p.x-uInfo.x,uInfo.y-p.x),min(p.y-uInfo.z,uInfo.w-p.y));
  float lace=smoothstep(.25,.75,vn(p*6.+uT*.3)*.7+vn(p*17.-uT*.2)*.3+.25);
  foam+=((1.-smoothstep(0.,.12+.1*vn(p*8.-uT*.4),edge))*.6+(1.-smoothstep(.0,.07+.05*vn(p*6.+uT*.3),dp))*.9)*lace;
