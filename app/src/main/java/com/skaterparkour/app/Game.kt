@@ -4257,26 +4257,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     private fun ripple(x: Float, z: Float, k: Float) { if (wrips.size >= 8) wrips.removeAt(0); wrips.add(Rip(x, z, t, k)) }
     private fun splash(p: Pool, x: Float, z: Float, power: Float) {
-        ripple(x, z, power.coerceIn(0.4f, 2.2f))
-        if (power > 0.9f) ripple(x + 0.3f, z - 0.2f, power * 0.7f)
-        // coroa de gotas (sobe e abre) + jato central + espuma nas bordas
-        val n = (14 + power * 44f).toInt().coerceAtMost(150)
+        ripple(x, z, power.coerceIn(0.35f, 1.6f))
+        val n = (6 + power * 26f).toInt()
         repeat(n) {
-            val a = rnd.nextFloat() * 6.283f; val v = (0.5f + rnd.nextFloat() * 1.6f) * (0.6f + power * 0.5f)
-            val up = (2.5f + rnd.nextFloat() * 3.5f) * (0.7f + power * 0.35f)
-            parts.add(Part(x + cos(a) * 0.25f, p.wl + 0.04f, z + sin(a) * 0.25f, cos(a) * v * 0.6f, up, sin(a) * v * 0.6f, 0.7f + rnd.nextFloat() * 0.6f, 1.2f, 0.9f, 0.96f, 1f, 0.04f + rnd.nextFloat() * 0.05f, 0.04f))
+            val a = rnd.nextFloat() * 6.283f; val v = (0.4f + rnd.nextFloat() * 1.3f) * (0.55f + power * 0.45f)
+            parts.add(Part(x + cos(a) * 0.2f, p.wl + 0.04f, z + sin(a) * 0.2f, cos(a) * v * 0.55f, 2f + rnd.nextFloat() * 3f * power.coerceAtMost(1.3f), sin(a) * v * 0.55f, 0.55f + rnd.nextFloat() * 0.4f, 0.9f, 0.62f, 0.86f, 1f, 0.03f + rnd.nextFloat() * 0.03f))
         }
-        repeat((6 + power * 14f).toInt().coerceAtMost(40)) {
-            val a = rnd.nextFloat() * 6.283f
-            parts.add(Part(x + cos(a) * 0.1f, p.wl + 0.04f, z + sin(a) * 0.1f, cos(a) * 0.4f, (5f + rnd.nextFloat() * 4f) * (0.6f + power * 0.35f), sin(a) * 0.4f, 0.9f + rnd.nextFloat() * 0.5f, 1.4f, 1f, 1f, 1f, 0.05f + rnd.nextFloat() * 0.05f, 0.05f))
-        }
-        repeat((10 + power * 20f).toInt().coerceAtMost(60)) {
-            val a = rnd.nextFloat() * 6.283f; val r = 0.2f + rnd.nextFloat() * 0.5f
-            parts.add(Part(x + cos(a) * r, p.wl + 0.02f, z + sin(a) * r, cos(a) * 0.5f, 0.6f + rnd.nextFloat() * 0.8f, sin(a) * 0.5f, 0.5f + rnd.nextFloat() * 0.5f, 1f, 0.95f, 0.98f, 1f, 0.06f + rnd.nextFloat() * 0.06f, 0f))
-        }
-        // bolhas da entrada
-        val bn = (8 + power * 14f).toInt().coerceAtMost(40)
-        repeat(bn) { bubble(p, x + (rnd.nextFloat() - 0.5f) * 0.6f, p.wl - 0.2f - rnd.nextFloat() * 1.2f, z + (rnd.nextFloat() - 0.5f) * 0.6f) }
     }
     private fun bubble(p: Pool, x: Float, y: Float, z: Float) {
         val life = ((p.wl - y) / 1.1f).coerceIn(0.2f, 3.2f)
@@ -4414,7 +4400,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val path = if (A) (if (fwd) SwimRM.A_END2 else SwimRM.A_END1) else SwimRM.B_END
         val clip = if (A) (if (fwd) "Jump_A_End_02" else "Jump_A_End_01") else "Jump_B_End"
         val hsp = hypot(svx, svz)
-        swPlVx = hsp; swPlVy = vy - 0.09f * hsp * hsp
+        swPlVx = hsp; swPlVy = vy - 0.09f * hsp * hsp - 1.3f * (1f - (-vy / 6f).coerceIn(0f, 1f))
         swPool = p; a.set(St.SWIM, t); swPhase = 0; swEnt = path; swEntT0 = t; swTrans = ""
         swEnterT = t; swY = tmpA[1]; swVy = swPlVy; swUp = 0.4f
         splash(p, f.x, f.z, (-swPlVy / 3.2f + hsp / 6f).coerceIn(0.6f, 3f))
