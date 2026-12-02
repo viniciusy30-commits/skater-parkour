@@ -390,7 +390,7 @@ class Course {
         block(180f, 60f, 6f, 4f, L * 2)
         block(180f, 64f, 6f, 4f, L)
         // raias: cinco estilos de nado, um por raia; o fundo desce na entrada e sobe na saída
-        spot("RAIAS", "uma raia por estilo (A a E)  •  analógico nada, PULAR salta, AGACHAR mergulha  •  ao virar ele usa o nado de curva", 209f, 6f)
+        spot("RAIAS", "cada raia tem um nado (crawl, crawl rápido, costas)  •  PULAR na borda mergulha, AGACHAR afunda, PULAR embaixo sobe", 209f, 6f)
         pools.add(Pool("raias", 200f, 218f, 12f, 60f, floatArrayOf(12f, 0f, 17f, 3.8f, 55f, 3.8f, 60f, 0f), lanes = 5, respawnX = 209f, respawnZ = 8f))
         // nado livre: o corpo fica sempre de frente; costas e lados saem do analógico
         spot("NADO LIVRE", "o corpo fica olhando para a frente: analógico para trás nada de costas, para os lados nada de lado", 237f, 6f)
