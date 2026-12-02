@@ -34,6 +34,8 @@ object TechCity {
         when {
             b.style == 10 || b.style == 12 -> building(o, b, seed, b.style == 12)
             b.style == 11 -> sign(o, b, seed)
+            b.style == 13 -> car(o, b, seed)
+            b.style == 14 -> lamp(o, b)
             b.angle != 0f -> { ramp(o, b); rotate(o, b) }
             b.style == 7 -> slick(o, b)
             b.style == 6 -> hazard(o, b, seed)
@@ -135,6 +137,37 @@ object TechCity {
             TechWall.neon(o, f, 0.12f, f.len - 0.12f, y1 - 0.2f, y1 - 0.12f, 0.02f, c)
             TechWall.glyphs(o, f, 0.5f, f.len - 0.4f, y0 + (y1 - y0) * 0.28f, y1 - (y1 - y0) * 0.28f, 0.03f, seed, c, true)
         }
+    }
+
+
+    /** carro parado: carroceria escura, vidros, faróis acesos na frente e lanternas atrás */
+    private fun car(o: TechWall.Out, b: Box, seed: Int) {
+        val tone = TONES[(TechWall.hash(seed, 1, 13) * 4).toInt().coerceAtMost(3)]
+        val c = floatArrayOf(tone[0] * 1.6f, tone[1] * 1.6f, tone[2] * 1.7f)
+        val alongZ = (b.z1 - b.z0) > (b.x1 - b.x0)
+        val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f
+        val hx = (b.x1 - b.x0) / 2f; val hz = (b.z1 - b.z0) / 2f
+        solid(o, cx - hx, cx + hx, 0.22f, 0.78f, cz - hz, cz + hz, c)
+        if (alongZ) solid(o, cx - hx * 0.82f, cx + hx * 0.82f, 0.78f, 1.2f, cz - hz * 0.5f, cz + hz * 0.45f, floatArrayOf(0.02f, 0.04f, 0.06f))
+        else solid(o, cx - hx * 0.5f, cx + hx * 0.45f, 0.78f, 1.2f, cz - hz * 0.82f, cz + hz * 0.82f, floatArrayOf(0.02f, 0.04f, 0.06f))
+        val neon = NEONS[(TechWall.hash(seed, 2, 13) * 5).toInt().coerceAtMost(4)]
+        if (alongZ) {
+            solid(o, cx - hx * 0.8f, cx - hx * 0.35f, 0.5f, 0.62f, cz + hz - 0.02f, cz + hz + 0.02f, WARM, true); solid(o, cx + hx * 0.35f, cx + hx * 0.8f, 0.5f, 0.62f, cz + hz - 0.02f, cz + hz + 0.02f, WARM, true)
+            solid(o, cx - hx, cx + hx, 0.5f, 0.6f, cz - hz - 0.02f, cz - hz + 0.02f, RED, true)
+            solid(o, cx - hx - 0.02f, cx - hx + 0.02f, 0.2f, 0.26f, cz - hz * 0.7f, cz + hz * 0.7f, neon, true); solid(o, cx + hx - 0.02f, cx + hx + 0.02f, 0.2f, 0.26f, cz - hz * 0.7f, cz + hz * 0.7f, neon, true)
+        } else {
+            solid(o, cx + hx - 0.02f, cx + hx + 0.02f, 0.5f, 0.62f, cz - hz * 0.8f, cz - hz * 0.35f, WARM, true); solid(o, cx + hx - 0.02f, cx + hx + 0.02f, 0.5f, 0.62f, cz + hz * 0.35f, cz + hz * 0.8f, WARM, true)
+            solid(o, cx - hx - 0.02f, cx - hx + 0.02f, 0.5f, 0.6f, cz - hz, cz + hz, RED, true)
+            solid(o, cx - hx * 0.7f, cx + hx * 0.7f, 0.2f, 0.26f, cz - hz - 0.02f, cz - hz + 0.02f, neon, true); solid(o, cx - hx * 0.7f, cx + hx * 0.7f, 0.2f, 0.26f, cz + hz - 0.02f, cz + hz + 0.02f, neon, true)
+        }
+    }
+    /** poste de luz: haste escura e lâmpada acesa */
+    private fun lamp(o: TechWall.Out, b: Box) {
+        val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f; val h = b.h
+        solid(o, cx - 0.07f, cx + 0.07f, 0f, h, cz - 0.07f, cz + 0.07f, METAL)
+        solid(o, cx - 0.5f, cx + 0.5f, h, h + 0.1f, cz - 0.12f, cz + 0.12f, METAL)
+        solid(o, cx - 0.42f, cx + 0.42f, h - 0.02f, h + 0.02f, cz - 0.1f, cz + 0.1f, WARM, true)
+        solid(o, cx - 0.06f, cx + 0.06f, 1.2f, 1.28f, cz - 0.09f, cz + 0.09f, CYAN, true)
     }
 
     // ---------- peças básicas ----------
