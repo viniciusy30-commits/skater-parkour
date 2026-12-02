@@ -26,7 +26,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
     private var poolGpu = emptyList<PoolGpu>(); private var poolsFor = -1
     private var uwVao = 0
-    private val poolRect = FloatArray(24); private val rip8 = FloatArray(32)
+    private val poolRect = FloatArray(48); private val rip8 = FloatArray(32)
     /** programas e malhas das piscinas, criados na primeira vez que o mapa tem água; se algo falhar, o jogo segue sem elas */
     private fun poolsReady(): Boolean {
         if (poolFail || Arena.pools.isEmpty()) return false
@@ -243,7 +243,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         for (i in 0 until 4) { val q = g.rips.getOrNull(i); rip[i * 4] = q?.x ?: 0f; rip[i * 4 + 1] = q?.z ?: 0f; rip[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip[i * 4 + 3] = q?.k ?: 0f }
         glUniform4fv(floorP.u("uRip"), 4, rip, 0)
         val pools = pk && poolsReady()
-        val np = if (pools) min(6, poolGpu.size) else 0
+        val np = if (pools) min(12, poolGpu.size) else 0
         for (i in 0 until np) { val p = poolGpu[i].pool; poolRect[i * 4] = p.x0; poolRect[i * 4 + 1] = p.x1; poolRect[i * 4 + 2] = p.z0; poolRect[i * 4 + 3] = p.z1 }
         glUniform1i(floorP.u("uNP"), np); if (np > 0) glUniform4fv(floorP.u("uPool"), np, poolRect, 0)
         // morros: os mesmos do Arena.terrain; o chão da pista é uma malha que acompanha a câmera

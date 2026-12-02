@@ -601,19 +601,41 @@ class Course(val city: Boolean = false) {
     }
     private fun lamp(x: Float, z: Float, h: Float = 5.5f) { boxes.add(Box(x - 0.1f, x + 0.1f, z - 0.1f, z + 0.1f, h, 0f, 14, auto = false, solid = false).also { it.see = true; it.win = true }) }
 
+    /** viaduto ao longo de X: pista elevada (3,44 m) sobre pilares, aberta por baixo, com degraus nas duas pontas; [gaps] são trechos sem pilar (água) */
+    private fun overpassX(z: Float, x0: Float, x1: Float, w: Float = 8f, gaps: List<FloatArray> = emptyList()) {
+        val top = L * 4; val under = top - 0.35f
+        boxes.add(Box(x0, x1, z - w / 2, z + w / 2, top, under, 3, auto = false))
+        var px = x0 + 1f
+        while (px < x1 - 0.5f) {
+            if (gaps.none { px > it[0] - 1.5f && px < it[1] + 1.5f }) for (s in floatArrayOf(-1f, 1f)) {
+                val pz = z + s * (w / 2 - 0.4f)
+                boxes.add(Box(px - 0.35f, px + 0.35f, pz - 0.35f, pz + 0.35f, under, style = 1, auto = false).also { it.see = true })
+            }
+            px += 30f
+        }
+        for (i in 1..3) {
+            boxes.add(Box(x0 - 4f * (4 - i), x0 - 4f * (4 - i) + 4f, z - w / 2, z + w / 2, L * i))
+            boxes.add(Box(x1 + 4f * (3 - i), x1 + 4f * (3 - i) + 4f, z - w / 2, z + w / 2, L * i))
+        }
+    }
+    /** guindaste do porto: duas pernas e uma lança que avança sobre a água (só cenário) */
+    private fun crane(x: Float, z: Float) {
+        for (s in floatArrayOf(-4f, 4f)) boxes.add(Box(x - 0.7f, x + 0.7f, z + s - 0.7f, z + s + 0.7f, 26f, 0f, 1, auto = false))
+        boxes.add(Box(x - 6f, x + 26f, z - 5f, z + 5f, 28f, 26f, 1, auto = false).also { it.see = true })
+    }
+    /** contêiner (2,14 m de altura cada); só o de baixo serve ao parkour */
+    private fun container(x: Float, z: Float, stack: Int) {
+        boxes.add(Box(x - 1.2f, x + 1.2f, z - 3.05f, z + 3.05f, H * stack, 0f, 0, auto = stack == 1))
+    }
+
     /**
-     * A cidade: bairros irregulares ao longo de ruas que serpenteiam, becos entre os prédios, praças elevadas, viaduto, carros e postes.
-     * As áreas de parkour e de nado são as mesmas, postas em corredores tortos; o resto é preenchido com prédios sem tapar as ruas.
+     * A cidade, no desenho do mapa: Downtown no centro (torres altas), megaprédios residenciais a oeste, becos e favela a leste,
+     * docas e baía ao sul, canais entre os bairros, um viaduto ao norte. As áreas de parkour e de nado são as mesmas da pista de testes,
+     * postas em corredores dentro de cada bairro; o resto é preenchido com prédios sem tapar ruas, becos e canais.
      */
     private fun buildCity() {
         val keep = ArrayList<FloatArray>()
         fun keepRect(x0: Float, x1: Float, z0: Float, z1: Float) { keep.add(floatArrayOf(x0, x1, z0, z1)) }
-        val cors = listOf(
-            Triple(-78f, 52f, listOf("wallrun", "beirada", "escalada", "bars", "torreBarras")),
-            Triple(-26f, 16f, listOf("muretas", "blocos", "escadaria", "paredoes", "circuito")),
-            Triple(28f, 30f, listOf("cercas", "deslize", "slickG", "rampaG", "plataformas", "telhados")),
-            Triple(82f, 6f, listOf("janelas", "janelaAlta", "vidro", "agarrao", "pulo", "buraco")),
-            Triple(142f, 150f, listOf("stiltsG", "ladderG", "queda")))
         val placed = ArrayList<Pair<String, FloatArray>>()
         fun put(name: String, left: Float, bottom: Float) {
             val bb = GB[name]!!
@@ -623,43 +645,58 @@ class Course(val city: Boolean = false) {
             ox = 0f; oz = 0f
             placed.add(name to floatArrayOf(left, left + bb[1] - bb[0], bottom, bottom + bb[3] - bb[2]))
         }
+        // corredores de áreas de treino: cada um empilha as áreas ao longo de Z, deixando espaço para os prédios encostados nelas
         var ci = 0
-        for ((cxc, z0c, names) in cors) {
+        fun corridor(cxc: Float, z0c: Float, names: List<String>) {
             var z = z0c
-            val phase = ci * 1.7f
             for ((k, name) in names.withIndex()) {
                 val bb = GB[name]!!; val w = bb[1] - bb[0]; val d = bb[3] - bb[2]
-                val cxx = cxc + 13f * sin(z / 62f + phase) + (hsh(ci, k, 3) - 0.5f) * 10f
+                val cxx = cxc + (hsh(ci, k, 3) - 0.5f) * 4f
                 put(name, cxx - w / 2f, z)
-                // a viela segue o corredor inteiro (sem prédio na frente nem atrás)
-                keepRect(cxx - max(w, 9f) / 2f - 2.5f, cxx + max(w, 9f) / 2f + 2.5f, z - 10f, z + d + 10f)
-                z += d + 20f + hsh(ci, k, 5) * 18f
+                keepRect(cxx - max(w, 9f) / 2f - 2.5f, cxx + max(w, 9f) / 2f + 2.5f, z - 8f, z + d + 8f)
+                z += d + 22f + hsh(ci, k, 5) * 8f
             }
             ci++
         }
-        // orla: as piscinas, espalhadas numa baía
-        put("praia", 150f, 20f); put("raias", 196f, 52f); put("livre", 236f, 118f); put("poco", 168f, 126f)
-        // avenida principal ao sul e duas ruas tortas atravessando
-        val ave = ArrayList<FloatArray>()
-        run { var x = -110f; while (x < 270f) { val zc = -2f + 7f * sin(x / 48f); ave.add(floatArrayOf(x, x + 12f, zc - 7f, zc + 7f)); x += 10f } }
-        for ((n, zc0) in listOf(130f, 215f).withIndex()) { var x = -110f; while (x < 270f) { val zc = zc0 + 14f * sin(x / 55f + n * 2f); ave.add(floatArrayOf(x, x + 12f, zc - 3.5f, zc + 3.5f)); x += 10f } }
-        keep.addAll(ave)
-        for (p in placed) keepRect(p.second[0] - 4.5f, p.second[1] + 4.5f, p.second[2] - 4.5f, p.second[3] + 4.5f)
-        // praça de partida
-        spots.add(0, Spot("PRAÇA CENTRAL", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 2f, 0f, 2f))
-        // relevo: praças elevadas e viaduto sobre a avenida do meio
-        plaza(-56f, 125f, 14f, 12f, L * 2)
-        plaza(60f, 168f, 16f, 10f, STEP)
-        plaza(112f, 96f, 12f, 12f, L * 2)
-        overpass(2f, 200f, 238f)
-        keepRect(-64f, 4f, 118f, 140f); keepRect(50f, 78f, 158f, 182f); keepRect(104f, 126f, 88f, 112f); keepRect(-8f, 12f, 190f, 250f)
-        // ladeiras: morros suaves nas avenidas e nas bordas (sem nenhuma área de parkour em cima)
-        hills.add(Hill(-100f, 0f, 40f, 26f, 5.5f)); hills.add(Hill(150f, -30f, 45f, 28f, 4.5f)); hills.add(Hill(2f, -52f, 55f, 40f, 6.5f))
-        hills.add(Hill(-150f, 110f, 60f, 80f, 9f)); hills.add(Hill(300f, 60f, 50f, 60f, 8f))
+        // oeste: megaprédios residenciais
+        corridor(-178f, -22f, listOf("wallrun"))
+        corridor(-145f, -22f, listOf("beirada", "escalada", "bars", "torreBarras"))
+        corridor(-120f, -22f, listOf("telhados", "circuito"))
+        // centro: Downtown
+        corridor(-45f, -22f, listOf("muretas", "blocos", "escadaria"))
+        corridor(45f, -22f, listOf("paredoes", "janelas", "janelaAlta", "vidro"))
+        // leste: becos e favela
+        corridor(125f, -22f, listOf("cercas", "deslize"))
+        corridor(152f, -22f, listOf("slickG", "rampaG", "plataformas", "agarrao"))
+        corridor(178f, -22f, listOf("stiltsG", "ladderG", "queda"))
+        corridor(203f, -22f, listOf("pulo", "buraco"))
+        // sul: docas, com as piscinas de treino ao lado da baía e o poço a oeste
+        put("praia", 84f, -158f); put("raias", 122f, -158f); put("livre", 176f, -158f); put("poco", -170f, -120f)
+
+        // água: canais entre Downtown e os bairros (com uma ponte de terra em cada um) e a baía ao sul
+        addPool("canal oeste 1", -100f, -82f, -30f, 48f, floatArrayOf(-30f, 4f, 48f, 4f), respawnX = -102f, respawnZ = 10f)
+        addPool("canal oeste 2", -100f, -82f, 64f, 140f, floatArrayOf(64f, 4f, 140f, 4f), respawnX = -102f, respawnZ = 100f)
+        addPool("canal leste 1", 82f, 100f, -30f, 48f, floatArrayOf(-30f, 4f, 48f, 4f), respawnX = 102f, respawnZ = 10f)
+        addPool("canal leste 2", 82f, 100f, 64f, 140f, floatArrayOf(64f, 4f, 140f, 4f), respawnX = 102f, respawnZ = 100f)
+        addPool("baía", -100f, 50f, -160f, -45f, floatArrayOf(-160f, 0f, -148f, 5f, -45f, 5f), respawnX = -25f, respawnZ = -42f)
+        for (p in pools) keepRect(p.x0 - 4f, p.x1 + 4f, p.z0 - 4f, p.z1 + 4f)
+        keepRect(-106f, -76f, 44f, 68f); keepRect(76f, 106f, 44f, 68f)   // pontes sobre os canais
+        // docas: contêineres na margem oeste da baía e guindastes sobre a água
+        keepRect(-126f, -102f, -152f, -58f)
+        for (r in 0 until 7) for (c in 0 until 4) container(-122f + c * 5.2f, -148f + r * 13f, if (hsh(r, c, 21) < 0.35f) 2 else 1)
+        for (zc in floatArrayOf(-140f, -110f, -80f)) crane(-103f, zc)
+        // viaduto ao norte (cruza o mapa inteiro) e avenidas de Downtown
+        overpassX(176f, -190f, 190f, 8f)
+        keepRect(-210f, 210f, 168f, 184f)
+        keepRect(-9f, 9f, -32f, 150f)       // avenida central
+        keepRect(-74f, 74f, 98f, 110f)      // avenida transversal
+        keepRect(-16f, 16f, 4f, 38f)        // praça de partida
+        spots.add(0, Spot("PRAÇA CENTRAL", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f, 20f))
         for (b in boxes) if (b.style != 11 && b.style != 14) keepRect(b.x0 - 3f, b.x1 + 3f, b.z0 - 3f, b.z1 + 3f)
-        // quarteirões: grade de 2 m com o que já está ocupado; cada lote cresce no que sobra, deixando becos de 3 a 6 m
-        val cs = 2f; val gx0 = -150f; val gz0 = -80f
-        val nxc = ((320f - gx0) / cs).toInt(); val nzc = ((290f - gz0) / cs).toInt()
+
+        // quarteirões: grade de 2 m com o que já está ocupado; cada lote cresce no que sobra, deixando becos
+        val cs = 2f; val gx0 = -300f; val gz0 = -250f
+        val nxc = ((300f - gx0) / cs).toInt(); val nzc = ((275f - gz0) / cs).toInt()
         val occ = BooleanArray(nxc * nzc)
         fun mark(x0: Float, x1: Float, z0: Float, z1: Float) {
             for (jj in max(0, ((z0 - gz0) / cs).toInt())..min(nzc - 1, ((z1 - gz0) / cs).toInt())) for (ii in max(0, ((x0 - gx0) / cs).toInt())..min(nxc - 1, ((x1 - gx0) / cs).toInt())) occ[jj * nxc + ii] = true
@@ -670,52 +707,69 @@ class Course(val city: Boolean = false) {
             return true
         }
         for (k in keep) mark(k[0], k[1], k[2], k[3])
-        val cx = 100f; val cz = 120f
-        fun inside(x: Float, z: Float, k: Float = 1f): Boolean {
-            val ang = atan2(z - cz, x - cx)
-            val n = 0.72f + 0.2f * sin(ang * 3f + 1f) + 0.16f * sin(ang * 5f + 2f) + 0.1f * sin(ang * 9f + 0.5f) + 0.06f * sin(ang * 14f)
-            val dx = (x - cx) / (215f * n * k); val dz = (z - cz) / (170f * n * k)
-            return dx * dx + dz * dz < 1f
-        }
-        var cnt = 0
-        for (jj in 0 until nzc step 2) for (ii in 0 until nxc step 2) {
-            val x0 = gx0 + ii * cs; val z0 = gz0 + jj * cs
-            if (occ[jj * nxc + ii]) continue
-            val inn = inside(x0 + 8f, z0 + 8f)
-            if (!inn && (!inside(x0 + 8f, z0 + 8f, 1.22f) || hsh(ii, jj, 9) > 0.6f)) continue
-            var w = 10f + hsh(ii, jj, 1) * 14f; var d = 10f + hsh(ii, jj, 2) * 14f
-            var tries = 0
-            while (tries < 6 && !free(x0, x0 + w, z0, z0 + d)) { w *= 0.85f; d *= 0.85f; tries++ }
-            if (tries >= 6 || w < 8f) continue
-            val alley = 3f + hsh(ii, jj, 3) * 3f
-            mark(x0 - alley, x0 + w + alley, z0 - alley, z0 + d + alley)
-            val mx = x0 + w / 2f; val mz = z0 + d / 2f
-            val core = max(0f, 1f - hypot(mx - cx, mz - cz) / 190f)
-            if (inn) {
-                val r = hsh(ii, jj, 5)
-                if (r < 0.06f && w < 14f && terr(x0, z0) < 0.2f) {
-                    val sx = x0 + w / 2f
-                    boxes.add(Box(sx - 0.15f, sx + 0.15f, z0 + 2f, z0 + 2.3f, 7.2f, 0f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
-                    boxes.add(Box(sx - 0.25f, sx + 0.25f, z0, z0 + 4.6f, 12.5f, 7.2f, 11, auto = false, solid = false).also { it.see = true; it.win = true })
-                } else {
-                    val h = 14f + 36f * hsh(ii, jj, 6).pow(1.4f) + 85f * core * hsh(ii, jj, 7)
-                    tower(x0, x0 + w, z0, z0 + d, h.coerceAtMost(125f)); cnt++
+        /** enche um retângulo de lotes: tamanho [wMin]+[wVar], becos [alMin]+[alVar], altura dada por [hf] (x, z, sorteio 0..1); [far] = prédios de fundo, sem detalhe */
+        fun fill(rx0: Float, rx1: Float, rz0: Float, rz1: Float, wMin: Float, wVar: Float, alMin: Float, alVar: Float, far: Boolean, prob: Float, hf: (Float, Float, Float) -> Float) {
+            val j0 = max(0, ((rz0 - gz0) / cs).toInt() / 2 * 2); val j1 = min(nzc, ((rz1 - gz0) / cs).toInt())
+            val i0 = max(0, ((rx0 - gx0) / cs).toInt() / 2 * 2); val i1 = min(nxc, ((rx1 - gx0) / cs).toInt())
+            var jj = j0
+            while (jj < j1) {
+                var ii = i0
+                while (ii < i1) {
+                    val x0 = gx0 + ii * cs; val z0 = gz0 + jj * cs
+                    if (!occ[jj * nxc + ii] && hsh(ii, jj, 9) <= prob) {
+                        var w = wMin + wVar * hsh(ii, jj, 1); var d = wMin + wVar * hsh(ii, jj, 2)
+                        var tries = 0
+                        while (tries < 6 && (x0 + w > rx1 || z0 + d > rz1 || !free(x0, x0 + w, z0, z0 + d))) { w *= 0.85f; d *= 0.85f; tries++ }
+                        if (tries < 6 && w >= min(8f, wMin)) {
+                            val alley = alMin + alVar * hsh(ii, jj, 3)
+                            mark(x0 - alley, x0 + w + alley, z0 - alley, z0 + d + alley)
+                            val mx = x0 + w / 2f; val mz = z0 + d / 2f
+                            val r = hsh(ii, jj, 5)
+                            if (!far && r < 0.05f && w < 14f) {
+                                // letreiro luminoso em pé
+                                boxes.add(Box(mx - 0.15f, mx + 0.15f, z0 + 2f, z0 + 2.3f, 7.2f, 0f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+                                boxes.add(Box(mx - 0.25f, mx + 0.25f, z0, z0 + 4.6f, 12.5f, 7.2f, 11, auto = false, solid = false).also { it.see = true; it.win = true })
+                            } else tower(x0, x0 + w, z0, z0 + d, hf(mx, mz, hsh(ii, jj, 6)).coerceAtMost(125f), far)
+                        }
+                    }
+                    ii += 2
                 }
-            } else tower(x0, x0 + w, z0, z0 + d, (16f + 55f * hsh(ii, jj, 6).pow(1.3f)).coerceAtMost(110f), true)
+                jj += 2
+            }
         }
-        // vida de rua: carros junto dos prédios, postes de luz nas vielas e na avenida
-        for (n in 0 until 70) {
-            val px = -100f + 340f * hsh(n, 1, 41); val pz = -9f + 250f * hsh(n, 2, 41)
-            if (!inside(px, pz)) continue
-            if (terr(px, pz) > 0.2f) continue
+        // Downtown: lotes grandes, as torres mais altas no centro
+        fill(-74f, 74f, -32f, 152f, 10f, 9f, 4f, 2f, false, 1f) { x, z, s -> 30f + 40f * s.pow(1.4f) + 85f * max(0f, 1f - hypot(x, z - 50f) / 110f) * s }
+        fill(-74f, 74f, -32f, 152f, 6f, 4f, 2.5f, 1.5f, false, 1f) { x, z, s -> 24f + 36f * s.pow(1.4f) + 60f * max(0f, 1f - hypot(x, z - 50f) / 110f) * s }
+        // oeste: megaprédios em blocos largos
+        fill(-212f, -104f, -34f, 170f, 14f, 12f, 5f, 2f, false, 1f) { _, _, s -> 28f + 38f * s.pow(1.2f) }
+        fill(-212f, -104f, -34f, 170f, 6f, 5f, 2.5f, 1.5f, false, 1f) { _, _, s -> 22f + 30f * s.pow(1.2f) }
+        // leste: lotes pequenos e apertados, becos estreitos, tudo mais baixo
+        fill(104f, 214f, -34f, 170f, 9f, 6f, 3f, 2f, false, 1f) { _, _, s -> 10f + 28f * s }
+        fill(104f, 214f, -34f, 170f, 6f, 3f, 2.5f, 1.5f, false, 1f) { _, _, s -> 8f + 22f * s }
+        // norte, antes do viaduto
+        fill(-212f, 212f, 150f, 200f, 14f, 14f, 5f, 3f, false, 1f) { _, _, s -> 24f + 50f * s.pow(1.4f) }
+        // docas: armazéns baixos e largos em volta da baía
+        fill(-212f, -104f, -176f, -34f, 18f, 16f, 5f, 3f, false, 0.9f) { _, _, s -> 8f + 10f * s }
+        fill(56f, 214f, -176f, -34f, 18f, 16f, 5f, 3f, false, 0.9f) { _, _, s -> 8f + 10f * s }
+        // fundo: prédios sem detalhe além da borda do mapa (menos ao sul, onde é o mar)
+        fill(-300f, -214f, -176f, 275f, 14f, 12f, 8f, 6f, true, 0.7f) { _, _, s -> 22f + 60f * s.pow(1.3f) }
+        fill(214f, 300f, -176f, 275f, 14f, 12f, 8f, 6f, true, 0.7f) { _, _, s -> 22f + 60f * s.pow(1.3f) }
+        fill(-214f, 214f, 202f, 275f, 14f, 12f, 8f, 6f, true, 0.7f) { _, _, s -> 22f + 60f * s.pow(1.3f) }
+        // vida de rua: carros junto dos prédios, postes de luz nas avenidas
+        for (n in 0 until 110) {
+            val px = -200f + 400f * hsh(n, 1, 41); val pz = -30f + 200f * hsh(n, 2, 41)
             val along = hsh(n, 3, 41) < 0.5f
             val hw = if (along) 1.2f else 2.4f; val hd = if (along) 2.4f else 1.2f
+            if (pools.any { px + hw + 1f > it.x0 && px - hw - 1f < it.x1 && pz + hd + 1f > it.z0 && pz - hd - 1f < it.z1 }) continue
             if (placed.any { px + hw + 3f > it.second[0] && px - hw - 3f < it.second[1] && pz + hd + 3f > it.second[2] && pz - hd - 3f < it.second[3] }) continue
-            // só onde há prédio ao lado (encostado na parede) para não fechar passagem: perto da borda de um lote
+            if (boxes.any { it.style != 10 && it.style != 12 && px + hw > it.x0 - 0.5f && px - hw < it.x1 + 0.5f && pz + hd > it.z0 - 0.5f && pz - hd < it.z1 + 0.5f }) continue
+            // só onde há prédio ao lado (encostado na parede) para não fechar passagem
             if (boxes.any { it.style == 10 && px + hw + 0.4f > it.x0 - 1.8f && px - hw - 0.4f < it.x1 + 1.8f && pz + hd + 0.4f > it.z0 - 1.8f && pz - hd - 0.4f < it.z1 + 1.8f && !(px + hw > it.x0 && px - hw < it.x1 && pz + hd > it.z0 && pz - hd < it.z1) }) car(px, pz, along)
         }
-        for (a in ave) if (hsh((a[0] * 3f).toInt(), (a[2] * 3f).toInt(), 17) < 0.35f && terr(a[0], a[2]) < 0.2f) { lamp(a[0] + 2f, a[2] + 0.5f); lamp(a[0] + 8f, a[3] - 0.5f) }
-        // o que está além da mancha: sem janelas detalhadas
+        var lz = -28f
+        while (lz < 150f) { lamp(-10f, lz); lamp(10f, lz + 12f); lz += 24f }
+        var lx = -70f
+        while (lx < 72f) { lamp(lx, 97f); lamp(lx + 12f, 111f); lx += 24f }
     }
 
     init {

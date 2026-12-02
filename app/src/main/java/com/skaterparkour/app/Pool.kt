@@ -94,7 +94,7 @@ object PoolMesh {
     }
     /** superfície: grade de 0,5 m; cada vértice leva a profundidade da água embaixo dele */
     fun water(p: Pool): FloatArray {
-        val o = ArrayList<Float>(); val st = 0.5f
+        val o = ArrayList<Float>(); val st = if ((p.x1 - p.x0) * (p.z1 - p.z0) > 3000f) 1.5f else 0.5f   // baía grande: grade mais larga (menos vértices)
         val nx = ceil((p.x1 - p.x0) / st).toInt(); val nz = ceil((p.z1 - p.z0) / st).toInt()
         fun v(x: Float, z: Float) { o.add(x); o.add(p.wl); o.add(z); o.add(p.wl - p.floorAt(z)) }
         for (i in 0 until nx) for (j in 0 until nz) {
