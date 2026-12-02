@@ -119,17 +119,22 @@ class Course(val city: Boolean = false) {
     private val RAMP_TOP = Arena.HIGH * 3f
     private val TOWER = 2.4f   // distância entre as barras da torre
 
-    private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
+    /** deslocamento em vigor: na cidade cada área da pista é posta num lugar diferente */
+    private var ox = 0f; private var oz = 0f
+    private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) = blockAbs(x + ox, z + oz, w, d, h, style)
+    private fun blockAbs(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
     /** mureta fina */
     private fun rail(x: Float, z: Float, w: Float = 4f, h: Float = L) = block(x, z, w, 0.3f, h, 3)
     /** barra na altura da pegada, com um poste de cada lado */
-    private fun bar(x: Float, z: Float, half: Float = 2f, y: Float = Bar.HEIGHT, posts: Boolean = true) {
+    private fun bar(xp: Float, zp: Float, half: Float = 2f, y: Float = Bar.HEIGHT, posts: Boolean = true) {
+        val x = xp + ox; val z = zp + oz
         bars.add(Bar(x, z, half, y))
         boxes.add(Box(x - half, x + half, z - 0.03f, z + 0.03f, y + 0.03f, y - 0.03f, 1, auto = false, solid = false))
         if (posts) for (s in intArrayOf(-1, 1)) boxes.add(Box(x + s * half - 0.07f, x + s * half + 0.07f, z - 0.07f, z + 0.07f, y + 0.12f, auto = false))
     }
     /** parede de 4 m com uma janela no meio */
-    private fun window(x: Float, z: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
+    private fun window(xp: Float, zp: Float, kind: Int, sill: Float, top: Float, glazed: Boolean) {
+        val x = xp + ox; val z = zp + oz
         val half = if (kind == 0) 0.52f else 0.62f; val t = 0.06f; val high = max(3f, top + 0.65f)
         val parts = mutableListOf(
             Box(x - 2f, x - half, z - t, z + t, high, style = 3, auto = false), Box(x + half, x + 2f, z - t, z + t, high, style = 3, auto = false),
@@ -154,7 +159,8 @@ class Course(val city: Boolean = false) {
         windows.add(Win(x, z, half, sill, top, kind, glass, parts))
     }
     /** cerca fina, com postes; o parkour dela tem animações próprias */
-    private fun fence(x: Float, z: Float, h: Float, half: Float = 2f) {
+    private fun fence(xp: Float, zp: Float, h: Float, half: Float = 2f) {
+        val x = xp + ox; val z = zp + oz
         fences.add(Fence(x, z, half, h))
         val first = boxes.size
         boxes.add(Box(x - half, x + half, z - 0.05f, z + 0.05f, h, style = if (h > 2f) 4 else 3, auto = false))
@@ -162,7 +168,8 @@ class Course(val city: Boolean = false) {
         for (i in first until boxes.size) boxes[i].see = true
     }
     /** barra baixa para passar deslizando por baixo, com [d] de comprimento */
-    private fun lowBar(x: Float, z: Float, d: Float = 0.4f, half: Float = 2f) {
+    private fun lowBar(xp: Float, zp: Float, d: Float = 0.4f, half: Float = 2f) {
+        val x = xp + ox; val z = zp + oz
         val first = boxes.size
         val deep = d >= 1f
         boxes.add(Box(x - half, x + half, z, z + d, if (deep) DECK_TOP else BAR_TOP, SLIDE_GAP, 6, auto = false).also { it.deck = deep })
@@ -176,7 +183,8 @@ class Course(val city: Boolean = false) {
     /** a funda tem a altura da escalada com pisada na parede, para os pés assentarem em cima */
     private val DECK_TOP = Arena.HIGH
     /** tablado alto com um buraco no meio, em cima de quatro pilares (aberto por baixo), com escada do lado +X */
-    private fun pit(x: Float, z: Float) {
+    private fun pit(xp: Float, zp: Float) {
+        val x = xp + ox; val z = zp + oz
         val top = L * 4; val under = top - 0.25f; val h = 0.62f; val r = 2f
         val rx = 3.6f   // do lado da escada o tablado é mais comprido: dá para chegar correndo e saltar
         val parts = listOf(
@@ -193,19 +201,21 @@ class Course(val city: Boolean = false) {
             val cz = z + sz * (r - 0.16f)
             boxes.add(Box(cx - 0.14f, cx + 0.14f, cz - 0.14f, cz + 0.14f, under, style = 1, auto = false).also { it.see = true })
         }
-        for (i in 1..3) block(x + rx + 1.5f + (3 - i) * 3f, z - r, 3f, r * 2, L * i)
+        for (i in 1..3) blockAbs(x + rx + 1.5f + (3 - i) * 3f, z - r, 3f, r * 2, L * i)
         parts.forEach { it.see = true; it.win = true }
         pits.add(Pit(x, z, h, top, parts))
     }
     /** duas plataformas com [n] tocos entre elas: [z0] é a beirada da primeira */
-    private fun stiltLine(x: Float, z0: Float, n: Int) {
+    private fun stiltLine(xp: Float, zp: Float, n: Int) {
+        val x = xp + ox; val z0 = zp + oz
         val zs = FloatArray(n) { z0 + 0.95f + it * 1.85f }
         for (c in zs) boxes.add(Box(x - 0.18f, x + 0.18f, c - 0.21f, c + 0.15f, L, style = 4, auto = false).also { it.see = true })
-        block(x, z0 - 4f, 4f, 4f, L); block(x, zs.last() + 0.95f, 4f, 4f, L)
+        blockAbs(x, z0 - 4f, 4f, 4f, L); blockAbs(x, zs.last() + 0.95f, 4f, 4f, L)
         stilts.add(Stilts(x, zs, L))
     }
     /** escada de mão: as medidas são as da captura (o personagem fica a 0,50 da parede) */
-    private fun ladder(x: Float, z: Float, h: Float) {
+    private fun ladder(xp: Float, zp: Float, h: Float) {
+        val x = xp + ox; val z = zp + oz
         fun part(x0: Float, x1: Float, z0: Float, z1: Float, y: Float, y0: Float) = boxes.add(Box(x0, x1, z0, z1, y, y0, 1, auto = false, solid = false).also { it.see = true; it.win = true })
         val a = z - 0.19f; val b = z - 0.135f
         for (s in floatArrayOf(-1f, 1f)) {
@@ -215,19 +225,22 @@ class Course(val city: Boolean = false) {
         }
         var y = Ladder.FIRST
         while (y < h - 0.05f) { if (y > 0.05f) part(x - 0.21f, x + 0.21f, a, b, y, y - 0.035f); y += Ladder.STEP }
-        block(x, z, 4f, 7f, h)
+        blockAbs(x, z, 4f, 7f, h)
         ladders.add(Ladder(x, z, h))
     }
-    private fun slick(x: Float, z0: Float, z1: Float, half: Float = 1.5f) {
+    private fun slick(xp: Float, zp0: Float, zp1: Float, half: Float = 1.5f) {
+        val x = xp + ox; val z0 = zp0 + oz; val z1 = zp1 + oz
         slicks.add(Slick(x - half, x + half, z0, z1))
         boxes.add(Box(x - half, x + half, z0, z1, 0.012f, style = 7, auto = false, solid = false))
     }
-    private fun ramp(x: Float, z: Float, top: Float, half: Float = 2f) {
+    private fun ramp(xp: Float, zp: Float, top: Float, half: Float = 2f) {
+        val x = xp + ox; val z = zp + oz
         ramps.add(Ramp(x - half, x + half, z, top))
         // desenho: uma laje girada 45 graus em volta da quina de cima
         boxes.add(Box(x - half, x + half, z, z + top * 1.41421f, top, top - 0.18f, 3, auto = false, solid = false).also { it.angle = (PI / 4).toFloat(); it.pivY = top; it.pivZ = z })
     }
-    private fun climbWall(x: Float, z: Float) {
+    private fun climbWall(xp: Float, zp: Float) {
+        val x = xp + ox; val z = zp + oz
         walls.add(ClimbWall(x, z))
         val a = x - ClimbWall.EDGE_R; val b = x + ClimbWall.EDGE_L
         // estilo 9: só colisão; quem aparece é a parede detalhada (TechWall)
@@ -263,7 +276,11 @@ class Course(val city: Boolean = false) {
         panels.add(p); panelBox(p)
     }
 
-    private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(if (city) CITY_NAMES[name] ?: name else name, hint, x, y, z, yaw)) }
+    private fun addPool(name: String, x0: Float, x1: Float, z0: Float, z1: Float, prof: FloatArray, lanes: Int = 0, lock: Float = Float.NaN, respawnX: Float, respawnZ: Float) {
+        val pr = FloatArray(prof.size) { if (it % 2 == 0) prof[it] + oz else prof[it] }
+        pools.add(Pool(name, x0 + ox, x1 + ox, z0 + oz, z1 + oz, pr, lanes = lanes, lock = lock, respawnX = respawnX + ox, respawnZ = respawnZ + oz))
+    }
+    private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(if (city) CITY_NAMES[name] ?: name else name, hint, x + ox, y, z + oz, yaw)) }
     val CITY_NAMES = mapOf("INÍCIO" to "PRAÇA CENTRAL", "BARRAS DE BALANÇO" to "BECO DAS BARRAS", "TORRE DE BARRAS" to "TORRE DE ANTENAS", "BEIRADA" to "CORNIJA DO BANCO",
         "ESCALADA" to "PAREDÃO DA MEGACORP", "CORRIDA NA PAREDE" to "BECO ESTREITO", "MURETAS" to "AVENIDA DAS MURETAS", "BLOCOS" to "OBRA", "ESCADARIA" to "ESCADARIA DA ESTAÇÃO",
         "PAREDÕES" to "PÁTIO DE CONTÊINERES", "TELHADOS" to "TELHADOS DO DISTRITO", "SALTO E AGARRÃO" to "MARQUISE", "PULO PARA O ALTO" to "GARAGEM", "CERCAS" to "BECO DAS CERCAS",
@@ -272,45 +289,38 @@ class Course(val city: Boolean = false) {
         "PISCINA RASA" to "PRAIA ARTIFICIAL", "TORRE DE SALTO" to "TORRE DE SALTO", "RAIAS" to "CLUBE AQUÁTICO", "NADO LIVRE" to "BAÍA", "POÇO FUNDO" to "POÇO DO METRÔ")
 
     /** a cidade em volta: prédios de verdade nos quarteirões que sobram entre as áreas de treino, letreiros e uma avenida livre na frente */
-    private fun dress() {
-        val keep = ArrayList<FloatArray>()   // x0, x1, z0, z1 que têm de ficar livres
-        for (b in boxes) keep.add(floatArrayOf(b.x0, b.x1, b.z0, b.z1))
-        for (p in pools) keep.add(floatArrayOf(p.x0, p.x1, p.z0, p.z1))
-        for (s in spots) keep.add(floatArrayOf(s.x - 5f, s.x + 5f, s.z - 7f, s.z + 17f))
-        val gap = 5f
-        fun hash(i: Int, j: Int, k: Int) = TechWall.hash(i, j, k)
-        var n = 0
+    /** o resto da cidade em volta (fora do retângulo das áreas): prédios altos de todos os lados e letreiros */
+    private fun dress(rx0: Float, rx1: Float, rz0: Float, rz1: Float) {
         var i = 0
-        var x = -128f
-        while (x < 276f) {
+        var x = rx0 - 70f
+        while (x < rx1 + 70f) {
             var j = 0
-            var z = -52f
-            while (z < 178f) {
-                val w = 11f + hash(i, j, 1) * 9f; val d = 11f + hash(i, j, 2) * 9f
-                val x0 = x + hash(i, j, 3) * 8f; val z0 = z + hash(i, j, 4) * 8f
-                val x1 = x0 + w; val z1 = z0 + d
-                val street = z1 > -16f && z0 < 12f
-                if (!street && keep.none { x1 + gap > it[0] && x0 - gap < it[1] && z1 + gap > it[2] && z0 - gap < it[3] }) {
-                    val r = hash(i, j, 5)
-                    if (r < 0.1f && w < 15f) {
-                        // letreiro alto em vez de prédio
-                        val sx = (x0 + x1) / 2f
-                        boxes.add(Box(sx - 0.15f, sx + 0.15f, z0 + 2f, z0 + 2.3f, 7.2f, 0f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
-                        boxes.add(Box(sx - 0.25f, sx + 0.25f, z0, z0 + 4.6f, 12.5f, 7.2f, 11, auto = false, solid = false).also { it.see = true; it.win = true })
-                    } else {
-                        val dx = x0 - 70f; val dz = z0 - 50f
-                        val core = max(0f, 1f - hypot(dx, dz) / 190f)
-                        val hh = 14f + 40f * hash(i, j, 6).pow(1.5f) + 70f * core * hash(i, j, 7)
-                        boxes.add(Box(x0, x1, z0, z1, hh.coerceAtMost(125f), 0f, 10, auto = false))
-                    }
-                    n++
+            var z = rz0 - 60f
+            while (z < rz1 + 70f) {
+                val w = 12f + TechWall.hash(i, j, 1) * 9f; val d = 12f + TechWall.hash(i, j, 2) * 9f
+                val x0 = x + TechWall.hash(i, j, 3) * 8f; val z0 = z + TechWall.hash(i, j, 4) * 8f
+                if (!(x0 + w + 4f > rx0 && x0 - 4f < rx1 && z0 + d + 4f > rz0 && z0 - 4f < rz1)) {
+                    val hh = 18f + 52f * TechWall.hash(i, j, 6).pow(1.4f) + 40f * TechWall.hash(i, j, 7)
+                    tower(x0, x0 + w, z0, z0 + d, hh.coerceAtMost(125f), true)
                 }
-                z += 22f; j++
+                z += 24f; j++
             }
-            x += 22f; i++
+            x += 24f; i++
         }
     }
 
+    /** retângulo ocupado por cada área da pista (para montar a cidade): x0, x1, z0, z1 */
+    val groupBox = LinkedHashMap<String, FloatArray>()
+    private fun grp(name: String, f: () -> Unit) {
+        val b0 = boxes.size; val p0 = pools.size; val s0 = spots.size
+        f()
+        var x0 = 1e9f; var x1 = -1e9f; var z0 = 1e9f; var z1 = -1e9f
+        fun add(a: Float, b: Float, c: Float, d: Float) { x0 = min(x0, a); x1 = max(x1, b); z0 = min(z0, c); z1 = max(z1, d) }
+        for (i in b0 until boxes.size) boxes[i].let { add(it.x0, it.x1, it.z0, it.z1) }
+        for (i in p0 until pools.size) pools[i].let { add(it.x0, it.x1, it.z0, it.z1) }
+        for (i in s0 until spots.size) spots[i].let { add(it.x - 2f, it.x + 2f, it.z, it.z) }
+        if (x1 > x0) groupBox[name] = floatArrayOf(x0, x1, z0, z1)
+    }
     fun trackSpot(x: Float, z: Float) {
         val cur = spots[spot]
         if (hypot(x - cur.x, z - cur.z) < 9f) return
@@ -318,52 +328,72 @@ class Course(val city: Boolean = false) {
         for ((i, s) in spots.withIndex()) { val d = hypot(x - s.x, z - s.z); if (d < bd) { bd = d; spot = i } }
     }
 
-    init {
+    private fun g_inicio() {
         spot("INÍCIO", "analógico até o fim: correr  •  PULAR perto de um obstáculo", 0f, 0f)
 
+    }
+    private fun g_bars() {
         // barras
         spot("BARRAS DE BALANÇO", "PULAR agarra  •  analógico: cima balança, lados anda, baixo vira  •  PULAR sobe na barra  •  cima + PULAR salta (de novo no ar: mortal)  •  AGACHAR desce", -38f, 6f)
         for (i in 0 until 4) bar(-38f, 17f + i * 3.8f, 3.6f)
 
+    }
+    private fun g_torreBarras() {
         // torre: barras uma em cima da outra
         spot("TORRE DE BARRAS", "pendurado: PULAR sobe e agacha na barra  •  em cima: PULAR pula para a de cima, AGACHAR volta  •  pendurado: AGACHAR cai para a de baixo", -31f, 8f)
         for (i in 0 until 3) bar(-31f, 14f, 2.4f, Bar.HEIGHT + i * TOWER, posts = i == 2)
 
+    }
+    private fun g_beirada() {
         // beirada
         spot("BEIRADA", "corra e PULAR: pisa na parede e agarra  •  de lado no analógico (também nas quinas)  •  PULAR sobe, AGACHAR solta  •  lá em cima, AGACHAR na borda se pendura", -52f, 6f)
         block(-52f, 14f, 9f, 5f, 3.0f)
         block(-55.5f, 11.8f, 2f, 2.2f, 3.0f)   // sai para a frente na ponta direita: quina para dentro
 
+    }
+    private fun g_escalada() {
         // escalada
         spot("ESCALADA", "PULAR nas barras de neon  •  analógico escala (também na diagonal e nas quinas)  •  olhando para a outra parede, PULAR salta  •  na lateral, para baixo + PULAR salta para trás  •  AGACHAR solta (no topo, na borda: desce)", -66f, 6f)
         climbWall(-66f, 14f)
         climbPanel(walls.last())
         backPanel(walls.last())
 
+    }
+    private fun g_wallrun() {
         // correr pela parede: seis paredes alternando os lados, para ir saltando de uma para a outra
         spot("CORRIDA NA PAREDE", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado", -84f, 4f)
         for (i in 0 until 6) block(if (i % 2 == 0) -82.35f else -85.65f, 15f + i * 6f, 0.5f, 8f, 3.6f)
 
+    }
+    private fun g_muretas() {
         // 1: muretas em sequência
         spot("MURETAS", "corra e toque PULAR antes de cada mureta", -24f, 8f)
         for (i in 0 until 5) rail(-24f, 15f + i * 7f)
 
+    }
+    private fun g_blocos() {
         // 2: blocos para subir correndo
         spot("BLOCOS", "PULAR para subir  •  siga correndo para descer", -12f, 8f)
         for (i in 0 until 3) block(-12f, 15f + i * 10f, 4f, 4f, L)
 
+    }
+    private fun g_escadaria() {
         // 3: escadaria alta
         spot("ESCADARIA", "PULAR em cada degrau", 0f, 8f)
         for (i in 1..4) block(0f, 11f + i * 4f, 5f, 4f, L * i)
         block(0f, 31f, 5f, 4f, L * 4)
         for (i in 1..3) block(0f, 31f + i * 4f, 5f, 4f, L * (4 - i))   // descida do outro lado: dá para voltar subindo
 
+    }
+    private fun g_paredoes() {
         // 4: paredões
         spot("PAREDÕES", "PULAR de frente para escalar  •  duas vezes até o topo", 12f, 8f)
         block(12f, 14f, 6f, 6f, H)
         block(12f, 20f, 6f, 6f, H * 2)
         block(12f, 26f, 6f, 6f, H)   // degrau do outro lado: dá para voltar escalando
 
+    }
+    private fun g_telhados() {
         // 5: telhados com vãos
         spot("TELHADOS", "suba, corra e PULAR na beirada para atravessar o vão", 26f, 6f)
         block(26f, 11f, 5f, 8f, H)
@@ -372,50 +402,78 @@ class Course(val city: Boolean = false) {
         rail(26f, 36.5f, 5f, H + L)
         block(26f, 43.5f, 5f, 6f, H)
 
+    }
+    private fun g_agarrao() {
         // 6: do alto para a mureta
         spot("SALTO E AGARRÃO", "do alto, corra e PULAR: ele agarra a beirada no ar", -24f, 56f)
         block(-24f, 60f, 5f, 5f, H)
         rail(-24f, 71.8f, 5f)
 
+    }
+    private fun g_pulo() {
         // 7: bloco baixo para o alto
         spot("PULO PARA O ALTO", "suba no baixo e PULAR para o alto", -12f, 56f)
         block(-12f, 61f, 4f, 3f, L)
         block(-12f, 66.5f, 5f, 5f, H)
 
+    }
+    private fun g_cercas() {
         // cercas: duas baixas, duas médias e uma alta
         spot("CERCAS", "corra e toque PULAR antes de cada cerca  •  na baixa, parado também dá", 40f, 6f)
         fence(40f, 17f, 0.84f); fence(40f, 29f, 0.84f); fence(40f, 41f, 1.22f); fence(40f, 53f, 1.22f); fence(40f, 66f, 3.35f)
 
+    }
+    private fun g_deslize() {
         spot("DESLIZE", "correndo: AGACHAR desliza por baixo  •  PULAR passa por cima", 54f, 6f)
         lowBar(54f, 17f); lowBar(54f, 28f); lowBar(54f, 39f, 2.2f); lowBar(54f, 52f); lowBar(54f, 57f)
 
+    }
+    private fun g_plataformas() {
         // plataformas: vãos curtos (passo largo) e degraus de 1,65 m
         spot("PLATAFORMAS", "1º vão (curto): PULAR = passada larga  •  2º vão (grande): PULAR = salto  •  no muro alto: PULAR sobe", 70f, 6f)
         block(70f, 11f, 4f, 3f, L); block(70f, 14.9f, 4f, 4f, L); block(70f, 20.9f, 4f, 4f, L)
         block(70f, 33f, 5f, 4f, STEP); block(70f, 37f, 5f, 5f, STEP * 2)
 
+    }
+    private fun g_slickG() {
         // deslizes: em pé no piso liso e numa rampa de 45°
         spot("DESLIZE EM PÉ", "corra pela faixa lisa: ele desliza em pé", 84f, 4f)
         slick(84f, 14f, 30f)
+    }
+    private fun g_rampaG() {
         spot("RAMPA 45°", "corra ou ande até a rampa para descer deslizando  •  segurando AGACHAR desce sentado", 98f, 8.5f, RAMP_TOP)
         block(98f, 6f, 5f, 8f, RAMP_TOP); ramp(98f, 14f, RAMP_TOP, 2.5f)
 
+    }
+    private fun g_janelas() {
         // janelas
         spot("JANELAS", "PULAR perto da janela: passa por ela  •  com vidro, o primeiro PULAR quebra (segure para a frente que ele já atravessa)", 112f, 6f)
         window(112f, 15f, 0, 0.8f, 1.95f, false); window(112f, 26f, 0, 0.8f, 1.95f, true)
+    }
+    private fun g_janelaAlta() {
         spot("JANELA ALTA", "corra e PULAR antes da janela: salta com os pés na frente", 126f, 4f)
         window(126f, 20f, 1, 1.35f, 2.175f, false)
+    }
+    private fun g_vidro() {
         spot("VIDRO NO ALTO", "corra e PULAR: balança na barra e arromba o vidro com os pés", 140f, 6f)
         window(140f, 18f, 2, 1.35f, 2.4f, true)
 
+    }
+    private fun g_buraco() {
         spot("BURACO", "suba a escada e PULAR perto do buraco: ele salta para dentro  •  saia por baixo", 96f, 72f, 0f, -(PI / 2).toFloat())
         pit(80f, 72f)
+    }
+    private fun g_stiltsG() {
         spot("SALTOS NUMA PERNA", "PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir  •  para trás: vira  •  AGACHAR desce", 112f, 62f)
         stiltLine(112f, 71f, 5)
 
+    }
+    private fun g_ladderG() {
         spot("ESCADA DE MÃO", "PULAR na escada: sobe  •  analógico para cima/baixo  •  AGACHAR escorrega  •  em cima, AGACHAR de frente para a beirada desce", 130f, 63f)
         ladder(130f, 70f, 4.26f)
 
+    }
+    private fun g_circuito() {
         // 8: circuito
         spot("CIRCUITO", "tudo junto, sem parar", 4f, 54f)
         rail(4f, 61f)
@@ -425,25 +483,159 @@ class Course(val city: Boolean = false) {
         block(4f, 92.8f, 5f, 4f, H)
         rail(4f, 103f)
 
+    }
+    private fun g_praia() {
         // ---- parque aquático: piscinas afundadas (a água fica 20 cm abaixo da borda) ----
         // praia: entra andando, a água sobe até o peito, depois dá pé nenhum; torre e trampolim no fundo
         spot("PISCINA RASA", "ande ou corra na água: a rampa vai afundando  •  na parte funda ele nada  •  PULAR salta da água  •  AGACHAR mergulha", 180f, 6f)
-        pools.add(Pool("praia", 168f, 192f, 12f, 52f, floatArrayOf(12f, 0f, 24f, 0.9f, 30f, 1.8f, 36f, 4.6f, 52f, 4.6f), respawnX = 180f, respawnZ = 8f))
+        addPool("praia", 168f, 192f, 12f, 52f, floatArrayOf(12f, 0f, 24f, 0.9f, 30f, 1.8f, 36f, 4.6f, 52f, 4.6f), respawnX = 180f, respawnZ = 8f)
         spot("TORRE DE SALTO", "suba a escada, corra e PULAR da ponta: salta de cabeça ou de pé na água  •  segure AGACHAR para afundar", 180f, 74f)
         block(180f, 52f, 6f, 4f, STEP * 2.09f)          // torre: 3,44 m
         block(172f, 52f, 4f, 4f, STEP * 1.04f)          // trampolim: 1,72 m
         block(180f, 56f, 6f, 4f, L * 3)
         block(180f, 60f, 6f, 4f, L * 2)
         block(180f, 64f, 6f, 4f, L)
+    }
+    private fun g_raias() {
         // raias: cinco estilos de nado, um por raia; o fundo desce na entrada e sobe na saída
         spot("RAIAS", "cada raia tem um nado (crawl, crawl rápido, costas)  •  PULAR na borda mergulha, AGACHAR afunda, PULAR embaixo sobe", 209f, 6f)
-        pools.add(Pool("raias", 200f, 218f, 12f, 60f, floatArrayOf(12f, 0f, 17f, 3.8f, 55f, 3.8f, 60f, 0f), lanes = 5, respawnX = 209f, respawnZ = 8f))
+        addPool("raias", 200f, 218f, 12f, 60f, floatArrayOf(12f, 0f, 17f, 3.8f, 55f, 3.8f, 60f, 0f), lanes = 5, respawnX = 209f, respawnZ = 8f)
+    }
+    private fun g_livre() {
         // nado livre: o corpo fica sempre de frente; costas e lados saem do analógico
         spot("NADO LIVRE", "o corpo fica olhando para a frente: analógico para trás nada de costas, para os lados nada de lado", 237f, 6f)
-        pools.add(Pool("livre", 228f, 246f, 12f, 40f, floatArrayOf(12f, 0f, 16f, 3.5f, 36f, 3.5f, 40f, 0f), lock = 0f, respawnX = 237f, respawnZ = 8f))
+        addPool("livre", 228f, 246f, 12f, 40f, floatArrayOf(12f, 0f, 16f, 3.5f, 36f, 3.5f, 40f, 0f), lock = 0f, respawnX = 237f, respawnZ = 8f)
+    }
+    private fun g_poco() {
         // poço fundo: ar contado, bolhas; saia pulando da água
         spot("POÇO FUNDO", "AGACHAR mergulha, PULAR sobe  •  sem ar ele se afoga  •  na beirada, PULAR salta para fora", 178f, 78f)
-        pools.add(Pool("poco", 170f, 186f, 82f, 98f, floatArrayOf(82f, 12f, 98f, 12f), respawnX = 178f, respawnZ = 78f))
-        if (city) dress()
+        addPool("poco", 170f, 186f, 82f, 98f, floatArrayOf(82f, 12f, 98f, 12f), respawnX = 178f, respawnZ = 78f)
+    }
+    /** o que cada área ocupa (x0, x1, z0, z1), medido na pista de testes */
+    private val GB = mapOf(
+        "bars" to floatArrayOf(-41.7f, -34.3f, 6.0f, 28.5f),
+        "torreBarras" to floatArrayOf(-33.5f, -28.5f, 8.0f, 14.1f),
+        "beirada" to floatArrayOf(-56.5f, -47.5f, 6.0f, 19.0f),
+        "escalada" to floatArrayOf(-70.5f, -58.2f, 6.0f, 19.0f),
+        "wallrun" to floatArrayOf(-86.0f, -82.0f, 4.0f, 53.0f),
+        "muretas" to floatArrayOf(-26.0f, -22.0f, 8.0f, 43.3f),
+        "blocos" to floatArrayOf(-14.0f, -10.0f, 8.0f, 39.0f),
+        "escadaria" to floatArrayOf(-2.5f, 2.5f, 8.0f, 47.0f),
+        "paredoes" to floatArrayOf(9.0f, 15.0f, 8.0f, 32.0f),
+        "telhados" to floatArrayOf(23.5f, 28.5f, 6.0f, 49.5f),
+        "agarrao" to floatArrayOf(-26.5f, -21.5f, 56.0f, 72.1f),
+        "pulo" to floatArrayOf(-14.5f, -9.5f, 56.0f, 71.5f),
+        "cercas" to floatArrayOf(37.9f, 42.1f, 6.0f, 66.1f),
+        "deslize" to floatArrayOf(51.9f, 56.1f, 6.0f, 57.4f),
+        "plataformas" to floatArrayOf(67.5f, 72.5f, 6.0f, 42.0f),
+        "slickG" to floatArrayOf(82.0f, 86.0f, 4.0f, 30.0f),
+        "rampaG" to floatArrayOf(95.5f, 100.5f, 6.0f, 23.1f),
+        "janelas" to floatArrayOf(110.0f, 114.0f, 6.0f, 26.1f),
+        "janelaAlta" to floatArrayOf(124.0f, 128.0f, 4.0f, 20.1f),
+        "vidro" to floatArrayOf(138.0f, 142.0f, 6.0f, 19.1f),
+        "buraco" to floatArrayOf(78.0f, 98.0f, 70.0f, 74.0f),
+        "stiltsG" to floatArrayOf(110.0f, 114.0f, 62.0f, 84.3f),
+        "ladderG" to floatArrayOf(128.0f, 132.0f, 63.0f, 77.0f),
+        "circuito" to floatArrayOf(1.5f, 6.5f, 54.0f, 103.3f),
+        "praia" to floatArrayOf(168.0f, 192.0f, 6.0f, 74.0f),
+        "raias" to floatArrayOf(200.0f, 218.0f, 6.0f, 60.0f),
+        "livre" to floatArrayOf(228.0f, 246.0f, 6.0f, 40.0f),
+        "poco" to floatArrayOf(170.0f, 186.0f, 78.0f, 98.0f)
+    )
+    private fun place(name: String) { when (name) {
+        "bars" -> g_bars(); "torreBarras" -> g_torreBarras(); "beirada" -> g_beirada(); "escalada" -> g_escalada(); "wallrun" -> g_wallrun(); "muretas" -> g_muretas()
+        "blocos" -> g_blocos(); "escadaria" -> g_escadaria(); "paredoes" -> g_paredoes(); "telhados" -> g_telhados(); "agarrao" -> g_agarrao(); "pulo" -> g_pulo()
+        "cercas" -> g_cercas(); "deslize" -> g_deslize(); "plataformas" -> g_plataformas(); "slickG" -> g_slickG(); "rampaG" -> g_rampaG(); "janelas" -> g_janelas()
+        "janelaAlta" -> g_janelaAlta(); "vidro" -> g_vidro(); "buraco" -> g_buraco(); "stiltsG" -> g_stiltsG(); "ladderG" -> g_ladderG(); "circuito" -> g_circuito()
+        "praia" -> g_praia(); "raias" -> g_raias(); "livre" -> g_livre(); "poco" -> g_poco()
+    } }
+
+    /** prédio de cidade num lote */
+    private fun tower(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, far: Boolean = false) { if (x1 - x0 > 4f && z1 - z0 > 4f) boxes.add(Box(x0, x1, z0, z1, h, 0f, if (far) 12 else 10, auto = false)) }
+
+    /**
+     * A cidade: as mesmas manobras da pista, mas cada uma num bairro de verdade: fileiras de áreas separadas por avenidas,
+     * com prédios altos nos quarteirões entre uma rua e outra.
+     */
+    private fun buildCity() {
+        val rows = listOf(
+            listOf("muretas", "blocos", "escadaria", "paredoes", "cercas", "deslize"),
+            listOf("slickG", "rampaG", "janelas", "janelaAlta", "vidro", "plataformas", "agarrao", "pulo"),
+            listOf("escalada", "beirada", "telhados", "circuito", "bars", "torreBarras", "wallrun"),
+            listOf("buraco", "stiltsG", "ladderG", "praia", "raias", "livre", "poco"))
+        val gap = 30f; val pad = 5f
+        var zBase = 24f
+        var minX = 1e9f; var maxX = -1e9f
+        val cx = 110f
+        var rowN = 0
+        for (row in rows) {
+            val total = row.sumOf { (GB[it]!![1] - GB[it]!![0]).toDouble() }.toFloat() + gap * (row.size - 1)
+            var x = cx - total / 2f
+            val depth = row.maxOf { GB[it]!![3] - GB[it]!![2] }
+            var prevEnd = Float.NaN
+            for ((k, name) in row.withIndex()) {
+                val bb = GB[name]!!; val w = bb[1] - bb[0]
+                ox = x - bb[0]; oz = zBase - bb[2]
+                place(name)
+                ox = 0f; oz = 0f
+                if (!prevEnd.isNaN()) lots(prevEnd + pad, x - pad, zBase - 4f, zBase + depth, rowN * 7 + k)
+                else lots(x - pad - 20f, x - pad, zBase - 4f, zBase + depth, rowN * 7 + 40)
+                prevEnd = x + w
+                x += w + gap
+            }
+            lots(prevEnd + pad, prevEnd + pad + 20f, zBase - 4f, zBase + depth, rowN * 7 + 50)
+            minX = min(minX, cx - total / 2f - pad - 20f); maxX = max(maxX, cx + total / 2f + pad + 20f)
+            zBase += depth + 34f; rowN++
+        }
+        spots.add(0, Spot("PRAÇA CENTRAL", "analógico até o fim: correr  •  PULAR perto de um obstáculo", cx, 0f, 4f))
+        dress(minX - 4f, maxX + 4f, -12f, zBase - 20f)
+    }
+    /** uma fileira de prédios no quarteirão [x0, x1]: altos, de alturas e cortes diferentes */
+    private fun lots(x0: Float, x1: Float, z0: Float, z1: Float, seed: Int) {
+        val w = x1 - x0
+        if (w < 6f) return
+        var z = z0
+        var k = 0
+        while (z < z1 - 8f) {
+            val d = min(z1 - z, 14f + TechWall.hash(seed, k, 21) * 14f)
+            val inset = TechWall.hash(seed, k, 22) * min(3f, w * 0.12f)
+            val h = 20f + 62f * TechWall.hash(seed, k, 23).pow(1.3f)
+            tower(x0 + inset, x1 - TechWall.hash(seed, k, 24) * min(3f, w * 0.12f), z, z + d - 2.5f, h)
+            z += d; k++
+        }
+    }
+
+    init {
+        if (city) buildCity() else {
+            grp("inicio") { g_inicio() }
+            grp("bars") { g_bars() }
+            grp("torreBarras") { g_torreBarras() }
+            grp("beirada") { g_beirada() }
+            grp("escalada") { g_escalada() }
+            grp("wallrun") { g_wallrun() }
+            grp("muretas") { g_muretas() }
+            grp("blocos") { g_blocos() }
+            grp("escadaria") { g_escadaria() }
+            grp("paredoes") { g_paredoes() }
+            grp("telhados") { g_telhados() }
+            grp("agarrao") { g_agarrao() }
+            grp("pulo") { g_pulo() }
+            grp("cercas") { g_cercas() }
+            grp("deslize") { g_deslize() }
+            grp("plataformas") { g_plataformas() }
+            grp("slickG") { g_slickG() }
+            grp("rampaG") { g_rampaG() }
+            grp("janelas") { g_janelas() }
+            grp("janelaAlta") { g_janelaAlta() }
+            grp("vidro") { g_vidro() }
+            grp("buraco") { g_buraco() }
+            grp("stiltsG") { g_stiltsG() }
+            grp("ladderG") { g_ladderG() }
+            grp("circuito") { g_circuito() }
+            grp("praia") { g_praia() }
+            grp("raias") { g_raias() }
+            grp("livre") { g_livre() }
+            grp("poco") { g_poco() }
+        }
     }
 }
