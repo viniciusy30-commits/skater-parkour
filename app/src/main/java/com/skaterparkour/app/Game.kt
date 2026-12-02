@@ -4438,7 +4438,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.LOCO || a.st == St.CROUCH) {
             val dep = p.wl - p.floorAt(f.z)
             val g = Arena.ground(f.x, f.z, f.y)
-            if (dep > 0.28f && f.y <= g + 0.3f) { wadeTick(dt, p, dep); return true }
+            if (dep > 0.28f && f.y <= g + 0.3f && g <= p.floorAt(f.z) + 0.3f) { wadeTick(dt, p, dep); return true }
         }
         return false
     }
