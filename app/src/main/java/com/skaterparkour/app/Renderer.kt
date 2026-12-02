@@ -21,6 +21,26 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float)
     private var city = emptyList<CityMesh>()
     private val rip = FloatArray(16)
+    private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
+    private var poolFail = false
+    private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
+    private var poolGpu = emptyList<PoolGpu>(); private var poolsFor = -1
+    private var uwVao = 0
+    private val poolRect = FloatArray(24); private val rip8 = FloatArray(32)
+    /** programas e malhas das piscinas, criados na primeira vez que o mapa tem água; se algo falhar, o jogo segue sem elas */
+    private fun poolsReady(): Boolean {
+        if (poolFail || Arena.pools.isEmpty()) return false
+        try {
+            if (poolP == null) { poolP = Gl.Prog(Shaders.POOL_VS, Shaders.POOL_FS); waterP = Gl.Prog(Shaders.WATER_VS, Shaders.WATER_FS); uwP = Gl.Prog(Shaders.UW_VS, Shaders.UW_FS)
+                val v = IntArray(1); glGenVertexArrays(1, v, 0); uwVao = v[0] }
+            if (poolsFor != Arena.pools.size) {
+                poolGpu = Arena.pools.map { p -> val sh = PoolMesh.shell(p); val wt = PoolMesh.water(p)
+                    PoolGpu(p, vao(sh, intArrayOf(3, 3, 3)), sh.size / PoolMesh.STRIDE, vao(wt, intArrayOf(3, 1)), wt.size / 4) }
+                poolsFor = Arena.pools.size
+            }
+        } catch (e: Throwable) { poolFail = true; return false }
+        return true
+    }
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -213,7 +233,20 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform2f(floorP.u("uC"), if (pk) g.bodyX else 0f, if (pk) g.bodyZ else 0f); glUniform1f(floorP.u("uPk"), if (pk) 1f else 0f)
         for (i in 0 until 4) { val q = g.rips.getOrNull(i); rip[i * 4] = q?.x ?: 0f; rip[i * 4 + 1] = q?.z ?: 0f; rip[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip[i * 4 + 3] = q?.k ?: 0f }
         glUniform4fv(floorP.u("uRip"), 4, rip, 0)
+        val pools = pk && poolsReady()
+        val np = if (pools) min(6, poolGpu.size) else 0
+        for (i in 0 until np) { val p = poolGpu[i].pool; poolRect[i * 4] = p.x0; poolRect[i * 4 + 1] = p.x1; poolRect[i * 4 + 2] = p.z0; poolRect[i * 4 + 3] = p.z1 }
+        glUniform1i(floorP.u("uNP"), np); if (np > 0) glUniform4fv(floorP.u("uPool"), np, poolRect, 0)
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
+        if (pools) {   // casca das piscinas (fundo, paredes, borda, boias)
+            val pp = poolP!!
+            glUseProgram(pp.id); glUniformMatrix4fv(pp.u("uVP"), 1, false, VP, 0)
+            glUniform3f(pp.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(pp.u("uC"), g.bodyX, g.bodyZ)
+            glUniform1f(pp.u("uT"), g.t); glUniform1f(pp.u("uBeat"), beat)
+            for (pg in poolGpu) { val p = pg.pool
+                glUniform4f(pp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(pp.u("uWl"), p.wl); glUniform1f(pp.u("uLane"), p.lanes.toFloat())
+                glBindVertexArray(pg.shell); glDrawArrays(GL_TRIANGLES, 0, pg.shellN) }
+        }
         // obstáculos (o vidro, transparente, por último)
         if (!g.viewer) {
             if (g.mode == 3) {
@@ -257,6 +290,24 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
             glActiveTexture(GL_TEXTURE0)
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
+        }
+        if (pools) {   // superfície da água, com transparência
+            val wp = waterP!!
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
+            glUseProgram(wp.id); glUniformMatrix4fv(wp.u("uVP"), 1, false, VP, 0)
+            glUniform3f(wp.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(wp.u("uC"), g.bodyX, g.bodyZ)
+            glUniform1f(wp.u("uT"), g.t); glUniform1f(wp.u("uBeat"), beat)
+            for (i in 0 until 8) { val q = g.wrips.getOrNull(i); rip8[i * 4] = q?.x ?: 0f; rip8[i * 4 + 1] = q?.z ?: 0f; rip8[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip8[i * 4 + 3] = q?.k ?: 0f }
+            glUniform4fv(wp.u("uRip"), 8, rip8, 0)
+            for (pg in poolGpu) { val p = pg.pool
+                glUniform4f(wp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(wp.u("uWl"), p.wl)
+                glBindVertexArray(pg.water); glDrawArrays(GL_TRIANGLES, 0, pg.waterN) }
+            // câmera embaixo d'água: véu azul na tela toda
+            val ex = g.cam[0]; val ey = g.cam[1]; val ez = g.cam[2]
+            poolGpu.firstOrNull { ey < it.pool.wl && it.pool.has(ex, ez) }?.let { pg ->
+                val up = uwP!!; glUseProgram(up.id); glUniform1f(up.u("uT"), g.t); glUniform1f(up.u("uDepth"), pg.pool.wl - ey)
+                glDisable(GL_DEPTH_TEST); glBindVertexArray(uwVao); glDrawArrays(GL_TRIANGLES, 0, 3); glEnable(GL_DEPTH_TEST) }
+            glDisable(GL_BLEND); glDepthMask(true)
         }
         // barras + partículas (aditivo)
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false)

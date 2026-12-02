@@ -15,7 +15,7 @@ class PairDef(val name: String, val p: String, val e: String, val imp: FloatArra
 class Gs(val cat: String, val loop: Boolean, val land: Float, val takeoff: Float, val edge: Float)
 class CAtk(val atk: String, val attack: String, val hit: String, val strike: Float, val pairs: List<PairDef>, val wantDist: Float = 0.9f)
 
-enum class St { LOCO, CROUCH, AIR, TRAV, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE, SWING, HANG, WALLRUN }
+enum class St { LOCO, CROUCH, AIR, TRAV, ATTACK, LUNGE, DODGE, BLOCK, HURT, STUN, PAIR, DOWN, GETUP, DANCE, SLIDE, SWING, HANG, WALLRUN, SWIM }
 
 /** Personagem + estado de jogo. */
 class Actor(val f: Fighter, val isPlayer: Boolean) {
@@ -59,7 +59,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     var bodyX = 0f; var bodyZ = 0f   // onde está o corpo (quadril) no chão: sombra e câmera
     val cam = FloatArray(6)
     // efeitos
-    class Part(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val max: Float, val r: Float, val g: Float, val b: Float, val s: Float)
+    class Part(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val max: Float, val r: Float, val g: Float, val b: Float, val s: Float, val grav: Float = 6f)
     val parts = ArrayList<Part>()
     var shake = 0f; var slow = 1f; var slowUntil = 0f
     // ritmo / combo
@@ -117,7 +117,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
-        viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps
+        viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools
         startWave(true)
         enemies.forEach { it.active = false; it.alive = false }
         goSpot(at)
@@ -146,10 +146,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** reinicia a partida a partir da onda 1 */
     fun reset() { if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
-    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); mode = 0; wave = 1; startWave(true) }
+    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); mode = 0; wave = 1; startWave(true) }
 
     fun startTraining(attacks: Boolean) {
-        viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); mode = if (attacks) 2 else 1
+        viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); mode = if (attacks) 2 else 1
         startWave(true)
         enemies.forEachIndexed { i, e ->
             e.active = i == 0
@@ -232,7 +232,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
-        for (p in parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= 6f * dt }
+        for (p in parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= p.grav * dt }
         parts.removeAll { it.life <= 0 }
         puddleTick()
         shake = max(0f, shake - dt * 4.5f)
@@ -350,6 +350,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun publish() {
         hud.viewer = false; hud.training = mode != 0
         hud.parkour = mode == 3
+        hud.swim = mode == 3 && P.st == St.SWIM; hud.air = swAir
         if (mode == 3) {
             hud.spot = course.spots[course.spot].name
             hud.hint = course.spots[course.spot].hint
@@ -439,8 +440,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> if (mode != 3) defend()
             Btn.ESQUIVA -> if (mode != 3) dodge()
-            Btn.PULAR -> if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
-            Btn.AGACHAR -> if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (tryWallDown() || tryLadder(top = true) || tryLedgeDown())) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
+            Btn.PULAR -> if (P.st == St.SWIM) swimJump() else if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
+            Btn.AGACHAR -> if (P.st == St.SWIM) Unit else if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (tryWallDown() || tryLadder(top = true) || tryLedgeDown())) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
                 lockMode = !lockMode
@@ -617,6 +618,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     private fun puddleTick() {
         if (mode != 3 || viewer) { if (rips.isNotEmpty()) rips.clear(); return }
+        wrips.removeAll { t - it.t0 > 2.4f }
+        if (P.st == St.SWIM || Arena.poolAt(P.f.x, P.f.z) != null) return
         rips.removeAll { t - it.t0 > 1.1f }
         val f = P.f
         if (f.y > 0.4f) { footUp[0] = false; footUp[1] = false; return }
@@ -993,6 +996,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
             if (vy <= 0f && f.y <= g) { land(g); return }
             if (f.name.startsWith(W_FALL)) { if (f.done) playGs(W_FALL + "Loop", 0.1f, loop = true) }
+            else if (swJump != 0 && f.name.startsWith(SW)) { if (f.done || (vy < 0.5f && !f.name.contains("Air_Loop"))) swAirClip() }
             else if (f.name != "GS_Jump_Loop_Fall" && (f.done || vy < -4.5f)) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
             return
         }
@@ -1009,6 +1013,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun land(g: Float) {
         val f = P.f
+        swJump = 0
         val fall = peakY - g
         f.y = g
         val bars = t - barFreeT < 1.8f && barFreeT > 0f   // saindo da barra a queda é amortecida e segue correndo
@@ -4191,6 +4196,240 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.speed = if (av > 0.5f && a.spd > 0.5f) M.clamp(a.spd / av, 0.8f, 1.3f) else 1f
     }
 
+    // =====================================================================
+    //  NATAÇÃO: piscinas afundadas do parque aquático
+    // =====================================================================
+    private val SW = "PS_InPlace/"
+    private val SW_STYLE = arrayOf("forward_A", "forward_B", "forward_C", "forward_D", "forward_E")
+    private val SW_SPEED = floatArrayOf(2.5f, 2.2f, 2.8f, 1.9f, 2.4f)
+    private val SW_NAME = arrayOf("A", "B", "C", "D", "E")
+    private var swPool: Pool? = null
+    private var swY = 0f; private var swVy = 0f
+    var swAir = 1f; private set
+    private var swIdleT = 0f; private var swWake = 0f; private var swBub = 0f
+    private var swPhase = 0            // 0 nada, 1 afogando, 2 morreu
+    private var swPhT = 0f
+    private var swUp = 0.55f           // quadril → cabeça no clipe atual
+    private var swClip = ""
+    private var swEnterT = -9f
+    private var swJump = 0             // 0 não, 1 salto A (andando), 2 salto B (parado)
+    private var swLane = -1
+    private var swFoot = false
+    /** o yaw positivo gira para a esquerda do personagem? (medido no modelo) */
+    private var yawPosLeft = true
+    val wrips = ArrayList<Rip>()
+    val inWater get() = mode == 3 && P.st == St.SWIM
+
+    private fun swPlay(n: String, fade: Float = 0.3f, loop: Boolean = true, speed: Float = 1f) {
+        val full = if (n.startsWith("PS_")) n else SW + n
+        if (swClip == full && P.f.name == full) return
+        if (!P.f.has(full)) return
+        swClip = full; P.f.play(full, fade, loop, speed)
+    }
+    private fun ripple(x: Float, z: Float, k: Float) { if (wrips.size >= 8) wrips.removeAt(0); wrips.add(Rip(x, z, t, k)) }
+    private fun splash(p: Pool, x: Float, z: Float, power: Float) {
+        ripple(x, z, power.coerceIn(0.35f, 1.6f))
+        val n = (6 + power * 26f).toInt()
+        repeat(n) {
+            val a = rnd.nextFloat() * 6.283f; val v = (0.4f + rnd.nextFloat() * 1.3f) * (0.55f + power * 0.45f)
+            parts.add(Part(x + cos(a) * 0.2f, p.wl + 0.04f, z + sin(a) * 0.2f, cos(a) * v * 0.55f, 2f + rnd.nextFloat() * 3f * power.coerceAtMost(1.3f), sin(a) * v * 0.55f, 0.55f + rnd.nextFloat() * 0.4f, 0.9f, 0.62f, 0.86f, 1f, 0.03f + rnd.nextFloat() * 0.03f))
+        }
+    }
+    private fun bubble(p: Pool, x: Float, y: Float, z: Float) {
+        val life = ((p.wl - y) / 1.1f).coerceIn(0.2f, 3.2f)
+        parts.add(Part(x + (rnd.nextFloat() - 0.5f) * 0.12f, y, z + (rnd.nextFloat() - 0.5f) * 0.12f, (rnd.nextFloat() - 0.5f) * 0.12f, 0.5f + rnd.nextFloat() * 0.3f, (rnd.nextFloat() - 0.5f) * 0.12f, life, life, 0.55f, 0.85f, 1f, 0.026f + rnd.nextFloat() * 0.026f, -1.2f))
+    }
+
+    private fun poolTick(dt: Float): Boolean {
+        if (Arena.pools.isEmpty()) return false
+        val a = P; val f = a.f
+        if (a.st == St.SWIM) { swimTick(dt); return true }
+        val p = Arena.poolAt(f.x, f.z) ?: return false
+        if (a.st == St.AIR) {
+            if (airPhase == 1 && vy <= 0f && f.y <= p.wl + 0.05f && p.wl - p.floorAt(f.z) > 1.25f) { enterSwim(p, vy); swimTick(dt); return true }
+            return false
+        }
+        if (a.st == St.LOCO || a.st == St.CROUCH) {
+            val dep = p.wl - p.floorAt(f.z)
+            val g = Arena.ground(f.x, f.z, f.y)
+            if (dep > 0.28f && f.y <= g + 0.3f) { wadeTick(dt, p, dep); return true }
+        }
+        return false
+    }
+
+    private fun enterSwim(p: Pool, vIn: Float) {
+        val a = P; val f = a.f
+        f.bone("Hips", tmpA)
+        swPool = p; a.set(St.SWIM, t); swVy = vIn; swPhase = 0; swClip = ""; swIdleT = 0f; swEnterT = t; swY = tmpA[1]
+        a.spd = 0f; svx *= 0.4f; svz *= 0.4f
+        val big = (-vIn).coerceAtLeast(0f)
+        splash(p, f.x, f.z, big / 6f)
+        if (swJump != 0) { swPlay(if (swJump == 1) (if (rnd.nextBoolean()) "Jump_A_End_01" else "Jump_A_End_02") else "Jump_B_End", 0.1f, false) }
+        else if (big > 1.5f) swPlay(if (peakY - p.wl > 2.6f) "Dive_B" else "Dive_A", 0.1f, false)
+        swJump = 0
+        f.legW = 0f; f.footW = 0f; f.gripW = 0f
+    }
+
+    private fun swimTick(dt: Float) {
+        val a = P; val f = a.f; val p = swPool ?: run { a.set(St.LOCO, t); return }
+        val m = stickMag(); val ctl = swPhase == 0
+        val moving = m > 0.15f && ctl
+        val moveYaw = stickYaw()
+        f.bone("Hips", tmpA); f.bone("Head", tmpB)
+        val hipY = tmpA[1]; val headY = tmpB[1]
+        swUp += ((headY - hipY) - swUp) * min(1f, dt * 6f)
+        val k = M.smooth((swUp - 0.15f) / 0.3f)
+        val baseHip = M.lerp(p.wl - 0.02f, p.wl + 0.10f - swUp, k) + 0.025f * sin(t * 2.3f)
+        val floorY = p.floorAt(f.z)
+        val minHip = floorY + 0.3f + 0.6f * k + max(0f, -swUp)
+        val under = headY < p.wl - 0.06f && swY < baseHip - 0.3f
+        val dive = input.held[Btn.AGACHAR.ordinal] && ctl
+        // vertical: sobe sozinho até a linha d'água, AGACHAR afunda
+        var want = M.clamp((baseHip - swY) * 2.2f, -4f, 1.15f)
+        if (dive) want = -1.5f
+        if (swPhase == 1) want = -0.35f
+        if (swPhase == 2) want = -0.6f
+        if (swPhase == 3) want = -0.45f
+        swVy += (want - swVy) * min(1f, dt * (if (swVy < want - 0.6f) 6f else 3f))
+        swY += swVy * dt
+        if (swY < minHip) { swY = minHip; if (swVy < 0f) swVy = 0f }
+        f.y += (swY - hipY) * min(1f, dt * 14f)
+        // ar
+        if (under) swAir = max(0f, swAir - dt / 16f) else swAir = min(1f, swAir + dt / 2.2f)
+        if (swAir <= 0f && swPhase == 0) { swPhase = 1; swPhT = t; swPlay("drowning", 0.3f, false); hud.say("SEM AR!", Color.rgb(255, 80, 90)) }
+        // direção e velocidade
+        val lock = !p.lock.isNaN()
+        var wantSpd = 0f; var clip = ""; var loop = true; var cspd = 1f
+        val entering = t - swEnterT < 0.8f && !f.done && swClip.isNotEmpty() && (swClip.endsWith("Dive_A") || swClip.endsWith("Dive_B") || swClip.contains("_End"))
+        var dyaw = 0f
+        if (moving) {
+            val face = if (lock) p.lock else moveYaw
+            dyaw = M.angDiff(face, f.yaw)
+            f.yaw += dyaw * min(1f, dt * (if (lock) 4f else 5f))
+            val dm = moveYaw
+            if (lock) {
+                val rel = M.angDiff(moveYaw, f.yaw); val ar = abs(rel); val left = (rel > 0f) == yawPosLeft
+                wantSpd = (if (ar > 1.25f) 1.35f else 2.2f) * (0.4f + 0.6f * m)
+                clip = when {
+                    under -> "forward_C"
+                    ar < 0.6f -> if (m < 0.55f) "forward_A_slow" else "forward_A"
+                    ar < 1.25f -> if (left) "forward_A_Left" else "forward_A_Right"
+                    ar < 1.9f -> if (left) "left" else "right"
+                    ar < 2.5f -> (if (m < 0.8f) "backward_C01" else "backward_C02") + (if (left) "_L" else "_R")
+                    else -> if (m < 0.55f) "backward_B" else "backward_A"
+                }
+            } else {
+                val s = if (p.lanes > 0) p.lane(f.x) else 0
+                swLane = s
+                wantSpd = (if (under) 2.3f else SW_SPEED[s]) * (0.35f + 0.65f * m)
+                val turning = abs(dyaw) > 0.5f
+                val left = (dyaw > 0f) == yawPosLeft
+                clip = if (under) "forward_C" else if (s == 0 && m < 0.55f) (if (turning) (if (left) "forward_A_Left_slow" else "forward_A_Right_slow") else "forward_A_slow")
+                    else SW_STYLE[s] + (if (turning && s != 2) (if (left) "_Left" else "_Right") else "")
+            }
+            swIdleT = 0f
+            svx += (sin(dm) * wantSpd - svx) * min(1f, dt * 3.2f); svz += (cos(dm) * wantSpd - svz) * min(1f, dt * 3.2f)
+        } else {
+            swIdleT += dt
+            if (lock) f.yaw += M.angDiff(p.lock, f.yaw) * min(1f, dt * 3f)
+            svx += (0f - svx) * min(1f, dt * 3.5f); svz += (0f - svz) * min(1f, dt * 3.5f)
+            clip = when {
+                swPhase == 1 -> "drowning"
+                swPhase == 2 -> "dead"
+                under && swVy > 0.7f -> "to_surface"
+                under && dive -> "Dive_A"
+                under -> "idle_C"
+                swIdleT > 14f -> "floating"
+                swIdleT > 8f -> "idle_B"
+                swIdleT > 4f -> "idle_C"
+                else -> "idle_A"
+            }
+            if (clip == "to_surface" || clip == "Dive_A" || clip == "drowning" || clip == "dead") loop = clip == "Dive_A"
+        }
+        if (swPhase == 1) { svx *= 0.9f; svz *= 0.9f }
+        if (!entering) {
+            if (swPhase == 1 && f.done) { swPhase = 3; swPhT = t; swPlay("dying", 0.2f, false) }
+            else if (swPhase == 3 && f.done) { swPhase = 2; swPhT = t; swPlay("dead", 0.2f, true) }
+            else if (swPhase == 0 || (swPhase == 1 && swClip.isEmpty())) swPlay(clip, if (clip.startsWith("forward") || clip == "left" || clip == "right" || clip.startsWith("backward")) 0.3f else 0.4f, loop, if (moving) 1f else 1f)
+        }
+        // some a vontade de se mexer depois de entrar numa fase de afogamento
+        if (swPhase >= 1) { svx = 0f; svz = 0f }
+        f.x += svx * dt; f.z += svz * dt
+        a.spd = hypot(svx, svz)
+        // dentro da piscina (a saída é pulando)
+        if (f.x < p.x0 + 0.4f) { f.x = p.x0 + 0.4f; svx = max(0f, svx) }
+        if (f.x > p.x1 - 0.4f) { f.x = p.x1 - 0.4f; svx = min(0f, svx) }
+        if (f.z < p.z0 + 0.4f && floorY < -0.5f) { f.z = p.z0 + 0.4f; svz = max(0f, svz) }
+        if (f.z > p.z1 - 0.4f && floorY < -0.5f) { f.z = p.z1 - 0.4f; svz = min(0f, svz) }
+        // efeitos: marola atrás de quem nada, bolhas de quem está embaixo
+        if (!under && a.spd > 0.6f) { swWake += dt; if (swWake > 0.32f) { swWake = 0f; ripple(f.x - svx * 0.1f, f.z - svz * 0.1f, 0.35f + a.spd * 0.1f); repeat(2) { parts.add(Part(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * -0.15f, 0.9f + rnd.nextFloat() * 0.8f, svz * -0.15f, 0.3f + rnd.nextFloat() * 0.2f, 0.4f, 0.7f, 0.9f, 1f, 0.026f)) } } }
+        if (under) { swBub += dt; if (swBub > (if (swPhase >= 1) 0.08f else 0.4f)) { swBub = 0f; bubble(p, tmpB[0], headY, tmpB[2]) } }
+        // fundo raso: volta a andar
+        val dep = p.wl - floorY
+        if (swPhase == 0 && dep < 1.15f && !under && !dive && swVy < 0.3f) {
+            a.set(St.LOCO, t); a.spd = hypot(svx, svz); swClip = ""
+            return
+        }
+        // morreu: volta para a borda
+        if (swPhase == 2 && t - swPhT > 2.4f) {
+            f.x = p.respawnX; f.z = p.respawnZ; f.y = 0f; a.set(St.LOCO, t); swPhase = 0; swAir = 1f; swClip = ""; svx = 0f; svz = 0f; a.spd = 0f
+            resetLoco(); f.play("GS_Stand_Idle_Loop", 0f, loop = true)
+            db?.let { f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
+            camSnap = true
+        }
+    }
+
+    private fun wadeTick(dt: Float, p: Pool, dep: Float) {
+        val a = P; val f = a.f
+        val m = stickMag(); val moving = m > 0.15f; val moveYaw = stickYaw()
+        val g = Arena.ground(f.x, f.z, f.y)
+        f.y += (g - f.y) * min(1f, dt * 9f)
+        a.set(St.LOCO, a.stT)
+        val want = if (!moving) 0f else if (m < 0.55f) 1.5f else if (dep > 0.8f) 2.3f else 2.9f
+        val wx = if (moving) sin(moveYaw) * want else 0f; val wz = if (moving) cos(moveYaw) * want else 0f
+        svx += (wx - svx) * min(1f, dt * 4f); svz += (wz - svz) * min(1f, dt * 4f)
+        if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 7f)
+        if (moving) {
+            val px = f.x + sin(moveYaw) * 0.12f; val pz = f.z + cos(moveYaw) * 0.12f
+            Arena.push(px, f.y, pz, pushed)
+            if (abs(pushed[0] - px) > 1e-4f) svx = 0f
+            if (abs(pushed[1] - pz) > 1e-4f) svz = 0f
+        }
+        f.x += svx * dt; f.z += svz * dt
+        a.spd = hypot(svx, svz)
+        swPlay(if (!moving && a.spd < 0.3f) "idle_C" else if (m < 0.55f) "walk_forward" else "Run_forward", 0.25f, true)
+        if (a.spd > 0.5f) { swWake += dt; if (swWake > 0.26f) { swWake = 0f; ripple(f.x, f.z, 0.3f + 0.15f * min(dep, 1.2f)); repeat(2) { parts.add(Part(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * 0.1f, 1f + rnd.nextFloat(), svz * 0.1f, 0.35f + rnd.nextFloat() * 0.2f, 0.5f, 0.7f, 0.9f, 1f, 0.028f)) } } }
+        if (dep > 1.3f) { swPhase = 0; enterSwim(p, 0f) }
+    }
+
+    /** PULAR dentro d'água: embaixo, impulso para cima; na superfície, salto para fora (ou golfinho) */
+    private fun swimJump() {
+        val a = P; val f = a.f; val p = swPool ?: return
+        if (swPhase != 0) return
+        f.bone("Head", tmpB)
+        if (tmpB[1] < p.wl - 0.1f) { swVy = max(swVy, 3.4f); swPlay("to_surface", 0.15f, false); return }
+        val mv = stickMag() > 0.3f
+        // perto da borda, o salto vai para fora
+        val dl = f.x - p.x0; val dr = p.x1 - f.x; val dd = f.z - p.z0; val du = p.z1 - f.z
+        val dmin = min(min(dl, dr), min(dd, du))
+        if (mv) f.yaw = stickYaw()
+        else if (dmin < 1.6f) f.yaw = when (dmin) { dl -> -(PI / 2).toFloat(); dr -> (PI / 2).toFloat(); dd -> PI.toFloat(); else -> 0f }
+        val out = dmin < 1.6f && (mv || true)
+        val spd = if (out) 3.4f else if (mv) 3.0f else 0f
+        swJump = if (mv || out) 1 else 2
+        a.set(St.AIR, t); airPhase = 1; vy = if (out) 6.1f else 5.4f; peakY = f.y; airDir = "F"; airKind = "Walk"
+        svx = sin(f.yaw) * spd; svz = cos(f.yaw) * spd; a.spd = spd
+        swFoot = !swFoot
+        swPlay(if (swJump == 1) (if (swFoot) "Jump_A_Start_l" else "Jump_A_Start_r") else (if (swFoot) "Jump_B_Start_l" else "Jump_B_Start_r"), 0.12f, false)
+        splash(p, f.x, f.z, 0.55f)
+    }
+    /** no ar, depois de sair da água */
+    private fun swAirClip() {
+        if (swJump == 0) return
+        val loop = if (swJump == 1) "Jump_A_Air_Loop" else "Jump_B_Air_Loop"
+        if (P.f.name != SW + loop) { swClip = SW + loop; P.f.play(SW + loop, 0.2f, true) }
+    }
+
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
         if (a.st != St.HANG) f.legW = 0f
@@ -4203,6 +4442,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.WALLRUN) { wallRunTick(dt, moveYaw, moving); return }
         // PULAR apertado um pouco antes da parede começar
         if (wrWant > t && (a.st == St.LOCO || a.st == St.AIR) && startWallRun() && a.st == St.WALLRUN) return
+        if (mode == 3 && poolTick(dt)) return
         if (a.st == St.AIR) { airTick(dt, moving, moveYaw, m); return }
         if (a.st == St.TRAV) { travTick(moving, dt); return }
         if (fxWant > t && a.st == St.LOCO && tryFence() && a.st == St.TRAV) return
@@ -4564,7 +4804,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             a.f.x = pushed[0]; a.f.z = pushed[1]
             // fora da movimentação (golpe, esquiva, dano) o corpo assenta no chão que houver embaixo
-            if (a.st != St.AIR && a.st != St.LOCO && a.st != St.CROUCH) a.f.y = max(Arena.ground(a.f.x, a.f.z, a.f.y), a.f.y - dt * 5f)
+            if (a.st != St.AIR && a.st != St.LOCO && a.st != St.CROUCH && a.st != St.SWIM) a.f.y = max(Arena.ground(a.f.x, a.f.z, a.f.y), a.f.y - dt * 5f)
         }
         when (a.st) {
             St.ATTACK -> if (a.ect == null) attackTick(a, dt)

@@ -111,6 +111,7 @@ class Course {
     val pits = ArrayList<Pit>()
     val stilts = ArrayList<Stilts>()
     val ladders = ArrayList<Ladder>()
+    val pools = ArrayList<Pool>()
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
@@ -377,5 +378,25 @@ class Course {
         block(4f, 85f, 5f, 5f, H)
         block(4f, 92.8f, 5f, 4f, H)
         rail(4f, 103f)
+
+        // ---- parque aquático: piscinas afundadas (a água fica 20 cm abaixo da borda) ----
+        // praia: entra andando, a água sobe até o peito, depois dá pé nenhum; torre e trampolim no fundo
+        spot("PISCINA RASA", "ande ou corra na água: a rampa vai afundando  •  na parte funda ele nada  •  PULAR salta da água  •  AGACHAR mergulha", 180f, 6f)
+        pools.add(Pool("praia", 168f, 192f, 12f, 52f, floatArrayOf(12f, 0f, 24f, 0.9f, 30f, 1.5f, 34f, 2.8f, 52f, 2.8f), respawnX = 180f, respawnZ = 8f))
+        spot("TORRE DE SALTO", "suba a escada, corra e PULAR da ponta: salta de cabeça ou de pé na água  •  segure AGACHAR para afundar", 180f, 74f)
+        block(180f, 52f, 6f, 4f, STEP * 2.09f)          // torre: 3,44 m
+        block(172f, 52f, 4f, 4f, STEP * 1.04f)          // trampolim: 1,72 m
+        block(180f, 56f, 6f, 4f, L * 3)
+        block(180f, 60f, 6f, 4f, L * 2)
+        block(180f, 64f, 6f, 4f, L)
+        // raias: cinco estilos de nado, um por raia; o fundo desce na entrada e sobe na saída
+        spot("RAIAS", "uma raia por estilo (A a E)  •  analógico nada, PULAR salta, AGACHAR mergulha  •  ao virar ele usa o nado de curva", 209f, 6f)
+        pools.add(Pool("raias", 200f, 218f, 12f, 60f, floatArrayOf(12f, 0f, 17f, 2.4f, 55f, 2.4f, 60f, 0f), lanes = 5, respawnX = 209f, respawnZ = 8f))
+        // nado livre: o corpo fica sempre de frente; costas e lados saem do analógico
+        spot("NADO LIVRE", "o corpo fica olhando para a frente: analógico para trás nada de costas, para os lados nada de lado", 237f, 6f)
+        pools.add(Pool("livre", 228f, 246f, 12f, 40f, floatArrayOf(12f, 0f, 16f, 2.0f, 36f, 2.0f, 40f, 0f), lock = 0f, respawnX = 237f, respawnZ = 8f))
+        // poço fundo: ar contado, bolhas; saia pulando da água
+        spot("POÇO FUNDO", "AGACHAR mergulha, PULAR sobe  •  sem ar ele se afoga  •  na beirada, PULAR salta para fora", 178f, 78f)
+        pools.add(Pool("poco", 170f, 186f, 82f, 98f, floatArrayOf(82f, 7.5f, 98f, 7.5f), respawnX = 178f, respawnZ = 78f))
     }
 }

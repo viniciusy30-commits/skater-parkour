@@ -35,6 +35,7 @@ class HudState {
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
     @Volatile var parkour = false; @Volatile var hint = ""; @Volatile var spot = ""
+    @Volatile var swim = false; @Volatile var air = 1f
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
@@ -156,6 +157,12 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
         if (fa > 0f) { p.color = Color.argb((fa * 255).toInt().coerceIn(0, 255), 255, 255, 255); c.drawRect(0f, 0f, w, h, p) }
         if (layoutParkour != hud.parkour) place(width, height)
+        if (hud.parkour && hud.swim && hud.air < 0.995f) {   // fôlego debaixo d'água
+            val bw = w * 0.3f; val bx = (w - bw) / 2f; val by = 4.5f * u; val low = hud.air < 0.3f
+            val col = if (low && (System.currentTimeMillis() / 220) % 2 == 0L) 0xffff4060.toInt() else if (low) 0xffff9a5a.toInt() else 0xff4fd8ff.toInt()
+            bar(c, bx, by, bw, 2f * u, hud.air, col, false)
+            tp.textAlign = Paint.Align.CENTER; tp.textSize = 2f * u; tp.color = 0xffd8f4ff.toInt(); c.drawText("AR", w / 2, by - 0.8f * u, tp); tp.color = Color.WHITE
+        }
         if (!hud.parkour) {
         // barras de vida
         bar(c, 4 * u, 4 * u, w * 0.36f, 2.6f * u, hud.hpP, 0xffff3df0.toInt(), false)
