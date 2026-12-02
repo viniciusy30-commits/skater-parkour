@@ -1315,7 +1315,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         if (m === FX_DROP) {
             // as mãos agarram o topo da mureta enquanto o corpo cai do outro lado
-            f.gripW = M.smooth(M.clamp((fr - 27f) / 8f, 0f, 1f))
+            f.gripW = M.smooth(M.clamp((fr - 37f) / 7f, 0f, 1f))
             f.gripFace = false; f.gripFlat = true; f.gripIn = fxDir; f.gripOne = null; f.gripRest = 99f
             f.gripY = fxY + fxH + 0.04f; f.gripZ = fxZ + fxDir * (m.at + 0.05f)
             if (f.done || fr >= tr.n - 2f) fxToHang()
