@@ -273,8 +273,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             "Jump" to "Pulo", "Traversal" to "Parkour", "AimOffset" to "Mira", "ExperimentalStateMachineData" to "Experimental")) {
             vCats.add("GASP: $title" to pn.filter { gs[it]?.cat == cat }.map { VItem(pretty(it), it, null, false, gs[it]!!.loop) })
         }
-        vCats.add("Novas: parede (teste)" to listOf("P_ClimbeUp_55_RT" to "Subir parede 1,4 m (correndo)", "P_ClimbeUp_55_IP" to "Subir parede 1,4 m (parado)", "P_Ledge_Jump_Up_Power" to "Pulo até borda alta (~3,2 m)")
-            .filter { P.f.has(it.first) }.map { VItem(it.second, it.first, null, false, false) })
+        // pacote ParkourAnimations completo, uma categoria por pasta
+        val pa = pn.filter { it.startsWith("PA_") }.groupBy { it.substring(3).substringBefore('/') }
+        for ((folder, list) in pa.toSortedMap())
+            vCats.add("Parkour: $folder" to list.map { VItem(it.substringAfter('/').replace('_', ' '), it, null, false, it.contains("Idle") || it.contains("Loop")) })
         vCats.removeAll { it.second.isEmpty() }
     }
     fun startViewer() {
