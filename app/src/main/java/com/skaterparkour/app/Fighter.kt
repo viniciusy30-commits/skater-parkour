@@ -205,6 +205,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var mix: String? = null; var mixW = 0f
     /** pé apoiado num ponto fixo do mundo (a pisada na parede que empurra o corpo para cima) */
     var footW = 0f; var footX = 0f; var footY = 0f; var footZ = 0f; var footSide = "Right"
+    /** segundo pé apoiado na parede (subida de duas pisadas) */
+    var foot2W = 0f; var foot2X = 0f; var foot2Y = 0f; var foot2Z = 0f; var foot2Side = "Left"
     /** escorregando na escada: mãos e pés abraçam as laterais por fora (peso, x do centro, z do centro, meia distância) */
     var railW = 0f; var railX = 0f; var railZ = 0f; var railHalf = 0.22f
     private fun rails() {
@@ -339,6 +341,10 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         if (footW > 0f) {
             val c = cos(yaw); val s = sin(yaw); val dx = footX - x; val dz = footZ - z
             skel.reach(md.node(footSide + "UpLeg"), md.node(footSide + "Leg"), md.node(footSide + "ToeBase"), c * dx - s * dz, footY - y, s * dx + c * dz, footW)
+        }
+        if (foot2W > 0f) {
+            val c = cos(yaw); val s = sin(yaw); val dx = foot2X - x; val dz = foot2Z - z
+            skel.reach(md.node(foot2Side + "UpLeg"), md.node(foot2Side + "Leg"), md.node(foot2Side + "ToeBase"), c * dx - s * dz, foot2Y - y, s * dx + c * dz, foot2W)
         }
         if (railW > 0f) rails()
         if (gripW > 0f) {

@@ -1051,8 +1051,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         // com um vão no meio não dá para ir "andando": pula e agarra no ar
         if (gapBefore(l)) return false
         val type = when {
-            rise > 1.6f -> "Climb_Start_2_5"
-            rise > 1.15f -> return false
+            rise > 1.15f -> return false   // da altura dele para cima nunca sobe sozinho: pendura (parede baixa, uma ou duas pisadas)
             l.depth < 0.7f -> { vaultTurn = !vaultTurn; if (vaultTurn) "Vault_1_0" else "Hurdle_1_0" }
             else -> "Mantle_1_0"
         }
@@ -1320,6 +1319,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** no clipe do salto: até onde vai o último apoio, onde começa a aterrissagem, e o maior vão que ele cobre */
     private val J_NEAR = 1.33f; private val J_FAR = 3.95f; private val J_GAP = 2.55f
     /** no clipe: meio do vão do passo largo e face do muro da subida (metros a partir do começo) */
+    // faixas de altura (do pé ao topo): até 1,15 sobe sozinho; parede baixa; uma pisada; duas pisadas
+    private val LOW_MIN = 1.2f; private val LOW_MAX = 2.18f; private val ONE_MAX = 2.9f; private val TWO_MAX = 3.46f
     private val STEP_MID = 1.0f; private val UP_FACE = 2.95f; private val UP_RISE = 1.65f
     private var pl = ""; private var plFace = 0f; private var plX = 0f; private var plZ = 0f; private var plY = 0f; private var plH = 0f; private var plYaw = 0f
     /** o salto do pack foi capturado para um vão grande: nos vãos curtos ele encolhe (distância) e abaixa (altura) */
@@ -1339,7 +1340,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val tr = ledgeTracks[PL_UP] ?: return false
         if (!f.has(PL_UP)) return false
         val run = P.spd >= 3.0f && stickMag() > 0.3f
-        val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), if (run) 4.6f else 1.9f, 1.5f, 1.8f) ?: return false
+        val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), if (run) 4.6f else 1.9f, LOW_MIN, LOW_MAX) ?: return false
         if (l.depth < 0.7f || gapBefore(l)) return false
         // com um degrau ou obstáculo antes (escadaria), quem decide é o parkour normal
         val first = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), l.dist, 0.3f, 4f, true)
@@ -1349,19 +1350,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (l.dist > LOW_ATT_DIST) { if (!run) return false; plWant = t + 0.5f; return true }
             return startLowAttach(l)
         }
-        if (l.dist > UP_FACE + 0.1f) {
-            if (!run) return false
-            plWant = t + 0.5f; return true       // um pouco cedo: sobe quando chegar na distância certa
-        }
-        // começa no quadro que está à mesma distância do muro (no máximo até o último apoio antes do salto)
-        var from = if (run) 0 else 9
-        while (from < 12 && tr.data[from * 4 + 2] < UP_FACE - l.dist) from++
-        val yaw = atan2(l.nx, l.nz)
-        // posição de quem está jogando em relação à face: ao longo da direção e para o lado
-        val side = (f.x - l.ex) * cos(yaw) - (f.z - l.ez) * sin(yaw)
-        plNear = M.clamp((1.05f - l.dist) * 0.32f, 0f, 0.25f)
-        startPlatform(PL_UP, from, yaw, l.ex, l.ez, UP_FACE, l.box.h - f.y, (UP_FACE - l.dist) - tr.data[from * 4 + 2], 0f, side)
-        return true
+        return false   // sem subida automática da altura dele para cima: só pendura (a de 1,70 m do pack saiu)
     }
 
     /** vão à frente entre duas plataformas da mesma altura: passada larga nos curtos, salto do pack nos maiores */
@@ -2771,13 +2760,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun hd() = if (lowH) HANG_LOW else HANG_DOWN
     /** parede baixa: agarrar (Ledge_Attach), subir (Ledge_ClimbUp_TwoHand) e descer (o mesmo clipe de subir, ao contrário) */
     private val LOW_ATT = "P_JumpUp_Start"; private val LOW_UP = "P_Ledge_ClimbUp_Monkey"; private val LOW_DN = "P_Ledge_ClimbDown"
-    private var lowAnim = 0; private var laT = 0f; private val laS = FloatArray(3); private val LOW_TOP_IN = 0.55f; private val LOW_ATT_DIST = 1.5f
+    private var lowAnim = 0; private var laT = 0f; private val laS = FloatArray(3); private val LOW_TOP_IN = 0.55f; private val LOW_ATT_DIST = 1.0f
     private fun hb() = if (lowH) 0.46f else HANG_BACK
     private var lowTurn = 0f
 
     /** paredão alto demais para subir direto: só com corrida dá para pisar na parede, ganhar impulso e agarrar */
     private val STEP = "GS_Traversal_Climb_Start_2_5_run_F_Lfoot"
-    private val STEP_PLANT = 24f; private val STEP_CATCH = 31f; private val STEP_HANDS = 2.37f; private val STEP_SPD = 3.2f
+    private val STEP_BACK = 0f   // a passada do clipe fura a face da parede: o conjunto fica um pouco mais atrás e o pé pisa na face
+    private val STEP_PLANT = 24f; private val STEP_PUSH = 29f; private val STEP_CATCH = 31f; private val STEP_HANDS = 2.37f; private val STEP_SPD = 3.2f
     /** arco do quadril do pé na parede até assentar pendurado: uma curva só, sem trancos */
     private var arcT = -1f; private var arcY = 0f; private var arcZ = 0f; private var arcVY = 0f; private var arcVZ = 0f
     private var hipY = 0f; private var hipZ = 0f; private var hipT = 0f
@@ -2799,6 +2789,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.pinW = 1f - M.smooth(M.clamp((s - (ARC_END - 0.3f)) / 0.3f, 0f, 1f))
         if (s >= ARC_END) { arcT = -1f; f.pinW = 0f; f.pinXon = false; f.pinZon = true }
     }
+    private var stepClampW = 0f; private var stepTwo = false; private var st2 = 0; private var st2T = 0f; private val B_DUR = 0.55f   // duas pisadas: 0 = primeira, 1 = segunda, 2 = agarra
     private var stepX = false   // a parede que se pisa está virada para X (e não para Z)
     private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
     private fun tryHang(): Boolean {
@@ -2806,7 +2797,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.LOCO || !f.has(LEDGE_IDLE) || (P.spd < STEP_SPD && stickMag() < 0.5f)) return false
         val info = gs[STEP] ?: return false; val tr = db?.tracks?.get(STEP) ?: return false
         val a = if (stickMag() > 0.3f) stickYaw() else f.yaw
-        val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), 4.8f, 2.36f, 3.6f) ?: return false
+        val l = Arena.ledge(f.x, f.y, f.z, sin(a), cos(a), 4.8f, LOW_MAX, TWO_MAX) ?: return false
         if (gapBefore(l) || l.dist < 0.3f || (P.spd < STEP_SPD && l.dist > 1.2f)) return false
         stepX = abs(l.nx) > 0.5f
         // apertou um pouco cedo: guarda o comando e salta no ponto certo da passada
@@ -2820,8 +2811,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var from = 0
         while (from < 17 && tr.data[from * 4 + 2] < info.edge - l.dist) from++
         stepFoot = false; stepEdge = info.edge; arcT = -1f; hipT = 0f; f.pinW = 0f
+        stepTwo = l.box.h - f.y > ONE_MAX; st2 = 0; f.foot2W = 0f; stepClampW = 0f
         stepE = l.box.h + 0.05f - STEP_HANDS - f.y
-        mountX = if (stepX) l.ex - sw * info.edge else hx; mountZ = if (stepX) hx else l.ez - fw * info.edge; mountYaw = yaw; mountBaseY = f.y
+        mountX = if (stepX) l.ex - sw * (info.edge + STEP_BACK) else hx; mountZ = if (stepX) hx else l.ez - fw * (info.edge + STEP_BACK); mountYaw = yaw; mountBaseY = f.y
         mountOff[0] = f.x - (mountX + sw * tr.data[from * 4 + 2]); mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
         mountBlend = M.clamp(0.18f + abs(mountOff[1]) * 0.2f, 0.18f, 0.35f)
         mounted = false; mountT0 = t
@@ -2845,10 +2837,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.x = mountX + fw * trk[0] + sw * trk[2] + mountOff[0] * k
         f.z = mountZ - sw * trk[0] + fw * trk[2] + mountOff[1] * k
         // quase toda a altura que falta vem do empurrão da perna contra a parede
-        val lift = stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f)))
+        var s2 = 0f
+        if (stepTwo) {
+            // duas pisadas: a primeira perna empurra, o clipe segura o quadro do empurrão e a outra perna pisa mais alto antes das mãos pegarem
+            if (st2 == 0 && fr >= STEP_PUSH) { st2 = 1; st2T = t }
+            if (st2 >= 1) s2 = M.clamp((t - st2T) / B_DUR, 0f, 1f)
+            if (st2 == 1 && s2 >= 1f) st2 = 2
+        }
+        val lift = if (!stepTwo) stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f)))
+        else stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.36f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_PUSH - STEP_PLANT), 0f, 1f)) +
+            0.40f * M.smooth(M.clamp((s2 - 0.3f) / 0.7f, 0f, 1f)) + 0.12f * M.smooth(M.clamp((fr - STEP_PUSH) / (STEP_CATCH - STEP_PUSH), 0f, 1f)) * (if (st2 == 2) 1f else 0f))
         f.y = mountBaseY + trk[1] + lift
         f.yaw = mountYaw + mountOff[3] * k
-        f.speed = if (fr < STEP_PLANT - 1f) 1.15f else 0.9f
+        f.speed = if (stepTwo && st2 == 1) 0f else if (stepTwo && st2 == 2) 0.4f else if (fr < STEP_PLANT - 1f) 1.15f else 0.9f
         if (!stepFoot && fr >= STEP_PLANT - 2f) {
             stepFoot = true
             f.bone(f.footSide + "ToeBase", boneTmp)
@@ -2858,13 +2859,27 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         if (stepFoot) f.footW = M.smooth(M.clamp((fr - (STEP_PLANT - 2f)) / 2f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - (STEP_CATCH - 2.5f)) / 2.5f, 0f, 1f)))
         f.gripW = M.smooth(M.clamp((fr - (STEP_CATCH - 5f)) / 4.5f, 0f, 1f)); f.gripRest = 99f
+        if (stepTwo) {
+            // primeiro pé fica na parede até o segundo firmar; o segundo sobe a um ponto mais alto da parede
+            if (st2 >= 1 && f.foot2W <= 0f) {
+                f.foot2Side = if (f.footSide == "Right") "Left" else "Right"
+                f.foot2X = if (stepX) l.ex - l.nx * 0.13f else f.x; f.foot2Z = if (stepX) f.z else l.ez - l.nz * 0.13f
+                f.foot2Y = f.footY + 0.62f
+                f.foot2W = 0.001f
+            }
+            if (st2 >= 1) { f.foot2W = M.smooth(M.clamp((s2 - 0.1f) / 0.25f, 0f, 1f)).coerceAtLeast(0.001f) * (1f - M.smooth(M.clamp((fr - (STEP_CATCH - 2.5f)) / 2.5f, 0f, 1f)) * (if (st2 == 2) 1f else 0f)) }
+            if (stepFoot) f.footW = M.smooth(M.clamp((fr - (STEP_PLANT - 2f)) / 2f, 0f, 1f)) * (1f - M.smooth(M.clamp((s2 - 0.35f) / 0.25f, 0f, 1f)))
+            if (st2 >= 1) f.gripW = if (st2 == 2) M.smooth(M.clamp((fr - STEP_PUSH) / (STEP_CATCH - STEP_PUSH - 0.4f), 0f, 1f)) else 0f
+            if (st2 == 0) f.gripW = 0f
+        }
         // só a primeira perna pisa na parede: a outra continua pendurada para baixo
         f.legSide = if (f.footSide == "Right") "Left" else "Right"; f.legClip = LEDGE_IDLE
         f.legW = M.smooth(M.clamp((fr - (STEP_PLANT - 5f)) / 6f, 0f, 1f))
+        if (stepTwo && st2 >= 1 && s2 > 0.35f) { f.legSide = f.footSide; f.legW = M.smooth(M.clamp((s2 - 0.35f) / 0.25f, 0f, 1f)) }   // a primeira perna solta e pende
         // no empurrão da perna o quadril passa a seguir o arco até o ponto de pendurado, sem passar do alto e descer depois
         if (arcT < 0f) {
             f.bone("Hips", boneTmp)
-            if (fr >= STEP_PLANT + 1.5f && hipT > 0f && t > hipT) {
+            if ((if (stepTwo) st2 == 2 else fr >= STEP_PLANT + 1.5f) && hipT > 0f && t > hipT) {
                 val nc = if (stepX) boneTmp[0] else boneTmp[2]
                 arcT = t; arcY = boneTmp[1]; arcZ = nc
                 arcVY = M.clamp((boneTmp[1] - hipY) / (t - hipT), 0f, 4.8f)
@@ -3399,7 +3414,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun lowHangable(l: Ledge): Boolean {
         val f = P.f
         val rise = l.box.h - f.y
-        if (rise < 1.45f || rise > 1.85f || !f.has(LOW_IDLE) || !f.has(LOW_ATT) || ledgeTracks[LOW_ATT] == null || ledgeTracks[LOW_UP] == null || !f.has(LOW_UP)) return false
+        if (rise < LOW_MIN || rise > LOW_MAX || !f.has(LOW_IDLE) || !f.has(LOW_ATT) || ledgeTracks[LOW_ATT] == null || ledgeTracks[LOW_UP] == null || !f.has(LOW_UP)) return false
         val x = alongX(l)
         if (hi(l.box, x) - lo(l.box, x) < 0.9f) return false
         val u = lowSpan(l, if (x) f.x else f.z)
@@ -3461,7 +3476,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             1 -> {
                 // pulo até a borda: o quadril sobe com o clipe (sem voar acima e despencar) e assenta na posição pendurada; o resto vem dele
                 val tf = (t - laT) * 30f
-                val exz = M.smooth(M.clamp((tf - 3f) / 12f, 0f, 1f))
+                val exz = M.smooth(M.clamp((tf - 9.5f) / 7.5f, 0f, 1f))   // só anda para a parede depois que os pés saem do chão: sem deslizar
                 x = laS[0] + (lw0[0] - laS[0]) * exz
                 z = laS[2] + (lw0[1] - laS[2]) * exz
                 val ix = M.clamp(tf / 2f, 0f, 6.999f); val i0 = ix.toInt()
@@ -3471,7 +3486,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 f.pinYon = true; f.pinZon = false; f.pinXon = false; f.pinW = 1f; f.pinY = hy
                 y = f.y
                 f.yaw = yaw + lowTurn * (1f - M.smooth(M.clamp(tf / 8f, 0f, 1f)))
-                f.gripW = M.smooth(M.clamp((tf - 10f) / 5f, 0f, 1f))
+                f.gripW = M.smooth(M.clamp((tf - 12.5f) / 4.5f, 0f, 1f))
                 camYaw += M.angDiff(yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f)
                 if (!laIdle && tf >= 15f) { laIdle = true; f.play(LOW_IDLE, 0.3f, true) }
                 if (tf >= 25f) { f.pinW = 0f; f.pinZon = true; f.x = x; f.y = yH; f.z = z; lowDone(); return }
