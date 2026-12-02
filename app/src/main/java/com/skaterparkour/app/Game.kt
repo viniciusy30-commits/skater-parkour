@@ -2770,7 +2770,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val LOW_IDLE = "P_Ledge_Idle"; private val LOW_L = "P_Ledge_Move_L_RM"; private val LOW_R = "P_Ledge_Move_R_RM"; private val HANG_LOW = 0.92f; private var lowH = false
     private fun hd() = if (lowH) HANG_LOW else HANG_DOWN
     /** parede baixa: agarrar (Ledge_Attach), subir (Ledge_ClimbUp_TwoHand) e descer (o mesmo clipe de subir, ao contrário) */
-    private val LOW_ATT = "P_Ledge_Attach"; private val LOW_UP = "P_Ledge_ClimbUp_TwoHand_L"; private val LOW_DN = "P_Ledge_ClimbDown"
+    private val LOW_ATT = "P_JumpUp_Start"; private val LOW_UP = "P_Ledge_ClimbUp_Monkey"; private val LOW_DN = "P_Ledge_ClimbDown"
     private var lowAnim = 0; private var laT = 0f; private val laS = FloatArray(3); private val LOW_TOP_IN = 0.55f; private val LOW_ATT_DIST = 1.5f
     private fun hb() = if (lowH) 0.46f else HANG_BACK
     private var lowTurn = 0f
@@ -3451,17 +3451,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var x: Float; var y: Float; var z: Float
         when (lowAnim) {
             1 -> {
-                // pula do chão, o impulso do clipe leva até a borda: o que sobra da partida some aos poucos (sobe depressa, chega devagar)
-                val ey = 1f - (1f - u) * (1f - u); val exz = M.smooth(u)
-                val rx = c * dX + sn * dZ; val rz = -sn * dX + c * dZ
-                val r0x = c * (trk0[0] - endX) + sn * (trk0[2] - endZ); val r0z = -sn * (trk0[0] - endX) + c * (trk0[2] - endZ)
-                x = lw0[0] + rx + (laS[0] - lw0[0] - r0x) * (1f - exz)
-                z = lw0[1] + rz + (laS[2] - lw0[1] - r0z) * (1f - exz)
-                y = yH + dY + (laS[1] - yH - (trk0[1] - endY)) * (1f - ey)
-                f.yaw = yaw + lowTurn * (1f - M.smooth(M.clamp(u / 0.6f, 0f, 1f)))
-                f.gripW = M.smooth(M.clamp((u - 0.55f) / 0.35f, 0f, 1f))
+                // pulo de verdade: agacha, impulsiona com os braços para cima e a mão alcança a quina; o corpo sobe e assenta pendurado
+                val e = M.clamp((fr - 5f) / 11f, 0f, 1f); val ey = 1f - (1f - e) * (1f - e); val exz = M.smooth(M.clamp((fr - 3f) / 12f, 0f, 1f))
+                x = laS[0] + (lw0[0] - laS[0]) * exz
+                z = laS[2] + (lw0[1] - laS[2]) * exz
+                y = (laS[1] + trk[1] - trk0[1]) * (1f - ey) + yH * ey
+                f.yaw = yaw + lowTurn * (1f - M.smooth(M.clamp(fr / 8f, 0f, 1f)))
+                f.gripW = M.smooth(M.clamp((fr - 11.5f) / 5f, 0f, 1f))
                 camYaw += M.angDiff(yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f)
-                if (f.time >= last / 30f - 0.001f) { lowDone(); return }
+                if (fr >= 16f) { f.x = x; f.y = y; f.z = z; lowDone(); return }
             }
             2 -> {
                 val y0 = trk0[1]; val z0 = trk0[2]; val x0 = trk0[0]
@@ -3470,7 +3468,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 x = lw0[0] + (lwT[0] - lw0[0]) * wz + lx; z = lw0[1] + (lwT[1] - lw0[1]) * wz + lz
                 y = yH + (yT - yH) * wy
                 f.yaw = yaw
-                f.gripW = 1f - M.smooth(M.clamp((fr - 12f) / 12f, 0f, 1f))
+                f.gripW = 1f - M.smooth(M.clamp((fr - 13f) / 9f, 0f, 1f))
                 if (f.time >= last / 30f - 0.001f) { lowUpDone(); return }
             }
             else -> {
@@ -3481,7 +3479,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 z = lw0[1] + (lwT[1] - lw0[1]) * wz + lz + (laS[2] - lwT[1]) * back
                 y = yH + (yT - yH) * wy + (laS[1] - yT) * back
                 f.yaw = yaw + lowTurn * back
-                f.gripW = M.smooth(M.clamp((fr - (last - 16f)) / 10f, 0f, 1f))
+                f.gripW = M.smooth(M.clamp((fr - 12f) / 8f, 0f, 1f))
                 camYaw += M.angDiff(yaw + PI.toFloat(), camYaw) * min(1f, dt * 3.5f) * M.smooth(M.clamp((t - laT) / 0.4f, 0f, 1f))
                 if (f.time >= last / 30f - 0.001f) { lowDone(); return }
             }
