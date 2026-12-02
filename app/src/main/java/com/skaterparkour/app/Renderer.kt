@@ -222,7 +222,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
@@ -309,7 +309,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false) }
                 for (b in boxes) {
                     if (!b.visible || b.style == 9 || (b.style == 5 || b.ghost) != (pass == 1)) continue
-                    if (street && pass == 0) continue   // na pista os sólidos são as malhas detalhadas
+                    if (street && pass == 0 && !b.dyn) continue   // na pista os sólidos são as malhas detalhadas
                     glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
                     glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), if (b.ghost && b.style != 5) 8 else b.style)
                     glDrawArrays(GL_TRIANGLES, 0, 36)

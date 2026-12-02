@@ -23,7 +23,7 @@ object TechCity {
     private val GLOSS = floatArrayOf(0.062f, 0.064f, 0.068f)
 
     /** os blocos que aparecem como malha (os da parede de escalada e o vidro são desenhados à parte) */
-    fun has(b: Box) = b.style != 9 && b.style != 5
+    fun has(b: Box) = b.style != 9 && b.style != 5 && !b.dyn
 
     fun build(b: Box, c: Course): FloatArray {
         val o = TechWall.Out()
