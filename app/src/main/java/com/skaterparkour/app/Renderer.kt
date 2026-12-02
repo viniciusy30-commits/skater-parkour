@@ -26,6 +26,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
     private var poolGpu = emptyList<PoolGpu>(); private var poolsFor = -1
     private var uwVao = 0
+    /** piscinas retangulares (recortam o chão por retângulo) e a de água livre (recorta por textura de máscara) */
+    private var rectPools = emptyList<Pool>(); private var maskPool: Pool? = null; private var maskTex = 0
     private val poolRect = FloatArray(48); private val rip8 = FloatArray(32)
     /** programas e malhas das piscinas, criados na primeira vez que o mapa tem água; se algo falhar, o jogo segue sem elas */
     private fun poolsReady(): Boolean {
@@ -37,6 +39,19 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 poolGpu = Arena.pools.map { p -> val sh = PoolMesh.shell(p); val wt = PoolMesh.water(p)
                     PoolGpu(p, vao(sh, intArrayOf(3, 3, 3)), sh.size / PoolMesh.STRIDE, vao(wt, intArrayOf(3, 1)), wt.size / 4) }
                 poolsFor = Arena.pools.size
+                rectPools = Arena.pools.filter { it.mask == null }.take(12)
+                if (maskTex != 0) { glDeleteTextures(1, intArrayOf(maskTex), 0); maskTex = 0 }
+                maskPool = Arena.pools.firstOrNull { it.mask != null }
+                maskPool?.mask?.let { m ->
+                    val bb = ByteBuffer.allocateDirect(m.nx * m.nz).order(ByteOrder.nativeOrder())
+                    for (k in 0 until m.nx * m.nz) bb.put(if (m.bits[k]) (-1).toByte() else 0.toByte())
+                    bb.position(0)
+                    val t = IntArray(1); glGenTextures(1, t, 0); maskTex = t[0]
+                    glBindTexture(GL_TEXTURE_2D, maskTex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, m.nx, m.nz, 0, GL_RED, GL_UNSIGNED_BYTE, bb)
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+                }
             }
         } catch (e: Throwable) { poolFail = true; return false }
         return true
@@ -243,9 +258,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         for (i in 0 until 4) { val q = g.rips.getOrNull(i); rip[i * 4] = q?.x ?: 0f; rip[i * 4 + 1] = q?.z ?: 0f; rip[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip[i * 4 + 3] = q?.k ?: 0f }
         glUniform4fv(floorP.u("uRip"), 4, rip, 0)
         val pools = pk && poolsReady()
-        val np = if (pools) min(12, poolGpu.size) else 0
-        for (i in 0 until np) { val p = poolGpu[i].pool; poolRect[i * 4] = p.x0; poolRect[i * 4 + 1] = p.x1; poolRect[i * 4 + 2] = p.z0; poolRect[i * 4 + 3] = p.z1 }
+        val np = if (pools) rectPools.size else 0
+        for (i in 0 until np) { val p = rectPools[i]; poolRect[i * 4] = p.x0; poolRect[i * 4 + 1] = p.x1; poolRect[i * 4 + 2] = p.z0; poolRect[i * 4 + 3] = p.z1 }
         glUniform1i(floorP.u("uNP"), np); if (np > 0) glUniform4fv(floorP.u("uPool"), np, poolRect, 0)
+        val mk = if (pools) maskPool?.mask else null
+        glUniform1i(floorP.u("uMask"), 5)
+        if (mk != null && maskTex != 0) {
+            glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, maskTex); glActiveTexture(GL_TEXTURE0)
+            glUniform1f(floorP.u("uMaskOn"), 1f); glUniform4f(floorP.u("uMaskR"), mk.ox, mk.oz, mk.nx * mk.cell, mk.nz * mk.cell)
+        } else glUniform1f(floorP.u("uMaskOn"), 0f)
         // morros: os mesmos do Arena.terrain; o chão da pista é uma malha que acompanha a câmera
         val hl = Arena.hills
         val nh = if (pk) min(8, hl.size) else 0

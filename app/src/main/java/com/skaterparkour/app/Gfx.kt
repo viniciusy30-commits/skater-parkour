@@ -95,7 +95,7 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
     const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;uniform vec2 uOff;uniform vec4 uHA[8];uniform vec4 uHB[8];uniform int uNH;out vec3 w;
 void main(){vec3 q=vec3(P.x+uOff.x,0.,P.z+uOff.y);for(int i=0;i<8;i++){if(i>=uNH)break;float r=length((q.xz-uHA[i].xy)/uHA[i].zw);if(r<1.)q.y+=uHB[i].x*(.5+.5*cos(3.14159265*r));}w=q;gl_Position=uVP*vec4(q,1.);}"""
-    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;uniform vec4 uRip[4];uniform vec4 uPool[12];uniform int uNP;out vec4 o;
+    const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;uniform vec4 uRip[4];uniform vec4 uPool[12];uniform int uNP;uniform sampler2D uMask;uniform vec4 uMaskR;uniform float uMaskOn;out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float ln(float x,float half_,float f){return 1.-smoothstep(half_,half_+f*1.5,abs(x));}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
@@ -126,6 +126,7 @@ void street(){
  float sh=smoothstep(.62,.05,length(p-uA))*.75;c*=1.-sh;
  o=vec4(mix(c,vec3(.15,.083,.062),smoothstep(22.,60.,d)),1.);}
 void main(){for(int i=0;i<12;i++){if(i>=uNP)break;if(w.x>uPool[i].x&&w.x<uPool[i].y&&w.z>uPool[i].z&&w.z<uPool[i].w)discard;}
+ if(uMaskOn>.5){vec2 mq=(w.xz-uMaskR.xy)/uMaskR.zw;if(mq.x>0.&&mq.x<1.&&mq.y>0.&&mq.y<1.&&texture(uMask,mq).r>.5)discard;}
  if(uPk>.5){street();return;}
  vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
  vec2 id=floor(p);float h=fract(sin(dot(id+floor(uBar),vec2(12.9,78.2)))*43758.5);

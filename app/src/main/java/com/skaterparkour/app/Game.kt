@@ -4358,9 +4358,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         while (k < 240) {
             val p = Arena.poolAt(x, z)
             if (p != null && vy < 0f && y <= p.wl + 0.94f) {
-                val ex = p.x1 - p.x0; val ez = p.z1 - p.z0
-                val inX = x > p.x0 + 0.6f && x < p.x1 - 0.6f; val inZ = z > p.z0 + 0.6f && z < p.z1 - 0.6f
-                return if (inX && inZ && p.wl - p.floorAt(z) > 1.2f && ex > 0f && ez > 0f) p else null
+                return if (p.inside(x, z, 0.6f) && p.wl - p.floorAt(z) > 1.2f) p else null
             }
             if (p == null && y < Arena.ground(x, z, y0) + (if (vy < 0f) 0.35f else 0.1f)) return null
             vy -= 9f / 60f; y += vy / 60f; x += sin(yaw) * vx / 60f; z += cos(yaw) * vx / 60f; k++
@@ -4476,6 +4474,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     private fun clampPool(p: Pool) {
         val f = P.f; val floorY = p.floorAt(f.z)
+        val mk = p.mask
+        if (mk != null) {
+            // água de formato livre: se passou da margem, volta para o ponto de água mais perto e perde a velocidade que ia contra a margem
+            if (!mk.inner(f.x, f.z, 0.4f)) {
+                val c = mk.pushIn(f.x, f.z, 0.4f, 4f)
+                if (c != null) {
+                    var nx = c[0] - f.x; var nz = c[1] - f.z; val l = hypot(nx, nz)
+                    if (l > 1e-4f) { nx /= l; nz /= l; val vn = svx * nx + svz * nz; if (vn < 0f) { svx -= vn * nx; svz -= vn * nz } }
+                    f.x = c[0]; f.z = c[1]
+                }
+            }
+            return
+        }
         if (f.x < p.x0 + 0.4f) { f.x = p.x0 + 0.4f; svx = max(0f, svx) }
         if (f.x > p.x1 - 0.4f) { f.x = p.x1 - 0.4f; svx = min(0f, svx) }
         if (f.z < p.z0 + 0.4f && floorY < -0.5f) { f.z = p.z0 + 0.4f; svz = max(0f, svz) }
@@ -4668,7 +4679,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!f.has(LOW_IDLE) || !f.has(LOW_UP) || ledgeTracks[LOW_UP] == null) return false
         val mv = stickMag() > 0.3f; val sy = stickYaw()
         var best = -1; var bd = 9f
-        val ds = floatArrayOf(f.x - p.x0, p.x1 - f.x, f.z - p.z0, p.z1 - f.z)
+        val ds = p.edgeDist(f.x, f.z)
         val nxs = floatArrayOf(-1f, 1f, 0f, 0f); val nzs = floatArrayOf(0f, 0f, -1f, 1f)
         for (i in 0 until 4) {
             if (ds[i] > 1.8f) continue
@@ -4688,9 +4699,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         if (best < 0) return false
         val nx = nxs[best]; val nz = nzs[best]
-        val ex = if (best < 2) (if (best == 0) p.x0 else p.x1) else f.x.coerceIn(p.x0 + 0.6f, p.x1 - 0.6f)
-        val ez = if (best < 2) f.z.coerceIn(p.z0 + 0.6f, p.z1 - 0.6f) else (if (best == 2) p.z0 else p.z1)
-        val deck = if (best < 2) Box(min(ex, ex + nx * 3f), max(ex, ex + nx * 3f), p.z0, p.z1, 0f) else Box(p.x0, p.x1, min(ez, ez + nz * 3f), max(ez, ez + nz * 3f), 0f)
+        val free = p.mask != null     // água de formato livre: a borda fica a ds[best] à frente e o trecho de parede é local
+        val ex = if (best < 2) (if (free) f.x + nx * ds[best] else if (best == 0) p.x0 else p.x1) else f.x.coerceIn(p.x0 + 0.6f, p.x1 - 0.6f)
+        val ez = if (best < 2) f.z.coerceIn(p.z0 + 0.6f, p.z1 - 0.6f) else (if (free) f.z + nz * ds[best] else if (best == 2) p.z0 else p.z1)
+        val zA = if (free) f.z - 3f else p.z0; val zB = if (free) f.z + 3f else p.z1
+        val xA = if (free) f.x - 3f else p.x0; val xB = if (free) f.x + 3f else p.x1
+        val deck = if (best < 2) Box(min(ex, ex + nx * 3f), max(ex, ex + nx * 3f), zA, zB, 0f) else Box(xA, xB, min(ez, ez + nz * 3f), max(ez, ez + nz * 3f), 0f)
         deck.solid = false
         val l = Ledge(deck, ex, ez, nx, nz, HANG_BACK, 3f)
         if (!f.has(POOL_UP) || ledgeTracks[POOL_UP] == null) return false
