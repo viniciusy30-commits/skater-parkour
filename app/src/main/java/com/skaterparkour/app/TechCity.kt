@@ -174,14 +174,26 @@ object TechCity {
     }
 
 
-    /** versão leve do contêiner de cenário (cor chapada e uma faixa de neon): usada de longe */
+    private val LITE = arrayOf(floatArrayOf(0.42f, 0.1f, 0.09f), floatArrayOf(0.08f, 0.36f, 0.4f), floatArrayOf(0.55f, 0.4f, 0.06f), floatArrayOf(0.2f, 0.26f, 0.2f),
+        floatArrayOf(0.2f, 0.22f, 0.27f), floatArrayOf(0.5f, 0.24f, 0.08f), floatArrayOf(0.12f, 0.2f, 0.34f), floatArrayOf(0.26f, 0.25f, 0.23f))
+    /** versão leve do contêiner de cenário, usada de longe: painéis de cor chapada com fresta escura e uma faixa de neon */
     fun lite(b: Box): FloatArray {
         val o = TechWall.Out()
         val seed = (b.x0 * 31f + b.z0 * 17f + b.h * 7f).toInt() * 13 + 5
-        val t = TONES[(TechWall.hash(seed, 1, 8) * 4).toInt().coerceAtMost(3)]
-        solid(o, b.x0, b.x1, b.y0, b.h, b.z0, b.z1, floatArrayOf(t[0] * 4.5f, t[1] * 4.5f, t[2] * 4.5f), true)
+        solid(o, b.x0, b.x1, b.y0, b.h, b.z0, b.z1, floatArrayOf(0.035f, 0.035f, 0.045f), true)
         val c = pick(seed, 3)
-        for (f in sides(b.x0, b.x1, b.z0, b.z1)) { if (f.len < 1f) continue; TechWall.neon(o, f, 0.15f, f.len - 0.15f, b.h - 0.35f, b.h - 0.2f, 0.02f, c) }
+        val top = b.h; val base = max(b.y0, 0f)
+        val rows = max(1, Math.round((top - base) / 2.6f)); val rh = (top - base) / rows
+        for ((fi, f) in sides(b.x0, b.x1, b.z0, b.z1).withIndex()) {
+            if (f.len < 1f) continue
+            val cols = max(1, Math.round(f.len / 2.4f)); val cw = f.len / cols
+            for (i in 0 until cols) for (j in 0 until rows) {
+                val col = LITE[(TechWall.hash(i + fi * 7, j, seed) * 8).toInt().coerceAtMost(7)]
+                val s0 = i * cw + 0.05f; val s1 = (i + 1) * cw - 0.05f; val y0 = base + j * rh + 0.05f; val y1 = base + (j + 1) * rh - 0.05f
+                TechWall.quad(o, f, arrayOf(TechWall.p(s0, y0, 0.012f), TechWall.p(s1, y0, 0.012f), TechWall.p(s1, y1, 0.012f), TechWall.p(s0, y1, 0.012f)), 0f, 0f, 1f, col, true)
+            }
+            TechWall.neon(o, f, 0.15f, f.len - 0.15f, top - 0.35f, top - 0.2f, 0.02f, c)
+        }
         return o.data.copyOf(o.n)
     }
 

@@ -4,7 +4,10 @@ import android.opengl.GLSurfaceView
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
+import android.os.Build
 import android.os.Bundle
+import android.view.Surface
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -50,6 +53,14 @@ class MainActivity : AppCompatActivity() {
         glView.preserveEGLContextOnPause = true
         renderer = Renderer(this, input, hud, audio)
         renderer.onResize = { tw, th -> runOnUiThread { glView.holder.setFixedSize(tw, th) } }
+        glView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) {}
+            override fun surfaceDestroyed(h: SurfaceHolder) {}
+            // em telas de 90/120 Hz, trava em 60: um 60 firme é mais liso que uma taxa que oscila
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {
+                if (Build.VERSION.SDK_INT >= 30) try { h.surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Throwable) {}
+            }
+        })
         glView.setRenderer(renderer)
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         hudView = HudView(this, input, hud) { a -> menu(a) }

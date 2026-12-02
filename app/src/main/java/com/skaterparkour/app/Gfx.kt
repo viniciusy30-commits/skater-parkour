@@ -172,7 +172,7 @@ void main(){
  float fine=clamp(1.3-length(fwidth(w))*35.,0.,1.);
  // desgaste: manchas largas, escorridos nas faces em pé, sujeira rente ao chão e arranhões finos
  float up=abs(nn.y);float dist=length(w-uEye);float stain=.5,drip=0.,tint=0.,wetn=0.;
- if(dist<30.){stain=vn(w*1.35)*.65+vn(w*4.1)*.35;drip=smoothstep(.52,.86,vn(vec3(w.x*7.,w.y*.55,w.z*7.)))*(1.-up);tint=vn(w*2.3+9.);wetn=vn(w*.9+4.);}
+ if(dist<70.){stain=vn(w*1.35)*.65+vn(w*4.1)*.35;drip=smoothstep(.52,.86,vn(vec3(w.x*7.,w.y*.55,w.z*7.)))*(1.-up);tint=vn(w*2.3+9.);wetn=vn(w*.9+4.);}
  float grime=(1.-smoothstep(.0,.75,w.y))*(1.-up);
  vec3 base=c*(.78+.4*stain)*(1.-.3*drip)*(1.-.28*grime);
  base=mix(base,base*vec3(1.1,.8,.58),smoothstep(.62,.82,tint)*.55);
