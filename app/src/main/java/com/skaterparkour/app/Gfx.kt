@@ -93,7 +93,8 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  c+=rim*f*(uRobot>.5?.55:1.25)*(1.+uBeat*.4);
  if(uRobot>.5){float m=smoothstep(.12,.4,t.g-t.r)*smoothstep(.45,.75,t.b);c=mix(c,uGlow*(1.3+uBeat*.5)*uPower,m);c=mix(c,c*.25,1.-min(uPower,1.));c+=uGlow*f*max(uPower-1.,0.)*1.5;}
  c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
-    const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;out vec3 w;void main(){w=P;gl_Position=uVP*vec4(P,1.);}"""
+    const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;uniform vec2 uOff;uniform vec4 uHA[8];uniform vec4 uHB[8];uniform int uNH;out vec3 w;
+void main(){vec3 q=vec3(P.x+uOff.x,0.,P.z+uOff.y);for(int i=0;i<8;i++){if(i>=uNH)break;float r=length((q.xz-uHA[i].xy)/uHA[i].zw);if(r<1.)q.y+=uHB[i].x*(.5+.5*cos(3.14159265*r));}w=q;gl_Position=uVP*vec4(q,1.);}"""
     const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;uniform vec4 uRip[4];uniform vec4 uPool[6];uniform int uNP;out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float ln(float x,float half_,float f){return 1.-smoothstep(half_,half_+f*1.5,abs(x));}

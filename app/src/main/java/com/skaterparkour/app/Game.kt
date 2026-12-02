@@ -121,7 +121,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun openParkour(city: Boolean) { if (course.city != city || courseVer == 0) { course = Course(city); courseVer++ }; startParkour(0) }
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
-        viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools
+        viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools; Arena.hills = course.hills
         startWave(true)
         enemies.forEach { it.active = false; it.alive = false }
         goSpot(at)
@@ -133,7 +133,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val s = course.spots[course.spot]
         resetLoco(); queued.clear(); parts.clear(); P.f.gripW = 0f
         P.st = St.LOCO; P.stT = t; P.move = null; P.spd = 0f; P.f.vx = 0f; P.f.vz = 0f
-        P.f.x = s.x; P.f.y = s.y; P.f.z = s.z; P.f.yaw = s.yaw
+        P.f.x = s.x; P.f.y = max(s.y, Arena.terrain(s.x, s.z)); P.f.z = s.z; P.f.yaw = s.yaw
         P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
         db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
         camYaw = s.yaw + PI.toFloat(); camPitch = 0.28f; camSnap = true
@@ -150,10 +150,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** reinicia a partida a partir da onda 1 */
     fun reset() { if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
-    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); mode = 0; wave = 1; startWave(true) }
+    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = 0; wave = 1; startWave(true) }
 
     fun startTraining(attacks: Boolean) {
-        viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); mode = if (attacks) 2 else 1
+        viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = if (attacks) 2 else 1
         startWave(true)
         enemies.forEachIndexed { i, e ->
             e.active = i == 0
@@ -5375,7 +5375,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (sp.floorAt(piv[2]) < -0.5f) cam[2] = M.clamp(cam[2], sp.z0 + 0.25f, sp.z1 - 0.25f)
             }
             cam[1] = max(sp.floorAt(cam[2]) + 0.25f, cam[1])
-        } else { camUnder = 0f; cam[1] = max(0.15f, cam[1]) }
+        } else { camUnder = 0f; cam[1] = max(0.15f + Arena.terrain(cam[0], cam[2]), cam[1]) }
         if (mode == 3) { windowsView(); pitView() }
     }
 }

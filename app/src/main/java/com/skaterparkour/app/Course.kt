@@ -112,6 +112,8 @@ class Course(val city: Boolean = false) {
     val stilts = ArrayList<Stilts>()
     val ladders = ArrayList<Ladder>()
     val pools = ArrayList<Pool>()
+    val hills = ArrayList<Hill>()
+    private fun terr(x: Float, z: Float): Float { var t = 0f; for (h in hills) t += h.at(x, z); return t }
     private val L = Arena.LOW
     private val H = Arena.HIGH
     /** degrau alto: a medida da subida de 1,70 m */
@@ -532,7 +534,41 @@ class Course(val city: Boolean = false) {
     } }
 
     /** prédio de cidade num lote */
-    private fun tower(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, far: Boolean = false) { if (x1 - x0 > 4f && z1 - z0 > 4f) boxes.add(Box(x0, x1, z0, z1, h, 0f, if (far) 12 else 10, auto = false)) }
+    private fun tower(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, far: Boolean = false) {
+        if (x1 - x0 <= 4f || z1 - z0 <= 4f) return
+        // em morro, a base acompanha o ponto mais baixo do terreno e o prédio sobe a partir dali
+        var lo = 1e9f
+        for (px in floatArrayOf(x0, (x0 + x1) / 2f, x1)) for (pz in floatArrayOf(z0, (z0 + z1) / 2f, z1)) lo = min(lo, terr(px, pz))
+        boxes.add(Box(x0, x1, z0, z1, lo + h, lo, if (far) 12 else 10, auto = false))
+    }
+    /** prédios encostados nas áreas de parkour (x0, x1, z0, z1, altura), nas medidas originais da pista: viram as fachadas onde as manobras acontecem */
+    private val ATT = mapOf(
+        "escalada" to listOf(floatArrayOf(-74f, -56f, 19.6f, 38f, 36f)),
+        "beirada" to listOf(floatArrayOf(-58f, -46f, 19.4f, 40f, 28f)),
+        "bars" to listOf(floatArrayOf(-56f, -45.5f, 8f, 34f, 24f)),
+        "paredoes" to listOf(floatArrayOf(7f, 17f, 32.4f, 52f, 30f)),
+        "janelas" to listOf(floatArrayOf(98f, 109.8f, 8f, 30f, 22f), floatArrayOf(114.2f, 126f, 8f, 30f, 22f)),
+        "janelaAlta" to listOf(floatArrayOf(112f, 123.8f, 8f, 22f, 20f), floatArrayOf(128.2f, 140f, 8f, 22f, 20f)),
+        "vidro" to listOf(floatArrayOf(126f, 137.8f, 8f, 20f, 18f), floatArrayOf(142.2f, 154f, 8f, 20f, 18f)),
+        "ladderG" to listOf(floatArrayOf(123f, 137f, 77.4f, 96f, 30f)),
+        "wallrun" to listOf(floatArrayOf(-100f, -86.3f, 10f, 55f, 45f), floatArrayOf(-81.7f, -68f, 10f, 55f, 45f)),
+        "telhados" to listOf(floatArrayOf(20f, 32f, 50.2f, 70f, 34f)),
+        "circuito" to listOf(floatArrayOf(-2f, 10f, 103.8f, 120f, 40f)),
+        "agarrao" to listOf(floatArrayOf(-31f, -18f, 72.6f, 90f, 28f)),
+        "pulo" to listOf(floatArrayOf(-19f, -7f, 72f, 90f, 26f)),
+        "praia" to listOf(floatArrayOf(150f, 166f, 12f, 60f, 36f)),
+        "raias" to listOf(floatArrayOf(219f, 234f, 10f, 58f, 34f)),
+        "livre" to listOf(floatArrayOf(210f, 226f, 12f, 40f, 30f), floatArrayOf(248f, 262f, 12f, 40f, 30f), floatArrayOf(228f, 246f, 42f, 60f, 34f)),
+        "poco" to listOf(floatArrayOf(186.2f, 200f, 80f, 98f, 24f), floatArrayOf(156f, 169.8f, 80f, 98f, 24f)),
+        "slickG" to listOf(floatArrayOf(76f, 81.8f, 8f, 32f, 18f), floatArrayOf(86.2f, 92f, 8f, 32f, 18f)),
+        "rampaG" to listOf(floatArrayOf(93f, 103f, 22.8f, 42f, 20f)),
+        "cercas" to listOf(floatArrayOf(30f, 37.4f, 8f, 68f, 26f), floatArrayOf(42.6f, 50f, 8f, 68f, 26f)),
+        "deslize" to listOf(floatArrayOf(44f, 51.4f, 8f, 60f, 22f), floatArrayOf(56.6f, 64f, 8f, 60f, 22f)),
+        "buraco" to listOf(floatArrayOf(78f, 98f, 74.4f, 92f, 26f)),
+        "stiltsG" to listOf(floatArrayOf(100f, 109.6f, 62f, 84f, 20f), floatArrayOf(114.4f, 124f, 62f, 84f, 20f)),
+        "escadaria" to listOf(floatArrayOf(-9f, -3.2f, 8f, 48f, 24f), floatArrayOf(3.2f, 10f, 8f, 48f, 24f)),
+        "muretas" to listOf(floatArrayOf(-34f, -26.6f, 8f, 44f, 18f), floatArrayOf(-21.4f, -14f, 8f, 44f, 18f)),
+        "plataformas" to listOf(floatArrayOf(60f, 67.2f, 6f, 42f, 20f), floatArrayOf(72.8f, 80f, 6f, 42f, 20f)))
     private fun hsh(a: Int, b: Int, c: Int) = TechWall.hash(a, b, c)
 
     /** praça elevada com degraus nos lados (relevo da cidade): altura [h] em múltiplos de L */
@@ -566,12 +602,13 @@ class Course(val city: Boolean = false) {
             Triple(-26f, 16f, listOf("muretas", "blocos", "escadaria", "paredoes", "circuito")),
             Triple(28f, 30f, listOf("cercas", "deslize", "slickG", "rampaG", "plataformas", "telhados")),
             Triple(82f, 6f, listOf("janelas", "janelaAlta", "vidro", "agarrao", "pulo", "buraco")),
-            Triple(130f, 70f, listOf("stiltsG", "ladderG")))
+            Triple(142f, 150f, listOf("stiltsG", "ladderG")))
         val placed = ArrayList<Pair<String, FloatArray>>()
         fun put(name: String, left: Float, bottom: Float) {
             val bb = GB[name]!!
             ox = left - bb[0]; oz = bottom - bb[2]
             place(name)
+            for (a in ATT[name] ?: emptyList()) { boxes.add(Box(a[0] + ox, a[1] + ox, a[2] + oz, a[3] + oz, a[4], 0f, 10, auto = false)); keepRect(a[0] + ox - 3f, a[1] + ox + 3f, a[2] + oz - 3f, a[3] + oz + 3f) }
             ox = 0f; oz = 0f
             placed.add(name to floatArrayOf(left, left + bb[1] - bb[0], bottom, bottom + bb[3] - bb[2]))
         }
@@ -605,6 +642,10 @@ class Course(val city: Boolean = false) {
         plaza(112f, 96f, 12f, 12f, L * 2)
         overpass(2f, 200f, 238f)
         keepRect(-64f, 4f, 118f, 140f); keepRect(50f, 78f, 158f, 182f); keepRect(104f, 126f, 88f, 112f); keepRect(-8f, 12f, 190f, 250f)
+        // ladeiras: morros suaves nas avenidas e nas bordas (sem nenhuma área de parkour em cima)
+        hills.add(Hill(-100f, 0f, 40f, 26f, 5.5f)); hills.add(Hill(150f, -30f, 45f, 28f, 4.5f)); hills.add(Hill(2f, -52f, 55f, 40f, 6.5f))
+        hills.add(Hill(-150f, 110f, 60f, 80f, 9f)); hills.add(Hill(300f, 60f, 50f, 60f, 8f))
+        for (b in boxes) if (b.style != 11 && b.style != 14) keepRect(b.x0 - 3f, b.x1 + 3f, b.z0 - 3f, b.z1 + 3f)
         // quarteirões: grade de 2 m com o que já está ocupado; cada lote cresce no que sobra, deixando becos de 3 a 6 m
         val cs = 2f; val gx0 = -150f; val gz0 = -80f
         val nxc = ((320f - gx0) / cs).toInt(); val nzc = ((290f - gz0) / cs).toInt()
@@ -641,7 +682,7 @@ class Course(val city: Boolean = false) {
             val core = max(0f, 1f - hypot(mx - cx, mz - cz) / 190f)
             if (inn) {
                 val r = hsh(ii, jj, 5)
-                if (r < 0.06f && w < 14f) {
+                if (r < 0.06f && w < 14f && terr(x0, z0) < 0.2f) {
                     val sx = x0 + w / 2f
                     boxes.add(Box(sx - 0.15f, sx + 0.15f, z0 + 2f, z0 + 2.3f, 7.2f, 0f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
                     boxes.add(Box(sx - 0.25f, sx + 0.25f, z0, z0 + 4.6f, 12.5f, 7.2f, 11, auto = false, solid = false).also { it.see = true; it.win = true })
@@ -655,13 +696,14 @@ class Course(val city: Boolean = false) {
         for (n in 0 until 70) {
             val px = -100f + 340f * hsh(n, 1, 41); val pz = -9f + 250f * hsh(n, 2, 41)
             if (!inside(px, pz)) continue
+            if (terr(px, pz) > 0.2f) continue
             val along = hsh(n, 3, 41) < 0.5f
             val hw = if (along) 1.2f else 2.4f; val hd = if (along) 2.4f else 1.2f
             if (placed.any { px + hw + 3f > it.second[0] && px - hw - 3f < it.second[1] && pz + hd + 3f > it.second[2] && pz - hd - 3f < it.second[3] }) continue
             // só onde há prédio ao lado (encostado na parede) para não fechar passagem: perto da borda de um lote
             if (boxes.any { it.style == 10 && px + hw + 0.4f > it.x0 - 1.8f && px - hw - 0.4f < it.x1 + 1.8f && pz + hd + 0.4f > it.z0 - 1.8f && pz - hd - 0.4f < it.z1 + 1.8f && !(px + hw > it.x0 && px - hw < it.x1 && pz + hd > it.z0 && pz - hd < it.z1) }) car(px, pz, along)
         }
-        for (a in ave) if (hsh((a[0] * 3f).toInt(), (a[2] * 3f).toInt(), 17) < 0.35f) { lamp(a[0] + 2f, a[2] + 0.5f); lamp(a[0] + 8f, a[3] - 0.5f) }
+        for (a in ave) if (hsh((a[0] * 3f).toInt(), (a[2] * 3f).toInt(), 17) < 0.35f && terr(a[0], a[2]) < 0.2f) { lamp(a[0] + 2f, a[2] + 0.5f); lamp(a[0] + 8f, a[3] - 0.5f) }
         // o que está além da mancha: sem janelas detalhadas
     }
 

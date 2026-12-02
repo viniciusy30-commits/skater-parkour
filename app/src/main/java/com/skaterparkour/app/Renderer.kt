@@ -42,6 +42,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         return true
     }
     private lateinit var skinP: Gl.Prog; private lateinit var floorP: Gl.Prog; private lateinit var barP: Gl.Prog; private lateinit var fxP: Gl.Prog
+    private var gridVao = 0; private var gridN = 0
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val PM = FloatArray(16); private val VM = FloatArray(16); private val VP = FloatArray(16)
@@ -91,6 +92,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         skyP = Gl.Prog(Shaders.SKY_VS, Shaders.SKY_FS)
         TechCity.skyline().let { skyVao = vao(it, intArrayOf(3, 3, 3)); skyN = it.size / TechWall.STRIDE }
         // chão
+        run { val n = 40; val c = 3f; val v = ArrayList<Float>()
+            for (i in -n until n) for (j in -n until n) { val x0 = i * c; val z0 = j * c; val x1 = x0 + c; val z1 = z0 + c
+                for (p in listOf(x0 to z0, x1 to z0, x0 to z1, x1 to z0, x1 to z1, x0 to z1)) { v.add(p.first); v.add(0f); v.add(p.second) } }
+            gridN = v.size / 3; gridVao = vao(v.toFloatArray(), intArrayOf(3)) }
         floorVao = vao(floatArrayOf(-260f, 0f, -260f, -260f, 0f, 260f, 260f, 0f, -260f, 260f, 0f, -260f, -260f, 0f, 260f, 260f, 0f, 260f), intArrayOf(3))
         // barras de som em anel
         val d = ArrayList<Float>(); val N = 96
@@ -241,7 +246,19 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val np = if (pools) min(6, poolGpu.size) else 0
         for (i in 0 until np) { val p = poolGpu[i].pool; poolRect[i * 4] = p.x0; poolRect[i * 4 + 1] = p.x1; poolRect[i * 4 + 2] = p.z0; poolRect[i * 4 + 3] = p.z1 }
         glUniform1i(floorP.u("uNP"), np); if (np > 0) glUniform4fv(floorP.u("uPool"), np, poolRect, 0)
-        glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
+        // morros: os mesmos do Arena.terrain; o chão da pista é uma malha que acompanha a câmera
+        val hl = Arena.hills
+        val nh = if (pk) min(8, hl.size) else 0
+        glUniform1i(floorP.u("uNH"), nh)
+        if (nh > 0) {
+            val ha = FloatArray(32); val hb = FloatArray(32)
+            for (i in 0 until nh) { val h = hl[i]; ha[i * 4] = h.x; ha[i * 4 + 1] = h.z; ha[i * 4 + 2] = h.rx; ha[i * 4 + 3] = h.rz; hb[i * 4] = h.h }
+            glUniform4fv(floorP.u("uHA"), 8, ha, 0); glUniform4fv(floorP.u("uHB"), 8, hb, 0)
+        }
+        if (pk) {
+            glUniform2f(floorP.u("uOff"), Math.round(g.cam[0] / 3f) * 3f, Math.round(g.cam[2] / 3f) * 3f)
+            glBindVertexArray(gridVao); glDrawArrays(GL_TRIANGLES, 0, gridN)
+        } else { glUniform2f(floorP.u("uOff"), 0f, 0f); glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6) }
         if (pools) {   // casca das piscinas (fundo, paredes, borda, boias)
             val pp = poolP!!
             glUseProgram(pp.id); glUniformMatrix4fv(pp.u("uVP"), 1, false, VP, 0)

@@ -17,6 +17,15 @@ class Box(val x0: Float, val x1: Float, val z0: Float, val z1: Float, val h: Flo
     var win = false; var ghost = false
 }
 
+/** Morro suave: altura [h] no meio de (x, z), meia largura [rx] e meia profundidade [rz]; sobe e desce em cosseno. */
+class Hill(val x: Float, val z: Float, val rx: Float, val rz: Float, val h: Float) {
+    fun at(px: Float, pz: Float): Float {
+        val dx = (px - x) / rx; val dz = (pz - z) / rz
+        val d = sqrt(dx * dx + dz * dz)
+        return if (d >= 1f) 0f else h * (0.5f + 0.5f * cos(PI.toFloat() * d))
+    }
+}
+
 /** Rampa de 45° que desce para +Z: começa em [z0] na altura [top] e chega ao chão [top] metros adiante. */
 class Ramp(val x0: Float, val x1: Float, val z0: Float, val top: Float) {
     val end get() = z0 + top
@@ -55,8 +64,12 @@ object Arena {
     /** piscina sob (x, z), se houver */
     fun poolAt(x: Float, z: Float): Pool? { for (p in pools) if (p.has(x, z)) return p; return null }
 
+    /** morros do mapa em uso (a cidade tem ladeiras) */
+    @Volatile var hills: List<Hill> = emptyList()
+    fun terrain(x: Float, z: Float): Float { var t = 0f; for (h in hills) t += h.at(x, z); return t }
+
     fun ground(x: Float, z: Float, y: Float): Float {
-        var g = 0f
+        var g = if (hills.isEmpty()) 0f else terrain(x, z)
         for (p in pools) if (p.has(x, z)) g = p.floorAt(z)
         for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
         for (r in ramps) if (x >= r.x0 && x <= r.x1 && z > r.z0 && z < r.end && r.surface(z) <= y + 0.3f) g = max(g, r.surface(z))

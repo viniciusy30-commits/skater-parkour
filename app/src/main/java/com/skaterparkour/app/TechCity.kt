@@ -71,7 +71,7 @@ object TechCity {
             var by = y0 + 9.6f
             while (!far && by < y1 - 3f) { TechWall.slab(o, f, 0f, len, by, by + 0.35f, 0f, 0.28f, METAL); by += 9.9f }
             // janelas
-            val first = y0 + (if (y0 < 0.05f) 4.6f else 0.8f)
+            val first = y0 + 4.6f
             var row = 0; var y = first
             while (y + 1.9f < y1 - 1.3f) {
                 val cols = ((len - 1.6f) / (if (far) 3.4f else 3.0f)).toInt()
@@ -88,7 +88,7 @@ object TechCity {
                 y += if (far) 5.8f else 4.6f; row++
             }
             // térreo: vitrine acesa e letreiro
-            if (!far && y0 < 0.05f && len > 5f) {
+            if (!far && len > 5f) {
                 val tint = NEONS[(TechWall.hash(i, 3, sd) * 5).toInt().coerceAtMost(4)]
                 val s0 = 0.9f; val s1 = len - 0.9f
                 TechWall.neon(o, f, s0, s1, 0.5f, 0.62f, 0.05f, tint)
