@@ -85,14 +85,16 @@ object Shaders {
 uniform sampler2D uJ;uniform mat4 uVP,uM;out vec3 vN,vW;out vec2 vT;
 mat4 j(float f){int i=int(f+.5)*4;return mat4(texelFetch(uJ,ivec2(i,0),0),texelFetch(uJ,ivec2(i+1,0),0),texelFetch(uJ,ivec2(i+2,0),0),texelFetch(uJ,ivec2(i+3,0),0));}
 void main(){mat4 s=j(J.x)*W.x+j(J.y)*W.y+j(J.z)*W.z+j(J.w)*W.w;vec4 w=uM*s*vec4(P,1.);vW=w.xyz;vN=mat3(uM)*mat3(s)*N;vT=T;gl_Position=uVP*w;}"""
-    const val SKIN_FS = """in vec3 vN,vW;in vec2 vT;uniform sampler2D uT;uniform vec3 uEye,uGlow;uniform float uRobot,uFlash,uPower,uBeat;out vec4 o;
+    const val SKIN_FS = """in vec3 vN,vW;in vec2 vT;uniform sampler2D uT;uniform vec3 uEye,uGlow;uniform vec2 uHolo;uniform float uRobot,uFlash,uPower,uBeat;out vec4 o;
 void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;vec3 t=texture(uT,vT).rgb,a=pow(t,vec3(2.2));
  vec3 L=mix(vec3(.22,.17,.36),vec3(.62,.6,.82),n.y*.5+.5);L+=vec3(1.,.96,.92)*max(dot(n,normalize(vec3(.4,.8,.5))),0.)*.75;
  L+=vec3(.6,.65,.9)*max(dot(n,normalize(vec3(-.5,.3,-.7))),0.)*.45;vec3 c=a*L*(uRobot>.5?.82:1.7);
  float f=pow(1.-clamp(dot(n,v),0.,1.),2.6);vec3 rim=mix(vec3(1.,.16,.85),vec3(.1,.8,1.),smoothstep(-.5,.5,n.x));if(uRobot>.5)rim=uGlow;
  c+=rim*f*(uRobot>.5?.55:1.25)*(1.+uBeat*.4);
  if(uRobot>.5){float m=smoothstep(.12,.4,t.g-t.r)*smoothstep(.45,.75,t.b);c=mix(c,uGlow*(1.3+uBeat*.5)*uPower,m);c=mix(c,c*.25,1.-min(uPower,1.));c+=uGlow*f*max(uPower-1.,0.)*1.5;}
- c+=vec3(1.)*uFlash;o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
+ c+=vec3(1.)*uFlash;
+ if(uHolo.x>=0.){float rel=(vW.y-uHolo.y)/2.1;float k=smoothstep(uHolo.x-.05,uHolo.x,rel);vec3 hc=vec3(.1,.85,1.)*(.2+f*2.2)*(.75+.25*sin(vW.y*60.));if(k>.5&&fract(vW.y*34.)<.5)discard;c=mix(c,hc,k);c+=vec3(.3,1.,1.)*exp(-abs(rel-uHolo.x)*45.)*1.8;}
+ o=vec4(pow(c/(1.+c*.18),vec3(1./2.2)),1.);}"""
     const val FLOOR_VS = """layout(location=0)in vec3 P;uniform mat4 uVP;uniform vec2 uOff;uniform vec4 uHA[8];uniform vec4 uHB[8];uniform int uNH;out vec3 w;
 void main(){vec3 q=vec3(P.x+uOff.x,0.,P.z+uOff.y);for(int i=0;i<8;i++){if(i>=uNH)break;float r=length((q.xz-uHA[i].xy)/uHA[i].zw);if(r<1.)q.y+=uHB[i].x*(.5+.5*cos(3.14159265*r));}w=q;gl_Position=uVP*vec4(q,1.);}"""
     const val FLOOR_FS = """in vec3 w;uniform vec2 uA,uB,uRing;uniform vec2 uS[8];uniform int uN;uniform float uBeat,uBar,uWarn,uPk;uniform vec2 uC;uniform vec3 uEye;uniform vec4 uRip[4];uniform vec4 uPool[12];uniform int uNP;uniform sampler2D uMask;uniform vec4 uMaskR;uniform float uMaskOn;out vec4 o;

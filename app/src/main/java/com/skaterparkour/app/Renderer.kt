@@ -329,6 +329,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
             val tele = robot && a.teleK > 0f
             glUniform3f(skinP.u("uGlow"), a.glow[0], a.glow[1], a.glow[2])
+            glUniform2f(skinP.u("uHolo"), if (a.isPlayer && g.holoP >= 0f && g.mode == 3) g.holoP else -1f, a.f.y)
             glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
             glActiveTexture(GL_TEXTURE0)
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }

@@ -135,6 +135,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         say(if (course.map == 1) "TELHADOS DA NIGHT CITY" else if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
     }
     /** leva o jogador ao começo de uma área da pista */
+    /** holograma de nascimento: 0..1 = varredura de baixo para cima; -1 = desligado */
+    var holoP = -1f; private var holoT0 = 0f
     fun goSpot(i: Int) {
         val n = course.spots.size; course.spot = ((i % n) + n) % n
         val s = course.spots[course.spot]
@@ -145,6 +147,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
         db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
         camYaw = s.yaw + PI.toFloat(); camPitch = 0.28f; camSnap = true
+        if (course.map == 1) { holoP = 0f; holoT0 = t }
     }
     fun loadMotion(bytes: ByteArray) { db = MotionDB(bytes) }
 
@@ -185,21 +188,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val c = course; val f = P.f
         // checkpoints liberados conforme o jogador chega neles
         val pz = c.PLAZA
-        val lz = c.LADDER_Z
-        val dry = f.y > -0.25f && f.y < 0.5f
-        val k = when {
-            c.stage >= 5 && f.y > 3f && f.x > 18f && f.z > lz + 20f -> 9
-            c.stage >= 5 && dry && f.x > 8f && f.z > lz - 14f && f.z < lz + 3f -> 8
-            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 7
-            f.z > pz[2] - 5f && f.y > 1.5f -> 6
-            dry && f.z > 173f && f.z < pz[2] - 5f -> 5
-            dry && f.z > 146f && f.z < 172f -> 4
-            dry && f.z > c.ALLEY_Z + 1f && f.z < 146f -> 3
-            f.z > 45f && f.y > 3f -> 2
-            f.z > 33f && f.y > 3f -> 1
-            else -> 0
+        if (holoP >= 0f) { holoP = (t - holoT0) / 1.7f; if (holoP > 1.15f) holoP = -1f }
+        for (cp in c.cps) {
+            if (cp.idx > c.reached && abs(f.y - cp.y) < 0.8f && hypot(f.x - cp.x, f.z - cp.z) < 1.4f) {
+                c.reached = cp.idx; audio.whoosh(); say("CHECKPOINT", Color.rgb(45, 226, 255))
+            }
+            val lit = cp.idx <= c.reached
+            cp.on.visible = lit; cp.off.visible = !lit
         }
-        if (k > c.reached) c.reached = k
         // caiu na água: volta ao último checkpoint
         val wet = f.y < -0.25f && Arena.poolAt(f.x, f.z) != null
         if (wet) {
@@ -4478,7 +4474,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     /** PULAR parado ou correndo na borda: mergulha de cabeça se a trajetória cai em água funda */
     private fun tryPoolDive(): Boolean {
-        if (Arena.pools.isEmpty() || (P.st != St.LOCO && P.st != St.CROUCH)) return false
+        if (course.map == 1 || Arena.pools.isEmpty() || (P.st != St.LOCO && P.st != St.CROUCH)) return false
         val f = P.f
         val mv = stickMag() > 0.3f
         val yaw = if (mv) stickYaw() else f.yaw
@@ -4499,7 +4495,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     /** PULAR no ar, de um lugar alto, sobre água funda: vira mergulho de cabeça */
     private fun tryAirDive(): Boolean {
-        if (Arena.pools.isEmpty() || dvKind != 0 || airPhase != 1) return false
+        if (course.map == 1 || Arena.pools.isEmpty() || dvKind != 0 || airPhase != 1) return false
         val f = P.f
         val p = Arena.poolAt(f.x + svx * 0.4f, f.z + svz * 0.4f) ?: return false
         if (p.wl - p.floorAt(f.z) < 2.0f || f.y < p.wl + 1.1f) return false
@@ -5377,7 +5373,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (abs(cy) < 0.2f) return pitch
         var best = pitch
         val reach = camDist * cos(pitch) + 0.4f
-        for (b in Arena.boxes) if (b.see && !b.win && b.visible && (bars || b.y0 < 0.3f)) {
+        for (b in Arena.boxes) if (b.see && !b.win && b.visible && b.y0 > -1f && (bars || b.y0 < 0.3f)) {
             // barra: só conta depois de o personagem sair de baixo dela (por baixo dá para ver)
             if (b.style == 6 && pz > b.z0 - 0.1f && pz < b.z1 + 0.1f) continue
             val d = ((b.z0 + b.z1) * 0.5f - pz) / cy

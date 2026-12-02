@@ -97,6 +97,8 @@ class ClimbWall(val x: Float, val z: Float) {
  */
 /** botão de chão do puzzle do mapa Telhados: pisar em cima aciona; [off] é o desenho apagado e [on] o aceso */
 class Pad(val x: Float, val z: Float, val y: Float, val off: Box, val on: Box) { var active = false }
+/** plataforma de checkpoint: acende quando o jogador sobe nela */
+class Cp(val x: Float, val y: Float, val z: Float, val idx: Int, val off: Box, val on: Box)
 
 class Course(val city: Boolean = false, val map: Int = 0) {
     val boxes = ArrayList<Box>()
@@ -302,6 +304,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     // barras a 2,75 m de espaço de 3,8 m, degraus de L e H, escada de 4,26 m, piscina de 3,5 m de fundo).
     // =====================================================================
     val pads = ArrayList<Pad>()
+    val cps = ArrayList<Cp>()
     var gate: Box? = null; var door: Box? = null
     /** checkpoint mais longe que o jogador já alcançou e fase da praça: 0 antes, 1–3 ondas, 4 puzzle, 5 portão aberto */
     var reached = 0; var stage = 0; var gateOpen = false
@@ -356,6 +359,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         pools.add(Pool("rio neon", -100f, 100f, -100f, 460f, floatArrayOf(-100f, 5f, 460f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
         // 1) terraço em zigue-zague: vãos de 2,5 m, duas muretas, curva para a direita, volta para a esquerda e um salto que sobe 1,3 m
         roof(-4f, 4f, -2f, 12f, T)
+        blockAbs(0f, 5f, 8f, 3f, T + 3f)   // parede de 3 m na largura do terraço: agarrar a beirada e subir
         roof(-4f, 4f, 14.5f, 22f, T); railAt(-4f, 4f, 18f, T + L)
 
         roof(6.5f, 15f, 14.5f, 22f, T)
@@ -375,8 +379,10 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         window(0f, az + 20f, 2, 1.35f, 2.4f, true)
         for (wz in floatArrayOf(az + 8f, az + 20f)) for (sx in intArrayOf(-1, 1))
             boxes.add(Box(if (sx < 0) -4.6f else 2f, if (sx < 0) -2f else 4.6f, wz - 0.06f, wz + 0.06f, 3.1f, 0f, 3, auto = false).also { it.see = true })
+        blockAbs(0f, 138f, 9.2f, 4f, 3f)   // parede fechando o beco: subir pela beirada
         for (i in 0 until 4) bar(0f, 157f + i * 3.8f, 3.6f)
         stiltLine(0f, 190f, 5)
+        blockAbs(0f, 209f, 9.2f, 4f, 3f)   // outra parede antes da praça
         roof(-3f, 3f, cz, cz + 6f, T); roof(-3f, 3f, cz + 6f, P[2], T2)
         // 4) praça de combate, fechada por muros de energia; a porta de entrada só fecha quando a luta começa
         roof(P[0], P[1], P[2], P[3], T2)
@@ -421,19 +427,17 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         roof(18f, 34f, fz + 48f, fz + 69.5f, T)
         dynBox(18f, 34f, FINISH_Z, FINISH_Z + 0.3f, T + 0.05f, T, 7, false)
         for (sx in floatArrayOf(18f, 33.8f)) boxes.add(Box(sx, sx + 0.2f, FINISH_Z, FINISH_Z + 0.3f, T + 3.2f, T, 1, auto = false).also { it.see = true })
-        // cenário cyberpunk (só desenho): pilares de neon, arcos, cristais flutuantes e um desfiladeiro de contêineres no beco
-        for (q in listOf(floatArrayOf(-12f, 8f, 18f), floatArrayOf(22f, 18f, 27f), floatArrayOf(-10f, 30f, 14f), floatArrayOf(25f, 40f, 21f), floatArrayOf(-13f, 44f, 30f),
-
-                floatArrayOf(-8.5f, 56f, 16f), floatArrayOf(8.5f, 70f, 24f), floatArrayOf(-8.5f, 84f, 19f), floatArrayOf(8.5f, 98f, 28f),
-                floatArrayOf(-17f, P[2] + 6f, 26f), floatArrayOf(17f, P[2] + 6f, 20f), floatArrayOf(-17f, P[3] - 4f, 32f), floatArrayOf(17f, P[3] - 4f, 24f),
-                floatArrayOf(-18f, g0 + 14f, 22f), floatArrayOf(12f, g0 + 12f, 29f), floatArrayOf(40f, lz + 10f, 25f), floatArrayOf(40f, lz + 60f, 31f), floatArrayOf(15f, lz + 40f, 21f)))
-            pylonAt(q[0], q[1], q[2])
-        archAt(-4.5f, 4.5f, 20f, T + 6.5f); archAt(-4.5f, 4.5f, 52f, U + 7f); archAt(-4.5f, 4.5f, 90f, U + 7f)
-        archAt(-5.4f, 5.4f, 150f, 9f); archAt(-5.4f, 5.4f, 180f, 9f); archAt(-5.4f, 5.4f, 206f, 9f)
-        archAt(17.4f, 34.6f, FINISH_Z + 6f, T + 7f)
+        // cenário cyberpunk (só desenho): cristais flutuantes e muralhas de contêineres dos dois lados
         for (q in listOf(floatArrayOf(30f, 20f, 12f, 9f), floatArrayOf(-28f, 60f, 16f, 11f), floatArrayOf(34f, 125f, 14f, 10f), floatArrayOf(-34f, 175f, 18f, 12f),
                 floatArrayOf(36f, P[2] + 20f, 15f, 10f), floatArrayOf(-34f, lz - 10f, 17f, 11f), floatArrayOf(44f, lz + 35f, 13f, 9f)))
             crystalAt(q[0], q[1], q[2], q[3])
+        var m = 0; var zm = -6f
+        while (zm < 104f) {
+            val ha = 2 + (m * 3 + 1) % 5; val hb = 2 + (m * 5 + 3) % 5
+            deco(0, -15f, -8.5f, zm, zm + 6.1f, 2.6f * ha)
+            deco(0, if (zm < 46f) 19f else 9f, if (zm < 46f) 25.5f else 15.5f, zm + 2f, zm + 8.1f, 2.6f * hb)
+            zm += 6.5f; m++
+        }
         var n = 0; var zc = az
         while (zc < cz - 3f) {
             val ka = 2 + (n * 3 + 1) % 4; val kb = 2 + (n * 5 + 2) % 4
@@ -441,6 +445,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
             deco(0, -8.14f, -5.7f, zc + 1.5f, zc + 7.6f, 2.6f * kb)
             zc += 6.4f; n++
         }
+        val s0 = spots.size
         // checkpoints: o último só vale depois que o jogador chega nele
         spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos  •  siga a curva  •  mureta: PULAR por cima  •  caiu na água: volta ao checkpoint", 0f, T, 2f, 0f))
         spots.add(Spot("MIRANTE NEON", "o último salto sobe  •  depois volte para a esquerda e siga para o corredor", 12f, U, 38f, -1.5708f))
@@ -452,6 +457,12 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         spots.add(Spot("TELHADOS ALTOS", "siga a curva dos telhados, volte pela direita e AGACHAR na beirada da escada para descer pela fachada", 0f, T2, g0 + 1f, 0f))
         spots.add(Spot("DOCA", "pule da ilhota para as plataformas sobre a água, subindo a cada salto", 22f, 0f, lz - 4.4f, 0f))
         spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 23.5f, U, fz + 19.5f, 1.5708f))
+        for (i in s0 until spots.size) {
+            val sp = spots[i]
+            val off = dynBox(sp.x - 1f, sp.x + 1f, sp.z - 1f, sp.z + 1f, sp.y + 0.1f, sp.y, 6, false)
+            val on = dynBox(sp.x - 1f, sp.x + 1f, sp.z - 1f, sp.z + 1f, sp.y + 0.1f, sp.y, 7, false).also { it.visible = false }
+            cps.add(Cp(sp.x, sp.y, sp.z, i - s0, off, on))
+        }
     }
 
 
