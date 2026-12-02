@@ -105,7 +105,7 @@ void street(){
  vec2 p=w.xz,fw=fwidth(p);float d=length(p-uC),px=max(fw.x,fw.y);
  float fine=clamp(1.-px*14.,0.,1.);
  vec3 c=vec3(.098,.09,.083)*(.74+.34*vn(p*.45)+.18*vn(p*2.7));
- c*=1.+fine*.5*(hs(floor(p*34.))-.5);
+ c*=1.+fine*.12*(hs(floor(p*34.))-.5);
  // placas de concreto
  vec2 q=mod(p,4.)-2.;float seam=max(ln(abs(q.x)-2.,.018,fw.x),ln(abs(q.y)-2.,.018,fw.y));c*=1.-.55*seam;
  float crack=ln(vn(p*1.3+vn(p*3.1))-.5,.006,px*1.2)*step(.66,vn(p*.27+7.));c*=1.-.45*crack;
@@ -171,14 +171,13 @@ void main(){
  float spec=pow(max(dot(nn,normalize(l+v)),0.),22.);
  float fine=clamp(1.3-length(fwidth(w))*35.,0.,1.);
  // desgaste: manchas largas, escorridos nas faces em pé, sujeira rente ao chão e arranhões finos
- float stain=vn(w*1.35)*.65+vn(w*4.1)*.35;
- float up=abs(nn.y);
- float drip=smoothstep(.52,.86,vn(vec3(w.x*7.,w.y*.55,w.z*7.)))*(1.-up);
+ float up=abs(nn.y);float dist=length(w-uEye);float stain=.5,drip=0.,tint=0.,wetn=0.;
+ if(dist<30.){stain=vn(w*1.35)*.65+vn(w*4.1)*.35;drip=smoothstep(.52,.86,vn(vec3(w.x*7.,w.y*.55,w.z*7.)))*(1.-up);tint=vn(w*2.3+9.);wetn=vn(w*.9+4.);}
  float grime=(1.-smoothstep(.0,.75,w.y))*(1.-up);
  vec3 base=c*(.78+.4*stain)*(1.-.3*drip)*(1.-.28*grime);
- base=mix(base,base*vec3(1.1,.8,.58),smoothstep(.62,.82,vn(w*2.3+9.))*.55);
- base*=1.+fine*(.2*(h(floor(w*46.))-.5));
- float wet=smoothstep(.5,.75,vn(w*.9+4.))*step(.5,nn.y);
+ base=mix(base,base*vec3(1.1,.8,.58),smoothstep(.62,.82,tint)*.55);
+ base*=1.+fine*(.04*(h(floor(w*46.))-.5));
+ float wet=smoothstep(.5,.75,wetn)*step(.5,nn.y);
  vec3 col=base*light*(1.-.22*wet)+vec3(1.,.82,.6)*spec*(.1+.4*wet)+vec3(.35,.17,.09)*wet*pow(1.-max(dot(nn,v),0.),3.);
  o=vec4(mix(col,bg,fog*.85),1.);}"""
     const val SKY_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;uniform vec3 uOff;out vec3 c;void main(){c=C;gl_Position=uVP*vec4(P+uOff,1.);}"""

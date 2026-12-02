@@ -1,6 +1,9 @@
 package com.skaterparkour.app
 
 import android.opengl.GLSurfaceView
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +14,23 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+
+/** escolhe a configuração com antialiasing (4x, depois 2x); sem suporte, cai para a comum */
+private class MsaaChooser : GLSurfaceView.EGLConfigChooser {
+    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        for (samples in intArrayOf(4, 2, 0)) {
+            val a = ArrayList<Int>()
+            a.addAll(listOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 4))
+            if (samples > 0) a.addAll(listOf(EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, samples))
+            a.add(EGL10.EGL_NONE)
+            val attrs = a.toIntArray(); val n = IntArray(1)
+            if (!egl.eglChooseConfig(display, attrs, null, 0, n) || n[0] <= 0) continue
+            val cfgs = arrayOfNulls<EGLConfig>(n[0])
+            if (egl.eglChooseConfig(display, attrs, cfgs, n[0], n) && cfgs[0] != null) return cfgs[0]!!
+        }
+        throw IllegalStateException("sem configuração EGL")
+    }
+}
 
 class MainActivity : AppCompatActivity() {
     private lateinit var glView: GLSurfaceView
@@ -26,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         glView = GLSurfaceView(this)
         glView.setEGLContextClientVersion(3)
-        glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        glView.setEGLConfigChooser(MsaaChooser())
         glView.preserveEGLContextOnPause = true
         renderer = Renderer(this, input, hud, audio)
         glView.setRenderer(renderer)

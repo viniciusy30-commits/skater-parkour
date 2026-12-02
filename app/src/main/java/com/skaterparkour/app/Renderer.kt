@@ -223,13 +223,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
         pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        frameDt += (dt - frameDt) * 0.05f
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
 
+    private var frameDt = 0.016f
     private fun draw(g: Game) {
         val asp = w / h.toFloat()
-        M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.08f, 140f, PM)
+        M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.08f, 110f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
@@ -297,8 +299,23 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
                 glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
                 for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
+                // corte: atrás da câmera, fora do campo de visão e longe demais (mais perto quando o quadro demora)
+                val far = if (frameDt > 0.024f) 55f else if (frameDt > 0.019f) 68f else 80f
+                val cx = g.cam[0]; val cz = g.cam[2]
+                var fx = g.cam[3] - cx; var fz = g.cam[5] - cz
+                val hl = hypot(fx, fz)
+                val cull = hl > 0.5f && abs(g.cam[4] - g.cam[1]) < hl * 0.6f
+                if (cull) { fx /= hl; fz /= hl }
+                val tanH = tan(g.fov * PI.toFloat() / 360f) * asp * 1.2f
                 for (m in city) {
-                    if (!m.box.visible || m.box.ghost || hypot(m.x - g.cam[0], m.z - g.cam[2]) - m.r > 90f) continue
+                    if (!m.box.visible || m.box.ghost) continue
+                    val dx = m.x - cx; val dz = m.z - cz
+                    val dist = hypot(dx, dz) - m.r
+                    if (dist > (if (m.box.solid) far else far * 0.8f)) continue
+                    if (cull && dist > 3f) {
+                        val fw = dx * fx + dz * fz; val lat = abs(-dx * fz + dz * fx)
+                        if (fw < -m.r - 1f || lat - m.r > max(fw, 0f) * tanH + 4f) continue
+                    }
                     glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n)
                 }
             }

@@ -5387,13 +5387,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         return best
     }
 
-    private fun inside(x: Float, y: Float, z: Float) = Arena.boxes.any { b ->
-        if (!b.visible || b.see || b.x1 - b.x0 <= 0.2f || (!b.solid && (b.style <= 1 || b.style == 5)) || x <= b.x0 - 0.15f || x >= b.x1 + 0.15f) false else {
+    private var camBoxes: Array<Box> = emptyArray(); private var camSrc: Any? = null; private var camN = -1
+    /** só as caixas que a câmera pode bater (sem cenário de desenho nem peças finas): lista refeita quando o mapa muda */
+    private fun inside(x: Float, y: Float, z: Float): Boolean {
+        val src = Arena.boxes
+        if (src !== camSrc || src.size != camN) { camSrc = src; camN = src.size; camBoxes = src.filter { !it.see && it.x1 - it.x0 > 0.2f }.toTypedArray() }
+        for (b in camBoxes) {
+            if (!b.visible || (!b.solid && (b.style <= 1 || b.style == 5)) || x <= b.x0 - 0.15f || x >= b.x1 + 0.15f) continue
             // desfaz o giro da peça (rampa, porta caída)
             var py = y; var pz = z
             if (b.angle != 0f) { val c = cos(b.angle); val s = sin(b.angle); val ry = y - b.pivY; val rz = z - b.pivZ; py = b.pivY + ry * c + rz * s; pz = b.pivZ - ry * s + rz * c }
-            pz > b.z0 - 0.15f && pz < b.z1 + 0.15f && py > b.y0 + b.lift - 0.12f && py < b.h + b.lift + 0.15f
+            if (pz > b.z0 - 0.15f && pz < b.z1 + 0.15f && py > b.y0 + b.lift - 0.12f && py < b.h + b.lift + 0.15f) return true
         }
+        return false
     }
     private var rampUp = 0f
     /** menor inclinação a partir de [pitch] em que a câmera fica por cima das rampas */
