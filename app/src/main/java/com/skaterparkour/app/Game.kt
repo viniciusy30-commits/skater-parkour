@@ -185,12 +185,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val c = course; val f = P.f
         // checkpoints liberados conforme o jogador chega neles
         val pz = c.PLAZA
+        val lz = c.LADDER_Z
+        val dry = f.y > -0.25f && f.y < 0.5f
         val k = when {
-            c.stage >= 5 && f.y > 3f && f.x > 18f && f.z > 243f -> 7
-            c.stage >= 5 && f.y < 0.5f && f.x > 8f && f.z > 210f && f.z < 227f -> 6
-            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 5
-            f.z > pz[2] - 5f && f.y > 1.5f -> 4
-            f.z > c.ALLEY_Z + 1f && f.z < pz[2] && f.y < 0.5f -> 3
+            c.stage >= 5 && f.y > 3f && f.x > 18f && f.z > lz + 20f -> 9
+            c.stage >= 5 && dry && f.x > 8f && f.z > lz - 14f && f.z < lz + 3f -> 8
+            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 7
+            f.z > pz[2] - 5f && f.y > 1.5f -> 6
+            dry && f.z > 173f && f.z < pz[2] - 5f -> 5
+            dry && f.z > 146f && f.z < 172f -> 4
+            dry && f.z > c.ALLEY_Z + 1f && f.z < 146f -> 3
             f.z > 45f && f.y > 3f -> 2
             f.z > 33f && f.y > 3f -> 1
             else -> 0

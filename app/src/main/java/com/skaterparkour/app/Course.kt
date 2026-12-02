@@ -307,11 +307,11 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     var reached = 0; var stage = 0; var gateOpen = false
     val plazaY = Arena.HIGH * 2f
     /** praça de combate: x0, x1, z0, z1 */
-    val PLAZA = floatArrayOf(-14f, 14f, 171f, 207f)
+    val PLAZA = floatArrayOf(-14f, 14f, 231f, 267f)
     /** chão do beco (depois da escada), base da escada de mão, começo do canal e linha de chegada */
     val ALLEY_Z = 112f
-    val LADDER_Z = 224.4f
-    val FINISH_Z = 292.5f
+    val LADDER_Z = 284.4f
+    val FINISH_Z = 352.5f
 
     private fun roof(x0: Float, x1: Float, z0: Float, z1: Float, h: Float) { boxes.add(Box(x0, x1, z0, z1, h, 0f, 0, auto = true)) }
     private fun dynBox(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, y0: Float, style: Int, solid: Boolean): Box =
@@ -323,9 +323,18 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     /** trilho (mureta) de [x0] a [x1] */
     private fun railAt(x0: Float, x1: Float, z: Float, h: Float) = blockAbs((x0 + x1) / 2f, z, x1 - x0, 0.3f, h, 3)
 
-    /** a água do mapa Telhados: tudo é água, menos o chão do beco e a ilhota ao pé da escada */
+    /** cenário só de desenho (sem colisão): 0 = contêiner, 15 = pilar de neon, 16 = arco, 17 = cristal flutuante */
+
+    private fun deco(style: Int, x0: Float, x1: Float, z0: Float, z1: Float, h: Float, y0: Float = -4.9f) {
+        boxes.add(Box(x0, x1, z0, z1, h, y0, style, auto = false, solid = false).also { it.see = true })
+    }
+    private fun pylonAt(x: Float, z: Float, h: Float, w: Float = 1.3f) = deco(15, x - w, x + w, z - w, z + w, h)
+    private fun archAt(x0: Float, x1: Float, z: Float, h: Float) = deco(16, x0, x1, z - 0.25f, z + 0.25f, h)
+    private fun crystalAt(x: Float, z: Float, y: Float, h: Float, w: Float = 2.2f) = deco(17, x - w, x + w, z - w, z + w, y + h, y)
+
+    /** a água do mapa Telhados: tudo é água, menos os trechos de chão do beco e a ilhota ao pé da escada */
     private fun roofWater(): WaterMask {
-        val nx = 200; val nz = 500; val ox0 = -100f; val oz0 = -100f
+        val nx = 200; val nz = 560; val ox0 = -100f; val oz0 = -100f
         val bits = BooleanArray(nx * nz) { true }
         fun land(x0: Float, x1: Float, z0: Float, z1: Float) {
             for (j in 0 until nz) {
@@ -334,40 +343,42 @@ class Course(val city: Boolean = false, val map: Int = 0) {
                 for (i in 0 until nx) { val cx = ox0 + i + 0.5f; if (cx >= x0 && cx <= x1) bits[j * nx + i] = false }
             }
         }
-        land(-5f, 5f, ALLEY_Z, 160f)
-        land(9f, 29f, 212f, 226f)
+        val cz = PLAZA[2] - 13f
+        land(-5f, 5f, ALLEY_Z, 154f)
+        land(-5f, 5f, 172f, 186f)
+        land(-5f, 5f, 203.3f, cz + 4f)
+        land(9f, 29f, LADDER_Z - 12.4f, LADDER_Z + 1.6f)
         return WaterMask(ox0, oz0, 1f, nx, nz, bits)
     }
 
     private fun buildRoofs() {
         val T = Arena.HIGH; val T2 = T * 2f; val T3 = T * 3f; val U = 4 * L   // U = 3,44 m: sobe 1,3 m sobre o telhado de 2,14
-        // água neon embaixo de tudo: quem cai volta ao último checkpoint
-        pools.add(Pool("rio neon", -100f, 100f, -100f, 400f, floatArrayOf(-100f, 5f, 400f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
+        pools.add(Pool("rio neon", -100f, 100f, -100f, 460f, floatArrayOf(-100f, 5f, 460f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
         // 1) terraço em zigue-zague: vãos de 2,5 m, duas muretas, curva para a direita, volta para a esquerda e um salto que sobe 1,3 m
         roof(-4f, 4f, -2f, 12f, T)
         roof(-4f, 4f, 14.5f, 22f, T); railAt(-4f, 4f, 18f, T + L)
+
         roof(6.5f, 15f, 14.5f, 22f, T)
         roof(8f, 16f, 24.5f, 32f, T); railAt(8f, 16f, 28f, T + L)
         roof(8f, 16f, 34.5f, 42f, U)
         roof(-3f, 5.5f, 35f, 43f, U)
-        // 2) corredor de neon: só o começo e o fim têm chão. No meio são quatro paredes sobre a água, alternando os lados (6 m entre elas)
+        // 2) corredor de neon: só o começo e o fim têm chão; no meio são quatro paredes sobre a água, alternando os lados
         roof(-4f, 4f, 45.5f, 63f, U)
         for (i in 0 until 4) { val x = if (i % 2 == 0) 1.65f else -1.65f; boxes.add(Box(x - 0.25f, x + 0.25f, 60f + i * 6f, 68f + i * 6f, U + 3.6f, 0f, 3, auto = false)) }
         roof(-4f, 4f, 81f, 100f, U); roofRail(91f, U + L); roofRail(96f, U + L)
-        // descida: três degraus de L até o chão do beco
         for (i in 0 until 3) blockAbs(0f, 100f + i * 4f, 6f, 4f, (3 - i) * L)
-        // 3) beco: duas janelas (a segunda com vidro), quatro barras e a subida; muros de neon fecham os lados
-        val az = ALLEY_Z
-        for (sx in floatArrayOf(-5f, 4.6f)) boxes.add(Box(sx, sx + 0.4f, az, 160f, 6f, 0f, 3, auto = false).also { it.see = true })
-        for ((wz, glass) in listOf(az + 8f to false, az + 19f to true)) {
-            window(0f, wz, 0, 0.8f, 1.95f, glass)
-            for (sx in intArrayOf(-1, 1)) boxes.add(Box(if (sx < 0) -4.6f else 2f, if (sx < 0) -2f else 4.6f, wz - 0.06f, wz + 0.06f, 3.1f, 0f, 3, auto = false).also { it.see = true })
-        }
-        for (i in 0 until 4) bar(0f, az + 31f + i * 3.8f, 3.6f)
-        val cz = az + 31f + 3 * 3.8f + 3.6f
-        roof(-3f, 3f, cz, cz + 6f, T); roof(-3f, 3f, cz + 6f, PLAZA[2], T2)
+        // 3) o beco, agora comprido: janela alta (pés na frente), janela de vidro (balanço e chute), barras sobre a água e tocos de uma perna só sobre a água
+        val az = ALLEY_Z; val P = PLAZA
+        val cz = P[2] - 13f
+        for (sx in floatArrayOf(-5f, 4.6f)) boxes.add(Box(sx, sx + 0.4f, az, cz, 6f, 0f, 3, auto = false).also { it.see = true })
+        window(0f, az + 8f, 1, 1.35f, 2.175f, false)
+        window(0f, az + 20f, 2, 1.35f, 2.4f, true)
+        for (wz in floatArrayOf(az + 8f, az + 20f)) for (sx in intArrayOf(-1, 1))
+            boxes.add(Box(if (sx < 0) -4.6f else 2f, if (sx < 0) -2f else 4.6f, wz - 0.06f, wz + 0.06f, 3.1f, 0f, 3, auto = false).also { it.see = true })
+        for (i in 0 until 4) bar(0f, 157f + i * 3.8f, 3.6f)
+        stiltLine(0f, 190f, 5)
+        roof(-3f, 3f, cz, cz + 6f, T); roof(-3f, 3f, cz + 6f, P[2], T2)
         // 4) praça de combate, fechada por muros de energia; a porta de entrada só fecha quando a luta começa
-        val P = PLAZA
         roof(P[0], P[1], P[2], P[3], T2)
         fieldWall(P[0] - 0.4f, P[0], P[2], P[3] + 0.4f); fieldWall(P[1], P[1] + 0.4f, P[2], P[3] + 0.4f)
         fieldWall(P[0], -3f, P[2], P[2] + 0.4f); fieldWall(3f, P[1], P[2], P[2] + 0.4f)
@@ -375,12 +386,11 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         door = dynBox(-3f, 3f, P[2], P[2] + 0.4f, T2 + 5f, 0f, 2, false).also { it.visible = false }
         gate = dynBox(-3f, 3f, P[3], P[3] + 0.4f, T2 + 5f, 0f, 2, true)
         val pc = P[2] + 18f
-        // coberturas para a luta: quatro pilares baixos e um bloco alto no meio (dá para subir e lutar de cima)
         for ((px, pzz) in listOf(-8f to -8f, 8f to -8f, -8f to 8f, 8f to 8f)) blockAbs(px, pc + pzz, 3f, 3f, L)
         blockAbs(0f, pc - 6f, 5f, 4f, T)
-        // 5) puzzle: dois botões em terraços altos nos cantos do fundo.
-        //    Esquerdo: sobe num bloco de 6,4 m e salta o vão de 2,5 m subindo 1,3 m. Direito: sobe num bloco e salta o vão de 2,5 m para o terraço
+        // 5) puzzle: dois botões em terraços altos nos cantos do fundo
         val pz0 = P[3] - 10f
+
         roof(-8f, -5.5f, pz0 + 1f, pz0 + 9f, T3)
         roof(-14f, -10.5f, pz0, P[3], 9 * L)
         roof(3.5f, 6.5f, pz0 + 1f, pz0 + 9f, T3); roof(9f, 14f, pz0, P[3], T3)
@@ -390,7 +400,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
             val on = dynBox(px - 0.7f, px + 0.7f, pzz - 0.7f, pzz + 0.7f, ph + 0.1f, ph, 7, false).also { it.visible = false }
             pads.add(Pad(px, pzz, ph, off, on))
         }
-        // 6) depois do portão: telhados altos em curva (esquerda, volta para a direita), muretas e a escada de mão pela fachada (4,26 m)
+        // 6) depois do portão: telhados altos em curva, muretas e a escada de mão pela fachada (4,26 m)
         val g0 = P[3] + 0.4f; val lz = LADDER_Z
         roof(-4f, 4f, g0, g0 + 8f, T2)
         roof(-4f, 4f, g0 + 11f, g0 + 18.6f, T2); roofRail(g0 + 15f, T2 + L)
@@ -400,26 +410,50 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         roof(7.5f, 16f, lz + 7f, lz + 16f, T2)
         ladder(13f, lz, 4.26f)
         // 7) trecho final sobre a água: sai da ilhota, sobe de degrau em degrau, faz uma curva em U e chega no cais
-        roof(20f, 26f, 228.5f, 234f, L)
-        roof(20f, 27f, 236.5f, 242f, T)
-        roof(20f, 27f, 244.5f, 252f, U)
-        roof(29.5f, 37f, 244.5f, 252f, U)
-        roof(29.5f, 37f, 254.5f, 262f, U); railAt(29.5f, 37f, 258f, U + L)
-        roof(20f, 27f, 257f, 264f, T)
-        roof(20f, 28f, 266.5f, 274f, T)
-        roof(18f, 34f, 276.5f, 298f, T)
+        val fz = lz + 4.1f
+        roof(20f, 26f, fz, fz + 5.5f, L)
+        roof(20f, 27f, fz + 8f, fz + 13.5f, T)
+        roof(20f, 27f, fz + 16f, fz + 23.5f, U)
+        roof(29.5f, 37f, fz + 16f, fz + 23.5f, U)
+        roof(29.5f, 37f, fz + 26f, fz + 33.5f, U); railAt(29.5f, 37f, fz + 29.5f, U + L)
+        roof(20f, 27f, fz + 28.5f, fz + 35.5f, T)
+        roof(20f, 28f, fz + 38f, fz + 45.5f, T)
+        roof(18f, 34f, fz + 48f, fz + 69.5f, T)
         dynBox(18f, 34f, FINISH_Z, FINISH_Z + 0.3f, T + 0.05f, T, 7, false)
         for (sx in floatArrayOf(18f, 33.8f)) boxes.add(Box(sx, sx + 0.2f, FINISH_Z, FINISH_Z + 0.3f, T + 3.2f, T, 1, auto = false).also { it.see = true })
+        // cenário cyberpunk (só desenho): pilares de neon, arcos, cristais flutuantes e um desfiladeiro de contêineres no beco
+        for (q in listOf(floatArrayOf(-12f, 8f, 18f), floatArrayOf(22f, 18f, 27f), floatArrayOf(-10f, 30f, 14f), floatArrayOf(25f, 40f, 21f), floatArrayOf(-13f, 44f, 30f),
+
+                floatArrayOf(-8.5f, 56f, 16f), floatArrayOf(8.5f, 70f, 24f), floatArrayOf(-8.5f, 84f, 19f), floatArrayOf(8.5f, 98f, 28f),
+                floatArrayOf(-17f, P[2] + 6f, 26f), floatArrayOf(17f, P[2] + 6f, 20f), floatArrayOf(-17f, P[3] - 4f, 32f), floatArrayOf(17f, P[3] - 4f, 24f),
+                floatArrayOf(-18f, g0 + 14f, 22f), floatArrayOf(12f, g0 + 12f, 29f), floatArrayOf(40f, lz + 10f, 25f), floatArrayOf(40f, lz + 60f, 31f), floatArrayOf(15f, lz + 40f, 21f)))
+            pylonAt(q[0], q[1], q[2])
+        archAt(-4.5f, 4.5f, 20f, T + 6.5f); archAt(-4.5f, 4.5f, 52f, U + 7f); archAt(-4.5f, 4.5f, 90f, U + 7f)
+        archAt(-5.4f, 5.4f, 150f, 9f); archAt(-5.4f, 5.4f, 180f, 9f); archAt(-5.4f, 5.4f, 206f, 9f)
+        archAt(17.4f, 34.6f, FINISH_Z + 6f, T + 7f)
+        for (q in listOf(floatArrayOf(30f, 20f, 12f, 9f), floatArrayOf(-28f, 60f, 16f, 11f), floatArrayOf(34f, 125f, 14f, 10f), floatArrayOf(-34f, 175f, 18f, 12f),
+                floatArrayOf(36f, P[2] + 20f, 15f, 10f), floatArrayOf(-34f, lz - 10f, 17f, 11f), floatArrayOf(44f, lz + 35f, 13f, 9f)))
+            crystalAt(q[0], q[1], q[2], q[3])
+        var n = 0; var zc = az
+        while (zc < cz - 3f) {
+            val ka = 2 + (n * 3 + 1) % 4; val kb = 2 + (n * 5 + 2) % 4
+            deco(0, 5.7f, 8.14f, zc, zc + 6.1f, 2.6f * ka)
+            deco(0, -8.14f, -5.7f, zc + 1.5f, zc + 7.6f, 2.6f * kb)
+            zc += 6.4f; n++
+        }
         // checkpoints: o último só vale depois que o jogador chega nele
         spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos  •  siga a curva  •  mureta: PULAR por cima  •  caiu na água: volta ao checkpoint", 0f, T, 2f, 0f))
         spots.add(Spot("MIRANTE NEON", "o último salto sobe  •  depois volte para a esquerda e siga para o corredor", 12f, U, 38f, -1.5708f))
         spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado  •  só há chão no começo e no fim", 0f, U, 48f, 0f))
-        spots.add(Spot("BECO DAS JANELAS", "janela com vidro: PULAR para quebrar  •  barras: PULAR agarra, cima balança  •  solte na direção do paredão para agarrar a beirada", 0f, 0f, ALLEY_Z + 3f, 0f))
+        spots.add(Spot("BECO DAS JANELAS", "janela alta: corra e PULAR, pés na frente  •  janela de vidro: PULAR balança na barra e arromba com os pés", 0f, 0f, az + 3f, 0f))
+        spots.add(Spot("BARRAS SOBRE A ÁGUA", "PULAR agarra a barra  •  analógico: cima balança, lados anda  •  cima + PULAR salta para a próxima  •  quem cai volta aqui", 0f, 0f, 146f, 0f))
+        spots.add(Spot("TOCOS", "suba no bloco e PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir (uma perna só)", 0f, 0f, 180f, 0f))
         spots.add(Spot("PRAÇA", "ao entrar a porta fecha: três ondas  •  depois acione os 2 botões nos terraços do fundo", 0f, T2, P[2] - 3f, 0f))
         spots.add(Spot("TELHADOS ALTOS", "siga a curva dos telhados, volte pela direita e AGACHAR na beirada da escada para descer pela fachada", 0f, T2, g0 + 1f, 0f))
-        spots.add(Spot("DOCA", "pule da ilhota para as plataformas sobre a água, subindo a cada salto", 22f, 0f, 220f, 0f))
-        spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 23.5f, U, 248f, 1.5708f))
+        spots.add(Spot("DOCA", "pule da ilhota para as plataformas sobre a água, subindo a cada salto", 22f, 0f, lz - 4.4f, 0f))
+        spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 23.5f, U, fz + 19.5f, 1.5708f))
     }
+
 
     /** volta o mapa ao estado inicial (ou ao que o último checkpoint pede) */
     fun resetRoofs() {
@@ -428,7 +462,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         door?.let { it.visible = false; it.solid = false }
         gateOpen = false; stage = 0
         windows.forEach { it.reset() }
-        if (reached >= 4) {
+        if (reached >= 7) {
             for (p in pads) { p.active = true; p.off.visible = false; p.on.visible = true }
             openGate(true); stage = 5
         }

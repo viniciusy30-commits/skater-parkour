@@ -36,6 +36,9 @@ object TechCity {
             b.style == 11 -> sign(o, b, seed)
             b.style == 13 -> car(o, b, seed)
             b.style == 14 -> lamp(o, b)
+            b.style == 15 -> pylon(o, b, seed)
+            b.style == 16 -> arch(o, b, seed)
+            b.style == 17 -> crystal(o, b, seed)
             b.angle != 0f -> { ramp(o, b); rotate(o, b) }
             b.style == 7 -> slick(o, b)
             b.style == 6 -> hazard(o, b, seed)
@@ -170,6 +173,55 @@ object TechCity {
         solid(o, cx - 0.06f, cx + 0.06f, 1.2f, 1.28f, cz - 0.09f, cz + 0.09f, CYAN, true)
     }
 
+
+    // ---------- cenário cyberpunk: pilares, arcos e cristais (só desenho, sem colisão) ----------
+    private fun pick(seed: Int, k: Int) = NEONS[(TechWall.hash(seed, k, 21) * 5).toInt().coerceAtMost(4)]
+    private val STEEL = arrayOf(floatArrayOf(0.16f, 0.15f, 0.2f), floatArrayOf(0.12f, 0.15f, 0.19f), floatArrayOf(0.19f, 0.14f, 0.17f), floatArrayOf(0.13f, 0.13f, 0.15f))
+
+    /** pilar em degraus que afina para cima: anéis e janelas de neon, antena com luz vermelha */
+    private fun pylon(o: TechWall.Out, b: Box, seed: Int) {
+        val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f; val w0 = (b.x1 - b.x0) / 2f
+        val y0 = b.y0; val h = b.h - b.y0
+        val c = pick(seed, 1); val c2 = pick(seed, 2)
+        val n = 6
+        for (k in 0 until n) {
+            val half = w0 * (1f - 0.13f * k)
+            val ya = y0 + h * 0.88f * k / n; val yb = y0 + h * 0.88f * (k + 1) / n
+            solid(o, cx - half, cx + half, ya, yb, cz - half, cz + half, STEEL[(k + (seed and 3)) and 3])
+            solid(o, cx - half - 0.03f, cx + half + 0.03f, yb - 0.16f, yb - 0.07f, cz - half - 0.03f, cz + half + 0.03f, if (k % 2 == 0) c else c2, true)
+            if (k % 2 == 1) {
+                solid(o, cx - half * 0.3f, cx + half * 0.3f, ya + 0.5f, yb - 0.5f, cz - half - 0.025f, cz - half + 0.01f, c2, true)
+                solid(o, cx - half * 0.3f, cx + half * 0.3f, ya + 0.5f, yb - 0.5f, cz + half - 0.01f, cz + half + 0.025f, c2, true)
+            }
+        }
+        val top = y0 + h * 0.88f
+        solid(o, cx - 0.06f, cx + 0.06f, top, b.h, cz - 0.06f, cz + 0.06f, METAL)
+        solid(o, cx - 0.12f, cx + 0.12f, b.h - 0.3f, b.h, cz - 0.12f, cz + 0.12f, RED, true)
+    }
+
+
+    /** arco-portal: dois montantes e uma viga com faixa de luz */
+    private fun arch(o: TechWall.Out, b: Box, seed: Int) {
+        val c = pick(seed, 3); val t = 0.4f
+        val y0 = b.y0; val y1 = b.h; val m = (b.z0 + b.z1) / 2f
+        solid(o, b.x0, b.x0 + t, y0, y1, b.z0, b.z1, METAL); solid(o, b.x1 - t, b.x1, y0, y1, b.z0, b.z1, METAL)
+        solid(o, b.x0, b.x1, y1 - 0.6f, y1, b.z0, b.z1, METAL)
+        solid(o, b.x0 + t, b.x1 - t, y1 - 0.78f, y1 - 0.62f, m - 0.05f, m + 0.05f, c, true)
+        solid(o, b.x0 + t, b.x0 + t + 0.07f, y0, y1 - 0.62f, m - 0.05f, m + 0.05f, c, true)
+        solid(o, b.x1 - t - 0.07f, b.x1 - t, y0, y1 - 0.62f, m - 0.05f, m + 0.05f, c, true)
+    }
+
+    /** cristal flutuante: camadas que crescem e encolhem, as do meio acesas */
+    private fun crystal(o: TechWall.Out, b: Box, seed: Int) {
+        val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f; val w0 = (b.x1 - b.x0) / 2f
+        val y0 = b.y0; val h = b.h - b.y0; val c = pick(seed, 4)
+        val n = 7
+        for (k in 0 until n) {
+            val half = w0 * (1f - Math.abs(k - 3) / 4f)
+            solid(o, cx - half, cx + half, y0 + h * k / n, y0 + h * (k + 1) / n - 0.02f, cz - half, cz + half, if (k == 2 || k == 4) c else STEEL[k and 3], k == 2 || k == 4)
+        }
+    }
+
     // ---------- peças básicas ----------
     private fun face(x0: Float, z0: Float, x1: Float, z1: Float, nx: Float, nz: Float, big: Float = 1f) =
         TechWall.Face(x0, z0, x1, z1, nx, nz, big = big)
@@ -212,7 +264,7 @@ object TechCity {
     private fun block(o: TechWall.Out, b: Box, seed: Int) {
         val y0 = b.y0; val y1 = b.h; val h = y1 - y0
         val rim = min(0.09f, h * 0.14f); val skirt = min(0.13f, h * 0.14f)
-        val other = if (TechWall.hash(seed, 9, 4) < 0.5f) CYAN else RED
+        val other = NEONS[(TechWall.hash(seed, 9, 4) * 5).toInt().coerceAtMost(4)]
         for ((i, f) in sides(b.x0, b.x1, b.z0, b.z1, 1.2f).withIndex()) {
             val len = f.len
             TechWall.quad(o, f, arrayOf(TechWall.p(0f, y0, BACK), TechWall.p(len, y0, BACK), TechWall.p(len, y1 - 0.005f, BACK), TechWall.p(0f, y1 - 0.005f, BACK)), 0f, 0f, 1f, DARK)
