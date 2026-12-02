@@ -1218,7 +1218,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private class Fx(val clip: String, val at: Float, val maxFrom: Int, val land: Int, val out: Int, val rate: Float, val runFrame: Float)
     private val FX_LOW = listOf(Fx("T_Fence_91cm_JumpOver_FromRunToRun", 2.56f, 14, 34, 40, 1.22f, 7f), Fx("T_Fence_91cm_SitSpin_fromRunToRun", 2.75f, 14, 38, 44, 1.2f, 6f), Fx("T_Fence_91cm_CatJump", 4.85f, 14, 44, 46, 1.12f, 5f))
     private val FX_STAND = Fx("T_Fence_91cm_JumpOver", 1.45f, 12, 40, 52, 1.15f, 2f)
-    private val FX_DROP = Fx("T_Fence_91cm_JumpOver_to_Wall_Climb_HangingIdle", 2.65f, 14, 999, 999, 1f, 7f)
+    private val FX_DROP = Fx("T_Fence_91cm_JumpOver_to_Wall_Climb_HangingIdle", 2.65f, 14, 999, 999, 1.55f, 7f)
     private var fxN: Fence? = null
     private val FX_MID = Fx("T_Fence_130cm_JumpOver_FromRunToRun", 2.65f, 12, 34, 40, 1.2f, 6f)
     private val FX_TALL = Fx("T_Fence_345cm_ClimbOver_SitSpin", 2.75f, 12, 62, 74, 1.12f, 2f)
@@ -2851,7 +2851,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
     private var stepClampW = 0f; private var stepTwo = false; private var st2 = 0; private var st2T = 0f; private val B_DUR = 0.55f   // duas pisadas: 0 = primeira, 1 = segunda, 2 = agarra
     private var stepX = false   // a parede que se pisa está virada para X (e não para Z)
-    private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
+    private var stepExtra = 0f; private var stepE = 0f; private var stepEdge = 3.32f; private var stepFoot = false; private var ledgeWant = 0f
     private fun tryHang(): Boolean {
         val f = P.f
         if (P.st != St.LOCO || !f.has(LEDGE_IDLE) || (P.spd < STEP_SPD && stickMag() < 0.5f)) return false
@@ -2871,8 +2871,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         var from = 0
         while (from < 17 && tr.data[from * 4 + 2] < info.edge - l.dist) from++
         stepFoot = false; stepEdge = info.edge; arcT = -1f; hipT = 0f; f.pinW = 0f
-        stepTwo = l.box.h - f.y > ONE_MAX; st2 = 0; f.foot2W = 0f; stepClampW = 0f
+        stepTwo = false; st2 = 0; f.foot2W = 0f; stepClampW = 0f
         stepE = l.box.h + 0.05f - STEP_HANDS - f.y
+        stepExtra = M.clamp(stepE - 0.5f, 0f, 1.0f)   // parede muito alta: uma pisada só, mas o salto sobe mais antes de pisar
         mountX = if (stepX) l.ex - sw * (info.edge + STEP_BACK) else hx; mountZ = if (stepX) hx else l.ez - fw * (info.edge + STEP_BACK); mountYaw = yaw; mountBaseY = f.y
         mountOff[0] = f.x - (mountX + sw * tr.data[from * 4 + 2]); mountOff[1] = f.z - (mountZ + fw * tr.data[from * 4 + 2]); mountOff[2] = 0f; mountOff[3] = M.angDiff(f.yaw, yaw)
         mountBlend = M.clamp(0.18f + abs(mountOff[1]) * 0.2f, 0.18f, 0.35f)
@@ -2904,7 +2905,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (st2 >= 1) s2 = M.clamp((t - st2T) / B_DUR, 0f, 1f)
             if (st2 == 1 && s2 >= 1f) st2 = 2
         }
-        val lift = if (!stepTwo) stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f)))
+        val lift = if (!stepTwo) (stepE - stepExtra) * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.88f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_CATCH - STEP_PLANT), 0f, 1f))) + stepExtra * M.smooth(M.clamp((fr - 6f) / (STEP_PLANT - 6f), 0f, 1f))
         else stepE * (0.12f * M.smooth(M.clamp((fr - 17f) / 7f, 0f, 1f)) + 0.36f * M.smooth(M.clamp((fr - STEP_PLANT) / (STEP_PUSH - STEP_PLANT), 0f, 1f)) +
             0.40f * M.smooth(M.clamp((s2 - 0.3f) / 0.7f, 0f, 1f)) + 0.12f * M.smooth(M.clamp((fr - STEP_PUSH) / (STEP_CATCH - STEP_PUSH), 0f, 1f)) * (if (st2 == 2) 1f else 0f))
         f.y = mountBaseY + trk[1] + lift
@@ -2915,7 +2916,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             f.bone(f.footSide + "ToeBase", boneTmp)
             f.footX = if (stepX) l.ex - l.nx * 0.13f else boneTmp[0]; f.footZ = if (stepX) boneTmp[2] else l.ez - l.nz * 0.13f
             tr.at(STEP_PLANT / 30f, trk)
-            f.footY = mountBaseY + trk[1] + stepE * 0.12f + 0.42f
+            f.footY = mountBaseY + trk[1] + (stepE - stepExtra) * 0.12f + stepExtra + 0.42f
         }
         if (stepFoot) f.footW = M.smooth(M.clamp((fr - (STEP_PLANT - 2f)) / 2f, 0f, 1f)) * (1f - M.smooth(M.clamp((fr - (STEP_CATCH - 2.5f)) / 2.5f, 0f, 1f)))
         f.gripW = M.smooth(M.clamp((fr - (STEP_CATCH - 5f)) / 4.5f, 0f, 1f)); f.gripRest = 99f

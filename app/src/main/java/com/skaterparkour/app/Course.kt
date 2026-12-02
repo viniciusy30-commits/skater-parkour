@@ -411,8 +411,8 @@ class Course(val city: Boolean = false) {
         spot("QUEDA", "suba a escada e corra até a mureta  •  PULAR: salta, cai e fica pendurado", 154f, 4f)
         fun bx(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, st: Int = 3): Box { val b = Box(x0 + ox, x1 + ox, z0 + oz, z1 + oz, h, 0f, st, auto = true); boxes.add(b); b.see = true; return b }
         val top = 3f * L
-        bx(151.5f, 156.5f, 7f, 9f, L); bx(151.5f, 156.5f, 9f, 11f, 2f * L); bx(151.5f, 156.5f, 11f, 24.8f, top)
-        val par = Box(151.5f + ox, 156.5f + ox, 24.8f + oz, 25.0f + oz, top + 0.91f, 0f, 3, auto = false); boxes.add(par); par.see = true
+        bx(151.5f, 156.5f, 7f, 9f, L); bx(151.5f, 156.5f, 9f, 11f, 2f * L); bx(151.5f, 156.5f, 11f, 25.0f, top)
+        val par = Box(151.5f + ox, 156.5f + ox, 24.8f + oz, 25.0f + oz, top + 0.91f, top, 3, auto = false); boxes.add(par); par.see = true
         for (sx in floatArrayOf(151.5f, 156.5f)) bx(sx - 0.07f, sx + 0.07f, 24.75f, 25.05f, top + 1.01f, 1).let { it.solid = true }
         fences.add(Fence(154f + ox, 24.9f + oz, 2.5f, 0.91f, drop = true, y0 = top, box = par))
     }
