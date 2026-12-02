@@ -221,6 +221,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 return
             }
         } else fallT = 0f
+        // quarto: ao quebrar o vidro e entrar, a porta dos fundos tranca e vêm os inimigos
+        val rg = c.windows.firstOrNull { it.kind == 2 }
+        if (c.roomStage == 0 && rg != null && rg.glass?.visible == false && f.z > rg.z + 0.6f && f.z < 209f && f.y > 4 * Arena.LOW - 0.5f) {
+            c.roomStage = 1; c.roomDoor?.let { it.visible = true; it.solid = true }; combat = true
+            spawnRoofWave(2, 1, true); say("LIMPE O QUARTO", Color.rgb(255, 61, 240))
+        } else if (c.roomStage == 1 && pair == null && P.st != St.DOWN && enemies.none { it.active && it.alive }) {
+            c.roomStage = 2; combat = false; c.roomDoor?.let { it.visible = false; it.solid = false }; P.f.hp = min(100f, P.f.hp + 25f)
+            say("PORTA ABERTA", Color.rgb(45, 226, 255))
+        }
         // praça: ao entrar a porta fecha e vêm três ondas
         val inPlaza = f.x > pz[0] && f.x < pz[1] && f.z > pz[2] + 3f && f.z < pz[3] && f.y > c.plazaY - 0.5f
         if (c.stage == 0 && inPlaza) {
@@ -255,9 +264,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** onda de [n] sentinelas e [b] brutamontes dentro da praça do mapa Telhados */
-    private fun spawnRoofWave(n: Int, b: Int) {
+    private fun spawnRoofWave(n: Int, b: Int, room: Boolean = false) {
         val c = course; val pz = c.PLAZA
-        val cx = (pz[0] + pz[1]) / 2f; val cz = (pz[2] + pz[3]) / 2f + 5f
+        val cx = if (room) 9.5f else (pz[0] + pz[1]) / 2f; val cz = if (room) 204f else (pz[2] + pz[3]) / 2f + 5f
+        val rad = if (room) 3f else 6.5f; val ey = if (room) 4 * Arena.LOW else c.plazaY
         combo = 0; chain = 0; pair = null; pairE = null; party = false
         val total = min(MAX_E, n + b)
         enemies.forEachIndexed { i, e ->
@@ -270,7 +280,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             e.f.hp = e.hpMax; e.alive = true; e.st = St.LOCO; e.move = null; e.ect = null; e.unblock = false; e.getupAt = -1f
             val a = i / total.toFloat() * 6.283f + 0.6f
             e.f.vx = 0f; e.f.vz = 0f; e.teleK = 0f
-            e.f.x = cx + sin(a) * 6.5f; e.f.z = cz + cos(a) * 6.5f; e.f.y = c.plazaY; e.f.yaw = a + PI.toFloat()
+            e.f.x = cx + sin(a) * rad; e.f.z = cz + cos(a) * rad; e.f.y = ey; e.f.yaw = a + PI.toFloat()
             e.orbit = if (rnd.nextBoolean()) 1f else -1f; e.orbitR = 2.7f + rnd.nextFloat() * 1.5f
             e.f.play("KB_Idle_3", 0.2f, loop = true); e.locoClip = "KB_Idle_3"
         }
@@ -2686,10 +2696,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
      */
     private fun flyOff(perch: Boolean = false) {
         val f = P.f; f.anchorFoot = 0f; f.perchW = 0f; f.gripSpread = 0f; f.legSwing = 0f
+        var kick = false
+        bar?.let { b0 -> if (!perch) course.windows.firstOrNull { it.kind == 2 && it.glass?.visible == true && (it.z - b0.z) * barDir in 1f..6f && abs(it.x - barX) < it.half + 0.5f }?.let { shatter(it); kick = true } }
         if (!f.has(BF_JUMP) || !f.has(BF_FLIP) || !ledgeTracks.containsKey(BF_JUMP)) { leaveBar(4.4f, 1.8f, "Sprint"); return }
         val k = M.clamp((barAmp - 0.1f) / 0.9f, 0f, 1f).pow(1.25f)
         f.bone("Hips", boneTmp); bfY = boneTmp[1]; bfZ = boneTmp[2]
         bfVz = if (perch) 3.6f else 1.3f + 5.5f * k; bfVy = if (perch) 2.8f else 0.5f + 4.4f * k
+        if (kick) { bfVz = max(bfVz, 5.4f); bfVy = max(bfVy, 1.2f) }
         bfTop = bfY; bfWant = barNext; bfFlip = false; barNext = false; barLet = false; barM = Bm.FLY; barT0 = t
         // o corpo continua girando como vinha no balanço e vai se aprumando
         bfA0 = f.bodyApplied; bfW0 = M.clamp(bfW0, -7f, 7f); f.tiltHeld = true

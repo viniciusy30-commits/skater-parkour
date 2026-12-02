@@ -306,6 +306,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     val pads = ArrayList<Pad>()
     val cps = ArrayList<Cp>()
     val lands = ArrayList<FloatArray>()
+    var roomDoor: Box? = null; var roomStage = 0
     var gate: Box? = null; var door: Box? = null
     /** checkpoint mais longe que o jogador já alcançou e fase da praça: 0 antes, 1–3 ondas, 4 puzzle, 5 portão aberto */
     var reached = 0; var stage = 0; var gateOpen = false
@@ -373,18 +374,11 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         roof(-4f, 4f, 45.5f, 63f, U)
         for (i in 0 until 4) { val x = if (i % 2 == 0) 1.65f else -1.65f; boxes.add(Box(x - 0.25f, x + 0.25f, 60f + i * 6f, 68f + i * 6f, U + 3.6f, 0f, 3, auto = false)) }
         roof(-4f, 4f, 81f, 100f, U); roofRail(91f, U + L); roofRail(96f, U + L)
-        // rampa de 45° descendo para o beco: pegar embalo para as janelas
+        // rampa de 45° descendo: pegar embalo
         ramp(0f, 100f, U, 3f)
         land(-5f, 5f, 100f, 146f)
-        // 3) o beco: janela alta (pés na frente) e janela de vidro (balanço e chute)
         val az = ALLEY_Z; val P = PLAZA
         val cz = P[2] - 13f
-        val endZ = 144f
-        for (sx in floatArrayOf(-5f, 4.6f)) boxes.add(Box(sx, sx + 0.4f, az, endZ, 6f, 0f, 3, auto = false).also { it.see = true })
-        window(0f, az + 8f, 1, 1.35f, 2.175f, false)
-        window(0f, az + 20f, 2, 1.35f, 2.4f, true)
-        for (wz in floatArrayOf(az + 8f, az + 20f)) for (sx in intArrayOf(-1, 1))
-            boxes.add(Box(if (sx < 0) -4.6f else 2f, if (sx < 0) -2f else 4.6f, wz - 0.06f, wz + 0.06f, 3.1f, 0f, 3, auto = false).also { it.see = true })
         // 3b) PAREDE PENDURADA: parede de 3 m sobre a água; o topo está tampado por uma viga de segurança até x = 9,
         // então só dá para subir no fim da parede: pendurar na beirada e ir andando pendurado para a direita
         val hz = 146f
@@ -404,11 +398,28 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         upperBar(17.8f, 171.8f, 2.0f, BY2)
         upperBar(18.4f, 175.6f, 2.6f, BY2)
         upperBar(16.4f, 179.4f, 3.4f, BY2)
+        // viga de segurança na frente da barra alta: sem passagem por cima, só descendo
+        boxes.add(Box(13f, 21f, 181.5f, 185.5f, 7.4f, 4.5f, 6, auto = false).also { it.see = true })
         bar(12.4f, 179.4f, 2.2f, BY)
-        bar(12.8f, 183.2f, 2.8f); bar(10.6f, 187f, 2.2f)
-        land(3f, 13f, 192f, 205.5f)
-        // 3d) tocos sobre a água e subida para a praça
-        stiltLine(7.4f, 209.5f, 3)
+        bar(12.8f, 183.2f, 2.8f)
+        // subindo de novo pelo canto esquerdo, depois barras altas em curva até o quarto
+        upperBar(9.2f, 183.2f, 2.2f, BY2)
+        upperBar(9.4f, 187f, 2.4f, BY2)
+        upperBar(9.6f, 190.8f, 2.2f, BY2)   // a barra do meio
+        upperBar(9.6f, 194.8f, 2.2f, BY2)   // a da frente: PULAR de novo quebra o vidro com os pés
+        // 3d) o quarto fechado: janela de vidro na frente, porta nos fundos que tranca durante a luta
+        val rz0 = 197f; val rz1 = 209f; val wt = U + 3.3f
+        roof(5f, 14f, rz0 + 0.05f, rz1, U)
+        window(9.6f, rz0, 2, U, U + 2.6f, true)
+        boxes.add(Box(5f, 7.6f, rz0 - 0.06f, rz0 + 0.06f, wt, 0f, 3, auto = false).also { it.see = true })
+        boxes.add(Box(11.6f, 14f, rz0 - 0.06f, rz0 + 0.06f, wt, 0f, 3, auto = false).also { it.see = true })
+        boxes.add(Box(4.7f, 5f, rz0, rz1 + 0.3f, wt, 0f, 3, auto = false).also { it.see = true })
+        boxes.add(Box(14f, 14.3f, rz0, rz1 + 0.3f, wt, 0f, 3, auto = false).also { it.see = true })
+        boxes.add(Box(5f, 14f, rz0, rz1 + 0.3f, wt + 0.3f, wt, 3, auto = false).also { it.see = true })
+        boxes.add(Box(5f, 8.2f, rz1, rz1 + 0.3f, wt, 0f, 3, auto = false).also { it.see = true })
+        boxes.add(Box(11f, 14f, rz1, rz1 + 0.3f, wt, 0f, 3, auto = false).also { it.see = true })
+        roomDoor = dynBox(8.2f, 11f, rz1, rz1 + 0.3f, wt, 0f, 2, false).also { it.visible = false }
+        roof(6f, 11.5f, rz1 + 0.3f, 219.5f, U)
         roof(-3f, 3f, cz, cz + 6f, T); roof(-3f, 3f, cz + 6f, P[2], T2)
         // 4) praça de combate, fechada por muros de energia; a porta de entrada só fecha quando a luta começa
         roof(P[0], P[1], P[2], P[3], T2)
@@ -462,8 +473,8 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado  •  só há chão no começo e no fim", 0f, U, 48f, 0f))
         spots.add(Spot("RAMPA E BECO", "desça a rampa com embalo  •  janela alta: corra e PULAR, pés na frente  •  janela de vidro: PULAR balança na barra e arromba com os pés", 0f, 0f, az + 3f, 0f))
         spots.add(Spot("PAREDE PENDURADA", "a viga tampa o topo: PULAR na parede, agarre a beirada e ande pendurado (analógico para a direita) até o fim da viga, depois PULAR sobe", -2f, 0f, 139f, 0f))
-        spots.add(Spot("BARRAS EM DEGRAUS", "as barras de cima só existem num canto: ande pendurado até lá e PULAR sobe  •  AGACHAR pendurado desce para a de baixo  •  cima + PULAR salta para a próxima", 13f, 0f, 160f, 0f))
-        spots.add(Spot("TOCOS", "suba no bloco e PULAR na beirada vai para o toco  •  segure para a frente ou PULAR para seguir (uma perna só)", 8f, 0f, 198f, 0f))
+        spots.add(Spot("BARRAS EM DEGRAUS", "as barras de cima só existem num canto: ande pendurado até lá e PULAR sobe  •  AGACHAR pendurado desce para a de baixo  •  na última barra, cima + PULAR quebra o vidro com os pés", 13f, 0f, 160f, 0f))
+        spots.add(Spot("QUARTO", "luta dentro do quarto: a porta dos fundos só abre quando todos caírem", 9.6f, U, 201.5f, 0f))
         spots.add(Spot("PRAÇA", "ao entrar a porta fecha: três ondas  •  depois acione os 2 botões nos terraços do fundo", 0f, T2, P[2] - 3f, 0f))
         spots.add(Spot("TELHADOS ALTOS", "siga a curva dos telhados, volte pela direita e AGACHAR na beirada da escada para descer pela fachada", 0f, T2, g0 + 1f, 0f))
         spots.add(Spot("DOCA", "pule da ilhota para as plataformas sobre a água, subindo a cada salto", 22f, 0f, lz - 4.4f, 0f))
@@ -486,7 +497,8 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         for (p in pads) { p.active = false; p.off.visible = true; p.on.visible = false }
         gate?.let { it.lift = 0f; it.visible = true; it.solid = true }
         door?.let { it.visible = false; it.solid = false }
-        gateOpen = false; stage = 0
+        gateOpen = false; stage = 0; roomStage = 0
+        roomDoor?.let { it.visible = false; it.solid = false }
         windows.forEach { it.reset() }
         if (reached >= 8) {
             for (p in pads) { p.active = true; p.off.visible = false; p.on.visible = true }
