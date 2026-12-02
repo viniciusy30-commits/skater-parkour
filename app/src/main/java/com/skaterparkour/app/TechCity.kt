@@ -176,7 +176,7 @@ object TechCity {
 
     // ---------- cenário cyberpunk: pilares, arcos e cristais (só desenho, sem colisão) ----------
     private fun pick(seed: Int, k: Int) = NEONS[(TechWall.hash(seed, k, 21) * 5).toInt().coerceAtMost(4)]
-    private val STEEL = arrayOf(floatArrayOf(0.16f, 0.15f, 0.2f), floatArrayOf(0.12f, 0.15f, 0.19f), floatArrayOf(0.19f, 0.14f, 0.17f), floatArrayOf(0.13f, 0.13f, 0.15f))
+    private val PSTEEL = arrayOf(floatArrayOf(0.16f, 0.15f, 0.2f), floatArrayOf(0.12f, 0.15f, 0.19f), floatArrayOf(0.19f, 0.14f, 0.17f), floatArrayOf(0.13f, 0.13f, 0.15f))
 
     /** pilar em degraus que afina para cima: anéis e janelas de neon, antena com luz vermelha */
     private fun pylon(o: TechWall.Out, b: Box, seed: Int) {
@@ -187,7 +187,7 @@ object TechCity {
         for (k in 0 until n) {
             val half = w0 * (1f - 0.13f * k)
             val ya = y0 + h * 0.88f * k / n; val yb = y0 + h * 0.88f * (k + 1) / n
-            solid(o, cx - half, cx + half, ya, yb, cz - half, cz + half, STEEL[(k + (seed and 3)) and 3])
+            solid(o, cx - half, cx + half, ya, yb, cz - half, cz + half, PSTEEL[(k + (seed and 3)) and 3])
             solid(o, cx - half - 0.03f, cx + half + 0.03f, yb - 0.16f, yb - 0.07f, cz - half - 0.03f, cz + half + 0.03f, if (k % 2 == 0) c else c2, true)
             if (k % 2 == 1) {
                 solid(o, cx - half * 0.3f, cx + half * 0.3f, ya + 0.5f, yb - 0.5f, cz - half - 0.025f, cz - half + 0.01f, c2, true)
@@ -218,7 +218,7 @@ object TechCity {
         val n = 7
         for (k in 0 until n) {
             val half = w0 * (1f - Math.abs(k - 3) / 4f)
-            solid(o, cx - half, cx + half, y0 + h * k / n, y0 + h * (k + 1) / n - 0.02f, cz - half, cz + half, if (k == 2 || k == 4) c else STEEL[k and 3], k == 2 || k == 4)
+            solid(o, cx - half, cx + half, y0 + h * k / n, y0 + h * (k + 1) / n - 0.02f, cz - half, cz + half, if (k == 2 || k == 4) c else PSTEEL[k and 3], k == 2 || k == 4)
         }
     }
 
