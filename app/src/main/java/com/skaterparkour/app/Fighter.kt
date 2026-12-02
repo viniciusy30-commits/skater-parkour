@@ -11,6 +11,8 @@ import kotlin.math.*
 class Fighter(val skel: Skel, val isPlayer: Boolean) {
     val md = skel.md
     var x = 0f; var y = 0f; var z = 0f; var yaw = 0f
+    /** inclinação do corpo para a frente (rad, + = cabeça para baixo) em torno do quadril, usada ao nadar na diagonal */
+    var swTilt = 0f; var swTiltPy = 0.95f
     var vx = 0f; var vz = 0f; var vy = 0f
     var hp = 100f
     var flash = 0f
@@ -413,10 +415,11 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
         }
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
+        val ca = cos(swTilt); val sa = sin(swTilt)
         model[0] = c; model[1] = 0f; model[2] = -s; model[3] = 0f
-        model[4] = 0f; model[5] = 1f; model[6] = 0f; model[7] = 0f
-        model[8] = s; model[9] = 0f; model[10] = c; model[11] = 0f
-        model[12] = x; model[13] = y; model[14] = z; model[15] = 1f
+        model[4] = sa * s; model[5] = ca; model[6] = sa * c; model[7] = 0f
+        model[8] = ca * s; model[9] = -sa; model[10] = ca * c; model[11] = 0f
+        model[12] = x - sa * s * swTiltPy; model[13] = y + swTiltPy - ca * swTiltPy; model[14] = z - sa * c * swTiltPy; model[15] = 1f
     }
 
     private val lp = FloatArray(3)
@@ -424,9 +427,9 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     fun bone(name: String, o: FloatArray): FloatArray {
         val nd = md.node(name); if (nd < 0) { o[0] = x; o[1] = y; o[2] = z; return o }
         skel.local(nd, lp)
-        o[0] = model[0] * lp[0] + model[8] * lp[2] + model[12]
-        o[1] = lp[1] + model[13]
-        o[2] = model[2] * lp[0] + model[10] * lp[2] + model[14]
+        o[0] = model[0] * lp[0] + model[4] * lp[1] + model[8] * lp[2] + model[12]
+        o[1] = model[5] * lp[1] + model[9] * lp[2] + model[13]
+        o[2] = model[2] * lp[0] + model[6] * lp[1] + model[10] * lp[2] + model[14]
         return o
     }
 }
