@@ -201,14 +201,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // chão
         glUseProgram(floorP.id)
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
-        glUniform3f(floorP.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(floorP.u("uA"), g.P.f.x, g.P.f.z); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
+        glUniform3f(floorP.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(floorP.u("uA"), g.bodyX, g.bodyZ); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
         val sh = FloatArray(16); var ns = 0
         for (e in g.active) { if (ns >= 8) break; sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++ }
         glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
         val pk = g.mode == 3 && !g.viewer
-        glUniform2f(floorP.u("uC"), if (pk) g.P.f.x else 0f, if (pk) g.P.f.z else 0f); glUniform1f(floorP.u("uPk"), if (pk) 1f else 0f)
+        glUniform2f(floorP.u("uC"), if (pk) g.bodyX else 0f, if (pk) g.bodyZ else 0f); glUniform1f(floorP.u("uPk"), if (pk) 1f else 0f)
         for (i in 0 until 4) { val q = g.rips.getOrNull(i); rip[i * 4] = q?.x ?: 0f; rip[i * 4 + 1] = q?.z ?: 0f; rip[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip[i * 4 + 3] = q?.k ?: 0f }
         glUniform4fv(floorP.u("uRip"), 4, rip, 0)
         glBindVertexArray(floorVao); glDrawArrays(GL_TRIANGLES, 0, 6)
