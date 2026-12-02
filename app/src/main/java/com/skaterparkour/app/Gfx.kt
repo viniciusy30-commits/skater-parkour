@@ -154,6 +154,11 @@ void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.
  if(uStyle==6){base=vec3(.78,.46,.16)*(.5+.5*top+.25*a.x);neon=vec3(1.,.78,.3);edge*=.45;grid=0.;}
  if(uStyle==7){base=vec3(.16,.62,.58)*(.5+.5*top+.25*a.x);neon=vec3(.4,1.,.85);edge*=.45;grid=0.;}
  if(uStyle==8){base=vec3(.24,.22,.18);neon=vec3(.95,.8,.1);grid=0.;alpha=.07+.4*edge;}
+ if(uStyle==18||uStyle==19||uStyle==21){vec2 q=(l.xz/max(s.xz,vec2(.01))-.5)*2.;float rd=length(q);
+  neon=uStyle==18?vec3(1.,.07,.1):uStyle==19?vec3(.1,1.,.62):vec3(.2,.85,1.);base=vec3(.022,.028,.052)*(.8+.5*top);
+  float ring=exp(-pow((rd-.72)*11.,2.))+.6*exp(-pow((rd-.4)*14.,2.));float cr=exp(-pow(min(abs(q.x),abs(q.y))*16.,2.))*smoothstep(.72,.45,rd)*.55;
+  float core=exp(-rd*rd*5.)*.85;edge=edge*.9+top*(ring+cr+core)*1.05;grid=0.;if(uStyle==21)alpha=.9;}
+ if(uStyle==20){float v=1.-l.y/max(s.y,.01);base=vec3(0.);neon=vec3(.15,1.,.8);alpha=top>.5?0.:(.05+.2*v*v)+.35*edge*v;grid=0.;edge*=.6;}
  o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha);}"""
     const val WALL_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;out vec3 n,c,w;
 void main(){n=N;c=C;w=P;gl_Position=uVP*vec4(P,1.);}"""
@@ -255,10 +260,12 @@ void main(){
  vec3 body=mix(vec3(.05,.55,.68),vec3(.01,.1,.3),1.-exp(-dp*.5));
  vec3 L=normalize(vec3(-.35,.55,.6));float spec=pow(max(dot(reflect(v,nrm),L),0.),150.);
  vec3 col=mix(body,refl,fres)+spec*vec3(1.,.82,.6)*1.2;
- if(uNeon>.5){float n1=vn(p*.45+uT*.12);vec3 nb=mix(vec3(.03,.02,.16),vec3(.0,.1,.26),n1);col=mix(col,nb+refl*.55,.6);
-  float s1=pow(max(0.,sin(p.x*.62+n1*3.2+uT*.35)),20.);float s2=pow(max(0.,sin(p.y*.62+vn(p*.4-uT*.1)*3.2-uT*.3+1.7)),20.);
-  vec3 nc=mix(vec3(.05,.9,1.),vec3(1.,.12,.85),step(.5,vn(floor(p*.18)*1.7+3.)));
-  col+=nc*(s1+s2)*(.65+.35*uBeat)*1.1;neonA=s1+s2;}
+ if(uNeon>.5){float n1=vn(p*.1+uT*.04);vec3 nb=mix(vec3(.008,.016,.1),vec3(.0,.085,.2),n1);col=mix(col,nb+refl*.5,.62);
+  vec2 q=p*.14+g*2.4;float f1=vn(q+vec2(uT*.05,-uT*.035));float f2=vn(q*2.3-vec2(uT*.045,uT*.06)+f1*1.8);
+  float v1=1.-abs(f1*2.-1.);float v2=1.-abs(f2*2.-1.);
+  float veins=pow(v1,10.)*.85+pow(v2,13.)*.6;float gl=pow(v1,3.)*.1;
+  float m=vn(p*.03+7.+uT*.008);vec3 nc=mix(vec3(.04,.85,1.),vec3(1.,.14,.8),smoothstep(.32,.68,m));
+  col+=nc*(veins*(.7+.35*uBeat)+gl)*(1.-.4*fres);neonA=veins+gl;}
  float al=.26+.3*(1.-exp(-dp*.7))+.5*fres;
  if(uNeon>.5)al=max(al,.6+.35*clamp(neonA,0.,1.));
  float edge=min(min(p.x-uInfo.x,uInfo.y-p.x),min(p.y-uInfo.z,uInfo.w-p.y));

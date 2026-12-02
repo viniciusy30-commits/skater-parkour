@@ -132,11 +132,25 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         combat = false; fallT = 0f; mapT0 = t; doneAt = -1f
         if (course.map == 1) course.resetRoofs()
         goSpot(at)
-        say(if (course.map == 1) "TELHADOS DA NIGHT CITY" else if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
+        if (course.map == 1 && at == 0) { introT = 0f; introYaw = camYaw; holoDur = 2.6f; breakName = ""; say("SISTEMA ONLINE", Color.rgb(45, 226, 255)) }
+        else say(if (course.map == 1) "TELHADOS DA NIGHT CITY" else if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
     }
     /** leva o jogador ao começo de uma área da pista */
     /** holograma de nascimento: 0..1 = varredura de baixo para cima; -1 = desligado */
-    var holoP = -1f; private var holoT0 = 0f
+    var holoP = -1f; private var holoT0 = 0f; private var holoDur = 1.2f
+    /** cena de abertura do mapa Telhados: o personagem se materializa em holograma e faz uma pose; -1 = desligada */
+    private var introT = -1f; private var introYaw = 0f
+    private fun introTick(dt: Float) {
+        introT += dt
+        input.stickX = 0f; input.stickY = 0f; input.camDX = 0f; input.camDY = 0f
+        val k = M.clamp(introT / 4.4f, 0f, 1f); val e = 1f - (1f - k) * (1f - k) * (1f - k)
+        camYaw = introYaw + 2.5f * (1f - e); camPitch = 0.1f + 0.18f * e
+        if (introT > 1.5f && breakName.isEmpty()) {
+            val list = gs.keys.filter { it.startsWith("GS_Stand_Idle_Break_") }.sorted()
+            if (list.isNotEmpty()) { breakName = list[0]; idleFor = 0f; playGs(breakName, 0.3f) }
+        }
+        if (introT > 4.6f) { introT = -1f; breakName = ""; idleFor = 0f; say("VAI!", Color.rgb(45, 226, 255)) }
+    }
     fun goSpot(i: Int) {
         val n = course.spots.size; course.spot = ((i % n) + n) % n
         val s = course.spots[course.spot]
@@ -147,7 +161,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.play("GS_Stand_Idle_Loop", 0f, loop = true)
         db?.let { P.f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
         camYaw = s.yaw + PI.toFloat(); camPitch = 0.28f; camSnap = true
-        if (course.map == 1) { holoP = 0f; holoT0 = t }
+        if (course.map == 1) { holoP = 0f; holoT0 = t; holoDur = 1.2f; introT = -1f }
     }
     fun loadMotion(bytes: ByteArray) { db = MotionDB(bytes) }
 
@@ -188,13 +202,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val c = course; val f = P.f
         // checkpoints liberados conforme o jogador chega neles
         val pz = c.PLAZA
-        if (holoP >= 0f) { holoP = (t - holoT0) / 1.7f; if (holoP > 1.15f) holoP = -1f }
+        if (holoP >= 0f) { holoP = (t - holoT0) / holoDur; if (holoP > 1.15f) holoP = -1f }
         for (cp in c.cps) {
             if (cp.idx > c.reached && abs(f.y - cp.y) < 0.8f && hypot(f.x - cp.x, f.z - cp.z) < 1.4f) {
                 c.reached = cp.idx; audio.whoosh(); say("CHECKPOINT", Color.rgb(45, 226, 255))
             }
             val lit = cp.idx <= c.reached
-            cp.on.visible = lit; cp.off.visible = !lit
+            cp.on.visible = lit; cp.off.visible = !lit; cp.fx?.visible = lit && cp.idx > 0
         }
         // caiu na água: volta ao último checkpoint
         val wet = f.y < -0.25f && Arena.poolAt(f.x, f.z) != null
@@ -319,6 +333,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val dt = dtReal
         t += dt
         if (viewer) { viewerStep(dt); return }
+        if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         processInput()
         if (!party) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
@@ -525,6 +540,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun press(b: Btn) {
+        if (introT >= 0f && b != Btn.PAUSA) { if (introT > 1f && b == Btn.PULAR) introT = 99f; return }
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
         when (b) {

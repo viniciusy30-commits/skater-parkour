@@ -27,6 +27,7 @@ object TechCity {
 
     fun build(b: Box, c: Course): FloatArray {
         val o = TechWall.Out()
+        cyber = c.map == 1
         val y1 = b.h; val y0 = b.y0
         val w = b.x1 - b.x0; val d = b.z1 - b.z0; val h = y1 - y0
         val seed = (b.x0 * 31f + b.z0 * 17f + y1 * 7f).toInt() * 13 + 5
@@ -39,6 +40,7 @@ object TechCity {
             b.style == 15 -> pylon(o, b, seed)
             b.style == 16 -> arch(o, b, seed)
             b.style == 17 -> crystal(o, b, seed)
+            b.style == 22 -> conduit(o, b, seed)
             b.angle != 0f -> { ramp(o, b); rotate(o, b) }
             b.style == 7 -> slick(o, b)
             b.style == 6 -> hazard(o, b, seed)
@@ -47,7 +49,8 @@ object TechCity {
             b.win && w >= 0.3f && d <= 0.13f && h > 0.2f -> thinWall(o, b, seed)
             b.win && h <= 0.3f && w > 0.5f && d > 0.5f -> slabDeck(o, b, seed)
             b.style == 4 && w < 0.5f && d < 0.5f && h > 0.5f -> stilt(o, b)
-            min(w, d) < 0.29f || h < 0.2f -> beam(o, b, if (b.style == 3) RED else YELLOW)
+            min(w, d) < 0.29f || h < 0.2f -> beam(o, b, if (cyber) (if (b.style == 3) MAG else CYAN) else if (b.style == 3) RED else YELLOW)
+            cyber -> cyberBlock(o, b, seed)
             else -> block(o, b, seed)
         }
         return o.data.copyOf(o.n)
@@ -242,6 +245,84 @@ object TechCity {
         for (k in 0 until n) {
             val half = w0 * (1f - Math.abs(k - 3) / 4f)
             solid(o, cx - half, cx + half, y0 + h * k / n, y0 + h * (k + 1) / n - 0.02f, cz - half, cz + half, if (k == 2 || k == 4) c else PSTEEL[k and 3], k == 2 || k == 4)
+        }
+    }
+
+    // ---------- estilo cyberpunk do mapa Telhados: aço azul-marinho, luz de neon nas bordas, canos e painéis ----------
+    private var cyber = false
+    private val NAVY = floatArrayOf(0.028f, 0.036f, 0.07f)
+    private val NAVY2 = floatArrayOf(0.05f, 0.062f, 0.115f)
+    private val NAVY3 = floatArrayOf(0.075f, 0.09f, 0.15f)
+    private val CDECK = arrayOf(floatArrayOf(0.06f, 0.072f, 0.115f), floatArrayOf(0.048f, 0.058f, 0.098f), floatArrayOf(0.072f, 0.082f, 0.13f))
+
+    private fun cyberBlock(o: TechWall.Out, b: Box, seed: Int) {
+        val y0 = b.y0; val y1 = b.h; val h = y1 - y0
+        val a = if (TechWall.hash(seed, 11, 3) < 0.5f) CYAN else MAG
+        val c = if (a === CYAN) MAG else CYAN
+        val rim = min(0.12f, h * 0.16f); val skirt = min(0.14f, h * 0.14f)
+        for ((i, f) in sides(b.x0, b.x1, b.z0, b.z1, 1.2f).withIndex()) {
+            val len = f.len
+            TechWall.quad(o, f, arrayOf(TechWall.p(0f, y0, BACK), TechWall.p(len, y0, BACK), TechWall.p(len, y1 - 0.005f, BACK), TechWall.p(0f, y1 - 0.005f, BACK)), 0f, 0f, 1f, NAVY)
+            if (h > 0.5f && len > 0.5f) {
+                val n = max(1, Math.round(len / 2.4f)); val pw = len / n
+                for (j in 0 until n) {
+                    TechWall.slab(o, f, j * pw + 0.07f, (j + 1) * pw - 0.07f, y0 + skirt + 0.04f, y1 - rim - 0.05f, BACK, 0.012f, if ((i + j) % 2 == 0) NAVY2 else NAVY3, 0.02f)
+                    if (h > 1.2f && j > 0) TechWall.neon(o, f, j * pw - 0.012f, j * pw + 0.012f, y0 + skirt + 0.12f, y1 - rim - 0.14f, 0.02f, c)
+                }
+                // cano horizontal com anéis de luz
+                if (h > 0.9f) {
+                    val yp = y0 + h * 0.34f
+                    TechWall.slab(o, f, 0.04f, len - 0.04f, yp, yp + 0.1f, BACK, 0.03f, NAVY3, 0.04f)
+                    var s = 0.4f
+                    while (s < len - 0.5f) { TechWall.neon(o, f, s, s + 0.045f, yp + 0.012f, yp + 0.088f, 0.0315f, c); s += 1.2f }
+                }
+            }
+            TechWall.slab(o, f, 0f, len, y0, y0 + skirt, BACK, 0.004f, NAVY2)
+            TechWall.neon(o, f, 0.04f, len - 0.04f, y0 + skirt * 0.55f, y0 + skirt * 0.55f + 0.022f, 0.0075f, a)
+            TechWall.slab(o, f, 0f, len, y1 - rim, y1 + 0.0015f, BACK, 0.008f, NAVY3, 0.012f)
+            TechWall.neon(o, f, 0.025f, len - 0.025f, y1 - rim * 0.66f, y1 - rim * 0.66f + 0.024f, 0.0092f, a)
+        }
+        // piso: chapas azuladas, borda de luz, faixa de pontos de luz no meio e lâmpadas nos cantos
+        val x0 = b.x0; val x1 = b.x1; val z0 = b.z0; val z1 = b.z1
+        flat(o, x0, x1, z0, z1, y1 - 0.004f, NAVY)
+        val nx = max(1, Math.round((x1 - x0) / 1.25f)); val nz = max(1, Math.round((z1 - z0) / 1.25f))
+        for (i in 0 until nx) for (j in 0 until nz) {
+            val p0 = x0 + (x1 - x0) * i / nx; val p1 = x0 + (x1 - x0) * (i + 1) / nx
+            val q0 = z0 + (z1 - z0) * j / nz; val q1 = z0 + (z1 - z0) * (j + 1) / nz
+            val g = min(0.014f, min(p1 - p0, q1 - q0) * 0.08f)
+            flat(o, p0 + g, p1 - g, q0 + g, q1 - g, y1, CDECK[(TechWall.hash(i, j, seed + 7) * 3).toInt().coerceAtMost(2)])
+        }
+        val w = x1 - x0; val d = z1 - z0
+        if (w > 1.2f && d > 1.2f) {
+            val e = 0.1f; val t = 0.035f; val yy = y1 + 0.003f
+            flat(o, x0 + e, x1 - e, z0 + e, z0 + e + t, yy, a, true); flat(o, x0 + e, x1 - e, z1 - e - t, z1 - e, yy, a, true)
+            flat(o, x0 + e, x0 + e + t, z0 + e, z1 - e, yy, a, true); flat(o, x1 - e - t, x1 - e, z0 + e, z1 - e, yy, a, true)
+            if (w > 3f && d > 3f) {
+                val cx = (x0 + x1) / 2f
+                var z = z0 + 1.2f
+                while (z < z1 - 1.4f) { flat(o, cx - 0.05f, cx + 0.05f, z, z + 0.7f, yy, c, true); z += 1.6f }
+            }
+            if (w > 2f && d > 2f) for ((px, pz) in listOf(x0 + 0.28f to z0 + 0.28f, x1 - 0.28f to z0 + 0.28f, x0 + 0.28f to z1 - 0.28f, x1 - 0.28f to z1 - 0.28f))
+                flat(o, px - 0.07f, px + 0.07f, pz - 0.07f, pz + 0.07f, yy + 0.001f, WARM, true)
+        }
+        if (y0 > 0.05f) flat(o, x0, x1, z0, z1, y0, NAVY2, down = true)
+    }
+
+    /** conduto: tubo escuro com anéis de luz ao comprido */
+    private fun conduit(o: TechWall.Out, b: Box, seed: Int) {
+        val c = pick(seed, 6)
+        val w = b.x1 - b.x0; val d = b.z1 - b.z0; val hh = b.h - b.y0
+        solid(o, b.x0, b.x1, b.y0, b.h, b.z0, b.z1, NAVY3)
+        val e = 0.025f
+        if (hh > max(w, d)) {
+            var y = b.y0 + 0.5f
+            while (y < b.h - 0.2f) { solid(o, b.x0 - e, b.x1 + e, y, y + 0.07f, b.z0 - e, b.z1 + e, c, true); y += 1.1f }
+        } else if (w >= d) {
+            var x = b.x0 + 0.4f
+            while (x < b.x1 - 0.2f) { solid(o, x, x + 0.07f, b.y0 - e, b.h + e, b.z0 - e, b.z1 + e, c, true); x += 1.1f }
+        } else {
+            var z = b.z0 + 0.4f
+            while (z < b.z1 - 0.2f) { solid(o, b.x0 - e, b.x1 + e, b.y0 - e, b.h + e, z, z + 0.07f, c, true); z += 1.1f }
         }
     }
 
@@ -493,7 +574,7 @@ object TechCity {
      * Céu poluído e megaprédios ao longe, em volta da câmera (desenhados primeiro, sem profundidade).
      * Cada vértice: posição, normal zerada e cor.
      */
-    fun skyline(): FloatArray {
+    fun skyline(towers: Boolean = true): FloatArray {
         val o = TechWall.Out()
         val tau = 2 * PI.toFloat()
         fun mix(a: FloatArray, b: FloatArray, k: Float) = floatArrayOf(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)
@@ -518,7 +599,7 @@ object TechCity {
         val radius = floatArrayOf(108f, 96f, 82f)
         val body = arrayOf(floatArrayOf(0.17f, 0.095f, 0.085f), floatArrayOf(0.085f, 0.062f, 0.072f), floatArrayOf(0.032f, 0.032f, 0.042f))
         val strength = floatArrayOf(0.35f, 0.55f, 0.8f)
-        for (layer in 0..2) {
+        for (layer in 0..(if (towers) 2 else -1)) {
             val r = radius[layer]
             var a = layer * 0.021f; var i = 0
             while (a < tau - 0.02f) {
@@ -591,7 +672,7 @@ object TechCity {
             }
         }
         // carros voadores: riscos de luz no céu
-        for (i in 0 until 14) {
+        if (towers) for (i in 0 until 14) {
             val a = TechWall.hash(i, 1, 401) * tau; val y = 19f + 20f * TechWall.hash(i, 2, 401); val len = (1.2f + 3f * TechWall.hash(i, 3, 401)) / 80f
             val c = if (i % 2 == 0) RED else WARM
             band(a, a + len, 80f, y, y + 0.09f, ZENITH, mix(ZENITH, c, 0.8f)); band(a + len, a + len + 0.35f / 80f, 80f, y - 0.03f, y + 0.14f, mix(ZENITH, c, 1f))
