@@ -183,48 +183,52 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun roofsTick(dt: Float) {
         val c = course; val f = P.f
         // checkpoints liberados conforme o jogador chega neles
+        val pz = c.PLAZA; val lz = c.LADDER_Z
         val k = when {
-            c.stage >= 4 && f.y < 0.5f && f.z > 180f && f.x > 15f -> 5
-            c.stage >= 4 && f.z > 177f && f.y > 3.5f -> 4
-            f.z > 134f && f.y > 1.5f -> 3
-            f.z > 99f && f.y < 0.5f -> 2
-            f.z > 46f && f.y > 1.5f -> 1
+            c.stage >= 5 && f.y < 0.5f && f.z > lz - 1f && f.x > 15f -> 5
+            c.stage >= 5 && f.z > pz[3] + 2f && f.y > 3.5f -> 4
+            f.z > pz[2] - 5f && f.y > 1.5f -> 3
+            f.z > c.ALLEY_Z + 1f && f.y < 0.5f -> 2
+            f.z > 50f && f.y > 1.5f -> 1
             else -> 0
         }
         if (k > c.reached) c.reached = k
         // caiu: em cima do chão onde só se chega caindo, volta ao checkpoint
         val grounded = P.st == St.LOCO && f.y < 0.5f
-        val fell = grounded && (f.z < 95f || (c.stage >= 4 && f.z >= 176f && ((f.z >= 190f && f.x < 17f) || (f.z < 190f && f.x < 10f))))
+        val g0 = pz[3]
+        val fell = grounded && (f.z < c.ALLEY_Z - 14f || (c.stage >= 5 && f.z >= g0 && ((f.z >= lz + 7f && f.x < 17f) || (f.z < lz + 7f && f.x < 10f))))
         if (fell) {
             fallT += dt
             if (fallT > 0.9f) {
                 fallT = 0f
                 say("CAIU: VOLTANDO AO CHECKPOINT", Color.rgb(255, 61, 240))
-                goSpot(if (f.z < 95f) (if (f.z >= 44f && c.reached >= 1) 1 else 0) else 4)
+                goSpot(if (f.z < c.ALLEY_Z) (if (f.z >= 40f && c.reached >= 1) 1 else 0) else 4)
                 return
             }
         } else fallT = 0f
-        // praça: ao entrar a porta fecha e vêm duas ondas
-        val pz = c.PLAZA
+        // praça: ao entrar a porta fecha e vêm três ondas
         val inPlaza = f.x > pz[0] && f.x < pz[1] && f.z > pz[2] + 3f && f.z < pz[3] && f.y > c.plazaY - 0.5f
         if (c.stage == 0 && inPlaza) {
             c.stage = 1; c.closeDoor(true); combat = true
             spawnRoofWave(3, 0); say("ONDA 1", Color.rgb(255, 61, 240))
-        } else if ((c.stage == 1 || c.stage == 2) && pair == null && P.st != St.DOWN && enemies.none { it.active && it.alive }) {
-            if (c.stage == 1) { c.stage = 2; spawnRoofWave(2, 2); say("ONDA 2", Color.rgb(255, 61, 240)) }
-            else {
-                c.stage = 3; combat = false; c.closeDoor(false); P.f.hp = min(100f, P.f.hp + 35f)
-                say("ACIONE OS 2 BOTÕES NOS TERRAÇOS DO FUNDO", Color.rgb(45, 226, 255))
+        } else if (c.stage in 1..3 && pair == null && P.st != St.DOWN && enemies.none { it.active && it.alive }) {
+            when (c.stage) {
+                1 -> { c.stage = 2; spawnRoofWave(2, 1); say("ONDA 2", Color.rgb(255, 61, 240)) }
+                2 -> { c.stage = 3; spawnRoofWave(3, 2); say("ONDA FINAL", Color.rgb(255, 61, 240)) }
+                else -> {
+                    c.stage = 4; combat = false; c.closeDoor(false); P.f.hp = min(100f, P.f.hp + 35f)
+                    say("ACIONE OS 2 BOTÕES NOS TERRAÇOS DO FUNDO", Color.rgb(45, 226, 255))
+                }
             }
         }
         // botões do puzzle
-        if (c.stage == 3) {
+        if (c.stage == 4) {
             for (p in c.pads) if (!p.active && abs(f.y - p.y) < 0.6f && hypot(f.x - p.x, f.z - p.z) < 1.0f) {
                 p.active = true; p.off.visible = false; p.on.visible = true
                 audio.whoosh()
                 say("BOTÃO ${c.pads.count { it.active }}/2", Color.rgb(45, 226, 255))
             }
-            if (c.pads.all { it.active }) { c.stage = 4; c.openGate(); say("PORTÃO ABERTO", Color.rgb(45, 226, 255)) }
+            if (c.pads.all { it.active }) { c.stage = 5; c.openGate(); say("PORTÃO ABERTO", Color.rgb(45, 226, 255)) }
         }
         c.gate?.let { if (c.gateOpen && it.visible) { it.lift += dt * 3f; if (it.lift > 6f) it.visible = false } }
         // linha de chegada
@@ -238,7 +242,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** onda de [n] sentinelas e [b] brutamontes dentro da praça do mapa Telhados */
     private fun spawnRoofWave(n: Int, b: Int) {
         val c = course; val pz = c.PLAZA
-        val cx = (pz[0] + pz[1]) / 2f; val cz = (pz[2] + pz[3]) / 2f + 3f
+        val cx = (pz[0] + pz[1]) / 2f; val cz = (pz[2] + pz[3]) / 2f + 5f
         combo = 0; chain = 0; pair = null; pairE = null; party = false
         val total = min(MAX_E, n + b)
         enemies.forEachIndexed { i, e ->
@@ -251,7 +255,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             e.f.hp = e.hpMax; e.alive = true; e.st = St.LOCO; e.move = null; e.ect = null; e.unblock = false; e.getupAt = -1f
             val a = i / total.toFloat() * 6.283f + 0.6f
             e.f.vx = 0f; e.f.vz = 0f; e.teleK = 0f
-            e.f.x = cx + sin(a) * 8f; e.f.z = cz + cos(a) * 8f; e.f.y = c.plazaY; e.f.yaw = a + PI.toFloat()
+            e.f.x = cx + sin(a) * 6.5f; e.f.z = cz + cos(a) * 6.5f; e.f.y = c.plazaY; e.f.yaw = a + PI.toFloat()
             e.orbit = if (rnd.nextBoolean()) 1f else -1f; e.orbitR = 2.7f + rnd.nextFloat() * 1.5f
             e.f.play("KB_Idle_3", 0.2f, loop = true); e.locoClip = "KB_Idle_3"
         }
@@ -1031,14 +1035,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** no ar, perto de uma beirada um pouco acima: agarra e sobe */
-    private fun tryAirClimb(): Boolean {
+    private fun tryAirClimb(reach: Float = 1.0f, minRise: Float = 0.3f, maxRise: Float = 1.7f, pre: (() -> Unit)? = null): Boolean {
         val f = P.f
-        val l = Arena.ledge(f.x, f.y, f.z, sin(f.yaw), cos(f.yaw), 1.0f, 0.3f, 1.7f) ?: return false
+        val l = Arena.ledge(f.x, f.y, f.z, sin(f.yaw), cos(f.yaw), reach, minRise, maxRise) ?: return false
         if (l.box.h < 1.5f || l.depth < 0.7f) return false
         val list = gs.keys.filter { it.startsWith("GS_Traversal_Climb_Start_2_5_stand") }.sorted()
         if (list.isEmpty()) return false
         val n = list[rnd.nextInt(list.size)]
         val tr = db?.tracks?.get(n) ?: return false
+        pre?.invoke()
         // entra na animação no quadro em que o corpo está na mesma altura
         val base = l.box.h - CLIMB_H
         val want = M.clamp(f.y - base, 0.7f, 1.6f)
@@ -2709,6 +2714,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         f.pinW = 1f; f.pinY = bfY; f.pinZ = bfZ
         f.z = bfZ; f.y = max(g, bfY - 0.95f); f.x = barX
+        // saltando da barra para uma parede/laje à frente: agarra a beirada no ar (descendo, com os pés um pouco abaixo do topo)
+        if (bfVy < 1.5f && t - barT0 > 0.25f) {
+            val yawB = if (barDir > 0f) 0f else PI.toFloat()
+            val oy = f.yaw; f.yaw = yawB
+            val ok = tryAirClimb(1.6f, 0.15f, 2.0f) {
+                f.pinW = 0f; f.tilt = 0f; f.tiltHeld = false; f.mix = null; f.bodyW = 0f; f.flip = 0f; f.gripW = 0f; f.anchorW = 0f
+                bar = null; barFreeT = t; barM = Bm.LAND; svx = 0f; svz = 0f; P.spd = 0f
+            }
+            if (ok) return
+            f.yaw = oy
+        }
         if (bfVy < 0f && bfY <= g + HIP_LAND && bfTop - HIP_LAND - g > BIG_FALL) {
             // caiu de muito alto: amortece rolando, como em qualquer queda grande
             f.y = g; f.pinW = 0f; f.tilt = 0f; f.tiltHeld = false; f.mix = null; f.bodyW = 0f; f.flip = 0f
