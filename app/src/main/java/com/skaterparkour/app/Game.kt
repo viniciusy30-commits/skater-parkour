@@ -113,15 +113,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private var db: MotionDB? = null
-    val course = Course()
+    var course = Course()
+    /** muda a cada troca de mapa: o desenho guardado (malhas, piscinas) é refeito */
+    @Volatile var courseVer = 0
 
+    /** abre a pista de testes ou a cidade (Night City) */
+    fun openParkour(city: Boolean) { if (course.city != city || courseVer == 0) { course = Course(city); courseVer++ }; startParkour(0) }
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
         viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools
         startWave(true)
         enemies.forEach { it.active = false; it.alive = false }
         goSpot(at)
-        say("PISTA DE PARKOUR", Color.rgb(45, 226, 255))
+        say(if (course.city) "NIGHT CITY" else "PISTA DE PARKOUR", Color.rgb(45, 226, 255))
     }
     /** leva o jogador ao começo de uma área da pista */
     fun goSpot(i: Int) {

@@ -19,7 +19,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private lateinit var skyP: Gl.Prog; private var skyVao = 0; private var skyN = 0
     /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float)
-    private var city = emptyList<CityMesh>()
+    private var city = emptyList<CityMesh>(); private var cityFor = -1
     private val rip = FloatArray(16)
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
@@ -202,7 +202,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.startParkour(); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
         draw(g)
     }
@@ -213,6 +213,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
+        if (cityFor != g.courseVer) { cityFor = g.courseVer; city = emptyList(); wallMesh = emptyList(); poolsFor = -1 }
         val street = g.mode == 3 && !g.viewer
         if (street) {   // céu e cidade ao fundo
             glClearColor(TechCity.ZENITH[0], TechCity.ZENITH[1], TechCity.ZENITH[2], 1f); glClear(GL_COLOR_BUFFER_BIT)

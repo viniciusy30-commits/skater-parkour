@@ -95,7 +95,7 @@ class ClimbWall(val x: Float, val z: Float) {
  * [L] (saltar por cima ou subir) e [H] (escalar), sempre em degraus de L ou de H.
  * Beirada fina (menos de 0,7) = salto por cima; funda = sobe em cima. Tudo é montado olhando para +Z.
  */
-class Course {
+class Course(val city: Boolean = false) {
     val boxes = ArrayList<Box>()
     val spots = ArrayList<Spot>()
     var spot = 0
@@ -263,7 +263,53 @@ class Course {
         panels.add(p); panelBox(p)
     }
 
-    private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(name, hint, x, y, z, yaw)) }
+    private fun spot(name: String, hint: String, x: Float, z: Float, y: Float = 0f, yaw: Float = 0f) { spots.add(Spot(if (city) CITY_NAMES[name] ?: name else name, hint, x, y, z, yaw)) }
+    val CITY_NAMES = mapOf("INÍCIO" to "PRAÇA CENTRAL", "BARRAS DE BALANÇO" to "BECO DAS BARRAS", "TORRE DE BARRAS" to "TORRE DE ANTENAS", "BEIRADA" to "CORNIJA DO BANCO",
+        "ESCALADA" to "PAREDÃO DA MEGACORP", "CORRIDA NA PAREDE" to "BECO ESTREITO", "MURETAS" to "AVENIDA DAS MURETAS", "BLOCOS" to "OBRA", "ESCADARIA" to "ESCADARIA DA ESTAÇÃO",
+        "PAREDÕES" to "PÁTIO DE CONTÊINERES", "TELHADOS" to "TELHADOS DO DISTRITO", "SALTO E AGARRÃO" to "MARQUISE", "PULO PARA O ALTO" to "GARAGEM", "CERCAS" to "BECO DAS CERCAS",
+        "DESLIZE" to "ESTACIONAMENTO", "PLATAFORMAS" to "DOCAS", "DESLIZE EM PÉ" to "RUA MOLHADA", "RAMPA 45°" to "RAMPA DO VIADUTO", "JANELAS" to "GALERIA", "JANELA ALTA" to "MEZANINO",
+        "VIDRO NO ALTO" to "COBERTURA DE VIDRO", "BURACO" to "ARMAZÉM ABERTO", "SALTOS NUMA PERNA" to "PILARES DO CAIS", "ESCADA DE MÃO" to "ESCADA DE INCÊNDIO", "CIRCUITO" to "CIRCUITO URBANO",
+        "PISCINA RASA" to "PRAIA ARTIFICIAL", "TORRE DE SALTO" to "TORRE DE SALTO", "RAIAS" to "CLUBE AQUÁTICO", "NADO LIVRE" to "BAÍA", "POÇO FUNDO" to "POÇO DO METRÔ")
+
+    /** a cidade em volta: prédios de verdade nos quarteirões que sobram entre as áreas de treino, letreiros e uma avenida livre na frente */
+    private fun dress() {
+        val keep = ArrayList<FloatArray>()   // x0, x1, z0, z1 que têm de ficar livres
+        for (b in boxes) keep.add(floatArrayOf(b.x0, b.x1, b.z0, b.z1))
+        for (p in pools) keep.add(floatArrayOf(p.x0, p.x1, p.z0, p.z1))
+        for (s in spots) keep.add(floatArrayOf(s.x - 5f, s.x + 5f, s.z - 7f, s.z + 17f))
+        val gap = 5f
+        fun hash(i: Int, j: Int, k: Int) = TechWall.hash(i, j, k)
+        var n = 0
+        var i = 0
+        var x = -128f
+        while (x < 276f) {
+            var j = 0
+            var z = -52f
+            while (z < 178f) {
+                val w = 11f + hash(i, j, 1) * 9f; val d = 11f + hash(i, j, 2) * 9f
+                val x0 = x + hash(i, j, 3) * 8f; val z0 = z + hash(i, j, 4) * 8f
+                val x1 = x0 + w; val z1 = z0 + d
+                val street = z1 > -16f && z0 < 12f
+                if (!street && keep.none { x1 + gap > it[0] && x0 - gap < it[1] && z1 + gap > it[2] && z0 - gap < it[3] }) {
+                    val r = hash(i, j, 5)
+                    if (r < 0.1f && w < 15f) {
+                        // letreiro alto em vez de prédio
+                        val sx = (x0 + x1) / 2f
+                        boxes.add(Box(sx - 0.15f, sx + 0.15f, z0 + 2f, z0 + 2.3f, 7.2f, 0f, 1, auto = false, solid = false).also { it.see = true; it.win = true })
+                        boxes.add(Box(sx - 0.25f, sx + 0.25f, z0, z0 + 4.6f, 12.5f, 7.2f, 11, auto = false, solid = false).also { it.see = true; it.win = true })
+                    } else {
+                        val dx = x0 - 70f; val dz = z0 - 50f
+                        val core = max(0f, 1f - hypot(dx, dz) / 190f)
+                        val hh = 14f + 40f * hash(i, j, 6).pow(1.5f) + 70f * core * hash(i, j, 7)
+                        boxes.add(Box(x0, x1, z0, z1, hh.coerceAtMost(125f), 0f, 10, auto = false))
+                    }
+                    n++
+                }
+                z += 22f; j++
+            }
+            x += 22f; i++
+        }
+    }
 
     fun trackSpot(x: Float, z: Float) {
         val cur = spots[spot]
@@ -398,5 +444,6 @@ class Course {
         // poço fundo: ar contado, bolhas; saia pulando da água
         spot("POÇO FUNDO", "AGACHAR mergulha, PULAR sobe  •  sem ar ele se afoga  •  na beirada, PULAR salta para fora", 178f, 78f)
         pools.add(Pool("poco", 170f, 186f, 82f, 98f, floatArrayOf(82f, 12f, 98f, 12f), respawnX = 178f, respawnZ = 78f))
+        if (city) dress()
     }
 }
