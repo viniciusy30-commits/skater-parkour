@@ -311,7 +311,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
     /** a linha de chegada fica nesta altura em Z */
     val FINISH_Z = 252.5f
 
-    private fun roof(x0: Float, x1: Float, z0: Float, z1: Float, h: Float) { boxes.add(Box(x0, x1, z0, z1, h, 0f, 10, auto = true)) }
+    private fun roof(x0: Float, x1: Float, z0: Float, z1: Float, h: Float) { boxes.add(Box(x0, x1, z0, z1, h, 0f, 0, auto = true)) }
     private fun dynBox(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, y0: Float, style: Int, solid: Boolean): Box =
         Box(x0, x1, z0, z1, h, y0, style, auto = false, solid = solid).also { it.dyn = true; it.see = true; boxes.add(it) }
     private fun fieldWall(x0: Float, x1: Float, z0: Float, z1: Float) { boxes.add(Box(x0, x1, z0, z1, plazaY + 5f, 0f, 3, auto = false).also { it.see = true }) }
@@ -330,7 +330,7 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         // 3) beco: quatro barras (a primeira a 10 m da escada) e depois dois paredões para subir até a laje alta
         for (i in 0 until 4) bar(0f, 110f + i * 3.8f, 3.6f)
         roof(-3f, 3f, 127f, 133f, T); roof(-3f, 3f, 133f, 139f, T2)
-        roof(-14f, -4.6f, 96f, 140f, 30f); roof(4.6f, 14f, 96f, 140f, 30f)
+        tower(-14f, -4.6f, 96f, 139f, 30f, true); tower(4.6f, 14f, 96f, 139f, 30f, true)
         // 4) praça de combate, fechada por muros de energia; a porta de entrada só fecha quando a luta começa
         val P = PLAZA
         roof(P[0], P[1], P[2], P[3], T2)
@@ -358,9 +358,9 @@ class Course(val city: Boolean = false, val map: Int = 0) {
         dynBox(18f, 34f, FINISH_Z, FINISH_Z + 0.3f, 0.05f, 0f, 7, false)
         for (sx in floatArrayOf(18f, 33.8f)) boxes.add(Box(sx, sx + 0.2f, FINISH_Z, FINISH_Z + 0.3f, 3.2f, 0f, 1, auto = false).also { it.see = true })
         // cidade em volta, só de cenário
-        tower(-44f, -18f, -10f, 100f, 46f); tower(-44f, -18f, 100f, 230f, 38f); tower(18f, 40f, -10f, 100f, 40f)
-        tower(18f, 40f, 100f, 176f, 52f); tower(38f, 70f, 176f, 260f, 44f); tower(-14f, 14f, 205f, 232f, 34f); tower(-14f, 14f, 232f, 262f, 40f)
-        tower(18f, 34f, 258f, 280f, 30f); tower(-60f, -44f, 100f, 260f, 56f, true); tower(70f, 100f, 176f, 260f, 60f, true)
+        tower(-44f, -18f, -10f, 100f, 46f, true); tower(-44f, -18f, 100f, 230f, 38f, true); tower(18f, 40f, -10f, 100f, 40f, true)
+        tower(18f, 40f, 100f, 176f, 52f, true); tower(38f, 70f, 176f, 260f, 44f, true); tower(-14f, 14f, 205f, 232f, 34f, true); tower(-14f, 14f, 232f, 262f, 40f, true)
+        tower(18f, 34f, 258f, 280f, 30f, true); tower(-60f, -44f, 100f, 260f, 56f, true); tower(70f, 100f, 176f, 260f, 60f, true)
         // checkpoints: o 0 é o começo; o último só vale depois que o jogador chega nele
         spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos entre os telhados", 0f, T, 2f, 0f))
         spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado", 0f, T, 46f, 0f))
