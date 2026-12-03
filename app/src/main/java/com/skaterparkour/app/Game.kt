@@ -47,7 +47,23 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     lateinit var P: Actor
     val enemies = ArrayList<Actor>()
     val active: List<Actor> get() = enemies.filter { it.active }
-    fun drawList(): List<Actor> = listOf(P) + active
+    fun drawList(): List<Actor> = if (editing) emptyList() else listOf(P) + active
+    /** editor de mapas em 3D (câmera voando): ligado, o jogo só roda o editor */
+    @Volatile var editing = false
+    var ed: MapEditor? = null
+    fun startEditor(ctx: android.content.Context) {
+        viewer = false; mode = 3; editing = true; combat = false
+        enemies.forEach { it.active = false; it.alive = false }
+        hud.editing = true
+        val e = MapEditor(this, ctx, input, hud); ed = e
+        e.begin()
+    }
+    fun stopEditor() {
+        if (!editing && ed == null) return
+        ed?.saveNow()
+        editing = false; ed = null; hud.editing = false; hud.ed = null; hud.edCmds.clear()
+        input.stickX = 0f; input.stickY = 0f; input.camDX = 0f; input.camDY = 0f
+    }
     val moves = HashMap<String, Move>()
     val finishers = ArrayList<PairDef>(); val counters = ArrayList<PairDef>(); val cas = ArrayList<CAtk>()
     var t = 0f; private var offset = 0f
@@ -429,6 +445,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val dt = dtReal
         t += dt
         if (viewer) { viewerStep(dt); return }
+        if (editing) { ed?.step(dt); return }
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         processInput()
         if (!party) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }

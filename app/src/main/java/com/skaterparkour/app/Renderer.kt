@@ -134,9 +134,16 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (data == null) startLoading()
     }
 
+    /** buffer de cada malha criada por [vao], para poder apagar as malhas antigas quando o mapa é refeito */
+    private val vaoBuf = HashMap<Int, Int>()
+    private fun freeVao(id: Int) {
+        if (id == 0) return
+        glDeleteVertexArrays(1, intArrayOf(id), 0)
+        vaoBuf.remove(id)?.let { glDeleteBuffers(1, intArrayOf(it), 0) }
+    }
     private fun vao(a: FloatArray, layout: IntArray): Int {
         val v = IntArray(1); glGenVertexArrays(1, v, 0); glBindVertexArray(v[0])
-        Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(a), a.size * 4)
+        vaoBuf[v[0]] = Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(a), a.size * 4)
         val stride = layout.sum() * 4; var off = 0
         layout.forEachIndexed { i, n -> glEnableVertexAttribArray(i); glVertexAttribPointer(i, n, GL_FLOAT, false, stride, off); off += n * 4 }
         glBindVertexArray(0); return v[0]
@@ -228,7 +235,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "custom" -> g.openCustom(LevelStore.load(ctx)); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 240) {
             if (frameDt > 0.0185f) slowT += dt else slowT = 0f
@@ -248,7 +255,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
-        if (cityFor != g.courseVer) { cityFor = g.courseVer; city = emptyList(); wallMesh = emptyList(); poolsFor = -1 }
+        if (cityFor != g.courseVer) {
+            if (cityFor >= 0) {   // libera a GPU das malhas do mapa anterior
+                for (m in city) { freeVao(m.vao); freeVao(m.lvao) }
+                for (wm in wallMesh) freeVao(wm.first)
+                for (pg in poolGpu) { freeVao(pg.shell); freeVao(pg.water) }
+                cityOrder = ArrayList(); cityOrderSrc = null
+            }
+            cityFor = g.courseVer; city = emptyList(); wallMesh = emptyList(); poolsFor = -1; poolGpu = emptyList()
+        }
         val street = g.mode == 3 && !g.viewer
         if (street) {   // céu e cidade ao fundo
             glClearColor(TechCity.ZENITH[0], TechCity.ZENITH[1], TechCity.ZENITH[2], 1f); glClear(GL_COLOR_BUFFER_BIT)

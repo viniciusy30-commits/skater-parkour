@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var glView: GLSurfaceView
     private lateinit var renderer: Renderer
     private lateinit var hudView: HudView
+    private lateinit var edView: EdView
     private val input = Input()
     private val hud = HudState()
     private val audio = Audio()
@@ -67,6 +68,8 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this)
         root.addView(glView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(hudView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        edView = EdView(this, input, hud)
+        root.addView(edView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         hud.title = "Neon Drift v" + Updater.installedVersion(this)
         immersive()
@@ -90,7 +93,7 @@ class MainActivity : AppCompatActivity() {
             "restart" -> { renderer.action("restart"); setPaused(false) }
             "dance" -> { renderer.action("dance"); setPaused(false) }
             "custom" -> { renderer.action("custom"); setPaused(false) }
-            "editor" -> startActivity(android.content.Intent(this, EditorActivity::class.java))
+            "editor" -> { renderer.action("editor"); setPaused(false) }
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
             "fight", "train", "train2", "viewer", "parkour", "city", "roofs" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
@@ -105,5 +108,8 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onDestroy() { audio.stop(); super.onDestroy() }
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() { if (hud.paused) setPaused(false) else setPaused(true) }
+    override fun onBackPressed() {
+        if (hud.editing && !hud.paused) hud.edCmds.add("back")
+        else if (hud.paused) setPaused(false) else setPaused(true)
+    }
 }

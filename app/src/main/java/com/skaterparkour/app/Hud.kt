@@ -37,6 +37,9 @@ class HudState {
     @Volatile var parkour = false; @Volatile var hint = ""; @Volatile var spot = ""
     @Volatile var swim = false; @Volatile var air = 1f; @Volatile var combat = false
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
+    /** editor de mapas 3D: ligado, o que ele publica para a interface e a fila de comandos da interface para ele */
+    @Volatile var editing = false; @Volatile var ed: EdSnap? = null
+    val edCmds = ConcurrentLinkedQueue<String>()
     fun say(t: String, c: Int) { judge = t; judgeColor = c; judgeAt = System.currentTimeMillis() }
 }
 
@@ -153,6 +156,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textSize = 3.2f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(hud.loadMsg, w / 2, h / 2 + 5 * u, tp)
             return
         }
+        if (hud.editing && !hud.paused) return
         if (hud.viewer) { drawViewer(c, w, h, u); if (hud.paused) drawMenu(c, w, h, u); return }
         // clarão de impacto
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
