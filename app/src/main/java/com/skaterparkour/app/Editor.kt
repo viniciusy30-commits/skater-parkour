@@ -45,6 +45,9 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     private var cx = 0f; private var cy = 8f; private var cz = -60f
     private var yaw = 0f; private var pitch = -0.3f
     private var fx = 0f; private var fy = 0f; private var fz = 1f
+    /** direção do raio em uso: a da mira (centro da tela) ou a do dedo, num toque para selecionar */
+    private var rdx = 0f; private var rdy = 0f; private var rdz = 1f
+    private var pvBlock: LBlock? = null; private var pvInfo = ""; private var grabOrig = FloatArray(4)
     private var speedI = 0
 
     // estado da edição
@@ -91,6 +94,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         pitch = M.clamp(pitch - input.camDY * 0.004f, -1.5f, 1.5f); input.camDY = 0f
         val cp = cos(pitch)
         fx = sin(yaw) * cp; fy = sin(pitch); fz = cos(yaw) * cp
+        rdx = fx; rdy = fy; rdz = fz
         val rx = -cos(yaw); val rz = sin(yaw)
         val sp = SPEEDS[speedI]
         val sy = input.stickY; val sx = input.stickX
@@ -104,8 +108,9 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         g.fov = FOV; g.bodyX = cx; g.bodyZ = cz
 
         // a peça pegada segue a mira
-        if (grab) { moveSelTo(aimPoint()); ghostDirty = true }
+        if (grab) moveSelTo(aimPoint())
         fixSel()
+        if (grab || (selT < 0 && panel == 0)) ghostDirty = true
         if (dirty && g.t - lastBuild > 0.12f) rebuild()
         if (ghostDirty) refreshGhosts()
         if (!grab && saveAt >= 0f && g.t >= saveAt) { saveAt = -1f; LevelStore.save(ctx, lv, slot) }
@@ -163,7 +168,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     /** entrada do raio da câmera numa caixa: devolve t e a normal da face, ou null (também se a câmera está dentro) */
     private fun rayBox(x0: Float, x1: Float, y0: Float, y1: Float, z0: Float, z1: Float): FloatArray? {
         var tmin = 0f; var tmax = 1e9f; var nx = 0f; var ny = 0f; var nz = 0f
-        val o = floatArrayOf(cx, cy, cz); val d = floatArrayOf(fx, fy, fz)
+        val o = floatArrayOf(cx, cy, cz); val d = floatArrayOf(rdx, rdy, rdz)
         val lo = floatArrayOf(x0, y0, z0); val hi = floatArrayOf(x1, y1, z1)
         for (a in 0..2) {
             if (abs(d[a]) < 1e-6f) { if (o[a] < lo[a] || o[a] > hi[a]) return null; continue }
@@ -198,7 +203,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         fun tryHit(a: FloatArray?, kind: Int, idx: Int) {
             if (a != null && a[0] < 160f && a[0] < bt) { bt = a[0]; bh = EdHit(a[0], a[1], a[2], a[3], kind, idx) }
         }
-        if (!pick && fy < -1e-4f && cy > 0f) tryHit(floatArrayOf(-cy / fy, 0f, 1f, 0f), 0, -1)
+        if (!pick && rdy < -1e-4f && cy > 0f) tryHit(floatArrayOf(-cy / rdy, 0f, 1f, 0f), 0, -1)
         for ((i, b) in lv.blocks.withIndex()) {
             if (!pick && !isSurface(b)) continue
             for (p in boxesOf(b)) tryHit(rayBox(p[0], p[1], p[5], p[4], p[2], p[3]), 0, i)
@@ -215,7 +220,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     /** ponto onde a mira toca o mundo: x, y, z e a normal da face (nx, ny, nz); sem acerto, 12 m à frente no chão */
     private fun aimPoint(): FloatArray {
         val h = cast(false)
-        if (h != null) return floatArrayOf(cx + fx * h.t, cy + fy * h.t, cz + fz * h.t, h.nx, h.ny, h.nz)
+        if (h != null) return floatArrayOf(cx + rdx * h.t, cy + rdy * h.t, cz + rdz * h.t, h.nx, h.ny, h.nz)
         val l = hypot(fx, fz).coerceAtLeast(0.001f)
         return floatArrayOf(cx + fx / l * 12f, 0f, cz + fz / l * 12f, 0f, 1f, 0f)
     }
@@ -262,22 +267,41 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     private fun selName(): String = when (selT) {
         SEL_BLOCK -> selBlock()?.let { K.NOMES[it.kind.coerceIn(0, K.NOMES.size - 1)] } ?: "PEÇA"
         SEL_CP -> "CHECKPOINT ${selI + 1}"
-        SEL_SPAWN -> "INÍCIO"
+        SEL_SPAWN -> "INÍCIO (nasce aqui)"
         SEL_GOAL -> "CHEGADA"
         SEL_WAVE -> "INIMIGOS"
         else -> ""
     }
 
     // ---------- marcas 3D (fantasmas) ----------
-    private fun gbox(x0: Float, x1: Float, z0: Float, z1: Float, top: Float, base: Float) {
+    private fun gbox(x0: Float, x1: Float, z0: Float, z1: Float, top: Float, base: Float, style: Int = 8) {
         if (x1 - x0 < 0.01f || z1 - z0 < 0.01f || top - base < 0.01f) return
-        val b = Box(x0, x1, z0, z1, top, base, 8, auto = false, solid = false)
+        val b = Box(x0, x1, z0, z1, top, base, style, auto = false, solid = false)
         b.ghost = true; b.dyn = true; b.see = true
         ghosts.add(b)
     }
 
-    private fun pillar(x: Float, y: Float, z: Float, hgt: Float, hw: Float = 0.15f) = gbox(x - hw, x + hw, z - hw, z + hw, y + hgt, y)
-    private fun disc(x: Float, y: Float, z: Float, r: Float) = gbox(x - r, x + r, z - r, z + r, y + 0.12f, y)
+    private fun pillar(x: Float, y: Float, z: Float, hgt: Float, hw: Float = 0.15f, st: Int = 8) = gbox(x - hw, x + hw, z - hw, z + hw, y + hgt, y, st)
+    private fun disc(x: Float, y: Float, z: Float, r: Float, st: Int = 8) = gbox(x - r, x + r, z - r, z + r, y + 0.12f, y, st)
+    /** focinho: marca para que lado o personagem olha ao nascer */
+    private fun nose(x: Float, y: Float, z: Float, yw: Float, st: Int) {
+        val nx = x + sin(yw) * 1.7f; val nz = z + cos(yw) * 1.7f
+        gbox(nx - 0.3f, nx + 0.3f, nz - 0.3f, nz + 0.3f, y + 0.9f, y + 0.1f, st)
+    }
+
+
+    /** a peça nova encosta em outra? (só aviso: a prévia fica vermelha) */
+    private fun overlaps(b: LBlock): Boolean {
+        if (!isSurface(b)) return false
+        for (o in lv.blocks) {
+            if (o === b || !isSurface(o)) continue
+            for (p in boxesOf(b)) for (q in boxesOf(o)) {
+                val ox = min(p[1], q[1]) - max(p[0], q[0]); val oz = min(p[3], q[3]) - max(p[2], q[2]); val oy = min(p[4], q[4]) - max(p[5], q[5])
+                if (ox > 0.05f && oz > 0.05f && oy > 0.05f) return true
+            }
+        }
+        return false
+    }
 
     private fun refreshGhosts() {
         ghostDirty = false
@@ -285,14 +309,39 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         if (ghosts.isNotEmpty()) bl.removeAll(ghosts.toSet())
         ghosts.clear()
         for (w in lv.waves) { disc(w.x, w.y, w.z, w.r); pillar(w.x, w.y, w.z, 6f) }
-        for (c in lv.cps) pillar(c.x, c.y, c.z, 5f)
-        pillar(lv.spawn.x, lv.spawn.y, lv.spawn.z, 5f)
+        for (c in lv.cps) { pillar(c.x, c.y, c.z, 5f); nose(c.x, c.y, c.z, c.yaw, 8) }
+        // o início (onde o personagem nasce) fica verde e com o focinho virado para onde ele olha
+        val sp = lv.spawn
+        disc(sp.x, sp.y, sp.z, 1.5f, 22); pillar(sp.x, sp.y, sp.z, 5f, 0.15f, 22); nose(sp.x, sp.y, sp.z, sp.yaw, 22)
         lv.goal?.let { gl -> disc(gl.x, gl.y, gl.z, lv.goalR); pillar(gl.x, gl.y, gl.z, 6f) }
-        // seleção: contorno um pouco maior que a peça
+        // seleção: contorno amarelo um pouco maior que a peça
         val e = 0.06f
-        selBlock()?.let { b -> for (p in boxesOf(b)) gbox(p[0] - e, p[1] + e, p[2] - e, p[3] + e, p[4] + e, p[5] - e) }
-        selPoint()?.let { pillar(it.x, it.y - 0.05f, it.z, 5.4f, 0.7f) }
-        selWave()?.let { pillar(it.x, it.y - 0.05f, it.z, 6.4f, 0.7f) }
+        selBlock()?.let { b ->
+            for (p in boxesOf(b)) gbox(p[0] - e, p[1] + e, p[2] - e, p[3] + e, p[4] + e, p[5] - e, if (grab) (if (overlaps(b)) 23 else 22) else 24)
+        }
+
+        selPoint()?.let { pillar(it.x, it.y - 0.05f, it.z, 5.4f, 0.7f, 24) }
+        selWave()?.let { pillar(it.x, it.y - 0.05f, it.z, 6.4f, 0.7f, 24) }
+        // prévia ao vivo: onde a peça nova vai ficar se tocar em COLOCAR
+        pvBlock = null; pvInfo = ""
+        if (!grab && selT < 0 && panel == 0) {
+            val a = aimPoint()
+            val y = if (a[4] > 0.5f) max(0f, r2(a[1])) else 0f
+            if (tool in 0..7) {
+                val b = newBlock(tool); setOn(b, a); pvBlock = b
+                val st = if (overlaps(b)) 23 else 22
+                for (p in boxesOf(b)) gbox(p[0], p[1], p[2], p[3], p[4], p[5], st)
+                pvInfo = "${TOOLS[tool]}  ${fmt(b.w)} × ${fmt(b.d)} × ${fmt(b.h - b.y0)}   x ${fmt(r2(b.x))}  z ${fmt(r2(b.z))}  alt ${fmt(r2(b.y0))}"
+            } else {
+                val x = snapV(a[0]); val z = snapV(a[2])
+                when (tool) {
+                    8, 10 -> { disc(x, y, z, 1.5f, 22); pillar(x, y, z, 5f, 0.15f, 22); nose(x, y, z, yaw, 22) }
+                    9 -> { disc(x, y, z, 8f, 22); pillar(x, y, z, 6f, 0.15f, 22) }
+                    else -> { disc(x, y, z, lv.goalR, 22); pillar(x, y, z, 6f, 0.15f, 22) }
+                }
+                pvInfo = "${TOOLS[tool]}   x ${fmt(r2(x))}  z ${fmt(r2(z))}  alt ${fmt(y)}"
+            }
+        }
         bl.addAll(ghosts)
     }
 
@@ -314,12 +363,14 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         if (grab) { drop(); return }
         if (selT < 0) { say("selecione uma peça primeiro"); return }
         snap()
+        selBlock()?.let { grabOrig = floatArrayOf(it.x, it.z, it.y0, it.h) }
+        (selPoint() ?: selWave()?.let { LPoint(it.x, it.z, it.y) })?.let { grabOrig = floatArrayOf(it.x, it.z, it.y, 0f) }
         if (selT == SEL_BLOCK) {
             if (selI !in lv.blocks.indices) return
             grabIdx = selI; grabbed = lv.blocks.removeAt(selI)
         }
         grab = true; panel = 0; dirty = true; ghostDirty = true
-        say("voe até o lugar e toque em SOLTAR AQUI")
+        say("voe: a prévia verde mostra onde vai ficar")
     }
 
     private fun place() {
@@ -328,21 +379,44 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         snap()
         val y = if (a[4] > 0.5f) max(0f, r2(a[1])) else 0f
         when (tool) {
-            in 0..7 -> { val b = newBlock(tool); setOn(b, a); lv.blocks.add(b); selT = SEL_BLOCK; selI = lv.blocks.size - 1 }
-            8 -> { lv.cps.add(LPoint(snapV(a[0]), snapV(a[2]), y, yaw)); selT = SEL_CP; selI = lv.cps.size - 1 }
-            9 -> { lv.waves.add(LWave(snapV(a[0]), snapV(a[2]), y, 8f, false, arrayListOf(intArrayOf(2, 0)))); selT = SEL_WAVE; selI = lv.waves.size - 1 }
-            10 -> { lv.spawn = LPoint(snapV(a[0]), snapV(a[2]), y, yaw); selT = SEL_SPAWN; selI = 0 }
-            else -> { lv.goal = LPoint(snapV(a[0]), snapV(a[2]), y, 0f); selT = SEL_GOAL; selI = 0 }
+            in 0..7 -> { val b = newBlock(tool); setOn(b, a); lv.blocks.add(b) }
+
+            8 -> lv.cps.add(LPoint(snapV(a[0]), snapV(a[2]), y, yaw))
+            9 -> lv.waves.add(LWave(snapV(a[0]), snapV(a[2]), y, 8f, false, arrayListOf(intArrayOf(2, 0))))
+            10 -> lv.spawn = LPoint(snapV(a[0]), snapV(a[2]), y, yaw)
+            else -> lv.goal = LPoint(snapV(a[0]), snapV(a[2]), y, 0f)
         }
-        touch(); say(TOOLS[tool] + " colocado")
+        touch(); say(if (tool == 10) "início colocado: o personagem nasce aqui" else TOOLS[tool] + " colocado • toque nele para ajustar")
     }
 
-    private fun pick() {
+    /** toque na tela: seleciona a peça sob o dedo (nx, ny em -1..1; asp = largura / altura); sem peça ali, tira a seleção */
+    private fun tapAt(nx: Float, ny: Float, asp: Float) {
         if (grab) return
+        val th = tan(FOV * PI.toFloat() / 360f)
+        val rx = -cos(yaw); val rz = sin(yaw)
+        val ux = -rz * fy; val uy = rz * fx - rx * fz; val uz = rx * fy
+        var dx = fx + rx * nx * th * asp + ux * ny * th
+        var dy = fy + uy * ny * th
+        var dz = fz + rz * nx * th * asp + uz * ny * th
+        val l = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.0001f); dx /= l; dy /= l; dz /= l
+        rdx = dx; rdy = dy; rdz = dz
         val h = cast(true)
-        if (h == null) { selT = -1; panel = 0; ghostDirty = true; say("nada ali: seleção limpa"); return }
+        rdx = fx; rdy = fy; rdz = fz
+        if (h == null) { if (selT >= 0) { selT = -1; ghostDirty = true; say("seleção limpa") }; return }
         selT = when (h.kind) { 0 -> SEL_BLOCK; 1 -> SEL_CP; 2 -> SEL_SPAWN; 3 -> SEL_GOAL; else -> SEL_WAVE }
-        selI = max(0, h.idx); panel = 1; ghostDirty = true
+        selI = max(0, h.idx); ghostDirty = true
+
+        say(selName() + " selecionado")
+    }
+
+    private fun cancelGrab() {
+        if (!grab) return
+        val o = grabOrig
+        selBlock()?.let { it.x = o[0]; it.z = o[1]; it.y0 = o[2]; it.h = o[3] }
+        selPoint()?.let { it.x = o[0]; it.z = o[1]; it.y = o[2] }
+        selWave()?.let { it.x = o[0]; it.z = o[1]; it.y = o[2] }
+        if (undo.isNotEmpty()) undo.removeAt(undo.size - 1)
+        drop(); say("movimento cancelado")
     }
 
     private fun deleteSel() {
@@ -421,7 +495,10 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         forcePub = true
         when {
             c == "place" -> place()
-            c == "pick" -> pick()
+            c.startsWith("tap:") -> { val q = c.split(":"); if (q.size >= 4) tapAt(q[1].toFloatOrNull() ?: 0f, q[2].toFloatOrNull() ?: 0f, q[3].toFloatOrNull() ?: 1.7f) }
+            c == "cancel" -> cancelGrab()
+            c == "facecam" -> selPoint()?.let { snap(); it.yaw = yaw; touch(); say("o personagem vai olhar para onde você olha") }
+            c == "gospawn" -> { cx = lv.spawn.x; cy = lv.spawn.y + 7f; cz = lv.spawn.z - 12f; yaw = lv.spawn.yaw; pitch = -0.3f; panel = 0 }
             c == "grab" -> toggleGrab()
             c == "adjust" -> panel = if (panel == 1) 0 else if (selT >= 0) 1 else 0
             c == "close" -> { dropIfGrab(); selT = -1; panel = 0; ghostDirty = true }
@@ -504,14 +581,23 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
                     }
                 } else if (p != null) {
                     out.add(st("Posição X", fmt(p.x), "x")); out.add(st("Posição Z", fmt(p.z), "z")); out.add(st("Altura do chão", fmt(p.y), "y"))
-                    if (selT != SEL_GOAL) out.add(st("Direção", "${Math.round(Math.toDegrees(p.yaw.toDouble())).toInt()}°", "yaw"))
+                    if (selT != SEL_GOAL) { out.add(st("Direção", "${Math.round(Math.toDegrees(p.yaw.toDouble())).toInt()}°", "yaw")); out.add(act("Virar para onde eu olho", "facecam")) }
                     if (selT == SEL_GOAL) out.add(st("Tamanho da chegada", fmt(lv.goalR), "r"))
                 }
                 if (selT == SEL_BLOCK || selT == SEL_CP || selT == SEL_WAVE) out.add(act("Duplicar", "dup"))
                 if (selT != SEL_SPAWN) out.add(act("APAGAR", "del"))
                 out.add(act("Tirar seleção", "close"))
             }
-            2 -> for ((i, n) in TOOLS.withIndex()) out.add(act(n, "tool:$i", on = i == tool))
+            2 -> {
+                out.add(EdRow("CONSTRUIR"))
+                for (i in 0..7) out.add(act(TOOLS[i], "tool:$i", on = i == tool))
+
+                out.add(EdRow("PONTOS DO JOGO"))
+                out.add(act("INÍCIO (o personagem nasce)", "tool:10", on = tool == 10))
+                out.add(act("CHECKPOINT (volta ao cair)", "tool:8", on = tool == 8))
+                out.add(act("INIMIGOS (onda)", "tool:9", on = tool == 9))
+                out.add(act("CHEGADA (fim da fase)", "tool:11", on = tool == 11))
+            }
             3 -> {
                 out.add(act("Nome", "m:rename", lv.name))
                 out.add(act("Espaço de mapa", "slot", "$slot de 3"))
@@ -522,6 +608,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
                 out.add(EdRow("Cor dos muros", action = "wc:", colors = true, curColor = lv.wallColor))
                 out.add(act("Posição das peças", "snapg", if (SNAPS[snapI] <= 0f) "LIVRE" else "grade " + fmt(SNAPS[snapI])))
                 out.add(act("Velocidade da câmera", "spd", SPEED_NAMES[speedI]))
+                out.add(act("Voar até o início", "gospawn"))
                 out.add(act("Salvar agora", "save"))
                 out.add(act("Limpar tudo", "m:clear"))
                 out.add(act("Carregar mapa de exemplo", "m:sample"))
@@ -539,6 +626,13 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         else -> "INIMIGOS"
     }
 
+    private fun posOfSel(): String {
+        selBlock()?.let { return "   x ${fmt(r2(it.x))}  z ${fmt(r2(it.z))}  alt ${fmt(r2(it.y0))}" }
+        selPoint()?.let { return "   x ${fmt(r2(it.x))}  z ${fmt(r2(it.z))}  alt ${fmt(r2(it.y))}" }
+        selWave()?.let { return "   x ${fmt(r2(it.x))}  z ${fmt(r2(it.z))}" }
+        return ""
+    }
+
     private fun publish() {
         forcePub = false; lastPub = g.t
         val labels = ArrayList<EdLabel>()
@@ -547,12 +641,14 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         lv.goal?.let { labels.add(EdLabel(it.x, it.y + 6.4f, it.z, "CHEGADA")) }
         for (w in lv.waves) labels.add(EdLabel(w.x, w.y + 6.4f, w.z, "INIMIGOS • ${w.rounds.size} rodada" + (if (w.rounds.size == 1) "" else "s")))
         val h = cast(true)
-        val aim = if (grab) "segurando: " + selName() else if (h != null) describe(h)
-        else if (fy < -1e-4f && cy > 0f) { val t = -cy / fy; "chão  x ${fmt(r2(cx + fx * t))}   z ${fmt(r2(cz + fz * t))}" } else ""
+        val aim = if (grab) "MOVENDO " + selName() + posOfSel()
+            else if (selT >= 0) selName() + posOfSel()
+            else if (pvInfo.isNotEmpty()) pvInfo
+            else if (h != null) describe(h) else ""
         val hasSel = selT >= 0
-        val hint = if (grab) "Voe até o lugar e toque em SOLTAR AQUI"
-            else if (hasSel) "${selName()} selecionado • PEGAR move • AJUSTAR muda medidas e cor"
-            else "Peça: ${TOOLS[tool]} • mire no chão ou numa peça e toque COLOCAR"
+        val hint = if (grab) "Voe: a prévia mostra onde vai ficar • SOLTAR AQUI confirma • CANCELAR volta"
+            else if (hasSel) "${selName()} selecionado • MOVER leva para outro lugar • AJUSTAR muda medidas e cor"
+            else "Prévia verde = onde a peça vai ficar • COLOCAR confirma • toque numa peça para editar"
         val title = when (panel) { 1 -> selName(); 2 -> "ESCOLHA A PEÇA"; 3 -> "MAPA"; else -> "" }
         hud.ed = EdSnap(
             tool, panel, title, if (panel != 0) rows() else emptyList(), undo.isNotEmpty(), redo.isNotEmpty(), grab, hasSel,

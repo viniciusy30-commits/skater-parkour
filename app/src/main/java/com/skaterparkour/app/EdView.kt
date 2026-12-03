@@ -29,6 +29,7 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
     private var camId = -1; private var camLX = 0f; private var camLY = 0f
     private val ptrZone = HashMap<Int, Z>()
     private val repNext = HashMap<Int, Long>()
+    private val downT = HashMap<Int, Long>(); private val downP = HashMap<Int, FloatArray>(); private val farIds = HashSet<Int>()
 
     init { isClickable = true }
 
@@ -74,12 +75,15 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
                     return true
                 }
                 if (hud.ed?.panel != 0 && panelRect.contains(x, y)) return true
+                downT[id] = System.currentTimeMillis(); downP[id] = floatArrayOf(x, y); farIds.remove(id)
                 if (x < w * 0.42f && stickId < 0) { stickId = id; stickOX = x; stickOY = y; stickPX = x; stickPY = y }
                 else if (camId < 0) { camId = id; camLX = x; camLY = y }
             }
             MotionEvent.ACTION_MOVE -> {
                 for (k in 0 until e.pointerCount) {
                     val pid = e.getPointerId(k); val px = e.getX(k); val py = e.getY(k)
+                    downP[pid]?.let { d0 -> if (hypot(px - d0[0], py - d0[1]) > 14f * resources.displayMetrics.density) farIds.add(pid) }
+
                     if (pid == stickId) {
                         val rad = min(width, height) * 0.13f
                         var dx = px - stickOX; var dy = py - stickOY; val l = hypot(dx, dy)
@@ -94,8 +98,14 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 if (e.actionMasked == MotionEvent.ACTION_CANCEL) {
                     ptrZone.keys.toList().forEach { release(it) }
+                    downP.clear(); downT.clear(); farIds.clear()
                     stickId = -1; camId = -1; input.stickX = 0f; input.stickY = 0f
                     return true
+                }
+                val dp = downP.remove(id); val dt = downT.remove(id); val far = farIds.remove(id)
+                if (dp != null && dt != null && !far && System.currentTimeMillis() - dt < 350L && (id == stickId || id == camId)) {
+                    val hh = height.toFloat()
+                    hud.edCmds.add("tap:" + (dp[0] / w * 2f - 1f) + ":" + (1f - dp[1] / hh * 2f) + ":" + (w / hh))
                 }
                 release(id)
                 if (id == stickId) { stickId = -1; input.stickX = 0f; input.stickY = 0f }
@@ -193,12 +203,18 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
         fun put(label: String, cmd: String, wd: Float, col: Int, size: Float = 2.8f) {
             btn(c, RectF(x - wd * u, by0, x, by1), label, cmd, size, col); x -= (wd + 1.5f) * u
         }
-        if (s.grab) put("SOLTAR AQUI", "place", 34f, 0xff39ff88.toInt(), 3.2f)
-        else {
-            put("COLOCAR", "place", 28f, 0xff39ff88.toInt(), 3.2f)
-            if (s.hasSel) { put("PEGAR", "grab", 18f, gold); put("AJUSTAR", "adjust", 18f, 0xffb070ff.toInt()) }
-            put("SELECIONAR", "pick", 24f, 0xff2de2ff.toInt(), 2.5f)
-            put("PEÇA: " + MapEditor.TOOLS[s.tool.coerceIn(0, MapEditor.TOOLS.size - 1)], "pal", 28f, 0xffff3df0.toInt(), 2.3f)
+        if (s.grab) {
+            put("SOLTAR AQUI", "place", 34f, 0xff39ff88.toInt(), 3.2f)
+            put("CANCELAR", "cancel", 22f, 0xffff6a6a.toInt(), 2.5f)
+        } else if (s.hasSel) {
+            put("MOVER", "grab", 22f, gold, 3f)
+            put("AJUSTAR", "adjust", 22f, 0xffb070ff.toInt(), 2.8f)
+            put("DUPLICAR", "dup", 20f, 0xff2de2ff.toInt(), 2.4f)
+            put("APAGAR", "del", 18f, 0xffff6a6a.toInt(), 2.5f)
+            put("OK", "close", 12f, 0xffb8b0d8.toInt(), 2.6f)
+        } else {
+            put("COLOCAR", "place", 30f, 0xff39ff88.toInt(), 3.2f)
+            put("PEÇA: " + MapEditor.TOOLS[s.tool.coerceIn(0, MapEditor.TOOLS.size - 1)], "pal", 32f, 0xffff3df0.toInt(), 2.3f)
         }
 
         // dica e aviso

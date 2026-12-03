@@ -369,7 +369,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                     if (!b.visible || b.style == 9 || (b.style == 5 || b.style == 20 || b.ghost) != (pass == 1)) continue
                     if (street && pass == 0 && !b.dyn) continue   // na pista os sólidos são as malhas detalhadas
                     glUniform3f(boxP.u("uMin"), b.x0, b.y0 + b.lift, b.z0); glUniform3f(boxP.u("uSize"), b.x1 - b.x0, b.h - b.y0, b.z1 - b.z0)
-                    glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), if (b.ghost && b.style != 5) 8 else b.style)
+                    glUniform3f(boxP.u("uRot"), b.angle, b.pivY, b.pivZ); glUniform1i(boxP.u("uStyle"), if (b.ghost && b.style != 5 && b.style < 22) 8 else b.style)
                     glDrawArrays(GL_TRIANGLES, 0, 36)
                 }
             }

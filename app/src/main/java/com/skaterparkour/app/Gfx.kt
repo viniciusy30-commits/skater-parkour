@@ -159,6 +159,9 @@ void main(){vec3 d=min(l,s-l),a=abs(n);float e=a.x>.5?min(d.y,d.z):a.y>.5?min(d.
   float ring=exp(-pow((rd-.72)*11.,2.))+.6*exp(-pow((rd-.4)*14.,2.));float cr=exp(-pow(min(abs(q.x),abs(q.y))*16.,2.))*smoothstep(.72,.45,rd)*.55;
   float core=exp(-rd*rd*5.)*.85;edge=edge*.9+top*(ring+cr+core)*1.05;grid=0.;if(uStyle==21)alpha=.9;}
  if(uStyle==20){float v=1.-l.y/max(s.y,.01);base=vec3(0.);neon=vec3(.15,1.,.8);alpha=top>.5?0.:(.05+.2*v*v)+.35*edge*v;grid=0.;edge*=.6;}
+ if(uStyle==22){base=vec3(.08,.55,.3)*(.7+.5*top);neon=vec3(.35,1.,.65);grid=0.;alpha=.34+.6*edge;}
+ if(uStyle==23){base=vec3(.7,.14,.1)*(.7+.5*top);neon=vec3(1.,.4,.25);grid=0.;alpha=.34+.6*edge;}
+ if(uStyle==24){base=vec3(.5,.42,.05)*(.5+.5*top);neon=vec3(1.,.85,.2);grid=0.;alpha=.1+.12*top+.85*edge;}
  o=vec4(base+neon*(edge*(.75+.35*uBeat)+grid),alpha);}"""
     const val WALL_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 C;uniform mat4 uVP;out vec3 n,c,w;
 void main(){n=N;c=C;w=P;gl_Position=uVP*vec4(P,1.);}"""
