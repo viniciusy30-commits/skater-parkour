@@ -96,7 +96,7 @@ class MainActivity : AppCompatActivity() {
             "editor" -> { renderer.action("editor"); setPaused(false) }
             "skin" -> renderer.action("skin")
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
-            "fight", "train", "train2", "viewer", "parkour", "city", "roofs" -> { renderer.action(a); setPaused(false) }
+            "fight", "train", "train2", "viewer", "parkour", "city", "roofs", "neon" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
         }
     }

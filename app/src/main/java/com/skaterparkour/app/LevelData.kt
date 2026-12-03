@@ -113,11 +113,14 @@ class LLevel {
     var spawn = LPoint(0f, -55f, 0f, 0f)
     var goal: LPoint? = null
     var goalR = 4f
+    /** cenário desenhado por malha pronta (assets); vazio = só caixas do editor */
+    var mesh = ""
     val waves = ArrayList<LWave>()
 
     fun toJson(): JSONObject {
         val o = JSONObject()
         o.put("name", name); o.put("floor", floor); o.put("border", border)
+        if (mesh.isNotEmpty()) o.put("mesh", mesh)
         o.put("sizeW", sizeW.toDouble()); o.put("sizeD", sizeD.toDouble()); o.put("wallColor", wallColor)
         val ba = JSONArray()
         for (b in blocks) {
@@ -160,7 +163,7 @@ class LLevel {
             val l = LLevel()
             l.name = o.optString("name", "Meu mapa"); l.floor = o.optInt("floor", 0); l.border = o.optBoolean("border", true)
             l.sizeW = o.optDouble("sizeW", 70.0).toFloat(); l.sizeD = o.optDouble("sizeD", 120.0).toFloat()
-            l.wallColor = o.optInt("wallColor", K.CORES[1])
+            l.wallColor = o.optInt("wallColor", K.CORES[1]); l.mesh = o.optString("mesh", "")
             val ba = o.optJSONArray("blocks")
             if (ba != null) for (i in 0 until ba.length()) {
                 val j = ba.getJSONObject(i)

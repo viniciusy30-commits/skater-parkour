@@ -269,11 +269,11 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         p.color = 0xc0070510.toInt(); c.drawRect(0f, 0f, w, h, p)
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
-        val items = listOf("Continuar" to "resume", "PISTA DE PARKOUR" to "parkour", "NIGHT CITY" to "city", "TELHADOS DA NIGHT CITY" to "roofs", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
+        val items = listOf("Continuar" to "resume", "PISTA DE PARKOUR" to "parkour", "NIGHT CITY" to "city", "TELHADOS DA NIGHT CITY" to "roofs", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
             "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2
-            val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.19f + row * 10.2f * u, w / 2 - 2 * u + col * 64 * u, h * 0.19f + row * 10.2f * u + 8.8f * u)
+            val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.17f + row * 9.4f * u, w / 2 - 2 * u + col * 64 * u, h * 0.17f + row * 9.4f * u + 8.2f * u)
             p.color = 0x402a1450; c.drawRoundRect(r, 2 * u, 2 * u, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 0.4f * u; p.color = 0xffff3df0.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p); p.style = Paint.Style.FILL
             tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(label, r.centerX(), r.centerY() + 1.2f * u, tp)

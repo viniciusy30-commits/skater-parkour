@@ -20,7 +20,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float, val lvao: Int = 0, val ln: Int = 0) { var key = 0f }
     private var cityOrder = ArrayList<CityMesh>(); private var cityOrderSrc: List<CityMesh>? = null; private var sortN = 0
-    private var city = emptyList<CityMesh>(); private var cityFor = -1
+    private var city = emptyList<CityMesh>(); private var cityFor = -1; private var cityBuilt = -1
+    private var neon: NeonMesh? = null; private var neonFail = false
     private val rip = FloatArray(16)
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
@@ -250,7 +251,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 240) {
             if (frameDt > 0.0185f) slowT += dt else slowT = 0f
@@ -271,6 +272,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
         if (cityFor != g.courseVer) {
+            neon?.release(); neon = null; neonFail = false
             if (cityFor >= 0) {   // libera a GPU das malhas do mapa anterior
                 for (m in city) { freeVao(m.vao); freeVao(m.lvao) }
                 for (wm in wallMesh) freeVao(wm.first)
@@ -284,10 +286,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glClearColor(TechCity.ZENITH[0], TechCity.ZENITH[1], TechCity.ZENITH[2], 1f); glClear(GL_COLOR_BUFFER_BIT)
             glDisable(GL_DEPTH_TEST); glUseProgram(skyP.id); glUniformMatrix4fv(skyP.u("uVP"), 1, false, VP, 0)
             glUniform3f(skyP.u("uOff"), g.cam[0], 0f, g.cam[2]); if (g.course.map >= 1) { glBindVertexArray(skyVao2); glDrawArrays(GL_TRIANGLES, 0, skyN2) } else { glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLES, 0, skyN) }; glEnable(GL_DEPTH_TEST)
-            if (city.isEmpty()) city = g.course.boxes.filter { TechCity.has(it) }.map { b ->
+            val meshLvl = g.course.level?.mesh?.isNotEmpty() == true
+            if (city.isEmpty() && cityBuilt != g.courseVer) { cityBuilt = g.courseVer; city = g.course.boxes.filter { TechCity.has(it) && !(meshLvl && it.tint != null) }.map { b ->
                 val m = TechCity.build(b, g.course)
                 CityMesh(b, vao(m, intArrayOf(3, 3, 3)), m.size / TechWall.STRIDE, (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f)
-            }
+            } }
         }
         // chão
         glUseProgram(floorP.id)
@@ -373,6 +376,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                         if (fw < -m.r - 1f || lat - m.r > max(fw, 0f) * tanH + 4f) continue
                     }
                     glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n)
+                }
+                val lm = g.course.level?.mesh
+                if (!lm.isNullOrEmpty()) {
+                    if (neon == null && !neonFail) try { neon = NeonMesh(ctx.assets, lm) } catch (_: Throwable) { neonFail = true }
+                    neon?.draw(VP, g.cam[0], g.cam[1], g.cam[2], beat)
                 }
             }
             glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
