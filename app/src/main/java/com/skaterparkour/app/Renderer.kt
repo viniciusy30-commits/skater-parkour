@@ -65,6 +65,18 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var w = 1; private var h = 1
     private var last = 0L
     @Volatile private var loaded = false
+    /** skins do personagem: todas usam o mesmo esqueleto, então as animações servem para qualquer uma */
+    private class Skin(val name: String, val md: ModelData)
+    @Volatile private var skins: List<Skin> = emptyList()
+    private var skinIdx = -1
+    private fun applySkin(i: Int) {
+        val l = skins; if (l.isEmpty()) return
+        val k = ((i % l.size) + l.size) % l.size
+        if (k == skinIdx && gP != null) return
+        gP?.release(); gP = GpuModel(l[k].md); skinIdx = k
+        hud.skinName = l[k].name
+        ctx.getSharedPreferences("skin", 0).edit().putInt("idx", k).apply()
+    }
     @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
     private var gameJson = ""
     private var gaspJson = ""
@@ -193,6 +205,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
                 val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
+                val sl = ArrayList<Skin>(); sl.add(Skin("Tidal Ink", mp))
+                try { sl.add(Skin("Clássica", ModelData(am.readAll("g/player_classic.mdl")))) } catch (_: Throwable) {}
+                skins = sl
                 data = Triple(mp, ap, me to ae)
                 hud.loadMsg = "Preparando a arena…"
             } catch (e: Throwable) { error = e.toString(); hud.loadMsg = "Erro ao carregar: " + e.message }
@@ -209,7 +224,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
         val d = data
         if (d != null && (gP == null || game == null)) {
-            gP = GpuModel(d.first); gE = GpuModel(d.third.first)
+            gP = null; skinIdx = -1; applySkin(ctx.getSharedPreferences("skin", 0).getInt("idx", 0)); gE = GpuModel(d.third.first)
             if (game == null) {
                 val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson); motion?.let { g.loadMotion(it) }; motion = null
                 barTrack?.let { g.loadBar(it) }; barTrack = null
@@ -235,7 +250,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 240) {
             if (frameDt > 0.0185f) slowT += dt else slowT = 0f

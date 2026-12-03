@@ -73,6 +73,13 @@ class GpuModel(md: ModelData) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
     }
 
+    /** libera VAOs e texturas (usado ao trocar a skin do personagem) */
+    fun release() {
+        for (p in prims) glDeleteVertexArrays(1, intArrayOf(p.vao), 0)
+        val ts = (prims.map { it.tex }.filter { it != 0 }.distinct() + jointTex).toIntArray()
+        glDeleteTextures(ts.size, ts, 0)
+    }
+
     fun uploadJoints(m: FloatArray) {
         jbuf.position(0); jbuf.put(m, 0, nJ * 16); jbuf.position(0)
         glBindTexture(GL_TEXTURE_2D, jointTex)

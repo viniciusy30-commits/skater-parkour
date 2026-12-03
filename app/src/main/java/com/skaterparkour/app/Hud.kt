@@ -29,7 +29,7 @@ class HudState {
     @Volatile var beatPhase = 0f       // 0..1 dentro da batida
     @Volatile var incoming = -1f       // segundos até o golpe inimigo (−1 = nenhum)
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
-    @Volatile var paused = false; @Volatile var title = ""
+    @Volatile var paused = false; @Volatile var title = ""; @Volatile var skinName = ""
     @Volatile var grade = ""
     @Volatile var viewer = false; @Volatile var training = false
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
@@ -270,7 +270,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
         val items = listOf("Continuar" to "resume", "PISTA DE PARKOUR" to "parkour", "NIGHT CITY" to "city", "TELHADOS DA NIGHT CITY" to "roofs", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
-            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Reiniciar" to "restart", "Verificar atualização" to "update")
+            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2
             val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.19f + row * 10.2f * u, w / 2 - 2 * u + col * 64 * u, h * 0.19f + row * 10.2f * u + 8.8f * u)
