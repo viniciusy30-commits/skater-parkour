@@ -20,7 +20,9 @@ class EdSnap(
     val speed: String, val snap: String, val slot: Int, val mapName: String, val aim: String, val hint: String,
     val msg: String, val msgAt: Long, val labels: List<EdLabel>,
     val cx: Float, val cy: Float, val cz: Float, val yaw: Float, val pitch: Float, val fov: Float,
-    val phase: Int = 0
+    val phase: Int = 0,
+    /** contornos que a interface desenha por cima da tela: cx, cz, meia largura, meio comprimento, ângulo, topo, base, cor (0 verde, 1 vermelho, 2 dourado, 3 ciano) */
+    val wire: List<FloatArray> = emptyList()
 )
 
 /**
@@ -57,6 +59,21 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     private var tool = 0
     /** 1º canto já marcado (x, z, altura da base); null = ainda não marcou */
     private var corner: FloatArray? = null
+    private val wire = ArrayList<FloatArray>()
+    private fun normAng(a: Float): Float {
+        var r = a; val tp = 2f * PI.toFloat()
+        while (r > PI.toFloat()) r -= tp
+        while (r <= -PI.toFloat()) r += tp
+        return if (abs(r) < 0.004f) 0f else r
+    }
+    private fun isLine(t: Int) = t == K.PAREDE || t == K.MURETA
+    private fun wireBlock(b: LBlock, col: Int) {
+        if (b.ang != 0f && b.shape == 0 && isStackable(b)) { wire.add(floatArrayOf(b.x, b.z, b.w / 2f, b.d / 2f, b.ang, b.h, b.y0, col.toFloat())); return }
+        for (q in boxesOf(b)) wire.add(floatArrayOf((q[0] + q[1]) / 2f, (q[2] + q[3]) / 2f, (q[1] - q[0]) / 2f, (q[3] - q[2]) / 2f, 0f, q[4], q[5], col.toFloat()))
+    }
+    private fun wireSpot(x: Float, y: Float, z: Float, r: Float, hgt: Float, col: Int) {
+        wire.add(floatArrayOf(x, z, r, r, 0f, y + hgt, y, col.toFloat()))
+    }
     private fun isTwo(t: Int) = twoPoint(t)
     private var selT = -1; private var selI = 0
     private var panel = 0   // 0 fechado, 1 peça selecionada, 2 peças, 3 mapa
@@ -252,6 +269,18 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     /** monta a peça que ocupa o retângulo entre o 1º canto [c] e o ponto [a] (a diagonal) */
     private fun rectBlock(kind: Int, c: FloatArray, a: FloatArray): LBlock {
         val b = newBlock(kind)
+        if (isLine(kind)) {
+            val ex = snapV(a[0]); val ez = snapV(a[2])
+            val ddx = ex - c[0]; val ddz = ez - c[1]
+            val len = hypot(ddx, ddz)
+            if (len >= 0.5f) {
+                b.w = r2(len); b.x = r2(c[0] + ddx / 2f); b.z = r2(c[1] + ddz / 2f)
+                b.ang = normAng(atan2(ddz, ddx))
+                if (abs(sin(b.ang)) < 0.05f) b.ang = 0f
+            } else { b.x = c[0]; b.z = c[1] }
+            if (isStackable(b)) { val hgt = b.h - b.y0; b.y0 = max(0f, c[2]); b.h = b.y0 + hgt }
+            return b
+        }
         val x0 = snapV(min(c[0], a[0])); val x1 = snapV(max(c[0], a[0]))
         val z0 = snapV(min(c[1], a[2])); val z1 = snapV(max(c[1], a[2]))
         val dx = x1 - x0; val dz = z1 - z0
@@ -330,6 +359,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
 
     private fun refreshGhosts() {
         ghostDirty = false
+        wire.clear()
         val bl = g.course.boxes
         if (ghosts.isNotEmpty()) bl.removeAll(ghosts.toSet())
         ghosts.clear()
@@ -343,7 +373,10 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         val e = 0.06f
         selBlock()?.let { b ->
             for (p in boxesOf(b)) gbox(p[0] - e, p[1] + e, p[2] - e, p[3] + e, p[4] + e, p[5] - e, if (grab) (if (overlaps(b)) 23 else 22) else 24)
+            wireBlock(b, if (grab) (if (overlaps(b)) 1 else 0) else 2)
         }
+        selPoint()?.let { wireSpot(it.x, it.y, it.z, 1.4f, 5.4f, 2) }
+        selWave()?.let { wireSpot(it.x, it.y, it.z, 1.3f, 6.4f, 2) }
 
         selPoint()?.let { pillar(it.x, it.y - 0.05f, it.z, 5.4f, 0.7f, 24) }
         selWave()?.let { pillar(it.x, it.y - 0.05f, it.z, 6.4f, 0.7f, 24) }
@@ -356,19 +389,22 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
             // marcador da mira: um fio vertical onde o ponto cai
             pillar(a[0], a[1], a[2], 2.5f, 0.08f, 22)
             disc(a[0], a[1], a[2], 0.35f, 22)
-            if (cn != null) { pillar(cn[0], cn[2], cn[1], 3.5f, 0.12f, 24); disc(cn[0], cn[2], cn[1], 0.5f, 24) }
+            if (cn != null) { pillar(cn[0], cn[2], cn[1], 3.5f, 0.12f, 24); disc(cn[0], cn[2], cn[1], 0.5f, 24); wireSpot(cn[0], cn[2], cn[1], 0.4f, 3f, 3) }
+            wireSpot(a[0], a[1], a[2], 0.25f, 2f, 3)
             if (tool in 0..7) {
                 val b = if (isTwo(tool) && cn != null) rectBlock(tool, cn, a) else newBlock(tool).also { setOn(it, a) }
                 pvBlock = b
                 val st = if (overlaps(b)) 23 else 22
                 for (p in boxesOf(b)) gbox(p[0], p[1], p[2], p[3], p[4], p[5], st)
-                pvInfo = "${TOOLS[tool]}  largura ${fmt(b.w)}  comprimento ${fmt(b.d)}  altura ${fmt(b.h - b.y0)}"
+                wireBlock(b, if (st == 23) 1 else 0)
+                pvInfo = "${TOOLS[tool]}  largura ${fmt(b.w)}  comprimento ${fmt(b.d)}  altura ${fmt(b.h - b.y0)}" +
+                    (if (b.ang != 0f) "  ângulo ${Math.round(Math.toDegrees(b.ang.toDouble())).toInt()}°" else "")
             } else {
                 val x = snapV(a[0]); val z = snapV(a[2])
                 when (tool) {
-                    8, 10 -> { disc(x, y, z, 1.5f, 22); pillar(x, y, z, 5f, 0.15f, 22); nose(x, y, z, yaw, 22) }
-                    9 -> { disc(x, y, z, 8f, 22); pillar(x, y, z, 6f, 0.15f, 22) }
-                    else -> { disc(x, y, z, lv.goalR, 22); pillar(x, y, z, 6f, 0.15f, 22) }
+                    8, 10 -> { disc(x, y, z, 1.5f, 22); pillar(x, y, z, 5f, 0.15f, 22); nose(x, y, z, yaw, 22); wireSpot(x, y, z, 1.5f, 4f, 0) }
+                    9 -> { disc(x, y, z, 8f, 22); pillar(x, y, z, 6f, 0.15f, 22); wireSpot(x, y, z, 8f, 0.4f, 0) }
+                    else -> { disc(x, y, z, lv.goalR, 22); pillar(x, y, z, 6f, 0.15f, 22); wireSpot(x, y, z, lv.goalR, 4f, 0) }
                 }
                 pvInfo = "${TOOLS[tool]}   x ${fmt(r2(x))}  z ${fmt(r2(z))}  alt ${fmt(y)}"
             }
@@ -501,6 +537,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
                 "e" -> { val hs = b.h - b.y0; b.y0 = max(0f, r2(b.y0 + dir * st)); b.h = b.y0 + hs }
                 "x" -> b.x = r2(b.x + dir * st)
                 "z" -> b.z = r2(b.z + dir * st)
+                "ang" -> if (isStackable(b)) b.ang = normAng(b.ang + dir * 0.0872665f)
             }
             touch(); return
         }
@@ -558,8 +595,12 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
             c == "del" -> deleteSel()
             c == "dup" -> duplicateSel()
             c == "rot" -> selBlock()?.let { b ->
-                snap(); b.rot = (b.rot + 1) and 3
-                if (b.shape == 0 && b.kind != K.RAMPA && b.kind != K.BARRA) { val t = b.w; b.w = b.d; b.d = t }
+                snap()
+                if (b.ang != 0f && b.shape == 0 && isStackable(b)) b.ang = normAng(b.ang + PI.toFloat() / 2f)
+                else {
+                    b.rot = (b.rot + 1) and 3
+                    if (b.shape == 0 && b.kind != K.RAMPA && b.kind != K.BARRA) { val t = b.w; b.w = b.d; b.d = t }
+                }
                 touch()
             }
             c == "shape" -> selBlock()?.let { b -> if (b.hasShape()) { snap(); b.shape = (b.shape + 1) % K.FORMAS.size; touch() } }
@@ -608,6 +649,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
                     if (b.kind != K.RAMPA && b.kind != K.BARRA) out.add(st("Comprimento", fmt(b.d), "d"))
                     if (b.kind != K.ESCORREGA) out.add(st(if (b.kind == K.PISCINA) "Fundo da água" else "Altura", fmt(b.h - b.y0), "h"))
                     if (b.kind != K.RAMPA && b.kind != K.BARRA) out.add(act("Girar 90°", "rot"))
+                    if (isStackable(b) && b.shape == 0) out.add(st("Ângulo livre", "${Math.round(Math.toDegrees(b.ang.toDouble())).toInt()}°", "ang"))
                     if (isStackable(b)) out.add(st("Elevação (do chão)", fmt(b.y0), "e"))
                     out.add(EdRow("POSIÇÃO"))
                     out.add(st("Posição X", fmt(b.x), "x")); out.add(st("Posição Z", fmt(b.z), "z"))
@@ -695,6 +737,8 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         val hasSel = selT >= 0
         val hint = if (grab) "Voe: a prévia mostra onde vai ficar • SOLTAR AQUI confirma • CANCELAR volta"
             else if (hasSel) "${selName()} selecionado • MOVER leva para outro lugar • AJUSTAR muda medidas e cor"
+            else if (isLine(tool) && corner != null) "2º ponto: o muro vai de um ponto ao outro, em qualquer ângulo • PONTO 2 cria"
+            else if (isLine(tool)) "1º ponto: aponte e toque PONTO 1 • depois o outro ponto (pode ser na diagonal) • CIMA ajuda"
             else if (isTwo(tool) && corner != null) "2º canto: aponte o canto oposto (a prévia mostra o tamanho) • PONTO 2 cria"
             else if (isTwo(tool)) "1º canto: aponte e toque PONTO 1 • depois o canto oposto, na diagonal • CIMA ajuda"
             else "Prévia verde = onde a peça vai ficar • COLOCAR confirma • toque numa peça para editar"
@@ -702,7 +746,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         hud.ed = EdSnap(
             tool, panel, title, if (panel != 0) rows() else emptyList(), undo.isNotEmpty(), redo.isNotEmpty(), grab, hasSel,
             SPEED_NAMES[speedI], if (SNAPS[snapI] <= 0f) "livre" else fmt(SNAPS[snapI]), slot, lv.name, aim, hint,
-            msg, msgAt, labels, cx, cy, cz, yaw, pitch, FOV, if (corner != null) 1 else 0
+            msg, msgAt, labels, cx, cy, cz, yaw, pitch, FOV, if (corner != null) 1 else 0, ArrayList(wire)
         )
     }
 }

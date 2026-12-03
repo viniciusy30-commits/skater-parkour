@@ -22,9 +22,9 @@ object K {
 /** Uma peça do mapa: (x, z) é o meio; [w] vai no eixo X, [d] no eixo Z, [h] é a altura do topo e [y0] a altura da base. */
 class LBlock(
     var kind: Int, var x: Float, var z: Float, var w: Float, var d: Float, var h: Float,
-    var y0: Float = 0f, var color: Int = K.CORES[0], var tex: Int = 0, var shape: Int = 0, var rot: Int = 0
+    var y0: Float = 0f, var color: Int = K.CORES[0], var tex: Int = 0, var shape: Int = 0, var rot: Int = 0, var ang: Float = 0f
 ) {
-    fun copy() = LBlock(kind, x, z, w, d, h, y0, color, tex, shape, rot)
+    fun copy() = LBlock(kind, x, z, w, d, h, y0, color, tex, shape, rot, ang)
 
     /** a forma só vale para blocos e paredes */
     fun hasShape() = kind == K.BLOCO || kind == K.PAREDE
@@ -38,6 +38,7 @@ class LBlock(
             K.BARRA -> { out.add(floatArrayOf(x - hw, x + hw, z - 0.1f, z + 0.1f, h, h - 0.1f)); return out }
             else -> {}
         }
+        if (ang != 0f && shape == 0 && (kind == K.BLOCO || kind == K.PAREDE || kind == K.MURETA || kind == K.PILAR)) return rotParts()
         if (!hasShape() || shape == 0) { out.add(floatArrayOf(x - hw, x + hw, z - hd, z + hd, h, y0)); return out }
         fun add(lx0: Float, lx1: Float, lz0: Float, lz1: Float, top: Float, base: Float) {
             var a0 = lx0; var a1 = lx1; var b0 = lz0; var b1 = lz1
@@ -63,6 +64,23 @@ class LBlock(
                 add(-hw, -hw + w * 0.4f, -hd + d * 0.4f, hd, h, y0)
             }
             else -> add(-hw, hw, -hd, hd, h, y0)
+        }
+        return out
+    }
+
+    /** peça girada em qualquer ângulo: o jogo só tem caixas retas, então vira uma fileira de caixas pequenas ao longo do comprimento (escada fina) */
+    private fun rotParts(): List<FloatArray> {
+        val out = ArrayList<FloatArray>()
+        val ca = cos(ang); val sa = sin(ang)
+        val step = max(0.35f, w / 80f)
+        val n = ceil(w / step).toInt().coerceIn(1, 80)
+        val sl = w / n
+        for (i in 0 until n) {
+            val lx = -w / 2f + sl * (i + 0.5f)
+            val px = x + lx * ca; val pz = z + lx * sa
+            val hx = abs(ca) * sl / 2f + abs(sa) * d / 2f
+            val hz = abs(sa) * sl / 2f + abs(ca) * d / 2f
+            out.add(floatArrayOf(px - hx, px + hx, pz - hz, pz + hz, h, y0))
         }
         return out
     }
@@ -105,7 +123,7 @@ class LLevel {
         for (b in blocks) {
             val j = JSONObject()
             j.put("k", b.kind); j.put("x", b.x.toDouble()); j.put("z", b.z.toDouble()); j.put("w", b.w.toDouble()); j.put("d", b.d.toDouble())
-            j.put("h", b.h.toDouble()); j.put("y0", b.y0.toDouble()); j.put("c", b.color); j.put("t", b.tex); j.put("s", b.shape); j.put("r", b.rot)
+            j.put("h", b.h.toDouble()); j.put("y0", b.y0.toDouble()); j.put("c", b.color); j.put("t", b.tex); j.put("s", b.shape); j.put("r", b.rot); if (b.ang != 0f) j.put("a", b.ang.toDouble())
             ba.put(j)
         }
         o.put("blocks", ba)
@@ -148,7 +166,7 @@ class LLevel {
                 val j = ba.getJSONObject(i)
                 l.blocks.add(LBlock(j.optInt("k", 0), j.optDouble("x", 0.0).toFloat(), j.optDouble("z", 0.0).toFloat(), j.optDouble("w", 2.0).toFloat(),
                     j.optDouble("d", 2.0).toFloat(), j.optDouble("h", 1.0).toFloat(), j.optDouble("y0", 0.0).toFloat(), j.optInt("c", K.CORES[0]),
-                    j.optInt("t", 0), j.optInt("s", 0), j.optInt("r", 0)))
+                    j.optInt("t", 0), j.optInt("s", 0), j.optInt("r", 0), j.optDouble("a", 0.0).toFloat()))
             }
             val ca = o.optJSONArray("cps")
             if (ca != null) for (i in 0 until ca.length()) rpt(ca.getJSONObject(i))?.let { l.cps.add(it) }

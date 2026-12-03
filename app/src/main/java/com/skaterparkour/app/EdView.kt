@@ -174,6 +174,7 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
         unit = u
         val px = if (s.panel != 0) (w - 56f * u) / 2f else w / 2f
 
+        drawWire(c, s, w, h, u)
         drawLabels(c, s, w, h, u)
 
         // mira
@@ -239,6 +240,44 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
         }
 
         if (s.panel != 0) drawPanel(c, s, w, h, u)
+    }
+
+    /** contorno da prévia, da seleção e dos pontos, desenhado pela própria interface (aparece sempre, em cima de tudo) */
+    private fun drawWire(c: Canvas, s: EdSnap, w: Float, h: Float, u: Float) {
+        if (s.wire.isEmpty()) return
+        val cp = cos(s.pitch); val sp = sin(s.pitch)
+        val fx = sin(s.yaw) * cp; val fy = sp; val fz = cos(s.yaw) * cp
+        val rx = -cos(s.yaw); val rz = sin(s.yaw)
+        val ux = -rz * fy; val uy = rz * fx - rx * fz; val uz = rx * fy
+        val th = tan(s.fov * PI.toFloat() / 360f); val asp = w / h
+        val ptX = FloatArray(8); val ptY = FloatArray(8); val ok = BooleanArray(8)
+        val cols = intArrayOf(0xff39ff88.toInt(), 0xffff5050.toInt(), 0xffffd23d.toInt(), 0xff2de2ff.toInt())
+        for (b in s.wire) {
+            val ca = cos(b[4]); val sa = sin(b[4])
+            for (i in 0 until 8) {
+                val lx = if ((i and 1) == 0) -b[2] else b[2]; val lz = if ((i and 2) == 0) -b[3] else b[3]
+                val wx = b[0] + lx * ca - lz * sa; val wz = b[1] + lx * sa + lz * ca
+                val wy = if ((i and 4) == 0) b[6] else b[5]
+                val dx = wx - s.cx; val dy = wy - s.cy; val dz = wz - s.cz
+                val d = dx * fx + dy * fy + dz * fz
+                if (d < 0.3f) { ok[i] = false; continue }
+                ok[i] = true
+                ptX[i] = w / 2f * (1f + (dx * rx + dz * rz) / d / (th * asp))
+                ptY[i] = h / 2f * (1f - (dx * ux + dy * uy + dz * uz) / d / th)
+            }
+            val col = cols[b[7].toInt().coerceIn(0, 3)]
+            if (ok[4] && ok[5] && ok[7] && ok[6]) {
+                val path = Path(); path.moveTo(ptX[4], ptY[4]); path.lineTo(ptX[5], ptY[5]); path.lineTo(ptX[7], ptY[7]); path.lineTo(ptX[6], ptY[6]); path.close()
+                p.style = Paint.Style.FILL; p.color = Color.argb(70, Color.red(col), Color.green(col), Color.blue(col)); c.drawPath(path, p)
+            }
+            p.style = Paint.Style.STROKE; p.strokeWidth = 0.5f * u; p.color = col
+            for (i in 0 until 8) for (bit in intArrayOf(1, 2, 4)) {
+                if ((i and bit) != 0) continue
+                val j = i or bit
+                if (ok[i] && ok[j]) c.drawLine(ptX[i], ptY[i], ptX[j], ptY[j], p)
+            }
+        }
+        p.style = Paint.Style.FILL
     }
 
     private fun drawLabels(c: Canvas, s: EdSnap, w: Float, h: Float, u: Float) {
