@@ -66,71 +66,90 @@ object TechCity {
     private val TONES = arrayOf(floatArrayOf(0.075f, 0.07f, 0.085f), floatArrayOf(0.06f, 0.07f, 0.09f), floatArrayOf(0.09f, 0.075f, 0.07f), floatArrayOf(0.05f, 0.055f, 0.065f))
     private val NEONS = arrayOf(CYAN, MAG, ORANGE, YELLOW, RED)
 
-    /** prédio de cidade: fachada escura com janelas acesas e apagadas, letreiros no térreo, neon nas quinas e telhado com antena */
+    private val CONCRETE = arrayOf(floatArrayOf(0.13f, 0.13f, 0.16f), floatArrayOf(0.1f, 0.12f, 0.16f), floatArrayOf(0.15f, 0.12f, 0.13f), floatArrayOf(0.11f, 0.13f, 0.13f))
+    private val GLASS = floatArrayOf(0.02f, 0.035f, 0.055f)
+
+    /**
+     * prédio de cidade (versão nova): fachada de pilastras verticais com faixas de vidro, janelas em grade densa acesas por andar,
+     * térreo comercial iluminado, andares-faixa de neon e coroa no topo com letreiro. Nada sai da caixa em mais de 0,3 m.
+     */
     private fun building(o: TechWall.Out, b: Box, seed: Int, far: Boolean = false) {
         val y0 = b.y0; val y1 = b.h
-        val tone = TONES[(TechWall.hash(seed, 1, 8) * 4).toInt().coerceAtMost(3)]
+        val tone = CONCRETE[(TechWall.hash(seed, 1, 8) * 4).toInt().coerceAtMost(3)]
         val accent = NEONS[(TechWall.hash(seed, 2, 8) * 5).toInt().coerceAtMost(4)]
+        val accent2 = NEONS[(TechWall.hash(seed, 12, 8) * 5).toInt().coerceAtMost(4)]
         val tall = y1 - y0 > 24f
+        val pier = if (far) 4.2f else 3.0f
+        val storey = 3.3f
         for ((i, f) in sides(b.x0, b.x1, b.z0, b.z1).withIndex()) {
             val len = f.len; val sd = seed + i * 37
-            TechWall.quad(o, f, arrayOf(TechWall.p(0f, y0, 0f), TechWall.p(len, y0, 0f), TechWall.p(len, y1, 0f), TechWall.p(0f, y1, 0f)), 0f, 0f, 1f, tone)
-            // faixas horizontais a cada seis andares
-            var by = y0 + 9.6f
-            while (!far && by < y1 - 3f) { TechWall.slab(o, f, 0f, len, by, by + 0.35f, 0f, 0.28f, METAL); by += 9.9f }
-            // janelas
-            val first = y0 + 4.6f
-            var row = 0; var y = first
-            while (y + 1.9f < y1 - 1.3f) {
-                val cols = ((len - 1.6f) / (if (far) 3.4f else 3.0f)).toInt()
+            // fundo de vidro escuro
+            TechWall.quad(o, f, arrayOf(TechWall.p(0f, y0, 0f), TechWall.p(len, y0, 0f), TechWall.p(len, y1, 0f), TechWall.p(0f, y1, 0f)), 0f, 0f, 1f, GLASS)
+            val cols = max(1, ((len - 0.6f) / pier).toInt()); val cw = (len - 0.6f) / cols
+            // pilastras verticais de concreto
+            for (c in 0..cols) { val s = 0.3f + c * cw; TechWall.slab(o, f, max(0f, s - 0.22f), min(len, s + 0.22f), y0, y1, 0f, 0.14f, tone) }
+            // janelas: uma por vão e andar, a maioria acesa em tons quentes, algumas coloridas
+            var row = 0; var y = y0 + 4.2f
+            while (y + 2.2f < y1 - 1.4f) {
                 for (c in 0 until cols) {
-                    val s = 0.8f + (len - 1.6f - cols * (if (far) 3.4f else 3.0f)) / 2f + c * (if (far) 3.4f else 3.0f) + 0.8f
                     val r = TechWall.hash(c + i * 91, row, sd)
-                    if (r < (if (far) 0.3f else 0.48f)) {
+                    if (r < (if (far) 0.45f else 0.62f)) {
                         val k = TechWall.hash(c, row + i * 17, sd + 5)
-                        val col = if (k < 0.52f) WARM else if (k < 0.7f) CYAN else if (k < 0.82f) MAG else ICE
-                        val e = 0.5f + 0.42f * TechWall.hash(row, c, sd + 9)
-                        TechWall.neon(o, f, s - 0.15f, s + 1.45f, y, y + 1.95f, 0.04f, floatArrayOf(col[0] * e, col[1] * e, col[2] * e))
+                        val col = if (k < 0.55f) WARM else if (k < 0.72f) CYAN else if (k < 0.84f) MAG else ICE
+                        val e = 0.45f + 0.5f * TechWall.hash(row, c, sd + 9)
+                        val s = 0.3f + c * cw
+                        TechWall.neon(o, f, s + 0.35f, s + cw - 0.35f, y, y + 1.9f, 0.05f, floatArrayOf(col[0] * e, col[1] * e, col[2] * e))
                     }
                 }
-                y += if (far) 5.8f else 4.6f; row++
+                // laje de cada andar
+                if (!far) TechWall.slab(o, f, 0f, len, y - 0.45f, y - 0.25f, 0f, 0.1f, tone)
+                y += storey; row++
             }
-            // térreo: vitrine acesa e letreiro
+            // cinturas de neon a cada ~10 andares-pisos e faixa colorida em prédios altos
+            var by = y0 + 9.9f
+            while (!far && by < y1 - 3f) { TechWall.neon(o, f, 0.2f, len - 0.2f, by, by + 0.14f, 0.12f, if ((by / 9.9f).toInt() % 2 == 0) accent else accent2); by += 9.9f }
+            // térreo: vitrine acesa, marquise e letreiro
             if (!far && len > 5f) {
                 val tint = NEONS[(TechWall.hash(i, 3, sd) * 5).toInt().coerceAtMost(4)]
                 val s0 = 0.9f; val s1 = len - 0.9f
-                TechWall.neon(o, f, s0, s1, 0.5f, 0.62f, 0.05f, tint)
-                TechWall.quad(o, f, arrayOf(TechWall.p(s0, 0.62f, 0.03f), TechWall.p(s1, 0.62f, 0.03f), TechWall.p(s1, 3.0f, 0.03f), TechWall.p(s0, 3.0f, 0.03f)), 0f, 0f, 1f, floatArrayOf(0.025f, 0.03f, 0.04f))
-                var s = s0 + 0.5f
-                while (s + 2.2f < s1) { if (TechWall.hash(i, (s * 3f).toInt(), sd) < 0.6f) TechWall.neon(o, f, s, s + 2.2f, 0.9f, 2.6f, 0.06f, floatArrayOf(tint[0] * 0.35f, tint[1] * 0.35f, tint[2] * 0.35f)); s += 3.1f }
-                TechWall.glyphs(o, f, s0 + 0.4f, min(s1, s0 + 9f), 3.25f, 4.05f, 0.07f, sd, tint, true)
+                TechWall.slab(o, f, s0 - 0.3f, s1 + 0.3f, 3.2f, 3.45f, 0f, 0.3f, tone)
+                TechWall.neon(o, f, s0 - 0.3f, s1 + 0.3f, 3.2f, 3.26f, 0.31f, tint)
+                var s = s0
+                while (s + 2.4f < s1) {
+                    if (TechWall.hash(i, (s * 3f).toInt(), sd) < 0.75f) { val c2 = if (TechWall.hash(i, (s * 5f).toInt(), sd + 3) < 0.5f) WARM else tint; TechWall.neon(o, f, s, s + 2.4f, 0.4f, 2.9f, 0.06f, floatArrayOf(c2[0] * 0.55f, c2[1] * 0.55f, c2[2] * 0.55f)) }
+                    s += 3.0f
+                }
+                TechWall.glyphs(o, f, s0 + 0.4f, min(s1, s0 + 9f), 3.6f, 4.2f, 0.08f, sd, tint, true)
             }
             // letreiro vertical que sai da fachada
-            if (!far && tall && f.len > 9f && TechWall.hash(i, 6, seed) < 0.4f) {
+            if (!far && tall && f.len > 9f && TechWall.hash(i, 6, seed) < 0.45f) {
                 val cx = f.len * (0.25f + 0.5f * TechWall.hash(i, 7, seed)); val sc = NEONS[(TechWall.hash(i, 8, seed) * 5).toInt().coerceAtMost(4)]
                 val ya = y0 + 8f + (y1 - y0 - 24f).coerceAtLeast(0f) * TechWall.hash(i, 9, seed)
-                TechWall.slab(o, f, cx - 0.65f, cx + 0.65f, ya, ya + 9.6f, 0f, 0.9f, TONES[0])
-                for (kq in 0 until 6) TechWall.glyphs(o, f, cx - 0.37f, cx + 0.37f, ya + 0.35f + kq * 1.5f, ya + 1.45f + kq * 1.5f, 0.93f, seed + kq * 7 + i, sc, true)
+                TechWall.slab(o, f, cx - 0.65f, cx + 0.65f, ya, ya + 9.6f, 0f, 0.5f, TONES[0])
+                for (kq in 0 until 6) TechWall.glyphs(o, f, cx - 0.37f, cx + 0.37f, ya + 0.35f + kq * 1.5f, ya + 1.45f + kq * 1.5f, 0.53f, seed + kq * 7 + i, sc, true)
             }
-            // neon vertical nas quinas e filete no alto
-            if (tall && i % 2 == 0) TechWall.neon(o, f, 0.3f, 0.42f, y0 + 1.5f, y1 - 1f, 0.06f, accent)
-            if (tall && i % 2 == 1) TechWall.neon(o, f, len - 0.42f, len - 0.3f, y0 + 1.5f, y1 - 1f, 0.06f, accent)
-            TechWall.neon(o, f, 0.1f, len - 0.1f, y1 - 0.5f, y1 - 0.42f, 0.34f, accent)
-            // parapeito
-            TechWall.slab(o, f, 0f, len, y1 - 0.4f, y1 + 0.5f, 0f, 0.3f, METAL)
+            // coroa: friso com neon e platibanda
+            TechWall.slab(o, f, 0f, len, y1 - 1.2f, y1 - 0.4f, 0f, 0.25f, tone)
+            TechWall.neon(o, f, 0.1f, len - 0.1f, y1 - 0.9f, y1 - 0.8f, 0.27f, accent)
+            TechWall.slab(o, f, 0f, len, y1 - 0.4f, y1 + 0.6f, 0f, 0.3f, tone)
         }
-        flat(o, b.x0, b.x1, b.z0, b.z1, y1 + 0.5f, floatArrayOf(0.035f, 0.035f, 0.04f))
-        // telhado: caixas de ar-condicionado e antena com luz vermelha
+        flat(o, b.x0, b.x1, b.z0, b.z1, y1 + 0.6f, floatArrayOf(0.05f, 0.05f, 0.058f))
+        // telhado: casa de máquinas, caixas de ar e antena com luz vermelha
         val w = b.x1 - b.x0; val d = b.z1 - b.z0
         val n = if (far) 0 else 1 + (TechWall.hash(seed, 4, 6) * 3f).toInt()
         for (k in 0 until n) {
             val cx = b.x0 + 1.5f + (w - 3f) * TechWall.hash(seed, k, 11); val cz = b.z0 + 1.5f + (d - 3f) * TechWall.hash(seed, k, 12)
-            solid(o, cx - 1.2f, cx + 1.2f, y1 + 0.5f, y1 + 1.8f, cz - 0.9f, cz + 0.9f, METAL)
+            solid(o, cx - 1.2f, cx + 1.2f, y1 + 0.6f, y1 + 1.9f, cz - 0.9f, cz + 0.9f, METAL)
+        }
+        if (!far && w > 7f && d > 7f) {
+            val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f
+            solid(o, cx - w * 0.22f, cx + w * 0.22f, y1 + 0.6f, y1 + 2.8f, cz - d * 0.22f, cz + d * 0.22f, tone)
+            solid(o, cx - w * 0.22f, cx + w * 0.22f, y1 + 2.8f, y1 + 2.9f, cz - d * 0.22f, cz + d * 0.22f, accent, true)
         }
         if (tall) {
             val ax = (b.x0 + b.x1) / 2f; val az = (b.z0 + b.z1) / 2f; val mh = 5f + 9f * TechWall.hash(seed, 7, 3)
-            solid(o, ax - 0.12f, ax + 0.12f, y1 + 0.5f, y1 + 0.5f + mh, az - 0.12f, az + 0.12f, METAL)
-            solid(o, ax - 0.2f, ax + 0.2f, y1 + 0.5f + mh, y1 + 0.9f + mh, az - 0.2f, az + 0.2f, RED, true)
+            solid(o, ax - 0.12f, ax + 0.12f, y1 + 0.6f, y1 + 0.6f + mh, az - 0.12f, az + 0.12f, METAL)
+            solid(o, ax - 0.2f, ax + 0.2f, y1 + 0.6f + mh, y1 + 1f + mh, az - 0.2f, az + 0.2f, RED, true)
         }
     }
 
@@ -838,7 +857,7 @@ object TechCity {
                         while (c < cols) {
                             val q = TechWall.hash(i * 61 + c, row * 7 + t, 310 + layer)
                             val run = 1 + (q * 17f).toInt() % 3
-                            if (q < 0.19f) {
+                            if (q < 0.3f) {
                                 val e0 = s0 + (s1 - s0) * (c + 0.2f) / cols; val e1 = s0 + (s1 - s0) * min(cols.toFloat(), c + run - 0.15f) / cols
                                 band(e0, e1, r - 0.06f, wy, wy + 0.24f, tint(warm, 0.3f + 3.2f * q))
                             }
