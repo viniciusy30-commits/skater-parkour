@@ -354,17 +354,38 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
     /** conduto de cenário (só desenho): canos com anéis de luz */
     private fun conduitAt(x0: Float, x1: Float, z0: Float, z1: Float, y1: Float, y0: Float = -4.9f) = deco(22, x0, x1, z0, z1, y1, y0)
 
+    /** fatias retas e invisíveis que formam um disco (a colisão do pedestal redondo; o desenho é do estilo 30) */
+    private fun discSolid(cx: Float, cz: Float, r: Float, top: Float, base: Float) {
+        val n = 16
+        for (i in 0 until n) {
+            val z0 = -r + 2f * r * i / n; val z1 = -r + 2f * r * (i + 1) / n
+            val hw = sqrt(max(0f, r * r - max(z0 * z0, z1 * z1)))
+            if (hw < 0.2f) continue
+            boxes.add(Box(cx - hw, cx + hw, cz + z0, cz + z1, top, base, 9, auto = false))
+        }
+    }
+
+    /** pedestal de partida no meio da água: três camadas redondas, disco hexagonal, emissor e oito pilares; o topo das camadas sobe de T até T + 0,5 */
+    private fun startPedestal(cx: Float, cz: Float, r: Float, t: Float) {
+        deco(30, cx - r, cx + r, cz - r, cz + r, t + 0.5f)
+        discSolid(cx, cz, r, t, 0f); discSolid(cx, cz, r * 0.72f, t + 0.2f, t)
+        discSolid(cx, cz, r * 0.46f, t + 0.4f, t + 0.2f); discSolid(cx, cz, r * 0.34f, t + 0.5f, t + 0.4f)
+        for (k in 0 until 8) {
+            val a = (k * PI / 4.0 + PI / 8.0).toFloat(); val pr = r * 0.72f - 0.9f
+            val px = cx + cos(a) * pr; val pz = cz + sin(a) * pr
+            boxes.add(Box(px - 0.4f, px + 0.4f, pz - 0.4f, pz + 0.4f, t + 5f, t + 0.2f, 9, auto = false).also { it.see = true })
+        }
+    }
+
+
     private fun buildRoofs() {
         val T = Arena.HIGH; val T2 = T * 2f; val T3 = T * 3f; val U = 4 * L   // U = 3,44 m: sobe 1,3 m sobre o telhado de 2,14
         // 1) plataforma de partida (grande, com portal, pilares e canos) e terraço em zigue-zague
-        roof(-7f, 7f, -12f, -2f, T)
+        startPedestal(0f, -9f, 10f, T)   // o início: pedestal redondo no meio da água (no lugar da plataforma retangular)
         roof(-4f, 4f, -2f, 12f, T)
         blockAbs(0f, 5f, 8f, 3f, T + 3f)   // parede de 3 m na largura do terraço: agarrar a beirada e subir
-        for ((px, pz, ph) in listOf(Triple(-6.3f, -11.2f, T + 8f), Triple(6.3f, -11.2f, T + 8f), Triple(-6.3f, -3.2f, T + 5f), Triple(6.3f, -3.2f, T + 5f))) pylonAt(px, pz, ph, 0.7f)
         archAt(-3.6f, 3.6f, 1.6f, T + 4.6f)
-        conduitAt(-7.25f, -6.95f, -12f, -2f, T - 0.35f, T - 0.7f); conduitAt(6.95f, 7.25f, -12f, -2f, T - 0.35f, T - 0.7f)
-        conduitAt(-7.25f, 7.25f, -12.3f, -12f, T - 0.35f, T - 0.7f)
-        for (sx in floatArrayOf(-1f, 1f)) { conduitAt(sx * 5.2f - 0.12f, sx * 5.2f + 0.12f, -12.3f, -11.9f, T + 3.2f); conduitAt(sx * 4.5f - 0.1f, sx * 4.5f + 0.1f, 11.9f, 12.2f, T - 0.3f, T - 3.5f) }
+        for (sx in floatArrayOf(-1f, 1f)) conduitAt(sx * 4.5f - 0.1f, sx * 4.5f + 0.1f, 11.9f, 12.2f, T - 0.3f, T - 3.5f)
         roof(-4f, 4f, 14.5f, 22f, T); railAt(-4f, 4f, 18f, T + L)
         roof(6.5f, 15f, 14.5f, 22f, T)
         roof(8f, 16f, 24.5f, 32f, T); railAt(8f, 16f, 28f, T + L)
@@ -468,7 +489,7 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         archAt(21f, 31f, FINISH_Z + 0.15f, T + 4.2f)
         // checkpoints: o último só vale depois que o jogador chega nele
         val s0 = spots.size
-        spots.add(Spot("TERRAÇO", "corra e PULAR na beirada para atravessar os vãos  •  siga a curva  •  mureta: PULAR por cima  •  caiu na água: volta ao checkpoint", 0f, T, -4f, 0f))
+        spots.add(Spot("PEDESTAL", "desça do pedestal e siga pelo terraço  •  corra e PULAR na beirada para atravessar os vãos  •  caiu na água: volta ao checkpoint", 0f, T + 0.5f, -9f, 0f))
         spots.add(Spot("MIRANTE NEON", "o último salto sobe  •  depois volte para a esquerda e siga para o corredor", 12f, U, 38f, -1.5708f))
         spots.add(Spot("CORREDOR DE NEON", "corra ao lado da parede e PULAR  •  PULAR de novo salta para a parede do outro lado  •  só há chão no começo e no fim", 0f, U, 48f, 0f))
         spots.add(Spot("RAMPA E BECO", "desça a rampa com embalo  •  janela alta: corra e PULAR, pés na frente  •  janela de vidro: PULAR balança na barra e arromba com os pés", 0f, 0f, az + 3f, 0f))
@@ -481,13 +502,13 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 22.7f, U, fz + 19.5f, 1.5708f))
         for (i in s0 until spots.size) {
             val sp = spots[i]
-            val off = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 18, true)
-            val on = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 19, true).also { it.visible = false }
-            val fx = dynBox(sp.x - 1.3f, sp.x + 1.3f, sp.z - 1.3f, sp.z + 1.3f, sp.y + 3.8f, sp.y + 0.22f, 20, false).also { it.visible = false }
+            // o primeiro (a partida) fica no pedestal, que já tem o seu desenho: o pad dele vai para baixo da água, sem colisão
+            val first = i == s0; val by = if (first) -50f else sp.y
+            val off = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, by + 0.22f, by, 18, !first)
+            val on = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, by + 0.22f, by, 19, !first).also { it.visible = false }
+            val fx = dynBox(sp.x - 1.3f, sp.x + 1.3f, sp.z - 1.3f, sp.z + 1.3f, by + 3.8f, by + 0.22f, 20, false).also { it.visible = false }
             cps.add(Cp(sp.x, sp.y, sp.z, i - s0, off, on, fx))
         }
-        // pad de holograma da partida (só desenho, sem colisão)
-        dynBox(-2.6f, 2.6f, -6.6f, -1.4f, T + 0.04f, T, 21, false)
         pools.add(Pool("rio neon", -100f, 100f, -100f, 460f, floatArrayOf(-100f, 5f, 460f, 5f), wl = -0.05f, respawnX = 0f, respawnZ = 2f, mask = roofWater()))
     }
 

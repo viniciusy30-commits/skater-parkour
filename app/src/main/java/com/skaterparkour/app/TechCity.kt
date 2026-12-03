@@ -41,6 +41,7 @@ object TechCity {
             b.style == 16 -> arch(o, b, seed)
             b.style == 17 -> crystal(o, b, seed)
             b.style == 22 -> conduit(o, b, seed)
+            b.style == 30 -> pedestal(o, b)
             b.angle != 0f -> { ramp(o, b); rotate(o, b) }
             b.style == 7 -> slick(o, b)
             b.style == 6 -> hazard(o, b, seed)
@@ -246,6 +247,134 @@ object TechCity {
         for (k in 0 until n) {
             val half = w0 * (1f - Math.abs(k - 3) / 4f)
             solid(o, cx - half, cx + half, y0 + h * k / n, y0 + h * (k + 1) / n - 0.02f, cz - half, cz + half, if (k == 2 || k == 4) c else PSTEEL[k and 3], k == 2 || k == 4)
+        }
+    }
+
+    // ---------- pedestal de partida (estilo 30): camadas redondas, anéis de neon, disco hexagonal, emissor e oito pilares ----------
+    private val TAU = (2.0 * PI).toFloat()
+
+    private fun cyl(o: TechWall.Out, cx: Float, cz: Float, r: Float, y0: Float, y1: Float, c: FloatArray, n: Int, ct: FloatArray) {
+        for (i in 0 until n) {
+            val a0 = TAU * i / n; val a1 = TAU * (i + 1) / n
+            val c0 = cos(a0); val s0 = sin(a0); val c1 = cos(a1); val s1 = sin(a1)
+            val x0 = cx + c0 * r; val z0 = cz + s0 * r; val x1 = cx + c1 * r; val z1 = cz + s1 * r
+            o.v(x0, y0, z0, c0, 0f, s0, c[0], c[1], c[2]); o.v(x1, y0, z1, c1, 0f, s1, c[0], c[1], c[2]); o.v(x1, y1, z1, c1, 0f, s1, c[0], c[1], c[2])
+            o.v(x0, y0, z0, c0, 0f, s0, c[0], c[1], c[2]); o.v(x1, y1, z1, c1, 0f, s1, c[0], c[1], c[2]); o.v(x0, y1, z0, c0, 0f, s0, c[0], c[1], c[2])
+            o.v(cx, y1, cz, 0f, 1f, 0f, ct[0], ct[1], ct[2]); o.v(x0, y1, z0, 0f, 1f, 0f, ct[0], ct[1], ct[2]); o.v(x1, y1, z1, 0f, 1f, 0f, ct[0], ct[1], ct[2])
+        }
+    }
+
+    /** anel plano (r0 a r1) na altura y; com [glow] brilha */
+    private fun annulus(o: TechWall.Out, cx: Float, cz: Float, r0: Float, r1: Float, y: Float, c: FloatArray, glow: Boolean, n: Int = 56) {
+        if (r1 - r0 < 0.003f) return
+        val ny = if (glow) 0f else 1f
+        for (i in 0 until n) {
+            val a0 = TAU * i / n; val a1 = TAU * (i + 1) / n
+            val ax = cx + cos(a0) * r0; val az = cz + sin(a0) * r0; val bx = cx + cos(a0) * r1; val bz = cz + sin(a0) * r1
+            val dx = cx + cos(a1) * r0; val dz = cz + sin(a1) * r0; val ex = cx + cos(a1) * r1; val ez = cz + sin(a1) * r1
+            o.v(ax, y, az, 0f, ny, 0f, c[0], c[1], c[2]); o.v(bx, y, bz, 0f, ny, 0f, c[0], c[1], c[2]); o.v(ex, y, ez, 0f, ny, 0f, c[0], c[1], c[2])
+
+            o.v(ax, y, az, 0f, ny, 0f, c[0], c[1], c[2]); o.v(ex, y, ez, 0f, ny, 0f, c[0], c[1], c[2]); o.v(dx, y, dz, 0f, ny, 0f, c[0], c[1], c[2])
+        }
+    }
+
+    /** faixa de luz em volta de um cilindro */
+    private fun band(o: TechWall.Out, cx: Float, cz: Float, r: Float, y0: Float, y1: Float, c: FloatArray, n: Int = 56) {
+        for (i in 0 until n) {
+            val a0 = TAU * i / n; val a1 = TAU * (i + 1) / n
+            val x0 = cx + cos(a0) * r; val z0 = cz + sin(a0) * r; val x1 = cx + cos(a1) * r; val z1 = cz + sin(a1) * r
+            o.v(x0, y0, z0, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1, y0, z1, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1, y1, z1, 0f, 0f, 0f, c[0], c[1], c[2])
+            o.v(x0, y0, z0, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1, y1, z1, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x0, y1, z0, 0f, 0f, 0f, c[0], c[1], c[2])
+        }
+    }
+
+    /** caixa girada em volta do eixo vertical: eixo [ang] (s) e o perpendicular (t); meias medidas [hw] e [hd] */
+    private fun obox(o: TechWall.Out, cx: Float, cz: Float, ang: Float, hw: Float, hd: Float, y0: Float, y1: Float, c: FloatArray, glow: Boolean = false) {
+        val tx = cos(ang); val tz = sin(ang); val ux = -tz; val uz = tx
+        val cs = floatArrayOf(-hw, hw, hw, -hw); val ct = floatArrayOf(-hd, -hd, hd, hd)
+        for (k in 0 until 4) {
+            val k2 = (k + 1) and 3
+            val ds = cs[k2] - cs[k]; val dt = ct[k2] - ct[k]
+            val l = hypot(ds, dt).coerceAtLeast(0.0001f); val ns = dt / l; val nt = -ds / l
+            val nx = if (glow) 0f else tx * ns + ux * nt; val nz = if (glow) 0f else tz * ns + uz * nt
+            val ax = cx + tx * cs[k] + ux * ct[k]; val az = cz + tz * cs[k] + uz * ct[k]
+            val bx = cx + tx * cs[k2] + ux * ct[k2]; val bz = cz + tz * cs[k2] + uz * ct[k2]
+            o.v(ax, y0, az, nx, 0f, nz, c[0], c[1], c[2]); o.v(bx, y0, bz, nx, 0f, nz, c[0], c[1], c[2]); o.v(bx, y1, bz, nx, 0f, nz, c[0], c[1], c[2])
+            o.v(ax, y0, az, nx, 0f, nz, c[0], c[1], c[2]); o.v(bx, y1, bz, nx, 0f, nz, c[0], c[1], c[2]); o.v(ax, y1, az, nx, 0f, nz, c[0], c[1], c[2])
+        }
+        val ny = if (glow) 0f else 1f
+        val px = FloatArray(4) { cx + tx * cs[it] + ux * ct[it] }; val pz = FloatArray(4) { cz + tz * cs[it] + uz * ct[it] }
+        for (i in intArrayOf(0, 1, 2, 0, 2, 3)) o.v(px[i], y1, pz[i], 0f, ny, 0f, c[0], c[1], c[2])
+    }
+
+
+    /** filete de luz no chão, de (x0, z0) a (x1, z1) */
+    private fun lineFlat(o: TechWall.Out, x0: Float, z0: Float, x1: Float, z1: Float, y: Float, w: Float, c: FloatArray) {
+        val l = hypot(x1 - x0, z1 - z0).coerceAtLeast(0.0001f)
+        val px = -(z1 - z0) / l * w / 2f; val pz = (x1 - x0) / l * w / 2f
+        o.v(x0 + px, y, z0 + pz, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1 + px, y, z1 + pz, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1 - px, y, z1 - pz, 0f, 0f, 0f, c[0], c[1], c[2])
+        o.v(x0 + px, y, z0 + pz, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x1 - px, y, z1 - pz, 0f, 0f, 0f, c[0], c[1], c[2]); o.v(x0 - px, y, z0 - pz, 0f, 0f, 0f, c[0], c[1], c[2])
+    }
+
+    /** grade de hexágonos acesos dentro do raio [rMax] */
+    private fun hexGrid(o: TechWall.Out, cx: Float, cz: Float, rMax: Float, y: Float, c: FloatArray) {
+        val s = 0.62f; val dx = s * sqrt(3f); val dz = s * 1.5f
+        val rows = (rMax / dz).toInt() + 2
+        for (j in -rows..rows) for (i in -rows..rows) {
+            val x = (i + (if ((j and 1) != 0) 0.5f else 0f)) * dx; val z = j * dz
+            if (hypot(x, z) > rMax - s) continue
+            for (k in 0 until 6) {
+                val a0 = (PI / 6.0 + k * PI / 3.0).toFloat(); val a1 = (PI / 6.0 + (k + 1) * PI / 3.0).toFloat()
+                lineFlat(o, cx + x + cos(a0) * s, cz + z + sin(a0) * s, cx + x + cos(a1) * s, cz + z + sin(a1) * s, y, 0.05f, c)
+            }
+        }
+    }
+
+    private fun pedestal(o: TechWall.Out, b: Box) {
+        val cx = (b.x0 + b.x1) / 2f; val cz = (b.z0 + b.z1) / 2f; val R = (b.x1 - b.x0) / 2f
+        val top = b.h; val yb = b.y0
+        val bt = top - 0.5f; val t2 = top - 0.3f; val t3 = top - 0.1f
+        val r2 = R * 0.72f; val r3 = R * 0.46f; val r4 = R * 0.34f
+        val gun = floatArrayOf(0.085f, 0.092f, 0.108f); val gun2 = floatArrayOf(0.055f, 0.06f, 0.075f); val plate = floatArrayOf(0.115f, 0.12f, 0.135f)
+        val hexb = floatArrayOf(0.018f, 0.06f, 0.078f)
+        val cy = TechWall.CYAN; val mg = MAG
+        // corpo, descendo até abaixo da água
+
+        cyl(o, cx, cz, R, yb, bt, gun, 64, plate)
+        band(o, cx, cz, R + 0.02f, bt - 0.5f, bt - 0.38f, cy); band(o, cx, cz, R + 0.02f, bt - 0.95f, bt - 0.83f, mg)
+        annulus(o, cx, cz, R - 1.1f, R - 0.4f, bt + 0.008f, gun2, false, 64)
+        annulus(o, cx, cz, R - 0.36f, R - 0.24f, bt + 0.012f, mg, true, 64)
+        // segunda camada
+        cyl(o, cx, cz, r2, bt, t2, gun, 56, plate)
+        annulus(o, cx, cz, r2 - 0.55f, r2 - 0.18f, t2 + 0.008f, gun2, false, 56)
+        annulus(o, cx, cz, r2 - 0.16f, r2 - 0.05f, t2 + 0.012f, mg, true, 56)
+        // terceira camada
+        cyl(o, cx, cz, r3, t2, t3, gun, 48, plate)
+        annulus(o, cx, cz, r3 - 0.4f, r3 - 0.14f, t3 + 0.008f, gun2, false, 48)
+        annulus(o, cx, cz, r3 - 0.12f, r3 - 0.03f, t3 + 0.012f, cy, true, 48)
+        // disco de grade hexagonal
+        cyl(o, cx, cz, r4, t3, top, hexb, 48, hexb)
+        hexGrid(o, cx, cz, r4 - 0.2f, top + 0.012f, cy)
+        annulus(o, cx, cz, r4 - 0.12f, r4 - 0.02f, top + 0.014f, cy, true, 48)
+        // emissor no centro: o personagem nasce aqui
+        annulus(o, cx, cz, 0.98f, 1.32f, top + 0.016f, gun2, false, 40)
+        annulus(o, cx, cz, 0f, 0.92f, top + 0.02f, floatArrayOf(0.55f, 0.97f, 1f), true, 40)
+        annulus(o, cx, cz, 0f, 0.4f, top + 0.024f, floatArrayOf(1f, 1f, 1f), true, 32)
+        // anéis de projeção flutuando sobre o emissor
+        for (k in 0 until 3) annulus(o, cx, cz, 1.5f - 0.3f * k, 1.6f - 0.3f * k, top + 1.4f + 1.15f * k, cy, true, 40)
+        // oito pilares com faixas de luz
+        for (k in 0 until 8) {
+            val a = (k * PI / 4.0 + PI / 8.0).toFloat(); val pr = r2 - 0.9f
+            val px = cx + cos(a) * pr; val pz = cz + sin(a) * pr
+            val ang = a + (PI / 2.0).toFloat()
+            val col = if (k % 2 == 0) cy else mg
+            val ix = -cos(a); val iz = -sin(a)   // para o centro
+            obox(o, px, pz, ang, 0.46f, 0.37f, t2, t2 + 0.35f, gun2)
+            obox(o, px, pz, ang, 0.34f, 0.26f, t2 + 0.35f, t2 + 5f, gun)
+            obox(o, px + ix * 0.272f, pz + iz * 0.272f, ang, 0.07f, 0.02f, t2 + 0.9f, t2 + 4.5f, col, true)
+
+            obox(o, px + ix * 0.272f, pz + iz * 0.272f, ang, 0.22f, 0.02f, t2 + 0.62f, t2 + 0.7f, col, true)
+            obox(o, px, pz, ang, 0.36f, 0.28f, t2 + 5f, t2 + 5.12f, col, true)
         }
     }
 
