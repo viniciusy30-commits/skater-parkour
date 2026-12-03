@@ -189,6 +189,7 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
         btn(c, RectF(2 * u, 2 * u, 22 * u, 11 * u), "MENU", "menu", 2.8f, 0xffff3df0.toInt(), on = s.panel == 3)
         btn(c, RectF(24 * u, 2 * u, 42 * u, 11 * u), "DESFAZER", "undo", 2.3f, dim = !s.canUndo)
         btn(c, RectF(44 * u, 2 * u, 62 * u, 11 * u), "REFAZER", "redo", 2.3f, dim = !s.canRedo)
+        btn(c, RectF(64 * u, 2 * u, 80 * u, 11 * u), "CIMA", "top", 2.3f, 0xffb8b0d8.toInt())
         btn(c, RectF(w - 26 * u, 2 * u, w - 2 * u, 11 * u), "▶ JOGAR", "play", 2.8f, 0xff39ff88.toInt())
         btn(c, RectF(w - 48 * u, 2 * u, w - 28 * u, 11 * u), "GRADE " + s.snap, "snapg", 2.1f, 0xffb8b0d8.toInt())
         btn(c, RectF(w - 70 * u, 2 * u, w - 50 * u, 11 * u), "VOO " + s.speed, "spd", 2.1f, 0xffb8b0d8.toInt())
@@ -213,7 +214,10 @@ class EdView(ctx: Context, private val input: Input, private val hud: HudState) 
             put("APAGAR", "del", 18f, 0xffff6a6a.toInt(), 2.5f)
             put("OK", "close", 12f, 0xffb8b0d8.toInt(), 2.6f)
         } else {
-            put("COLOCAR", "place", 30f, 0xff39ff88.toInt(), 3.2f)
+            if (s.phase == 1) {
+                put("PONTO 2: CRIAR", "place", 38f, 0xff39ff88.toInt(), 3.2f)
+                put("CANCELAR", "cancel", 22f, 0xffff6a6a.toInt(), 2.5f)
+            } else put(if (MapEditor.twoPoint(s.tool)) "PONTO 1" else "COLOCAR", "place", 30f, 0xff39ff88.toInt(), 3.2f)
             put("PEÇA: " + MapEditor.TOOLS[s.tool.coerceIn(0, MapEditor.TOOLS.size - 1)], "pal", 32f, 0xffff3df0.toInt(), 2.3f)
         }
 

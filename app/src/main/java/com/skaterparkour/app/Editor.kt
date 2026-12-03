@@ -19,7 +19,8 @@ class EdSnap(
     val canUndo: Boolean, val canRedo: Boolean, val grab: Boolean, val hasSel: Boolean,
     val speed: String, val snap: String, val slot: Int, val mapName: String, val aim: String, val hint: String,
     val msg: String, val msgAt: Long, val labels: List<EdLabel>,
-    val cx: Float, val cy: Float, val cz: Float, val yaw: Float, val pitch: Float, val fov: Float
+    val cx: Float, val cy: Float, val cz: Float, val yaw: Float, val pitch: Float, val fov: Float,
+    val phase: Int = 0
 )
 
 /**
@@ -30,6 +31,8 @@ class EdSnap(
 class MapEditor(private val g: Game, private val ctx: Context, private val input: Input, private val hud: HudState) {
     companion object {
         val TOOLS = arrayOf("BLOCO", "PAREDE", "MURETA", "PILAR", "RAMPA", "BARRA", "ESCORREGA", "PISCINA", "CHECKPOINT", "INIMIGOS", "INÍCIO", "CHEGADA")
+        /** peças que se marcam canto a canto (diagonal): bloco, parede, mureta, rampa, barra, escorrega, piscina */
+        fun twoPoint(t: Int) = t in 0..2 || t in 4..7
         val STEPS = floatArrayOf(0.1f, 0.5f, 1f, 2f, 5f)
         val SNAPS = floatArrayOf(0f, 0.25f, 0.5f, 1f)
         val SPEEDS = floatArrayOf(6f, 14f, 3f, 30f)
@@ -52,6 +55,9 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
 
     // estado da edição
     private var tool = 0
+    /** 1º canto já marcado (x, z, altura da base); null = ainda não marcou */
+    private var corner: FloatArray? = null
+    private fun isTwo(t: Int) = twoPoint(t)
     private var selT = -1; private var selI = 0
     private var panel = 0   // 0 fechado, 1 peça selecionada, 2 peças, 3 mapa
     private var grab = false; private var grabbed: LBlock? = null; private var grabIdx = 0
@@ -98,9 +104,11 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         val rx = -cos(yaw); val rz = sin(yaw)
         val sp = SPEEDS[speedI]
         val sy = input.stickY; val sx = input.stickX
-        cx += (fx * sy + rx * sx) * sp * dt
-        cy += fy * sy * sp * dt
-        cz += (fz * sy + rz * sx) * sp * dt
+        val flat = pitch < -1.0f
+        val ffx = if (flat) sin(yaw) else fx; val ffy = if (flat) 0f else fy; val ffz = if (flat) cos(yaw) else fz
+        cx += (ffx * sy + rx * sx) * sp * dt
+        cy += ffy * sy * sp * dt
+        cz += (ffz * sy + rz * sx) * sp * dt
         if (input.held[Btn.PULAR.ordinal]) cy += sp * 0.7f * dt
         if (input.held[Btn.AGACHAR.ordinal]) cy -= sp * 0.7f * dt
         cy = M.clamp(cy, 0.2f, 120f); cx = M.clamp(cx, -400f, 400f); cz = M.clamp(cz, -400f, 400f)
@@ -110,7 +118,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         // a peça pegada segue a mira
         if (grab) moveSelTo(aimPoint())
         fixSel()
-        if (grab || (selT < 0 && panel == 0)) ghostDirty = true
+        if (grab || selT < 0) ghostDirty = true
         if (dirty && g.t - lastBuild > 0.12f) rebuild()
         if (ghostDirty) refreshGhosts()
         if (!grab && saveAt >= 0f && g.t >= saveAt) { saveAt = -1f; LevelStore.save(ctx, lv, slot) }
@@ -148,7 +156,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         redo.clear()
     }
 
-    private fun restore(s: String) { lv = LLevel.fromJson(JSONObject(s)); selT = -1; panel = if (panel == 1) 0 else panel; touch() }
+    private fun restore(s: String) { corner = null; lv = LLevel.fromJson(JSONObject(s)); selT = -1; panel = if (panel == 1) 0 else panel; touch() }
 
     private fun doUndo() {
         dropIfGrab()
@@ -241,6 +249,23 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         return b
     }
 
+    /** monta a peça que ocupa o retângulo entre o 1º canto [c] e o ponto [a] (a diagonal) */
+    private fun rectBlock(kind: Int, c: FloatArray, a: FloatArray): LBlock {
+        val b = newBlock(kind)
+        val x0 = snapV(min(c[0], a[0])); val x1 = snapV(max(c[0], a[0]))
+        val z0 = snapV(min(c[1], a[2])); val z1 = snapV(max(c[1], a[2]))
+        val dx = x1 - x0; val dz = z1 - z0
+        if (dx >= 0.3f) { b.w = r2(dx); b.x = r2((x0 + x1) / 2f) } else b.x = x0
+        if (dz >= 0.3f) b.z = r2((z0 + z1) / 2f) else b.z = z0
+        when (kind) {
+            K.RAMPA -> { if (dz >= 0.3f) { b.h = r2(dz); b.d = b.h } }
+            K.BARRA -> {}
+            else -> if (dz >= 0.3f) b.d = r2(dz)
+        }
+        if (isStackable(b)) { val hgt = b.h - b.y0; b.y0 = max(0f, c[2]); b.h = b.y0 + hgt }
+        return b
+    }
+
     private fun isStackable(b: LBlock) = b.kind == K.BLOCO || b.kind == K.PAREDE || b.kind == K.MURETA || b.kind == K.PILAR
 
     /** põe a peça onde a mira aponta: em cima do que tocou, ou encostada na lateral */
@@ -322,16 +347,22 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
 
         selPoint()?.let { pillar(it.x, it.y - 0.05f, it.z, 5.4f, 0.7f, 24) }
         selWave()?.let { pillar(it.x, it.y - 0.05f, it.z, 6.4f, 0.7f, 24) }
-        // prévia ao vivo: onde a peça nova vai ficar se tocar em COLOCAR
+        // prévia ao vivo: onde a peça nova vai ficar (sempre que nada está selecionado)
         pvBlock = null; pvInfo = ""
-        if (!grab && selT < 0 && panel == 0) {
+        if (!grab && selT < 0) {
             val a = aimPoint()
             val y = if (a[4] > 0.5f) max(0f, r2(a[1])) else 0f
+            val cn = corner
+            // marcador da mira: um fio vertical onde o ponto cai
+            pillar(a[0], a[1], a[2], 2.5f, 0.08f, 22)
+            disc(a[0], a[1], a[2], 0.35f, 22)
+            if (cn != null) { pillar(cn[0], cn[2], cn[1], 3.5f, 0.12f, 24); disc(cn[0], cn[2], cn[1], 0.5f, 24) }
             if (tool in 0..7) {
-                val b = newBlock(tool); setOn(b, a); pvBlock = b
+                val b = if (isTwo(tool) && cn != null) rectBlock(tool, cn, a) else newBlock(tool).also { setOn(it, a) }
+                pvBlock = b
                 val st = if (overlaps(b)) 23 else 22
                 for (p in boxesOf(b)) gbox(p[0], p[1], p[2], p[3], p[4], p[5], st)
-                pvInfo = "${TOOLS[tool]}  ${fmt(b.w)} × ${fmt(b.d)} × ${fmt(b.h - b.y0)}   x ${fmt(r2(b.x))}  z ${fmt(r2(b.z))}  alt ${fmt(r2(b.y0))}"
+                pvInfo = "${TOOLS[tool]}  largura ${fmt(b.w)}  comprimento ${fmt(b.d)}  altura ${fmt(b.h - b.y0)}"
             } else {
                 val x = snapV(a[0]); val z = snapV(a[2])
                 when (tool) {
@@ -376,6 +407,18 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
     private fun place() {
         if (grab) { drop(); return }
         val a = aimPoint()
+        if (isTwo(tool)) {
+            val cn = corner
+            if (cn == null) {
+                val base = if (a[4] > 0.5f) max(0f, r2(snapV(a[1]))) else 0f
+                corner = floatArrayOf(snapV(a[0]), snapV(a[2]), base); ghostDirty = true
+                say("1º canto marcado • agora aponte o canto oposto"); return
+            }
+            snap()
+            val nb = rectBlock(tool, cn, a); lv.blocks.add(nb); corner = null
+            selT = SEL_BLOCK; selI = lv.blocks.size - 1; panel = 1
+            touch(); say(TOOLS[tool] + " criado • ajuste as medidas no painel"); return
+        }
         snap()
         val y = if (a[4] > 0.5f) max(0f, r2(a[1])) else 0f
         when (tool) {
@@ -391,7 +434,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
 
     /** toque na tela: seleciona a peça sob o dedo (nx, ny em -1..1; asp = largura / altura); sem peça ali, tira a seleção */
     private fun tapAt(nx: Float, ny: Float, asp: Float) {
-        if (grab) return
+        if (grab || corner != null) return
         val th = tan(FOV * PI.toFloat() / 360f)
         val rx = -cos(yaw); val rz = sin(yaw)
         val ux = -rz * fy; val uy = rz * fx - rx * fz; val uz = rx * fy
@@ -404,7 +447,7 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         rdx = fx; rdy = fy; rdz = fz
         if (h == null) { if (selT >= 0) { selT = -1; ghostDirty = true; say("seleção limpa") }; return }
         selT = when (h.kind) { 0 -> SEL_BLOCK; 1 -> SEL_CP; 2 -> SEL_SPAWN; 3 -> SEL_GOAL; else -> SEL_WAVE }
-        selI = max(0, h.idx); ghostDirty = true
+        selI = max(0, h.idx); ghostDirty = true; panel = 1
 
         say(selName() + " selecionado")
     }
@@ -496,7 +539,8 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         when {
             c == "place" -> place()
             c.startsWith("tap:") -> { val q = c.split(":"); if (q.size >= 4) tapAt(q[1].toFloatOrNull() ?: 0f, q[2].toFloatOrNull() ?: 0f, q[3].toFloatOrNull() ?: 1.7f) }
-            c == "cancel" -> cancelGrab()
+            c == "cancel" -> if (corner != null) { corner = null; ghostDirty = true; say("canto cancelado") } else cancelGrab()
+            c == "top" -> { pitch = -1.45f; cy = max(cy, 35f); panel = 0; say("vista de cima: aponte e marque os cantos") }
             c == "facecam" -> selPoint()?.let { snap(); it.yaw = yaw; touch(); say("o personagem vai olhar para onde você olha") }
             c == "gospawn" -> { cx = lv.spawn.x; cy = lv.spawn.y + 7f; cz = lv.spawn.z - 12f; yaw = lv.spawn.yaw; pitch = -0.3f; panel = 0 }
             c == "grab" -> toggleGrab()
@@ -506,16 +550,16 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
             c == "pal" -> panel = if (panel == 2) 0 else 2
             c == "menu" -> panel = if (panel == 3) 0 else 3
             c == "back" -> { if (grab) drop() else if (panel != 0) panel = 0 else if (selT >= 0) { selT = -1; ghostDirty = true } else panel = 3 }
-            c == "tool+" -> tool = (tool + 1) % TOOLS.size
-            c == "tool-" -> tool = (tool + TOOLS.size - 1) % TOOLS.size
-            c.startsWith("tool:") -> { tool = c.substring(5).toIntOrNull()?.coerceIn(0, TOOLS.size - 1) ?: tool; panel = 0; say("peça: " + TOOLS[tool]) }
+            c == "tool+" -> { corner = null; tool = (tool + 1) % TOOLS.size }
+            c == "tool-" -> { corner = null; tool = (tool + TOOLS.size - 1) % TOOLS.size }
+            c.startsWith("tool:") -> { corner = null; tool = c.substring(5).toIntOrNull()?.coerceIn(0, TOOLS.size - 1) ?: tool; panel = 0; say("peça: " + TOOLS[tool]) }
             c == "undo" -> doUndo()
             c == "redo" -> doRedo()
             c == "del" -> deleteSel()
             c == "dup" -> duplicateSel()
             c == "rot" -> selBlock()?.let { b ->
                 snap(); b.rot = (b.rot + 1) and 3
-                if (b.shape == 0 && isStackable(b)) { val t = b.w; b.w = b.d; b.d = t }
+                if (b.shape == 0 && b.kind != K.RAMPA && b.kind != K.BARRA) { val t = b.w; b.w = b.d; b.d = t }
                 touch()
             }
             c == "shape" -> selBlock()?.let { b -> if (b.hasShape()) { snap(); b.shape = (b.shape + 1) % K.FORMAS.size; touch() } }
@@ -559,12 +603,15 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
                 val w = selWave()
                 val p = selPoint()
                 if (b != null) {
-                    out.add(st("Posição X", fmt(b.x), "x")); out.add(st("Posição Z", fmt(b.z), "z"))
+                    out.add(EdRow("MEDIDAS"))
                     out.add(st("Largura", fmt(b.w), "w"))
-                    if (b.kind != K.RAMPA && b.kind != K.BARRA) out.add(st(if (b.kind == K.ESCORREGA) "Comprimento" else "Profundidade", fmt(b.d), "d"))
+                    if (b.kind != K.RAMPA && b.kind != K.BARRA) out.add(st("Comprimento", fmt(b.d), "d"))
                     if (b.kind != K.ESCORREGA) out.add(st(if (b.kind == K.PISCINA) "Fundo da água" else "Altura", fmt(b.h - b.y0), "h"))
+                    if (b.kind != K.RAMPA && b.kind != K.BARRA) out.add(act("Girar 90°", "rot"))
                     if (isStackable(b)) out.add(st("Elevação (do chão)", fmt(b.y0), "e"))
-                    if (isStackable(b)) out.add(act("Girar 90°", "rot"))
+                    out.add(EdRow("POSIÇÃO"))
+                    out.add(st("Posição X", fmt(b.x), "x")); out.add(st("Posição Z", fmt(b.z), "z"))
+                    out.add(EdRow("APARÊNCIA"))
                     if (b.hasShape()) out.add(act("Forma", "shape", K.FORMAS[b.shape.coerceIn(0, K.FORMAS.size - 1)]))
                     if (b.kind != K.PISCINA && b.kind != K.ESCORREGA && b.kind != K.BARRA) {
                         out.add(act("Textura", "tex", K.TEXTURAS[b.tex.coerceIn(0, K.TEXTURAS.size - 1)]))
@@ -648,12 +695,14 @@ class MapEditor(private val g: Game, private val ctx: Context, private val input
         val hasSel = selT >= 0
         val hint = if (grab) "Voe: a prévia mostra onde vai ficar • SOLTAR AQUI confirma • CANCELAR volta"
             else if (hasSel) "${selName()} selecionado • MOVER leva para outro lugar • AJUSTAR muda medidas e cor"
+            else if (isTwo(tool) && corner != null) "2º canto: aponte o canto oposto (a prévia mostra o tamanho) • PONTO 2 cria"
+            else if (isTwo(tool)) "1º canto: aponte e toque PONTO 1 • depois o canto oposto, na diagonal • CIMA ajuda"
             else "Prévia verde = onde a peça vai ficar • COLOCAR confirma • toque numa peça para editar"
         val title = when (panel) { 1 -> selName(); 2 -> "ESCOLHA A PEÇA"; 3 -> "MAPA"; else -> "" }
         hud.ed = EdSnap(
             tool, panel, title, if (panel != 0) rows() else emptyList(), undo.isNotEmpty(), redo.isNotEmpty(), grab, hasSel,
             SPEED_NAMES[speedI], if (SNAPS[snapI] <= 0f) "livre" else fmt(SNAPS[snapI]), slot, lv.name, aim, hint,
-            msg, msgAt, labels, cx, cy, cz, yaw, pitch, FOV
+            msg, msgAt, labels, cx, cy, cz, yaw, pitch, FOV, if (corner != null) 1 else 0
         )
     }
 }
