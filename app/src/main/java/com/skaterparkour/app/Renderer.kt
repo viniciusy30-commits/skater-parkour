@@ -21,7 +21,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float, val lvao: Int = 0, val ln: Int = 0) { var key = 0f }
     private var cityOrder = ArrayList<CityMesh>(); private var cityOrderSrc: List<CityMesh>? = null; private var sortN = 0
     private var city = emptyList<CityMesh>(); private var cityFor = -1; private var cityBuilt = -1
-    private var neon: NeonMesh? = null; private var neonFail = false
+    private var neon: DiscoMesh? = null; private var neonFail = false
     private val rip = FloatArray(16)
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
@@ -379,7 +379,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 }
                 val lm = g.course.level?.mesh
                 if (!lm.isNullOrEmpty()) {
-                    if (neon == null && !neonFail) try { neon = NeonMesh(ctx.assets, lm) } catch (_: Throwable) { neonFail = true }
+                    if (neon == null && !neonFail) try { neon = DiscoMesh(ctx.assets, lm) } catch (_: Throwable) { neonFail = true }
                     neon?.draw(VP, g.cam[0], g.cam[1], g.cam[2], beat)
                 }
             }
