@@ -17,7 +17,7 @@ def base():
 
 def dance():
     x0,x1,z0,z1=-11.5,11.5,-10.4,10.5
-    box(x0,x1,DK,DK+.3,z0,z1,'metal',top='screen_rfloor',s=3,ft={'+y':'screen_rfloor'},fit=('+y',),sub=3)
+    box(x0,x1,DK,DK+.3,z0,z1,'metal',top='led_floor',s=3,ft={'+y':'led_floor'},fit=('+y',),sub=3)
     h=.05
     neon(x0-.2,x1+.2,DK,DK+.34,z0-.2,z0,'cyan'); neon(x0-.2,x1+.2,DK,DK+.34,z1,z1+.2,'cyan')
     neon(x0-.2,x0,DK,DK+.34,z0,z1,'cyan'); neon(x1,x1+.2,DK,DK+.34,z0,z1,'cyan')

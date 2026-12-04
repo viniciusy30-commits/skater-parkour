@@ -21,7 +21,7 @@ def pix(name,q,cw,ch,out,k=8,sat=1.25,gap=False):
         for j in range(ch+1): cv2.line(im,(0,int(j*sy)),(out[0],int(j*sy)),(14,8,20),1)
     cv2.imwrite('out/tex/t_%s.png'%name,im)
 L=(527.7,375.5);T=(707.3,298.2);Rr=(882.3,357.3);Bb=(714.1,457.3)
-pix('screen_rfloor',shrink([L,Bb,Rr,T],.015),30,30,(512,512),k=7,gap=True)
+pix('led_floor',shrink([L,Bb,Rr,T],.015),30,30,(512,512),k=7,gap=True)
 pix('screen_rcrown',[(845,163),(920,183),(919,228),(845,199)],54,30,(432,240),k=7)
 pix('screen_rtop',[(819,49),(926,62),(919,117),(821,104)],72,34,(576,272),k=8)
 pix('screen_rlbb',[(708,128),(747,130),(745,217),(708,225)],20,44,(160,352),k=7)
@@ -52,4 +52,4 @@ for i in range(N):
 im=cv2.resize(cell,(500,500),interpolation=cv2.INTER_NEAREST); s=500/N
 for k in range(N+1):
     cv2.line(im,(int(k*s),0),(int(k*s),500),(30,12,34),1); cv2.line(im,(0,int(k*s)),(500,int(k*s)),(30,12,34),1)
-cv2.imwrite('out/tex/t_screen_rfloor.png',cv2.resize(im,(512,512),interpolation=cv2.INTER_NEAREST))
+cv2.imwrite('out/tex/t_led_floor.png',cv2.resize(im,(512,512),interpolation=cv2.INTER_NEAREST))

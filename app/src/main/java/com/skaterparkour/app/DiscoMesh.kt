@@ -99,6 +99,7 @@ void main(){vec3 p=P;
  if(uAnim==2){float a=uTime*.8+P.x*.35+P.z*.2;p+=T.y*vec3(sin(a),0.,cos(a*.8))*2.6;}
  w=p;n=N;t=T;k=K;gl_Position=uVP*vec4(p,1.);}"""
         const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim;out vec4 o;
+vec3 pal(float i){i=mod(i,4.);return i<1.?vec3(1.,.12,.8):(i<2.?vec3(.1,.95,1.):(i<3.?vec3(.6,.2,1.):vec3(1.,.45,.95)));}
 void main(){
  vec3 c=texture(uTex,t).rgb;
  float dist=length(uEye-w);
@@ -109,12 +110,22 @@ void main(){
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   o=vec4(c*tint*pu*(.8+.3*uBeat)*(1.-fog),1.);return;}
  if(uAnim==1){
-  vec2 g=floor(t*10.);
-  float wv=.5+.5*sin(uTime*1.8+(g.x+g.y)*.8);
-  float rg=.5+.5*sin(length(t-.5)*16.-uTime*2.6);
-  vec3 cc=mix(c,c.bgr,.5+.5*sin(uTime*.9+g.x*.9-g.y*.6));
-  float b=.32+.30*wv*rg+.10*uBeat;
-  o=vec4(mix(cc*b,fc,fog),1.);return;}
+  float cn=25.;
+  vec2 g=floor(t*cn); vec2 f=fract(t*cn);
+  float ring=max(abs(g.x-12.),abs(g.y-12.));
+  float rnd=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453);
+  float dk=1.-smoothstep(.22,.38,(c.r+c.g+c.b)/3.);
+  float fam=step(c.r,c.g);
+  float ph=ring*.45-uTime*1.3+fam*1.5+step(.82,rnd)*2.;
+  float k0=floor(ph); float fr=smoothstep(.7,1.,fract(ph));
+  vec3 cl=mix(pal(k0),pal(k0+1.),fr);
+  cl=mix(cl,vec3(.3,.06,.5),dk*.85);
+  float pulse=.55+.45*sin(uTime*3.2-ring*.8+rnd*2.);
+  float d=max(abs(f.x-.5),abs(f.y-.5));
+  float edge=1.-smoothstep(.40,.5,d);
+  float core=1.-smoothstep(0.,.5,d);
+  vec3 oc=cl*(.5+.95*pulse+.4*uBeat)*(1.-.5*dk)*(.6+.6*core)*edge+cl*.07;
+  o=vec4(mix(oc,fc,fog*.6),1.);return;}
  vec3 nn=normalize(n);
  vec3 l=normalize(vec3(.35,.72,-.6));
  float sun=max(dot(nn,l),0.);
