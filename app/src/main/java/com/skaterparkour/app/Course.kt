@@ -502,10 +502,6 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         spots.add(Spot("TRECHO FINAL", "curva em U sobre a água até o cais: cruze a linha de chegada", 22.7f, U, fz + 19.5f, 1.5708f))
         for (i in s0 until spots.size) {
             val sp = spots[i]
-            if (L.floor == 1 && i == s0) {   // o início não tem plataforma: renasce direto no chão do mapa
-                val ghost = Box(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 18, auto = false, solid = false)
-                cps.add(Cp(sp.x, sp.y, sp.z, 0, ghost, ghost)); continue
-            }
             // o primeiro (a partida) fica no pedestal, que já tem o seu desenho: o pad dele vai para baixo da água, sem colisão
             val first = i == s0; val by = if (first) -50f else sp.y
             val off = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, by + 0.22f, by, 18, !first)
@@ -586,6 +582,10 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         }
         for (i in s0 until spots.size) {
             val sp = spots[i]
+            if (L.floor == 1 && i == s0) {   // o início não tem plataforma: renasce direto no chão do mapa
+                val ghost = Box(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 18, auto = false, solid = false)
+                cps.add(Cp(sp.x, sp.y, sp.z, 0, ghost, ghost)); continue
+            }
             val off = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 18, true)
             val on = dynBox(sp.x - 1.4f, sp.x + 1.4f, sp.z - 1.4f, sp.z + 1.4f, sp.y + 0.22f, sp.y, 19, true).also { it.visible = false }
             val fx = dynBox(sp.x - 1.3f, sp.x + 1.3f, sp.z - 1.3f, sp.z + 1.3f, sp.y + 3.8f, sp.y + 0.22f, 20, false).also { it.visible = false }
