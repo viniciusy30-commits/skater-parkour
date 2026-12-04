@@ -5482,6 +5482,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // =====================================================================
     // CÂMERA: atrás do jogador, enquadra o grupo, vira para quem vai atacar fora da tela
+    private var lookUp = 0f
     private var clearD = 4.8f; private var liftP = 0f; private var sideY = 0f; private var swingCam = 0f; private var swingUp = 0f
     private val camTries = arrayOf(floatArrayOf(0.25f, 0f), floatArrayOf(0.5f, 0f), floatArrayOf(0.8f, 0f), floatArrayOf(0f, 0.7f), floatArrayOf(0f, -0.7f),
         floatArrayOf(0.4f, 1.2f), floatArrayOf(0.4f, -1.2f), floatArrayOf(1.1f, 0f), floatArrayOf(0.3f, 2.0f), floatArrayOf(0.3f, -2.0f))
@@ -5568,7 +5569,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun camera(dt: Float) {
         if (input.camDX != 0f || input.camDY != 0f) lastDrag = t
         camYaw -= input.camDX * 0.0065f; input.camDX = 0f
-        camPitch = M.clamp(camPitch + input.camDY * 0.004f, 0.02f, 1.5f); input.camDY = 0f
+        run {   // arrastar para cima além do chão: a câmera fica rente ao personagem e passa a OLHAR para cima (sem atravessar o chão)
+            val d = input.camDY * 0.004f; input.camDY = 0f
+            if (d < 0f) { val room = camPitch - 0.02f; if (-d <= room) camPitch += d else { camPitch = 0.02f; lookUp = min(1.15f, lookUp + (-d - room)) } }
+            else if (d > 0f) { if (lookUp > 0f) { val u = min(lookUp, d); lookUp -= u; camPitch = min(1.5f, camPitch + (d - u)) } else camPitch = min(1.5f, camPitch + d) }
+            if (t - lastDrag > 3f && lookUp > 0f) lookUp = max(0f, lookUp - dt * 0.35f)
+        }
         val dragging = t - lastDrag < 1.5f
         val pe = pairE
         // centro do grupo próximo
@@ -5665,7 +5671,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             clearD = if (snap || free < clearD) free else clearD + (free - clearD) * min(1f, dt * 3f)
         } else clearD = camDist
         val cp = cos(pitch)
-        cam[3] = piv[0]; cam[4] = piv[1]; cam[5] = piv[2]
+        cam[3] = piv[0]; cam[4] = piv[1] + (if (mode == 3) tan(lookUp) * clearD else 0f); cam[5] = piv[2]
         cam[0] = piv[0] + sin(yw) * cp * clearD + sin(t * 91f) * j
         cam[1] = piv[1] + sin(pitch) * clearD + cos(t * 113f) * j
         cam[2] = piv[2] + cos(yw) * cp * clearD
