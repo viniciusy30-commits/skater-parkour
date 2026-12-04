@@ -48,6 +48,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("beam") -> 6      // feixe do moving head (gira em torno do pivô)
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
                 name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader)
+                name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
                 name == "screen_rlbb" -> 9               // telões laterais animados
@@ -124,6 +125,8 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
         const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim;out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),mix(hash21(i+vec2(0.,1.)),hash21(i+vec2(1.,1.)),f.x),f.y);}
 vec3 pal3(float x){x=fract(x)*4.;vec3 a=vec3(1.,.10,.75),b=vec3(.50,.18,1.),c=vec3(.08,.90,1.),d=vec3(.20,.45,1.);
  return x<1.?mix(a,b,x):(x<2.?mix(b,c,x-1.):(x<3.?mix(c,d,x-2.):mix(d,a,x-3.)));}
 
@@ -211,6 +214,31 @@ void main(){
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
+ if(uAnim==13){
+  vec2 p=w.xz;
+  float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
+  vec3 base=mix(vec3(.020,.022,.058),vec3(.050,.046,.115),n1);
+  vec2 q=max(abs(p)-vec2(12.,11.),0.);float dd=length(q);
+  vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
+  float dm=min(dd,ds);
+  float ang=atan(p.y,p.x);
+  vec3 sc=pal3(dm*.045-uTime*.12+ang*.15+.08*vn(p*.2));
+  float spill=exp(-dm*.17);
+  float wave=.5+.5*sin(dm*.85-uTime*2.4);
+  float rings=pow(wave,6.)*exp(-dm*.12);
+  vec3 vd=normalize(uEye-w);
+  float graze=pow(1.-clamp(vd.y,0.,1.),3.);
+  float fr=fract(dm*.2);float dl=min(fr,1.-fr)/.2;
+  float ln=exp(-dl*dl/.012)*exp(-dm*.045)*step(.5,dm);
+  float cs=vn(p*.45+vec2(uTime*.3,-uTime*.2))*vn(p*.8-vec2(uTime*.25,uTime*.15));
+  vec3 col=base;
+  col+=sc*spill*(.50+.30*uBeat);
+  col+=sc*rings*.50;
+  col+=sc*ln*(.55+.35*uBeat);
+  col+=pal3(p.x*.03+uTime*.08)*cs*cs*.55*(.25+.75*spill);
+  col+=sc*graze*(.18+.30*vn(p*.15+uTime*.1))*(.4+spill);
+  col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1){
   // pista de dança: placas de LED de 1 m, ondas e padrões que se alternam, juntas escuras e aro brilhante
   vec2 g=vec2(t.x*24.,t.y*22.);
@@ -290,6 +318,12 @@ void main(){
   em+=vec3(.05,.8,1.)*seam*(.25+.6*wave);
  }
  vec3 nn=normalize(n);
+ vec3 vd0=normalize(uEye-w);
+ if(uAnim==0||uAnim==7){
+  float lum=dot(c,vec3(.3,.59,.11));vec3 dpx=dFdx(w),dpy=dFdy(w);float dlx=dFdx(lum),dly=dFdy(lum);
+  vec3 r1=cross(dpy,nn),r2=cross(nn,dpx);float det=dot(dpx,r1);
+  if(abs(det)>1e-9){vec3 g=sign(det)*(dlx*r1+dly*r2);nn=normalize(abs(det)*nn-.22*g);}
+ }
  vec3 l=normalize(vec3(.35,.72,-.6));
  float sun=max(dot(nn,l),0.);
  float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));
@@ -297,6 +331,15 @@ void main(){
  float gl=ss(.5,.85,mx)*ss(.25,.6,sat)*uGlow;
  vec3 lit=c*(k*1.15+.18*sun);
  vec3 col=mix(lit,c*1.2,gl);
+ {
+  float mxs=smoothstep(.15,.7,mx);
+  vec3 hv=normalize(l+vd0);
+  col+=vec3(.65,.75,1.)*pow(max(dot(nn,hv),0.),40.)*(.15+.5*mxs)*.6;
+  vec3 l2=normalize(vec3(-.4,.5,.8));
+  col+=pal3(uTime*.1+w.x*.02)*pow(max(dot(nn,normalize(l2+vd0)),0.),24.)*(.1+.3*mxs)*(.6+.6*uBeat);
+  float h12=w.y-12.;
+  if(abs(nn.y)<.5&&h12>-.1) col*=mix(.68,1.,smoothstep(0.,1.6,h12));
+ }
  if(uAnim==3) col*=.85+.25*sin(uTime*2.2+t.y*9.+w.x*.3);
  if(uAnim==5){float lens=step(.5,uGlow);col=mix(col,c*1.6*(.8+.4*sin(uTime*6.)),lens);}
  col*=1.+.15*uBeat*gl;
@@ -309,9 +352,9 @@ void main(){
   vec3 rf=reflect(-vd2,nn);
   float graze=pow(1.-clamp(vd2.y,0.,1.),2.);
   float pat2=pow(max(0.,sin(rf.x*6.+uTime*.7)*sin(rf.z*5.-uTime*.5)),2.);
-  col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.40*(.7+.5*uBeat);
+  col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.22*(.7+.5*uBeat)*((uAnim==7)?1.:0.);
   float hzf=exp(-max(w.y-12.,0.)*.10)*ss(8.,110.,dist);
-  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.10+.10*uBeat);
+  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.06+.08*uBeat);
  }
  col=mix(col,fc,fog);
  o=vec4(grade(col),1.);}"""
