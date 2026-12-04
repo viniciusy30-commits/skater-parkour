@@ -110,21 +110,20 @@ void main(){
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   o=vec4(c*tint*pu*(.8+.3*uBeat)*(1.-fog),1.);return;}
  if(uAnim==1){
-  float cn=25.;
-  vec2 g=floor(t*cn); vec2 f=fract(t*cn);
-  float ring=max(abs(g.x-12.),abs(g.y-12.));
-  float rnd=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453);
-  float dk=1.-smoothstep(.22,.38,(c.r+c.g+c.b)/3.);
-  float fam=step(c.r,c.g);
-  float ph=ring*.45-uTime*1.3+fam*1.5+step(.82,rnd)*2.;
-  float k0=floor(ph); float fr=smoothstep(.7,1.,fract(ph));
-  vec3 cl=mix(pal(k0),pal(k0+1.),fr);
-  cl=mix(cl,vec3(.3,.06,.5),dk*.85);
-  float pulse=.55+.45*sin(uTime*3.2-ring*.8+rnd*2.);
-  float d=max(abs(f.x-.5),abs(f.y-.5));
-  float edge=1.-smoothstep(.40,.5,d);
-  float core=1.-smoothstep(0.,.5,d);
-  vec3 oc=cl*(.5+.95*pulse+.4*uBeat)*(1.-.5*dk)*(.6+.6*core)*edge+cl*.07;
+  vec2 q=abs(t-.5)*2.;
+  float dc=max(q.x,q.y);
+  float wave=.5+.5*sin(dc*20.-uTime*2.4);
+  float wave2=.5+.5*sin((q.x+q.y)*7.+uTime*1.6);
+  float ph=dc*1.8-uTime*.30+c.r*1.4+c.g*.5;
+  float s1=.5+.5*sin(ph*6.2832);
+  float s2=.5+.5*sin(ph*3.1416+1.7);
+  vec3 cl=mix(mix(vec3(1.,.12,.78),vec3(.55,.22,1.),s1),vec3(.08,.95,1.),s2*.30);
+  cl=mix(cl,vec3(.08,.98,1.),c.g*(.35+.45*sin(uTime*1.7+dc*9.)));
+  float br=.45+.40*wave+.15*wave2+.28*uBeat;
+  br*=1.-.78*c.b;
+  float rim=smoothstep(.93,.99,dc);
+  float ln=smoothstep(.93,1.,sin(dc*58.-uTime*3.))*.16;
+  vec3 oc=cl*br*1.25+vec3(.9,1.,1.)*rim*.9+cl*(.06+ln);
   o=vec4(mix(oc,fc,fog*.6),1.);return;}
  vec3 nn=normalize(n);
  vec3 l=normalize(vec3(.35,.72,-.6));

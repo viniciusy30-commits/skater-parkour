@@ -1,5 +1,5 @@
 import sys, numpy as np, cv2
-import scene2 as scene, prev
+import scene3 as scene, prev
 from cam import *
 scene.build()
 print(scene.export('out/disco.dmsh','out/neon_city.json'))
