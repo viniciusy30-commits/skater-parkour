@@ -375,26 +375,39 @@ def stairs_to_roof(x0,x1,zd,d,stair):
         box(x1,x1+2.1,DK,yr,zend,zd,'rmetal',top='rdeck',s=3)
         fenceY(x1+2.1,zend,x1+2.1,zd,yr); fenceY(x1+2.1,zend,x1+.0,zend,yr)
 
+def lamp(x,z,col='cyan'):
+    box(x-.35,x+.35,DK,DK+.35,z-.35,z+.35,'rmetal',top='rmetal',s=1,sol=False)
+    tube(x,z,DK+.35,DK+4.4,.07,'rpipe',8)
+    beam((x,DK+4.4,z),(x+.8,DK+4.7,z),.05,'rpipe')
+    box(x+.55,x+1.05,DK+4.55,DK+4.65,z-.2,z+.2,'neon_'+('cyan' if col=='cyan' else 'mag'),sol=False)
+    light(x+.8,DK+4.2,z,CY if col=='cyan' else MG,.9,9)
+    solid(x-.3,x+.3,DK,DK+4.4,z-.3,z+.3)
+
+def bench_out(x,z,along='x'):
+    if along=='x':
+        box(x-1.0,x+1.0,DK+.45,DK+.55,z-.3,z+.3,'rfascia',top='rmetal',s=1.5)
+        for xx in (x-.8,x+.8): box(xx-.05,xx+.05,DK,DK+.45,z-.25,z+.25,'rmetal',sol=False,s=1)
+        box(x-1.0,x+1.0,DK+.55,DK+1.0,z-.32,z-.26,'rfascia',sol=False,s=1.5)
+    solid(x-1.0,x+1.0,DK,DK+.6,z-.3,z+.3)
+
+def crates(x,z):
+    for (dx,dz,h) in ((0,0,1),(1.05,.1,1),(.5,.05,2)):
+        a=x+dx; box(a,a+1.0,DK+(h-1),DK+h,z,z+1.0,'crate',top='crate',s=1,sol=True)
+
 def pool_side_props():
-    """toque final: bebedouros de rua e postes de luz no pátio entre os prédios"""
-    for (x,z) in ((60.0,-21.2),(60.0,21.2)):
-        pass
+    """postes, bancos e caixotes espalhados nos espaços abertos entre os prédios"""
+    for k,(x,z) in enumerate(((35.0,16.0),(35.0,-24.0),(76.0,-26.0),(82.0,12.0),
+                              (40.0,28.0),(-8.0,22.0),(-20.0,10.0),(-20.0,28.0),(60.0,-27.0))):
+        lamp(x,z,'cyan' if k%2==0 else 'mag')
+    for (x,z) in ((-12.0,26.0),(-3.0,26.0),(36.0,24.0),(66.0,-28.5),(-22.0,18.0)):
+        bench_out(x,z)
+    for (x,z) in ((-27.0,28.0),(44.0,26.0),(72.0,-31.0)): crates(x,z)
 
 def build():
     S5.build()
-    # lado sul da piscina: VESTIÁRIO; lado norte: CHUVEIROS + SAUNA; lado do palco: BANHEIROS
-    stS=dict(axis='x',xs=61.0)
-    building('vestiario',46.0,74.0,23.0,+1,10.0,54.0,'vest',stS)
-    stairs_to_roof(46.0,74.0,23.0,+1,stS)
-    CUR['zd']=23.0; CUR['d']=1
-    stN=dict(axis='x',xs=61.0)
-    building('chuveiros',46.0,74.0,-23.0,-1,10.0,54.0,'chuv',stN)
-    stairs_to_roof(46.0,74.0,-23.0,-1,stN)
-    stW=dict(axis='z',zs=-30.0,zs0=-44.2)
-    building('banheiros',27.0,41.0,-29.0,-1,12.0,34.0,'wc',stW)
-
-    stairs_to_roof(27.0,41.0,-29.0,-1,stW)
-    # luzes de poste no pátio
-    for (x,z) in ((46.5,0.0+0),):
-        pass
+    # v17: SÓ os banheiros, encostados na borda norte (z=-46), longe do palco (x<21) e da piscina/bar (laje até z=-19,5)
+    stX=dict(axis='x',xs=55.0)
+    building('banheiros',46.0,66.0,-34.0,-1,11.8,51.0,'wc',stX)
+    stairs_to_roof(46.0,66.0,-34.0,-1,stX)
+    pool_side_props()
     S5.GLOW['rstage']=.75; S5.GLOW['rfascia']=.8
