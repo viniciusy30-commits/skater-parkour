@@ -84,7 +84,9 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniform1i(prog.u("uTex"), 0)
         glActiveTexture(GL_TEXTURE0)
         var blend = false
+        val inRoom = ex > 39.5f && ex < 77.5f && ey > 11.5f && ey < 16.4f && ez > -19.8f && ez < 19.8f     // dentro da sala sob a piscina
         for (b in batches) {
+            if (inRoom && (b.anim == 5 || b.anim == 6)) continue       // as luzes do palco não aparecem lá dentro
             if (b.add && !blend) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false); blend = true }
             glBindTexture(GL_TEXTURE_2D, b.tex)
             glUniform1f(prog.u("uGlow"), b.glow)
@@ -234,8 +236,10 @@ void main(){
   float cs=vn(p*.45+vec2(uTime*.3,-uTime*.2))*vn(p*.8-vec2(uTime*.25,uTime*.15));
   vec3 col=base;
   col+=sc*spill*(.30+.15*uBeat);
-  col+=sc*rings*.20;
-  col+=sc*ln*(.30+.20*uBeat);
+  float along=ss(12.6,14.5,p.x)*ss(25.,23.,p.x);
+  float pl=exp(-pow((abs(p.y)-3.15)*10.,2.))*along;
+  float chev=.5+.5*sin(p.x*1.6-uTime*3.2);
+  col+=mix(vec3(.10,.95,1.),sc,.3)*pl*(.55+.45*chev)*(.9+.4*uBeat);
   col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
   col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;

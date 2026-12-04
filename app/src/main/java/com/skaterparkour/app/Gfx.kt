@@ -215,8 +215,7 @@ float caus(vec2 p,float tt){
  return pow(max(1.-c1,0.),7.)*.7+pow(max(1.-c2,0.),7.)*.7+pow(max((1.-c1)*(1.-c2),0.),3.)*.5;}
 void main(){
  float k=t.z;float dy=uWl-w.y;float uw=step(w.y,uWl+.001);
- if(uGlass>.5&&k<.5){vec2 gq=w.xz/2.;vec2 gf=fwidth(gq);vec2 gg=abs(fract(gq-.5)-.5);float fl=1.-smoothstep(0.,max(gf.x,gf.y)*1.5+.035,min(gg.x,gg.y));
-  if(fl<.35)discard;o=vec4(mix(vec3(.10,.17,.22),vec3(.35,1.,1.),smoothstep(.55,1.,fl)),1.);return;}
+ if(uGlass>.5&&k<.5)discard;
  vec3 c;float lamp=0.;
  vec2 q=(k<.5?w.xz:t.xy)/(k>1.5&&k<2.5?.5:.3);
  vec2 fq=fwidth(q);vec2 g=fract(q);vec2 dd=min(g,1.-g);
@@ -242,8 +241,8 @@ void main(){
  }else{c*=(k>1.5?.82:1.);}
  float d=length(w.xz-uC);
  o=vec4(mix(c,vec3(.15,.083,.062),smoothstep(22.,60.,d)),1.);}"""
-    const val WATER_VS = """layout(location=0)in vec3 P;layout(location=1)in float D;uniform mat4 uVP;out vec3 w;out float dp;void main(){w=P;dp=D;gl_Position=uVP*vec4(P,1.);}"""
-    const val WATER_FS = """in vec3 w;in float dp;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uT,uBeat,uWl,uNeon;uniform vec4 uRip[8];out vec4 o;
+    const val WATER_VS = """layout(location=0)in vec3 P;layout(location=1)in float D;uniform mat4 uVP;uniform float uDy;out vec3 w;out float dp;void main(){w=P+vec3(0.,uDy,0.);dp=D;gl_Position=uVP*vec4(w,1.);}"""
+    const val WATER_FS = """in vec3 w;in float dp;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uT,uBeat,uWl,uNeon,uVol;uniform vec4 uRip[8];out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 vec2 wg(vec2 p,float t){
@@ -252,6 +251,17 @@ vec2 wg(vec2 p,float t){
 void main(){
  if(dp<=0.)discard;
  vec2 p=w.xz;bool below=uEye.y<uWl;
+ if(uVol>.5){
+  vec3 vv=normalize(w-uEye);
+  if(below){
+   float up=clamp(vv.y,0.,1.);vec2 pp=p+vv.xz/max(vv.y,.08)*dp;
+   float c1=abs(sin(pp.x*1.9+uT*.33+sin(pp.y*1.3+uT*.6)*1.5)),c2=abs(sin(pp.y*2.7-uT*.27+sin(pp.x*1.1-uT*.5)*1.6));
+   float ca=pow(max(1.-c1,0.),6.)*.7+pow(max(1.-c2,0.),6.)*.7;
+   float rays=pow(vn(pp*.9+vec2(uT*.2,0.)),3.)*.35;
+   vec3 col=mix(vec3(.01,.17,.33),vec3(.07,.60,.80),pow(up,.5));
+   col+=vec3(.45,.95,1.)*(ca*(.30+.5*up)+rays*up);
+   o=vec4(col*(1.+.15*uBeat),.93);return;}
+  o=vec4(.02,.30,.42,.28);return;}
  float d0=length(p-uC);if(!below&&d0>59.){o=vec4(.15,.083,.062,.92);return;}
  vec2 g=wg(p,uT);float foam=0.;float neonA=0.;
  for(int i=0;i<8;i++){float a=uRip[i].z;if(a>=0.&&a<2.2){vec2 dv=p-uRip[i].xy;float dd=length(dv);float fd=(1.-a/2.2)*uRip[i].w;float r1=.12+a*1.15;

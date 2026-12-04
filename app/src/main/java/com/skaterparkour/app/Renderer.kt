@@ -426,8 +426,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             for (i in 0 until 8) { val q = g.wrips.getOrNull(i); rip8[i * 4] = q?.x ?: 0f; rip8[i * 4 + 1] = q?.z ?: 0f; rip8[i * 4 + 2] = if (q != null) g.t - q.t0 else -1f; rip8[i * 4 + 3] = q?.k ?: 0f }
             glUniform4fv(wp.u("uRip"), 8, rip8, 0)
             for (pg in poolGpu) { val p = pg.pool
-                glUniform4f(wp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(wp.u("uWl"), p.wl)
+                glUniform4f(wp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(wp.u("uWl"), p.wl); glUniform1f(wp.u("uDy"), 0f); glUniform1f(wp.u("uVol"), 0f)
                 glBindVertexArray(pg.water); glDrawArrays(GL_TRIANGLES, 0, pg.waterN) }
+            // piscina de vidro: plano no fundo que mostra a massa d'água vista de dentro da sala
+            for (pg in poolGpu) { val p = pg.pool; if (!p.glass) continue
+                val dy = p.floorAt(p.z0) - p.wl + 0.02f
+                glUniform4f(wp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(wp.u("uWl"), p.wl + dy); glUniform1f(wp.u("uDy"), dy); glUniform1f(wp.u("uVol"), 1f)
+                glBindVertexArray(pg.water); glDrawArrays(GL_TRIANGLES, 0, pg.waterN) }
+            glUniform1f(wp.u("uDy"), 0f); glUniform1f(wp.u("uVol"), 0f)
             // câmera embaixo d'água: véu azul na tela toda
             val ex = g.cam[0]; val ey = g.cam[1]; val ez = g.cam[2]
             poolGpu.firstOrNull { ey < it.pool.wl && it.pool.has(ex, ez) && !(it.pool.glass && ey < it.pool.floorAt(ez)) }?.let { pg ->
