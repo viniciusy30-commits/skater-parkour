@@ -206,7 +206,7 @@ void main(){col=C;gl_Position=uVP*vec4(P,1.);gl_PointSize=clamp(S*uH/gl_Position
     const val FX_FS = """in vec4 col;out vec4 o;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,0.,d);o=vec4(col.rgb*a*a*col.a,1.);}"""
 
     const val POOL_VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec3 T;uniform mat4 uVP;out vec3 w,n,t;void main(){w=P;n=N;t=T;gl_Position=uVP*vec4(P,1.);}"""
-    const val POOL_FS = """in vec3 w,n,t;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uWl,uT,uLane,uBeat;out vec4 o;
+    const val POOL_FS = """in vec3 w,n,t;uniform vec3 uEye;uniform vec4 uInfo;uniform vec2 uC;uniform float uWl,uT,uLane,uBeat,uGlass;out vec4 o;
 float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 float caus(vec2 p,float tt){
@@ -215,6 +215,8 @@ float caus(vec2 p,float tt){
  return pow(max(1.-c1,0.),7.)*.7+pow(max(1.-c2,0.),7.)*.7+pow(max((1.-c1)*(1.-c2),0.),3.)*.5;}
 void main(){
  float k=t.z;float dy=uWl-w.y;float uw=step(w.y,uWl+.001);
+ if(uGlass>.5&&k<.5){vec2 gq=w.xz/2.;vec2 gf=fwidth(gq);vec2 gg=abs(fract(gq-.5)-.5);float fl=1.-smoothstep(0.,max(gf.x,gf.y)*1.5+.035,min(gg.x,gg.y));
+  if(fl<.35)discard;o=vec4(mix(vec3(.10,.17,.22),vec3(.35,1.,1.),smoothstep(.55,1.,fl)),1.);return;}
  vec3 c;float lamp=0.;
  vec2 q=(k<.5?w.xz:t.xy)/(k>1.5&&k<2.5?.5:.3);
  vec2 fq=fwidth(q);vec2 g=fract(q);vec2 dd=min(g,1.-g);

@@ -446,6 +446,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         t += dt
         if (viewer) { viewerStep(dt); return }
         if (editing) { ed?.step(dt); return }
+        Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         processInput()
         if (!party) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }

@@ -44,7 +44,8 @@ class Pool(
     val wl: Float = -0.2f, val lanes: Int = 0, val lock: Float = Float.NaN,
     val respawnX: Float = (x0 + x1) / 2f, val respawnZ: Float = z0 - 3f,
     val mask: WaterMask? = null,     // água de formato livre: x0..z1 é só a caixa que a envolve
-    val top: Float = 0f              // altura do piso em volta (piscina num terraço elevado)
+    val top: Float = 0f,             // altura do piso em volta (piscina num terraço elevado)
+    val glass: Boolean = false       // fundo de vidro: dá para ver (e andar) na sala que fica embaixo
 ) {
     /** altura do fundo em (z): negativa */
     fun depthAt(z: Float): Float {

@@ -546,7 +546,7 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
                 K.PISCINA -> {
                     val px0 = b.x - b.w / 2f; val px1 = b.x + b.w / 2f; val pz0 = b.z - b.d / 2f; val pz1 = b.z + b.d / 2f
                     val dep = max(1.5f, b.h)
-                    pools.add(Pool("piscina", px0, px1, pz0, pz1, floatArrayOf(pz0, dep - b.y0, pz1, dep - b.y0), wl = b.y0 - 0.2f, respawnX = b.x, respawnZ = pz0 - 3f, top = b.y0))
+                    pools.add(Pool("piscina", px0, px1, pz0, pz1, floatArrayOf(pz0, dep - b.y0, pz1, dep - b.y0), wl = b.y0 - 0.2f, respawnX = b.x, respawnZ = pz0 - 3f, top = b.y0, glass = b.y0 > 8f))
                 }
                 else -> for (p in b.parts()) {
                     if (p[1] - p[0] < 0.05f || p[3] - p[2] < 0.05f || p[4] - p[5] < 0.05f) continue

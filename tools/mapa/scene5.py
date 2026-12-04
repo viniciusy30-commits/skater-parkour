@@ -3,8 +3,10 @@ import struct, json
 DK=12.0; YS=14.4
 XS=21.0; ZF,ZB=-14.5,-34.5
 UY=DK+6.0; MY=DK+3.0                             # andar de cima (piscina) e patamar da escada
-PX0,PX1,PZ0,PZ1=44.5,63.0,-10.5,10.5; PD=3.0       # piscina no andar de cima
-SX0,SX1,SZ0_,SZ1_=40.0,67.0,-17.0,17.0            # laje do andar de cima
+PX0,PX1,PZ0,PZ1=44.0,72.0,-13.0,13.0; PD=2.5       # piscina grande no andar de cima (fundo de vidro)
+SX0,SX1,SZ0_,SZ1_=40.0,77.0,-18.0,18.0            # laje do andar de cima (a sala fica embaixo dela)
+DT=.6                                              # espessura da laje
+YB=UY-PD                                           # altura do fundo (vidro) da piscina
 AMB=np.array((.30,.27,.45))
 TY=YS+18.0            # altura do centro das tesouras de iluminação
 HEADS=[]              # (pivô, nome do feixe, textura da lente)
@@ -60,7 +62,7 @@ def led_panel(tex,cx,cy,cz,w,h,bezel=.22,th=.3):
 
 # ---------- chão do mapa (sem muro) ----------
 def base():
-    box(-30,68,0,DK,-46,34,'rmetal',top='rdeck',s=4)
+    box(-30,84,0,DK,-46,34,'rmetal',top='rdeck',s=4)
 
 def fenceY(xa,za,xb,zb,y):
     L=math.hypot(xb-xa,zb-za); n=max(1,int(round(L/2.4)))
@@ -94,31 +96,98 @@ def flight(axis,s0,sg,n,dd,dh,y0,c,w,rails=(True,True)):
         for d in [d0]+[k*2.0 for k in range(1,int(L//2.0)+1) if k*2.0<d1-.5]+[d1]:
             q=XZ(s0+sg*d,lat); k=min(n-1,int(d/dd)); tube(q[0],q[1],DK,yl(d)+1.0,.04)
 
+def wallx(za,zb,x0,x1,doors=(),wins=()):
+    """parede ao longo de x entre z=za..zb; doors/wins = lista de (xa,xb)"""
+    cuts=sorted([(a,b,'d') for a,b in doors]+[(a,b,'w') for a,b in wins])
+    cur=x0
+    def solidseg(a,b): box(a,b,DK,UY-DT,za,zb,'rmetal',top='rmetal',s=3)
+    for a,b,k in cuts:
+        if a>cur: solidseg(cur,a)
+        if k=='d': box(a,b,DK+2.8,UY-DT,za,zb,'rmetal',s=3)
+        else:
+            box(a,b,DK,DK+1.0,za,zb,'rmetal',top='rdeck',s=3); box(a,b,DK+2.6,UY-DT,za,zb,'rmetal',s=3)
+            zc=(za+zb)/2
+            neon(a,b,DK+1.0,DK+1.06,zc-.05,zc+.05,'cyan',lt=False); neon(a,b,DK+2.54,DK+2.6,zc-.05,zc+.05,'mag',lt=False)
+        cur=b
+    if cur<x1: solidseg(cur,x1)
+
+def room():
+    """sala embaixo da laje: bar, sofás, colunas, luzes (o teto sob a piscina é o fundo de vidro)"""
+    cx=(PX0+PX1)/2
+    # paredes (norte e sul com porta no meio e janelas), leste e oeste fechadas
+    dr=[(cx-3.0,cx+3.0)]; wn=[(SX0+3.0,cx-6.0),(cx+6.0,SX1-3.0)]
+    wallx(SZ1_-.5,SZ1_,SX0,SX1,dr,wn); wallx(SZ0_,SZ0_+.5,SX0,SX1,dr,wn)
+    box(SX1-.5,SX1,DK,UY-DT,SZ0_,SZ1_,'rmetal',top='rmetal',s=3)
+    box(SX0,SX0+.5,DK,UY-DT,-12.4,12.4,'rmetal',top='rmetal',s=3)
+    # aquário suspenso: as faces de baixo da piscina (visíveis de dentro da sala)
+    for (a,b,c,d) in ((PX0-.4,PX0-.05,PZ0-.4,PZ1+.4),(PX1+.05,PX1+.4,PZ0-.4,PZ1+.4),(PX0-.05,PX1+.05,PZ0-.4,PZ0-.05),(PX0-.05,PX1+.05,PZ1+.05,PZ1+.4)):
+        box(a,b,YB-.35,UY-DT,c,d,'rmetal',top='rmetal',s=2)
+    # vigas de aço sob o vidro e fiada de LED na base do aquário
+    for xx in [PX0+k*4.0 for k in range(0,8)]:
+        box(xx-.12,xx+.12,YB-.35,YB-.30,PZ0-.4,PZ1+.4,'rpipe',sol=False,s=1)
+    neon(PX0-.45,PX1+.45,YB-.40,YB-.34,PZ0-.46,PZ0-.38,'cyan',lt=False); neon(PX0-.45,PX1+.45,YB-.40,YB-.34,PZ1+.38,PZ1+.46,'cyan',lt=False)
+    neon(PX0-.46,PX0-.38,YB-.40,YB-.34,PZ0-.4,PZ1+.4,'mag',lt=False); neon(PX1+.38,PX1+.46,YB-.40,YB-.34,PZ0-.4,PZ1+.4,'mag',lt=False)
+    # colunas
+    for xx in (PX0+4.0,cx,PX1-4.0):
+        for zz in (-15.3,15.3):
+            box(xx-.35,xx+.35,DK,UY-DT,zz-.35,zz+.35,'rmetal',top='rmetal',s=2)
+            neon(xx-.37,xx-.33,DK+.3,UY-DT-.3,zz-.2,zz+.2,'cyan',lt=False); neon(xx+.33,xx+.37,DK+.3,UY-DT-.3,zz-.2,zz+.2,'mag',lt=False)
+    # bar na parede leste
+    box(SX1-3.0,SX1-1.6,DK,DK+1.1,-9.0,9.0,'rmetal',top='rstage',s=2)
+    neon(SX1-3.04,SX1-3.0,DK+.3,DK+.4,-9.0,9.0,'cyan',lt=False); neon(SX1-3.04,SX1-3.0,DK+.8,DK+.86,-9.0,9.0,'mag',lt=False)
+    box(SX1-.9,SX1-.5,DK+1.2,DK+1.28,-8.5,8.5,'rpipe',sol=False,s=1); box(SX1-.9,SX1-.5,DK+1.9,DK+1.98,-8.5,8.5,'rpipe',sol=False,s=1)
+    for i in range(-8,9):
+        c='cyan' if i%2==0 else 'mag'
+        neon(SX1-.8,SX1-.6,DK+1.28,DK+1.7,i*1.0-.08,i*1.0+.08,c,lt=False); neon(SX1-.8,SX1-.6,DK+1.98,DK+2.4,i*1.0-.08,i*1.0+.08,'mag' if c=='cyan' else 'cyan',lt=False)
+    for zz in (-7.5,-4.5,-1.5,1.5,4.5,7.5):
+        cylv(SX1-4.0,zz,DK,DK+.75,.22,'rfascia',10,s=1.5); box(SX1-4.25,SX1-3.75,DK+.75,DK+.82,zz-.25,zz+.25,'rstage',sol=False,s=1)
+    # sofás junto às paredes norte e sul + mesinhas
+    for sgn in (-1,1):
+        for (a,b) in ((SX0+2.5,cx-5.0),(cx+5.0,SX1-5.0)):
+            zw=sgn*(SZ1_-.5)
+            box(a,b,DK,DK+.45,min(zw,zw-sgn*1.2),max(zw,zw-sgn*1.2),'rfascia',top='rstage',s=2)
+            box(a,b,DK+.45,DK+1.0,min(zw,zw-sgn*.35),max(zw,zw-sgn*.35),'rfascia',top='rstage',s=2)
+            zf0,zf1=sorted((zw-sgn*1.2,zw-sgn*1.27)); neon(a,b,DK+.05,DK+.12,zf0,zf1,'cyan' if sgn<0 else 'mag',lt=False)
+            for t in range(int((b-a)//4.0)):
+                tx=a+2.0+t*4.0; zt=zw-sgn*2.4
+                box(tx-.6,tx+.6,DK,DK+.38,zt-.45,zt+.45,'rmetal',top='rstage',s=1.5)
+                neon(tx-.55,tx+.55,DK+.38,DK+.42,zt-.4,zt+.4,'cyan' if t%2==0 else 'mag',lt=False)
+    # frisos de luz no chão (aparecem por baixo do vidro) e no teto
+    for zz in (-9.0,0.0,9.0): neon(SX0+.8,SX1-3.4,DK+.01,DK+.05,zz-.06,zz+.06,'cyan' if zz==0 else 'mag',lt=False)
+    for xx in (PX0+3.0,cx,PX1-3.0): neon(xx-.06,xx+.06,DK+.01,DK+.05,-13.0,13.0,'cyan',lt=False)
+    for zz in (-16.0,16.0): neon(SX0+.6,SX1-.6,UY-DT-.08,UY-DT-.02,zz-.08,zz+.08,'cyan',lt=False)
+    # luz da piscina caindo na sala (manchas de água) e luzes
+    for (x,z,col) in ((cx-8,-5,'c'),(cx+6,5,'c'),(cx,0,'m'),(cx-4,8,'c'),(cx+8,-7,'c'),(cx-9,6,'m'),(cx+10,2,'c')):
+        name='+pool_'+col; y=DK+.07; r=3.0
+        def mk(name=name,x=x,y=y,z=z,r=r):
+            verts,idx=B(name); bs=len(verts)
+            for (dx,dz,u,v) in ((-r,-r,0,0),(r,-r,1,0),(r,r,1,1),(-r,r,0,1)): verts.append([x+dx,y,z+dz,0,1,0,u,v])
+            idx+=[bs,bs+1,bs+2,bs,bs+2,bs+3]
+        pivoted(name,(x,y,z),mk)
+    for (x,z,c,I) in ((cx-8,-6,CY,1.6),(cx+8,6,CY,1.6),(cx,0,CY,1.8),(cx-8,8,CY,1.2),(cx+8,-8,CY,1.2),(SX1-5,0,MG,1.6),(SX0+4,-12,PU,1.2),(SX0+4,12,PU,1.2)):
+        light(x,YB-.7,z,c,I,14)
+
 def upper():
-    """andar de cima: laje + patamar + escada central que se divide em duas"""
-    # laje (com o buraco da piscina) e braços junto à escada
+    """andar de cima: laje oca (a sala fica embaixo) + patamar + escada central que se divide em duas"""
     for (a,b,c,d) in ((SX0,PX0,SZ0_,SZ1_),(PX1,SX1,SZ0_,SZ1_),(PX0,PX1,PZ1,SZ1_),(PX0,PX1,SZ0_,PZ0)):
-        box(a,b,DK,UY,c,d,'rmetal',top='rdeck',s=4)
+        box(a,b,UY-DT,UY,c,d,'rmetal',top='rdeck',s=4)
     box(34,SX0,DK,UY,12.4,SZ1_,'rmetal',top='rdeck',s=4); box(34,SX0,DK,UY,SZ0_,-12.4,'rmetal',top='rdeck',s=4)
-    solid(PX0,PX1,0,UY-PD,PZ0,PZ1)
+    # fundo de vidro: só colisão (o desenho é do jogo: moldura de aço, vidro transparente)
+    solid(PX0,PX1,YB-.3,YB,PZ0,PZ1)
     BLK.append(dict(k=7,x=(PX0+PX1)/2,z=(PZ0+PZ1)/2,w=PX1-PX0,d=PZ1-PZ0,h=PD,y0=UY,c=-16751361,t=0,s=0,r=0))
-    # patamar
     box(34,SX0,DK,MY,-6,6,'rmetal',top='rdeck',s=4)
     neon(34-.05,34+.02,MY-.12,MY-.02,-6,6,'cyan',lt=False)
-    # escada central (lance único) e dois lances que sobem para os lados
     flight('x',26.0,1,10,.8,.3,DK,0.0,6.0,(True,True))
     flight('z',6.0,1,8,.8,.375,MY,37.0,6.0,(True,False))
     flight('z',-6.0,-1,8,.8,.375,MY,37.0,6.0,(True,False))
     fenceY(34.1,-6,34.1,-3,MY); fenceY(34.1,3,34.1,6,MY)
-    # grade em volta do andar de cima (a entrada das escadas fica livre)
     for (a,b,c,d) in ((34.1,12.4,34.1,SZ1_-.1),(34.1,SZ1_-.1,SX1-.1,SZ1_-.1),(SX1-.1,SZ1_-.1,SX1-.1,SZ0_+.1),(SX1-.1,SZ0_+.1,34.1,SZ0_+.1),(34.1,SZ0_+.1,34.1,-12.4),(SX0+.1,-12.4,SX0+.1,12.4)):
         fenceY(a,b,c,d,UY)
-    # frisos de LED nas faces da laje
     neon(SX0,SX1,UY-.30,UY-.20,SZ1_,SZ1_+.06,'cyan',lt=False); neon(SX0,SX1,UY-.30,UY-.20,SZ0_-.06,SZ0_,'cyan',lt=False)
     neon(SX1,SX1+.06,UY-.30,UY-.20,SZ0_,SZ1_,'cyan',lt=False); neon(SX1,SX1+.06,DK+.30,DK+.40,SZ0_,SZ1_,'mag',lt=False)
     neon(SX0-.06,SX0,UY-.30,UY-.20,-12.4,12.4,'mag',lt=False)
+    room()
 
-# ---------- pista de dança contínua ----------
 def dance():
     x0,x1,z0,z1=-12.0,12.0,-11.0,11.0; fh=.38
     box(x0,x1,DK,DK+.3,z0,z1,'rmetal',top='led_floor',ft={'+y':'led_floor'},fit=('+y',),sub=3)
@@ -280,41 +349,37 @@ def pools():
         pivoted(name,(x,y,z),mk)
 
 def pool_deco():
-    yb=UY-PD
-    e=.6
+    yb=YB; e=.6
     neon(PX0-e,PX1+e,UY,UY+.04,PZ0-e,PZ0-e+.08,'cyan',lt=False); neon(PX0-e,PX1+e,UY,UY+.04,PZ1+e-.08,PZ1+e,'cyan',lt=False)
     neon(PX0-e,PX0-e+.08,UY,UY+.04,PZ0-e,PZ1+e,'cyan',lt=False); neon(PX1+e-.08,PX1+e,UY,UY+.04,PZ0-e,PZ1+e,'cyan',lt=False)
-    # luzes de LED dentro d'água (nas paredes) e no fundo
     for k,(a,b,c,d) in enumerate(((PX0,PX0+.06,PZ0,PZ1),(PX1-.06,PX1,PZ0,PZ1))):
-        neon(a,b,yb+.7,yb+.82,c,d,'cyan' if k==0 else 'mag',lt=False); neon(a,b,yb+1.7,yb+1.78,c,d,'mag' if k==0 else 'cyan',lt=False)
-    neon(PX0,PX1,yb+.7,yb+.82,PZ0,PZ0+.06,'cyan',lt=False); neon(PX0,PX1,yb+.7,yb+.82,PZ1-.06,PZ1,'cyan',lt=False)
-    for zz in (-6.0,0.0,6.0): neon(PX0+.5,PX1-.5,yb+.03,yb+.07,zz-.05,zz+.05,'cyan',lt=False)
-    # escadas de aço
+        neon(a,b,yb+.5,yb+.62,c,d,'cyan' if k==0 else 'mag',lt=False); neon(a,b,yb+1.5,yb+1.58,c,d,'mag' if k==0 else 'cyan',lt=False)
+    neon(PX0,PX1,yb+.5,yb+.62,PZ0,PZ0+.06,'cyan',lt=False); neon(PX0,PX1,yb+.5,yb+.62,PZ1-.06,PZ1,'cyan',lt=False)
+    neon(PX0,PX1,yb+1.5,yb+1.58,PZ0,PZ0+.06,'mag',lt=False); neon(PX0,PX1,yb+1.5,yb+1.58,PZ1-.06,PZ1,'mag',lt=False)
     def ladder(x,z,sg):
         for dz in (-.24,.24):
             tube(x,z+dz,yb+.1,UY+.95,.035); tube(x-sg*.35,z+dz,UY+.45,UY+.95,.035)
             sq_beam((x,UY+.95,z+dz),(x-sg*.35,UY+.95,z+dz),.04,'rpipe')
-        for k in range(7): beam((x,yb+.5+k*.45,z-.24),(x,yb+.5+k*.45,z+.24),.022,'rpipe')
-    for z in (-6.5,6.5): ladder(PX0+.12,z,1)
-    for z in (-3.0,3.0): ladder(PX1-.12,z,-1)
-    # túneis de tubo no fundo (arcos de aço com friso de luz)
-    for zc in (-5.0,5.0):
-        for xs in [PX0+4.0+k*1.0 for k in range(0,9)]:
-            pts=[(zc+1.8*math.cos(math.pi*i/10),yb+.05+1.4*math.sin(math.pi*i/10)) for i in range(11)]
+        for k in range(6): beam((x,yb+.45+k*.4,z-.24),(x,yb+.45+k*.4,z+.24),.022,'rpipe')
+    for z in (-8.0,0.0,8.0): ladder(PX0+.12,z,1)
+    for z in (-8.0,0.0,8.0): ladder(PX1-.12,z,-1)
+    for zc in (-6.0,6.0):
+        for xs in [PX0+7.0+k*1.2 for k in range(0,11)]:
+            pts=[(zc+1.9*math.cos(math.pi*i/10),yb+.05+1.45*math.sin(math.pi*i/10)) for i in range(11)]
             for i in range(10): sq_beam((xs,pts[i][1],pts[i][0]),(xs,pts[i+1][1],pts[i+1][0]),.07,'rpipe')
-        for i in (0,3,5,7,10): beam((PX0+4.0,pts[i][1],pts[i][0]),(PX0+12.0,pts[i][1],pts[i][0]),.045,'rpipe')
-        neon(PX0+3.9,PX0+12.1,yb+.04,yb+.08,zc-1.88,zc-1.76,'cyan',lt=False); neon(PX0+3.9,PX0+12.1,yb+.04,yb+.08,zc+1.76,zc+1.88,'cyan',lt=False)
-    # espreguiçadeiras e postes de luz nos dois lados da piscina
-    for zz in (-14.0,14.0):
-        for xx in [46.5+k*3.4 for k in range(5)]:
+        for i in (0,3,5,7,10): beam((PX0+7.0,pts[i][1],pts[i][0]),(PX0+19.0,pts[i][1],pts[i][0]),.045,'rpipe')
+        neon(PX0+6.9,PX0+19.1,yb+.04,yb+.08,zc-1.98,zc-1.86,'cyan',lt=False); neon(PX0+6.9,PX0+19.1,yb+.04,yb+.08,zc+1.86,zc+1.98,'cyan',lt=False)
+    for zz in (-15.6,15.6):
+        for xx in [PX0+2.5+k*4.6 for k in range(6)]:
             box(xx-.38,xx+.38,UY,UY+.35,zz-.95,zz+.95,'rfascia',top='rstage',s=2,sol=False)
             sg=1 if zz<0 else -1
             sq_beam((xx,UY+.35,zz+sg*.1),(xx,UY+.95,zz+sg*.95),.12,'rfascia')
-            neon(xx-.38,xx+.38,UY+.35,UY+.40,zz-sg*.95-.02,zz-sg*.95+.02,'cyan' if xx<54 else 'mag',lt=False)
-    for (xx,zz) in ((42.2,-14.5),(42.2,14.5),(65.2,-14.5),(65.2,14.5),(65.2,0.0),(42.2,0.0)):
+            neon(xx-.38,xx+.38,UY+.35,UY+.40,zz-sg*.95-.02,zz-sg*.95+.02,'cyan' if xx<58 else 'mag',lt=False)
+    for (xx,zz) in ((PX0-1.7,PZ0-2.0),(PX0-1.7,PZ1+2.0),(PX1+1.7,PZ0-2.0),(PX1+1.7,PZ1+2.0),(PX1+1.7,0.0),((PX0+PX1)/2,PZ0-2.0),((PX0+PX1)/2,PZ1+2.0)):
         tube(xx,zz,UY,UY+2.6,.07); box(xx-.28,xx+.28,UY+2.6,UY+2.78,zz-.28,zz+.28,'neon_cyan',sol=False)
         light(xx,UY+2.4,zz,CY,.9,9)
-    light((PX0+PX1)/2,UY+2.5,0,CY,2.0,22); light((PX0+PX1)/2,UY+2.5,-7,CY,1.4,14); light((PX0+PX1)/2,UY+2.5,7,CY,1.4,14)
+    cx=(PX0+PX1)/2
+    light(cx,UY+2.5,0,CY,2.0,26); light(cx-8,UY+2.5,-6,CY,1.4,14); light(cx+8,UY+2.5,6,CY,1.4,14); light(cx-8,UY+2.5,6,MG,1.0,12); light(cx+8,UY+2.5,-6,MG,1.0,12)
     light(37,MY+2.5,0,MG,1.4,12); light(30,DK+3,0,CY,1.2,10)
 
 def build():
@@ -347,7 +412,7 @@ def export(dm,js,spawn=(0,DK+.3,0)):
         out+=struct.pack('<H',len(nb))+nb+struct.pack('<f',GLOW[n])+struct.pack('<ii',len(a),len(idx))
         out+=arr.tobytes()+np.array(idx,'<i4').tobytes(); tot+=len(a)
     open(dm,'wb').write(out)
-    lvl=dict(name='NEON ROOFTOP DISTRICT',floor=1,border=False,sizeW=140.0,sizeD=120.0,wallColor=-16751361,mesh='g/disco.dmsh',
+    lvl=dict(name='NEON ROOFTOP DISTRICT',floor=1,border=False,sizeW=170.0,sizeD=120.0,wallColor=-16751361,mesh='g/disco.dmsh',
              blocks=BLK,cps=[],spawn=dict(x=spawn[0],z=spawn[2],y=spawn[1],yaw=3.14159),goalR=3.0,waves=[])
     json.dump(lvl,open(js,'w'),separators=(',',':'))
     return tot,len(BLK),len(out)

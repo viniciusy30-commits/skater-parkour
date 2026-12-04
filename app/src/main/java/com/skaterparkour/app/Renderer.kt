@@ -341,7 +341,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform3f(pp.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(pp.u("uC"), g.bodyX, g.bodyZ)
             glUniform1f(pp.u("uT"), g.t); glUniform1f(pp.u("uBeat"), beat)
             for (pg in poolGpu) { val p = pg.pool
-                glUniform4f(pp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(pp.u("uWl"), p.wl); glUniform1f(pp.u("uLane"), p.lanes.toFloat())
+                glUniform4f(pp.u("uInfo"), p.x0, p.x1, p.z0, p.z1); glUniform1f(pp.u("uWl"), p.wl); glUniform1f(pp.u("uLane"), p.lanes.toFloat()); glUniform1f(pp.u("uGlass"), if (p.glass) 1f else 0f)
                 glBindVertexArray(pg.shell); glDrawArrays(GL_TRIANGLES, 0, pg.shellN) }
         }
         // obstáculos (o vidro, transparente, por último)
@@ -430,7 +430,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 glBindVertexArray(pg.water); glDrawArrays(GL_TRIANGLES, 0, pg.waterN) }
             // câmera embaixo d'água: véu azul na tela toda
             val ex = g.cam[0]; val ey = g.cam[1]; val ez = g.cam[2]
-            poolGpu.firstOrNull { ey < it.pool.wl && it.pool.has(ex, ez) }?.let { pg ->
+            poolGpu.firstOrNull { ey < it.pool.wl && it.pool.has(ex, ez) && !(it.pool.glass && ey < it.pool.floorAt(ez)) }?.let { pg ->
                 val up = uwP!!; glUseProgram(up.id); glUniform1f(up.u("uT"), g.t); glUniform1f(up.u("uDepth"), pg.pool.wl - ey)
                 glDisable(GL_DEPTH_TEST); glBindVertexArray(uwVao); glDrawArrays(GL_TRIANGLES, 0, 3); glEnable(GL_DEPTH_TEST) }
             glDisable(GL_BLEND); glDepthMask(true)
