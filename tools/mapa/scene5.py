@@ -61,7 +61,7 @@ def base():
 
 # ---------- pista de dança contínua ----------
 def dance():
-    x0,x1,z0,z1=-12.0,12.0,-11.0,11.0; fh=.38
+    x0,x1,z0,z1=-12.0,12.0,-8.0,14.0; fh=.38
     box(x0,x1,DK,DK+.3,z0,z1,'rmetal',top='led_floor',ft={'+y':'led_floor'},fit=('+y',),sub=3)
     # moldura de aço em volta (chanfro) com friso neon
     for (a,b,c,d) in ((x0-.55,x1+.55,z0-.55,z0),(x0-.55,x1+.55,z1,z1+.55),(x0-.55,x0,z0,z1),(x1,x1+.55,z0,z1)):
@@ -70,30 +70,37 @@ def dance():
     neon(x0-.5,x0-.4,DK+fh,DK+fh+.04,z0-.4,z1+.4,'cyan',lt=False); neon(x1+.4,x1+.5,DK+fh,DK+fh+.04,z0-.4,z1+.4,'cyan',lt=False)
     neon(x0-.12,x1+.12,DK+.3,DK+.36,z0-.12,z0-.04,'mag',lt=False); neon(x0-.12,x1+.12,DK+.3,DK+.36,z1+.04,z1+.12,'mag',lt=False)
     neon(x0-.12,x0-.04,DK+.3,DK+.36,z0-.04,z1+.04,'mag',lt=False); neon(x1+.04,x1+.12,DK+.3,DK+.36,z0-.04,z1+.04,'mag',lt=False)
-    light(0,DK+5,0,MG,1.8,20); light(-8,DK+3,5,CY,1.3,12); light(8,DK+3,-5,PU,1.3,12); light(-8,DK+3,-6,PU,1.0,10); light(8,DK+3,6,CY,1.0,10)
+    light(0,DK+5,3,MG,1.8,20); light(-8,DK+3,8,CY,1.3,12); light(8,DK+3,-2,PU,1.3,12); light(-8,DK+3,-3,PU,1.0,10); light(8,DK+3,9,CY,1.0,10)
 
-# ---------- escada do palco: sem muretas; degraus + corrimãos de aço simétricos ----------
-def stairs_side(s):
-    n=6; dh=(YS-DK)/n; dx=5.04/n; z0,z1=-21.2,-16.8
-    xo=s*(XS+5.04)                       # ponta de baixo
+# ---------- escada central do palco (para a pista) + guarda-corpos laterais ----------
+def stairs_center():
+    n=5; dh=(YS-DK)/6; dz=5.04/n; x0,x1=-2.2,2.2
     for i in range(n):
-        a=XS+5.04-dx*(i+1); b=XS+5.04-dx*i   # degrau i ocupa [a,b] em |x|
-        lo,hi=sorted((s*a,s*b)); top=DK+dh*(i+1)
-        box(lo,hi,DK,top,z0,z1,'rmetal',top='rstep',s=2,sol=True)
-        # friso luminoso na quina do degrau (lado externo)
-        xl,xh=sorted((s*(b-.04),s*(b+.015)))
-        box(xl,xh,top-.10,top,z0,z1,'neon_cyan',sol=False)
-    def yl(d): return DK+dh+dh*d/dx
-    for zz,sg in ((z0+.07,1),(z1-.07,-1)):
-        d0,d1=.12,5.04-.30
-        pa=(s*(XS+5.04-d0),yl(d0)+1.0,zz); pb=(s*(XS+5.04-d1),yl(d1)+1.0,zz)
-        sq_beam(pa,pb,.05,'rpipe'); sq_beam((pa[0],pa[1]-.45,zz),(pb[0],pb[1]-.45,zz),.035,'rpipe')
-        beam((pa[0],pa[1]+.07,zz),(pb[0],pb[1]+.07,zz),.022,'neon_cyan')
+        za=ZF+dz*i; zb=ZF+dz*(i+1); top=DK+dh*(n-i)      # degrau 0 junto ao palco
+        box(x0,x1,DK,top,za,zb,'rmetal',top='rstep',s=2,sol=True)
+        box(x0,x1,top-.10,top,zb-.0,zb+.015,'neon_cyan',sol=False)
+    def yl(d): return DK+dh*(6-d/dz)
+    for xx in (x0+.07,x1-.07):
+        d0,d1=.30,5.04-.12
+        pa=(xx,yl(d0)+1.0,ZF+d0); pb=(xx,yl(d1)+1.0,ZF+d1)
+        sq_beam(pa,pb,.05,'rpipe'); sq_beam((pa[0],pa[1]-.45,pa[2]),(pb[0],pb[1]-.45,pb[2]),.035,'rpipe')
+        beam((pa[0],pa[1]+.07,pa[2]),(pb[0],pb[1]+.07,pb[2]),.022,'neon_cyan')
         for d in (d0,2.0,3.8,d1):
-            px=s*(XS+5.04-d); k=min(n-1,int(d/dx)); base_y=DK+dh*(k+1)
-            tube(px,zz,base_y,yl(d)+1.0,.04)
-        # barra do fim do corrimão no nível do palco
-        tube(s*(XS+5.04-d1),zz,YS,yl(d1)+1.0,.04)
+            k=min(n-1,int(d/dz)); tube(xx,ZF+d,DK+dh*(n-k),yl(d)+1.0,.04)
+        tube(xx,ZF+d0,YS,yl(d0)+1.0,.04)
+def side_rails():
+    """barras de ferro nas laterais do palco, presas aos pilares; a frente fica livre"""
+    for s in (-1,1):
+        x=s*(XS-.2); pil=s*(XS-.9)+s*.45
+        za,zb=ZF-.3,ZB+.4
+        for h in (1.05,.55,.15):
+            beam((x,YS+h,za),(x,YS+h,zb),.05 if h>1 else .035,'rpipe')
+        beam((x,YS+1.12,za),(x,YS+1.12,zb),.022,'neon_cyan')
+        n=int(abs(zb-za)/2.2)
+        for i in range(n+1):
+            z=za+(zb-za)*i/n; tube(x,z,YS,YS+1.05,.04)
+        for pz in (-15.8,-33.6):
+            for h in (1.05,.55): sq_beam((x,YS+h,pz),(pil,YS+h,pz),.04,'rpipe')
 
 # ---------- palco ----------
 def stage_body():
@@ -104,10 +111,6 @@ def stage_body():
     for x in range(-18,19,6): box(x-.08,x+.08,DK+.4,YS-.25,ZF,ZF+.05,'rmetal',sol=False)
     for s in (-1,1):
         neon(s*XS-(.06 if s>0 else 0),s*XS+(0 if s>0 else .06),YS-.20,YS-.10,ZF,ZB,'cyan',lt=False)
-    # barras de LED embutidas no piso (faixas que apontam para o DJ)
-    for k,z in enumerate((-19.0,-23.0)):
-        for s in (-1,1):
-            a,b=sorted((s*2.5,s*15.0)); neon(a,b,YS,YS+.025,z-.07,z+.07,'cyan' if k==0 else 'mag',lt=False)
     # fundo: parede escura + telão principal
     box(-XS+.6,XS-.6,YS,YS+16.0,ZB,ZB+.5,'rfascia',top='rmetal',s=4)
     led_panel('screen_rmain',0,YS+7.4,ZB+.72,28.0,10.5)
@@ -116,6 +119,7 @@ def stage_body():
     for s in (-1,1):
         for (xa,xb,y0,y1) in ((14.4,19.2,YS,YS+3.6),(16.8,19.2,YS+3.6,YS+7.2),(18.0,19.2,YS+7.2,YS+10.8)):
             a,b=sorted((s*xa,s*xb)); box(a,b,y0,y1,ZB+.5,ZB+4.1,'rspk',top='rmetal',s=1.2,sv=1.2,sol=True)
+            neon(a,b,y1,y1+.06,ZB+3.9,ZB+4.15,'cyan' if s>0 else 'mag',lt=False)
     # cabine do DJ
     z0,z1=-31.4,-26.8
     box(-5.4,5.4,YS,YS+.8,z0,z1,'rfascia',top='rstage',s=4,sol=True)
@@ -132,11 +136,6 @@ def stage_body():
     truss_h('x',-xe,xe,TY,-15.8); truss_h('x',-xe,xe,TY,-33.6)
     truss_h('x',-xe,xe,TY,-22.2,w=.7); truss_h('x',-xe,xe,TY,-28.0,w=.7)
     for sx in (-1,1): truss_h('z',-33.6,-15.8,TY,sx*xe)
-    # letreiro superior preso por mastros
-    led_panel('screen_rtop',0,TY+5.4,-33.6,16.0,5.5,th=.35)
-    for sx in (-6.5,6.5): tube(sx,-33.95,TY+.4,TY+8.4,.1,'rpipe',12)
-    for sx in (-1,1):
-        sq_beam((sx*6.5,TY+.4,-33.95),(sx*3.0,TY+2.6,-33.95),.06,'rpipe'); sq_beam((sx*6.5,TY+.4,-33.95),(sx*10.0,TY+2.6,-33.95),.06,'rpipe')
     # telões laterais iguais, pendurados por barras de aço (sem pilar passando pelo telão)
     for s,nm in ((-1,'screen_rlbb'),(1,'screen_rrbb')):
         cx=s*17.0; w,h=4.0,9.0; yt=TY-.8; yc=yt-h/2-.25
@@ -179,11 +178,11 @@ def rig():
     cols=('c','m','v')
     k=0
     for x in (-13.0,-8.5,-3.5,3.5,8.5,13.0):             # frente
-        head(x,-15.8,TY-1.65,-x*.45,-2.0+ (x%3)*2.0,cols[k%3]); k+=1
+        head(x,-15.8,TY-1.65,-x*.45,1.0+ (x%3)*2.0,cols[k%3]); k+=1
     for x in (-12.0,-6.0,0.0,6.0,12.0):                   # meio
-        head(x,-22.2,TY-1.65,-x*.35,3.0,cols[(k+1)%3]); k+=1
+        head(x,-22.2,TY-1.65,-x*.35,6.0,cols[(k+1)%3]); k+=1
     for x in (-15.0,-9.0,-3.0,3.0,9.0,15.0):              # fundo
-        head(x,-28.0,TY-1.65,x*.4,-1.0,cols[(k+2)%3]); k+=1
+        head(x,-28.0,TY-1.65,x*.4,2.0,cols[(k+2)%3]); k+=1
     light(0,YS+8,-24,MG,2.2,24); light(-12,YS+8,-24,CY,1.7,18); light(12,YS+8,-24,PU,1.7,18); light(0,YS+4,-18,(.8,.6,1.),1.0,16)
 
 # ---------- cerca (única coisa ao redor da pista) ----------
@@ -198,17 +197,17 @@ def fence(xa,za,xb,zb):
     beam((xa,DK+1.26,za),(xb,DK+1.26,zb),.022,'neon_cyan')
 def surround():
     for s in (-1,1):
-        fence(s*14.6,-13.2,s*14.6,-2.0); fence(s*14.6,2.0,s*14.6,14.6)
-    fence(-14.6,14.6,-2.0,14.6); fence(2.0,14.6,14.6,14.6)
+        fence(s*14.6,-13.2,s*14.6,1.0); fence(s*14.6,5.0,s*14.6,17.6)
+    fence(-14.6,17.6,-2.0,17.6); fence(2.0,17.6,14.6,17.6)
 
 def build():
     for k in list(BAT): del BAT[k]
     GLOW.clear(); BLK.clear(); LIGHTS.clear(); NEONLIGHT_BUDGET[0]=0
-    base(); dance(); stage_body(); stairs_side(-1); stairs_side(1); rig(); surround()
+    base(); dance(); stage_body(); stairs_center(); side_rails(); rig(); surround()
     light(0,40,0,(.5,.5,.8),.22,70)
     GLOW['rstage']=.75; GLOW['rfascia']=.8
 
-def export(dm,js,spawn=(0,DK+.3,0)):
+def export(dm,js,spawn=(0,DK+.3,3)):
     L=np.array([[l[0],l[1],l[2],*l[3],l[4],l[5]] for l in LIGHTS])
     names=sorted(BAT,key=lambda n:n.startswith('+'))
     out=bytearray(b'DMSH'+struct.pack('<i',2)+struct.pack('<i',len(names))); tot=0

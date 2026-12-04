@@ -48,6 +48,10 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
                 name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader)
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
+                name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
+                name == "screen_rlbb" -> 9               // telões laterais animados
+                name == "screen_rrbb" -> 10
+                name == "rspk" -> 11                     // caixas de som com LEDs pulsando
                 name.startsWith("screen") || name.startsWith("holo") -> 3
                 else -> 0
             }
@@ -113,13 +117,83 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
         const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim;out vec4 o;
+float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 pal3(float x){x=fract(x)*4.;vec3 a=vec3(1.,.10,.75),b=vec3(.50,.18,1.),c=vec3(.08,.90,1.),d=vec3(.20,.45,1.);
  return x<1.?mix(a,b,x):(x<2.?mix(b,c,x-1.):(x<3.?mix(c,d,x-2.):mix(d,a,x-3.)));}
+
+vec3 scrMain(vec3 c,vec2 t,float tm,float bt){
+ vec2 p=vec2(t.x,1.-t.y);float asp=2.667;float hz=.40;
+ vec3 top=mix(vec3(.04,.0,.16),vec3(.16,.0,.38),.5+.5*sin(tm*.3));
+ vec3 mid=mix(vec3(.50,.04,.55),vec3(.22,.10,.85),.5+.5*sin(tm*.2+1.));
+ vec3 hor=vec3(1.,.42,.22);
+ float sy=clamp((p.y-hz)/(1.-hz),0.,1.);
+ vec3 col=mix(hor,mix(mid,top,ss(0.,1.,sy)),ss(0.,.55,sy));
+ vec2 sg=floor(vec2(p.x*asp,p.y)*70.);float sh=hash21(sg);
+ col+=step(.985,sh)*(.5+.5*sin(tm*3.+sh*50.))*step(hz+.12,p.y)*.8;
+ vec2 sc=vec2(.5*asp,hz+.22+.02*sin(tm*.8));
+ vec2 d=vec2(p.x*asp,p.y)-sc;float R=.30*(1.+.025*bt+.015*sin(tm*2.));float sd=length(d);
+ float sunm=ss(R,R-.012,sd);
+ float stripes=d.y<0.?mix(1.,step(0.,sin(d.y*55.+tm*2.)),ss(0.,-.25,d.y)):1.;
+ vec3 suncol=mix(vec3(1.,.20,.60),vec3(1.,.92,.30),ss(-R,R,d.y));
+ col=mix(col,suncol,sunm*stripes);
+ col+=vec3(1.,.40,.70)*exp(-sd*5.)*.35*(1.+bt*.5);
+ float mt=hz+.05+.05*sin(p.x*asp*5.+1.)+.03*sin(p.x*asp*13.);
+ if(p.y<mt&&p.y>hz) col=vec3(.05,0.,.12)+vec3(1.,.2,.8)*ss(.012,0.,mt-p.y)*.9;
+ if(p.y<=hz){
+  float dy=hz-p.y;float z=.12/max(dy,.002);
+  float gx=(p.x-.5)*asp*z*.9;float gz=z-tm*1.2;
+  float lx=min(fract(gx),1.-fract(gx));float lz=min(fract(gz),1.-fract(gz));
+  float ln=max(ss(.05*z*.35,0.,lx),ss(.07,0.,lz))*clamp(dy*7.,0.,1.);
+  vec3 lc=mix(vec3(1.,.2,.9),vec3(.1,.95,1.),.5+.5*sin(tm*.8+p.x*4.));
+  col=mix(vec3(.10,0.,.20)+hor*.10*exp(-dy*14.),lc,ln*.9);
+ }
+ float nb=64.;float bi=floor(p.x*nb);float bx=fract(p.x*nb);
+ float hh=.05+.20*(.5+.5*sin(tm*3.1+bi*.7+sin(tm*1.3+bi*.31)*2.))*(.75+.25*bt);
+ float inb=step(.12,bx)*step(bx,.88)*step(p.y,hh);
+ float alt=step(.5,fract(bi*.5+floor(tm*1.5)*.5));
+ vec3 bc=mix(vec3(1.,.15,.85),vec3(.10,.95,1.),alt);
+ bc*=.65+.55*ss(0.,hh,p.y);
+ col=mix(col,bc*1.25,inb);
+ float tx=c.r;float gw=c.g;
+ float sw=exp(-pow((p.x-fract(tm*.22)*1.7+.35)*7.,2.));
+ vec3 tc=mix(vec3(1.),pal3(p.x*.9+tm*.15),.55)+sw*1.2;
+ float flick=.92+.08*sin(tm*23.)*step(.97,fract(tm*.4));
+ col+=pal3(p.x*.9+tm*.15)*gw*(.55+.25*sin(tm*2.)+.3*bt);
+ col=mix(col,tc*flick,tx);
+ float sc2=sin(p.y*500.)*.03;
+ return col*(1.+sc2)*(.95+.1*bt);
+}
+vec3 scrSide(vec3 c,vec2 t,float tm,float bt,vec3 c1,vec3 c2){
+ vec2 p=vec2(t.x,1.-t.y);
+ vec3 col=mix(vec3(.03,0.,.12),c1*.24,1.-p.y)+c2*.05*sin(p.y*30.-tm*2.);
+ vec2 q=(p-vec2(.5,.74))*vec2(1.,2.25);float r=length(q);float a=atan(q.y,q.x);
+ float pu=.5+.5*sin(tm*2.2);
+ float r1=ss(.028,0.,abs(r-.36));
+ float ticks=step(.0,sin(a*24.+tm*1.2))*ss(.058,.05,abs(r-.45))*step(.40,r);
+ float arc=step(0.,sin(a*3.-tm*2.1))*ss(.022,0.,abs(r-.27));
+ float arc2=step(0.,sin(a*2.+tm*1.6))*ss(.02,0.,abs(r-.20-.02*pu));
+ float core=ss(.10+.03*pu,.06,r);
+ col+=c1*r1*1.2+c2*ticks*.9+c2*arc*1.3+c1*arc2*1.1+vec3(1.)*core*(.8+.4*bt)+c1*exp(-r*5.)*.25*(1.+pu);
+ float nb=14.;float bi=floor(p.x*nb);float bx=fract(p.x*nb);
+ float hh=.05+.20*(.5+.5*sin(tm*3.+bi*.9+sin(tm*1.7+bi)*1.5))*(.75+.25*bt);
+ float inb=step(.14,bx)*step(bx,.86)*step(p.y,hh);
+ float alt=step(.5,fract(bi*.5+floor(tm*1.6)*.5));
+ vec3 bc=mix(c1,c2,alt)*(.7+.5*ss(0.,hh,p.y));
+ col=mix(col,bc*1.3,inb);
+ float sw=exp(-pow((p.y-fract(tm*.3)*1.5+.25)*9.,2.));
+ col+=c1*c.b*(.45+.35*pu);
+ col=mix(col,vec3(1.)+sw,c.r);
+ col=mix(col,mix(c2,vec3(1.),.35)*(1.+.4*pu),c.g);
+ float e=min(min(p.x*4.,(1.-p.x)*4.),min(p.y*9.,(1.-p.y)*9.));
+ col+=c1*(1.-ss(.08,.16,e))*(.8+.5*pu);
+ return col*(.95+.1*bt);
+}
 void main(){
  vec3 c=texture(uTex,t).rgb;
+ vec3 em=vec3(0.);
  float dist=length(uEye-w);
- float fog=smoothstep(90.,300.,dist)*.7;
+ float fog=ss(90.,300.,dist)*.7;
  vec3 fc=vec3(.14,.09,.28);
  if(uAdd>.5){
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
@@ -140,21 +214,21 @@ void main(){
   float w3=(.5+.5*sin((cI.x+cI.y)*.55+tm*1.7))*(.5+.5*sin((cI.x-cI.y)*.45-tm*1.3));
   float mA=.5+.5*sin(tm*.35);float mB=.5+.5*sin(tm*.23+2.);
   float pat=mix(mix(w1,w2,mA),w3,mB*.7);
-  float blink=smoothstep(.93,.995,.5+.5*sin(tm*2.3+h*40.));
+  float blink=ss(.93,.995,.5+.5*sin(tm*2.3+h*40.));
   float hue=ring*.06-tm*.16+pat*.40+h*.03;
   vec3 base=pal3(hue);
   float inten=.14+.95*pat*sqrt(pat)+.40*blink+.10*uBeat;
   vec2 d=abs(f-.5)*2.;
   float edge=max(d.x,d.y);
-  float inner=1.-smoothstep(.45,.95,edge);
-  float seam=smoothstep(.90,.97,edge);
-  float lip=smoothstep(.70,.88,edge)*(1.-seam);
+  float inner=1.-ss(.45,.95,edge);
+  float seam=ss(.90,.97,edge);
+  float lip=ss(.70,.88,edge)*(1.-seam);
   vec3 col=base*inten*(.40+.60*inner)+base*lip*(.30+.70*pat);
   col+=vec3(1.)*inner*inner*blink*.22;
   col=mix(col,vec3(.008,.008,.025),seam*.94);
-  float cen=1.-smoothstep(1.5,2.6,ring);
+  float cen=1.-ss(1.5,2.6,ring);
   col+=cen*pal3(tm*.2+h*.3)*(.25+.35*sin(tm*3.+h*6.))*(1.-seam);
-  float ro=(1.-smoothstep(0.,.5,abs(ring-8.)))*(1.-seam);
+  float ro=(1.-ss(0.,.5,abs(ring-8.)))*(1.-seam);
   col+=ro*vec3(.9,.95,1.)*.35*(.5+.5*sin(tm*2.+rad*.5));
   vec3 vd=normalize(uEye-w);
   float fr=pow(1.-clamp(vd.y,0.,1.),3.);
@@ -162,24 +236,53 @@ void main(){
   col+=vec3(.25,.35,.45)*pow(max(0.,sin(w.x*.30+w.z*.20-tm*.8)),24.)*.35;
   col*=1.+.30*uBeat;
   o=vec4(mix(col,fc,fog*.6),1.);return;}
+ if(uAnim>=8&&uAnim<=10){
+  vec3 sc;
+  if(uAnim==8) sc=scrMain(c,t,uTime,uBeat);
+  else if(uAnim==9) sc=scrSide(c,t,uTime,uBeat,vec3(.10,.95,1.),vec3(1.,.20,.85));
+  else sc=scrSide(c,t,uTime,uBeat,vec3(1.,.20,.85),vec3(.10,.95,1.));
+  o=vec4(mix(sc,fc,fog*.6),1.);return;}
+ if(uAnim==11){
+  vec2 id=floor(t);vec2 q=fract(t);
+  float ph=hash21(id)*6.2832;
+  float pl=.5+.5*sin(uTime*3.2+ph);
+  float pz=clamp(pl*.7+uBeat*.6,0.,1.);
+  vec3 lc=pal3(hash21(id+3.)*.5+uTime*.08);
+  float dc1=length(q-vec2(.5,.289)),dc2=length(q-vec2(.5,.711));
+  float ring=max(ss(.016,0.,abs(dc1-.205)),ss(.016,0.,abs(dc2-.205)));
+  float cap=max(ss(.05,.0,dc1),ss(.05,.0,dc2));
+  float be=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
+  float border=ss(.012,.0,abs(be-.045));
+  float meter=step(.93,q.x)*step(.12,q.y)*step(q.y,.12+.76*pz)*step(.5,fract(q.y*22.))*step(q.x,.965);
+  em=lc*(ring*(.35+1.1*pz)+cap*(.25+.9*pz)+border*(.30+.7*pz))+mix(vec3(.1,.95,1.),vec3(1.,.2,.85),q.y)*meter*1.2;
+ }
  if(uAnim==7){
-  float seam=smoothstep(.20,.55,c.g-c.r);
-  float wv=.5+.5*sin(w.z*.45-uTime*2.2);
-  float wv2=.5+.5*sin(w.x*.35+uTime*1.4);
-  vec3 sc=mix(vec3(.05,.85,1.),vec3(1.,.15,.8),wv2);
-  c=mix(c,sc*(.30+.95*wv+.25*uBeat),seam);
+  vec2 g=w.xz/2.;vec2 id=floor(g);vec2 f=fract(g);float h=hash21(id);
+  float wave=.5+.5*sin(w.z*.35-uTime*2.4+abs(w.x)*.12);
+  vec3 base=pal3(id.x*.045+id.y*.035-uTime*.12);
+  float e=max(abs(f.x-.5),abs(f.y-.5))*2.;
+  float inner=1.-ss(.55,.92,e);
+  float rim=ss(.78,.93,e)*(1.-ss(.95,.995,e));
+  float tw=ss(.85,1.,.5+.5*sin(uTime*2.+h*40.));
+  em=base*(.06+.50*wave*wave+.22*uBeat+.35*tw)*(.30+.70*inner)+base*rim*(.25+.9*wave+.4*uBeat);
+  float r=length(w.xz-vec2(0.,-24.5));
+  float bnd=min(fract(r*.22-uTime*.30),1.-fract(r*.22-uTime*.30));
+  em+=pal3(r*.03-uTime*.2)*ss(.06,0.,bnd)*exp(-r*.07)*1.5;
+  float seam=ss(.20,.55,c.g-c.r);
+  em+=vec3(.05,.8,1.)*seam*(.25+.6*wave);
  }
  vec3 nn=normalize(n);
  vec3 l=normalize(vec3(.35,.72,-.6));
  float sun=max(dot(nn,l),0.);
  float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));
  float sat=(mx-mn)/max(mx,.001);
- float gl=smoothstep(.5,.85,mx)*smoothstep(.25,.6,sat)*uGlow;
+ float gl=ss(.5,.85,mx)*ss(.25,.6,sat)*uGlow;
  vec3 lit=c*(k*1.15+.18*sun);
  vec3 col=mix(lit,c*1.2,gl);
  if(uAnim==3) col*=.85+.25*sin(uTime*2.2+t.y*9.+w.x*.3);
  if(uAnim==5){float lens=step(.5,uGlow);col=mix(col,c*1.6*(.8+.4*sin(uTime*6.)),lens);}
  col*=1.+.15*uBeat*gl;
+ col+=em;
  col=mix(col,fc,fog);
  o=vec4(col,1.);}"""
     }

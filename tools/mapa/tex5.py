@@ -147,3 +147,21 @@ if __name__=='__main__':
     for f in (rmetal,rdeck,rstage,rfascia,rpipe,rtruss,rstep,rspk,mhead,beams,led_floor,screens5):
         f(); print(f.__name__)
     lens('mhlens_c',(.2,.9,1.)); lens('mhlens_m',(1.,.3,.9)); lens('mhlens_v',(.65,.35,1.))
+
+# ---------- v6: máscaras de texto dos telões animados (o resto é desenhado pelo shader) ----------
+def text_mask(W,H,items):
+    out=np.zeros((H,W,3),np.float32)
+    for txt,sz,yc,ch in items:
+        im=Image.new('L',(W,H),0); d=ImageDraw.Draw(im); f=font(sz); tw=d.textlength(txt,font=f)
+        d.text(((W-tw)/2,H*yc-sz*.62),txt,font=f,fill=255); out[...,ch]=np.maximum(out[...,ch],np.asarray(im).astype(np.float32)/255)
+    return out
+def screens6():
+    W,H=1536,576
+    m=text_mask(W,H,[('NIGHT CITY',170,.17,0)])
+    g=cv2.GaussianBlur(m[...,0],(0,0),9)*1.4+cv2.GaussianBlur(m[...,0],(0,0),26)*.8
+    m[...,1]=np.clip(g,0,1); save('screen_rmain',m)
+    W,H=480,1080
+    m=text_mask(W,H,[('DJ',150,.545,0),('LIVE SET',58,.625,1)])
+    g=cv2.GaussianBlur(np.maximum(m[...,0],m[...,1]),(0,0),8)*1.5
+    m[...,2]=np.clip(g,0,1); save('screen_rlbb',m); save('screen_rrbb',m)
+if __name__=='__main__': screens6(); print('screens6')
