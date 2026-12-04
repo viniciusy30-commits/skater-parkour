@@ -1,5 +1,5 @@
 import struct, numpy as np, cv2, sys, glob, os
-TEX='/home/claude/p/codigo/app/src/main/assets/g/'
+TEX='/home/claude/proj/codigo/app/src/main/assets/g/'
 def load(path):
     b=open(path,'rb').read(); o=12; nb=struct.unpack('<i',b[8:12])[0]; out=[]
     for k in range(nb):
@@ -10,7 +10,7 @@ def load(path):
         out.append((name,g,v,i))
     return out
 def avg(name):
-    p=TEX+'t_'+name.lstrip('+')+'.png'; q='/home/claude/gen/out/tex/t_'+name.lstrip('+')+'.png'; t=cv2.imread(q if os.path.exists(q) else p)
+    p=TEX+'t_'+name.lstrip('+')+'.png'; q='out/tex/t_'+name.lstrip('+')+'.png'; t=cv2.imread(q if os.path.exists(q) else p)
     return t.reshape(-1,3).mean(0)
 def render(path,eye,tgt,fov=50,W=1376,H=768,out='prev.jpg'):
     eye=np.array(eye,float);tgt=np.array(tgt,float)

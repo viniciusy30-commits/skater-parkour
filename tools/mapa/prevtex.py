@@ -1,11 +1,11 @@
 import numpy as np, cv2, os
 from prev import load
-TEX='/home/claude/p/codigo/app/src/main/assets/g/'
+TEX='/home/claude/proj/codigo/app/src/main/assets/g/'
 _c={}
 def tex(name):
     n=name.lstrip('+')
     if n not in _c:
-        q='/home/claude/gen/out/tex/t_%s.png'%n; p=TEX+'t_%s.png'%n
+        q='out/tex/t_%s.png'%n; p=TEX+'t_%s.png'%n
         _c[n]=cv2.imread(q if os.path.exists(q) else p)
     return _c[n]
 def render(path,eye,tgt,fov=40,W=1376,H=768,bg=(60,35,25)):
