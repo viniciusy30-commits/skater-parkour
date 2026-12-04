@@ -209,7 +209,7 @@ void main(){
  vec3 em=vec3(0.);
  float dist=length(uEye-w);
  float fog=ss(90.,300.,dist)*.7;
- vec3 fc=vec3(.14,.09,.28);
+ vec3 fc=vec3(.05,.03,.10);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
@@ -235,7 +235,7 @@ void main(){
   float ln=exp(-dl*dl/.012)*exp(-dm*.045)*step(.5,dm);
   float cs=vn(p*.45+vec2(uTime*.3,-uTime*.2))*vn(p*.8-vec2(uTime*.25,uTime*.15));
   vec3 col=base;
-  col+=sc*spill*(.30+.15*uBeat);
+  col+=sc*spill*(.22+.15*uBeat);
   col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
   col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
@@ -330,12 +330,12 @@ void main(){
  float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));
  float sat=(mx-mn)/max(mx,.001);
  float gl=ss(.5,.85,mx)*ss(.25,.6,sat)*uGlow;
- vec3 lit=c*(k*1.15+.18*sun);
+ vec3 lit=c*(k*.80+.05*sun);
  vec3 col=mix(lit,c*1.2,gl);
  {
   float mxs=smoothstep(.15,.7,mx);
   vec3 hv=normalize(l+vd0);
-  col+=vec3(.65,.75,1.)*pow(max(dot(nn,hv),0.),40.)*(.15+.5*mxs)*.35;
+  col+=vec3(.65,.75,1.)*pow(max(dot(nn,hv),0.),40.)*(.15+.5*mxs)*.18;
   vec3 l2=normalize(vec3(-.4,.5,.8));
   col+=pal3(uTime*.1+w.x*.02)*pow(max(dot(nn,normalize(l2+vd0)),0.),24.)*(.1+.3*mxs)*(.4+.4*uBeat)*.6;
   float h12=w.y-12.;
@@ -348,14 +348,14 @@ void main(){
  {
   vec3 vd2=normalize(uEye-w);
   float fres=pow(1.-clamp(dot(nn,vd2),0.,1.),3.);
-  col+=pal3(w.x*.02+w.y*.03-uTime*.1)*fres*.30*(.6+.6*uBeat);
+  col+=pal3(w.x*.02+w.y*.03-uTime*.1)*fres*.16*(.6+.6*uBeat);
   float up=ss(.7,.95,nn.y);
   vec3 rf=reflect(-vd2,nn);
   float graze=pow(1.-clamp(vd2.y,0.,1.),2.);
   float pat2=pow(max(0.,sin(rf.x*6.+uTime*.7)*sin(rf.z*5.-uTime*.5)),2.);
   col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.22*(.7+.5*uBeat)*((uAnim==7)?1.:0.);
   float hzf=exp(-max(w.y-12.,0.)*.10)*ss(8.,110.,dist);
-  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.06+.08*uBeat);
+  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.03+.06*uBeat);
  }
  col=mix(col,fc,fog);
  o=vec4(grade(col),1.);}"""
