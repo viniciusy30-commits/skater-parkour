@@ -127,6 +127,11 @@ float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 pal3(float x){x=fract(x)*4.;vec3 a=vec3(1.,.10,.75),b=vec3(.50,.18,1.),c=vec3(.08,.90,1.),d=vec3(.20,.45,1.);
  return x<1.?mix(a,b,x):(x<2.?mix(b,c,x-1.):(x<3.?mix(c,d,x-2.):mix(d,a,x-3.)));}
 
+vec3 grade(vec3 c){
+ vec3 a=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+ c=mix(c,clamp(a,0.,1.5),.55);
+ float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.18);
+ return c+(hash21(gl_FragCoord.xy+fract(uTime))-.5)/255.;}
 vec3 scrMain(vec3 c,vec2 t,float tm,float bt){
  vec2 p=vec2(t.x,1.-t.y);float asp=2.667;float hz=.40;
  vec3 top=mix(vec3(.04,.0,.16),vec3(.16,.0,.38),.5+.5*sin(tm*.3));
@@ -204,7 +209,7 @@ void main(){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
-  float boost=(uAnim==6)?1.6:1.;
+  float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
  if(uAnim==1){
   // pista de dança: placas de LED de 1 m, ondas e padrões que se alternam, juntas escuras e aro brilhante
@@ -248,7 +253,7 @@ void main(){
   col+=vec3(.55,.40,.95)*fr*.25;
   col+=vec3(.25,.35,.45)*pow(max(0.,sin(w.x*.30+w.z*.20-tm*.8)),24.)*.35;
   col*=1.+.30*uBeat;
-  o=vec4(mix(col,fc,fog*.6),1.);return;}
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim>=8&&uAnim<=10){
   vec3 sc;
   if(uAnim==8) sc=scrMain(c,t,uTime,uBeat);
@@ -296,7 +301,19 @@ void main(){
  if(uAnim==5){float lens=step(.5,uGlow);col=mix(col,c*1.6*(.8+.4*sin(uTime*6.)),lens);}
  col*=1.+.15*uBeat*gl;
  col+=em;
+ {
+  vec3 vd2=normalize(uEye-w);
+  float fres=pow(1.-clamp(dot(nn,vd2),0.,1.),3.);
+  col+=pal3(w.x*.02+w.y*.03-uTime*.1)*fres*.30*(.6+.6*uBeat);
+  float up=ss(.7,.95,nn.y);
+  vec3 rf=reflect(-vd2,nn);
+  float graze=pow(1.-clamp(vd2.y,0.,1.),2.);
+  float pat2=pow(max(0.,sin(rf.x*6.+uTime*.7)*sin(rf.z*5.-uTime*.5)),2.);
+  col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.40*(.7+.5*uBeat);
+  float hzf=exp(-max(w.y-12.,0.)*.10)*ss(8.,110.,dist);
+  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.10+.10*uBeat);
+ }
  col=mix(col,fc,fog);
- o=vec4(col,1.);}"""
+ o=vec4(grade(col),1.);}"""
     }
 }
