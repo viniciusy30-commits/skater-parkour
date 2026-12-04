@@ -1,5 +1,5 @@
 import struct, json, numpy as np, cv2, os
-TEX='/home/claude/w/codigo/app/src/main/assets/g/'
+TEX=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../app/src/main/assets/g/')
 _c={}
 def tex(n):
     n=n.lstrip('+')
