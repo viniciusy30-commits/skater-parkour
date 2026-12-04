@@ -43,7 +43,8 @@ class Pool(
     val prof: FloatArray,            // pares (z, profundidade)
     val wl: Float = -0.2f, val lanes: Int = 0, val lock: Float = Float.NaN,
     val respawnX: Float = (x0 + x1) / 2f, val respawnZ: Float = z0 - 3f,
-    val mask: WaterMask? = null      // água de formato livre: x0..z1 é só a caixa que a envolve
+    val mask: WaterMask? = null,     // água de formato livre: x0..z1 é só a caixa que a envolve
+    val top: Float = 0f              // altura do piso em volta (piscina num terraço elevado)
 ) {
     /** altura do fundo em (z): negativa */
     fun depthAt(z: Float): Float {
@@ -92,17 +93,17 @@ object PoolMesh {
             val sl = (yb - ya) / (zb - za); val nl = sqrt(1f + sl * sl); val ny = 1f / nl; val nz = -sl / nl
             quad(floatArrayOf(p.x0, ya, za, p.x0, za), floatArrayOf(p.x1, ya, za, p.x1, za), floatArrayOf(p.x1, yb, zb, p.x1, zb), floatArrayOf(p.x0, yb, zb, p.x0, zb), floatArrayOf(0f, ny, nz), 0f)
             // paredes laterais: do piso até o fundo
-            if (ya < -0.001f || yb < -0.001f) {
-                quad(floatArrayOf(p.x0, 0f, za, za, 0f), floatArrayOf(p.x0, ya, za, za, ya), floatArrayOf(p.x0, yb, zb, zb, yb), floatArrayOf(p.x0, 0f, zb, zb, 0f), floatArrayOf(1f, 0f, 0f), 1f)
-                quad(floatArrayOf(p.x1, 0f, zb, zb, 0f), floatArrayOf(p.x1, yb, zb, zb, yb), floatArrayOf(p.x1, ya, za, za, ya), floatArrayOf(p.x1, 0f, za, za, 0f), floatArrayOf(-1f, 0f, 0f), 1f)
+            if (ya < p.top - 0.001f || yb < p.top - 0.001f) {
+                quad(floatArrayOf(p.x0, p.top, za, za, 0f), floatArrayOf(p.x0, ya, za, za, ya), floatArrayOf(p.x0, yb, zb, zb, yb), floatArrayOf(p.x0, p.top, zb, zb, 0f), floatArrayOf(1f, 0f, 0f), 1f)
+                quad(floatArrayOf(p.x1, p.top, zb, zb, 0f), floatArrayOf(p.x1, yb, zb, zb, yb), floatArrayOf(p.x1, ya, za, za, ya), floatArrayOf(p.x1, p.top, za, za, 0f), floatArrayOf(-1f, 0f, 0f), 1f)
             }
         }
         // paredes das pontas
         val f0 = p.floorAt(p.z0); val f1 = p.floorAt(p.z1)
-        if (f0 < -0.001f) quad(floatArrayOf(p.x1, 0f, p.z0, p.x1, 0f), floatArrayOf(p.x1, f0, p.z0, p.x1, f0), floatArrayOf(p.x0, f0, p.z0, p.x0, f0), floatArrayOf(p.x0, 0f, p.z0, p.x0, 0f), floatArrayOf(0f, 0f, 1f), 1f)
-        if (f1 < -0.001f) quad(floatArrayOf(p.x0, 0f, p.z1, p.x0, 0f), floatArrayOf(p.x0, f1, p.z1, p.x0, f1), floatArrayOf(p.x1, f1, p.z1, p.x1, f1), floatArrayOf(p.x1, 0f, p.z1, p.x1, 0f), floatArrayOf(0f, 0f, -1f), 1f)
+        if (f0 < p.top - 0.001f) quad(floatArrayOf(p.x1, p.top, p.z0, p.x1, 0f), floatArrayOf(p.x1, f0, p.z0, p.x1, f0), floatArrayOf(p.x0, f0, p.z0, p.x0, f0), floatArrayOf(p.x0, p.top, p.z0, p.x0, 0f), floatArrayOf(0f, 0f, 1f), 1f)
+        if (f1 < p.top - 0.001f) quad(floatArrayOf(p.x0, p.top, p.z1, p.x0, 0f), floatArrayOf(p.x0, f1, p.z1, p.x0, f1), floatArrayOf(p.x1, f1, p.z1, p.x1, f1), floatArrayOf(p.x1, p.top, p.z1, p.x1, 0f), floatArrayOf(0f, 0f, -1f), 1f)
         // borda (coping) em volta
-        val e = 0.45f; val y = 0.012f
+        val e = 0.45f; val y = p.top + 0.012f
         fun flat(xa: Float, xb: Float, za: Float, zb: Float) = quad(floatArrayOf(xa, y, za, xa, za), floatArrayOf(xa, y, zb, xa, zb), floatArrayOf(xb, y, zb, xb, zb), floatArrayOf(xb, y, za, xb, za), floatArrayOf(0f, 1f, 0f), 2f)
         flat(p.x0 - e, p.x1 + e, p.z0 - e, p.z0); flat(p.x0 - e, p.x1 + e, p.z1, p.z1 + e)
         flat(p.x0 - e, p.x0, p.z0, p.z1); flat(p.x1, p.x1 + e, p.z0, p.z1)

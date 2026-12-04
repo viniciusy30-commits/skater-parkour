@@ -2,6 +2,7 @@ from gen import *
 import struct, json
 DK=12.0; YS=14.4
 XS=21.0; ZF,ZB=-14.5,-34.5
+PX0,PX1,PZ0,PZ1=17.0,28.5,-7.0,17.0; PD=3.0     # piscina (fica no terraço, à direita da pista)
 AMB=np.array((.30,.27,.45))
 TY=YS+18.0            # altura do centro das tesouras de iluminação
 HEADS=[]              # (pivô, nome do feixe, textura da lente)
@@ -57,7 +58,10 @@ def led_panel(tex,cx,cy,cz,w,h,bezel=.22,th=.3):
 
 # ---------- chão do mapa (sem muro) ----------
 def base():
-    box(-30,30,0,DK,-46,22,'rmetal',top='rdeck',s=4)
+    for (a,b,c,d) in ((-30,PX0,-46,22),(PX1,30,-46,22),(PX0,PX1,-46,PZ0),(PX0,PX1,PZ1,22)):
+        box(a,b,0,DK,c,d,'rmetal',top='rdeck',s=4)
+    solid(PX0,PX1,0,DK-PD,PZ0,PZ1)         # fundo da piscina (colisão); o desenho é da água do jogo
+    BLK.append(dict(k=7,x=(PX0+PX1)/2,z=(PZ0+PZ1)/2,w=PX1-PX0,d=PZ1-PZ0,h=PD,y0=DK,c=-16751361,t=0,s=0,r=0))
 
 # ---------- pista de dança contínua ----------
 def dance():
@@ -220,10 +224,38 @@ def pools():
             idx+=[bs,bs+1,bs+2,bs,bs+2,bs+3]
         pivoted(name,(x,y,z),mk)
 
+def pool_deco():
+    yb=DK-PD
+    # filete de luz em volta da borda
+    e=.6
+    neon(PX0-e,PX1+e,DK,DK+.04,PZ0-e,PZ0-e+.08,'cyan',lt=False); neon(PX0-e,PX1+e,DK,DK+.04,PZ1+e-.08,PZ1+e,'cyan',lt=False)
+    neon(PX0-e,PX0-e+.08,DK,DK+.04,PZ0-e,PZ1+e,'cyan',lt=False); neon(PX1+e-.08,PX1+e,DK,DK+.04,PZ0-e,PZ1+e,'cyan',lt=False)
+    # escadas de aço dentro d'água, nas paredes oeste e leste
+    def ladder(x,z,sg):
+        for dz in (-.24,.24):
+            tube(x,z+dz,yb+.1,DK+.95,.035)
+            tube(x-sg*.35,z+dz,DK+.45,DK+.95,.035)
+            sq_beam((x,DK+.95,z+dz),(x-sg*.35,DK+.95,z+dz),.04,'rpipe')
+        for k in range(7): beam((x,yb+.5+k*.45,z-.24),(x,yb+.5+k*.45,z+.24),.022,'rpipe')
+    ladder(PX0+.12,-1.5,1); ladder(PX0+.12,9.5,1); ladder(PX1-.12,3.5,-1); ladder(PX1-.12,13.0,-1)
+    # arcos de tubo no fundo (túneis da referência)
+    for zc in (1.0,11.5):
+        for xs in (PX0+3.2,PX0+4.4,PX0+5.6,PX0+6.8):
+            pts=[(zc+1.6*math.cos(math.pi*i/10),yb+.05+1.3*math.sin(math.pi*i/10)) for i in range(11)]
+            for i in range(10):
+                sq_beam((xs,pts[i][1],pts[i][0]),(xs,pts[i+1][1],pts[i+1][0]),.07,'rpipe')
+        for i in (0,3,5,7,10):
+            zz,yy=pts[i][0],pts[i][1]
+            beam((PX0+3.2,yy,zz),(PX0+6.8,yy,zz),.045,'rpipe')
+        neon(PX0+3.1,PX0+6.9,yb+.04,yb+.08,zc-1.62,zc-1.5,'cyan',lt=False); neon(PX0+3.1,PX0+6.9,yb+.04,yb+.08,zc+1.5,zc+1.62,'cyan',lt=False)
+    # grade de aço baixa entre a pista e a piscina
+    fence(PX0-1.2,PZ0-1.0,PX0-1.2,PZ1+1.0)
+    light((PX0+PX1)/2,DK+2.5,3,CY,1.6,16); light((PX0+PX1)/2,DK+2.5,12,CY,1.2,12); light((PX0+PX1)/2,DK+2.5,-3,CY,1.2,12)
+
 def build():
     for k in list(BAT): del BAT[k]
     GLOW.clear(); BLK.clear(); LIGHTS.clear(); NEONLIGHT_BUDGET[0]=0
-    base(); dance(); stage_body(); pools(); stairs_side(-1); stairs_side(1); side_rails(); rig(); surround()
+    base(); dance(); stage_body(); pools(); pool_deco(); stairs_side(-1); stairs_side(1); side_rails(); rig(); surround()
     light(0,40,0,(.5,.5,.8),.22,70)
     GLOW['rstage']=.75; GLOW['rfascia']=.8
 

@@ -217,7 +217,8 @@ void main(){
  if(uAnim==13){
   vec2 p=w.xz;
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
-  vec3 base=mix(vec3(.020,.022,.058),vec3(.050,.046,.115),n1);
+  vec3 base=mix(vec3(.040,.042,.062),vec3(.088,.084,.118),n1);
+  base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
   vec2 q=max(abs(p)-vec2(12.,11.),0.);float dd=length(q);
   vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
   float dm=min(dd,ds);
@@ -232,11 +233,11 @@ void main(){
   float ln=exp(-dl*dl/.012)*exp(-dm*.045)*step(.5,dm);
   float cs=vn(p*.45+vec2(uTime*.3,-uTime*.2))*vn(p*.8-vec2(uTime*.25,uTime*.15));
   vec3 col=base;
-  col+=sc*spill*(.50+.30*uBeat);
-  col+=sc*rings*.50;
-  col+=sc*ln*(.55+.35*uBeat);
-  col+=pal3(p.x*.03+uTime*.08)*cs*cs*.55*(.25+.75*spill);
-  col+=sc*graze*(.18+.30*vn(p*.15+uTime*.1))*(.4+spill);
+  col+=sc*spill*(.30+.15*uBeat);
+  col+=sc*rings*.20;
+  col+=sc*ln*(.30+.20*uBeat);
+  col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
+  col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1){
@@ -334,9 +335,9 @@ void main(){
  {
   float mxs=smoothstep(.15,.7,mx);
   vec3 hv=normalize(l+vd0);
-  col+=vec3(.65,.75,1.)*pow(max(dot(nn,hv),0.),40.)*(.15+.5*mxs)*.6;
+  col+=vec3(.65,.75,1.)*pow(max(dot(nn,hv),0.),40.)*(.15+.5*mxs)*.35;
   vec3 l2=normalize(vec3(-.4,.5,.8));
-  col+=pal3(uTime*.1+w.x*.02)*pow(max(dot(nn,normalize(l2+vd0)),0.),24.)*(.1+.3*mxs)*(.6+.6*uBeat);
+  col+=pal3(uTime*.1+w.x*.02)*pow(max(dot(nn,normalize(l2+vd0)),0.),24.)*(.1+.3*mxs)*(.4+.4*uBeat)*.6;
   float h12=w.y-12.;
   if(abs(nn.y)<.5&&h12>-.1) col*=mix(.68,1.,smoothstep(0.,1.6,h12));
  }
