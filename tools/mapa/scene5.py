@@ -208,7 +208,7 @@ def build():
     light(0,40,0,(.5,.5,.8),.22,70)
     GLOW['rstage']=.75; GLOW['rfascia']=.8
 
-def export(dm,js,spawn=(0,DK,16.5)):
+def export(dm,js,spawn=(0,DK+.3,0)):
     L=np.array([[l[0],l[1],l[2],*l[3],l[4],l[5]] for l in LIGHTS])
     names=sorted(BAT,key=lambda n:n.startswith('+'))
     out=bytearray(b'DMSH'+struct.pack('<i',2)+struct.pack('<i',len(names))); tot=0

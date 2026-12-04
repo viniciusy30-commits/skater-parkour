@@ -5568,7 +5568,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun camera(dt: Float) {
         if (input.camDX != 0f || input.camDY != 0f) lastDrag = t
         camYaw -= input.camDX * 0.0065f; input.camDX = 0f
-        camPitch = M.clamp(camPitch + input.camDY * 0.004f, 0.02f, 1.0f); input.camDY = 0f
+        camPitch = M.clamp(camPitch + input.camDY * 0.004f, 0.02f, 1.5f); input.camDY = 0f
         val dragging = t - lastDrag < 1.5f
         val pe = pairE
         // centro do grupo próximo
@@ -5634,7 +5634,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (best < 2.4f) {
                 var score = min(best, 2.4f)
                 for (c in camTries) {
-                    val pt = min(1.35f, camPitch + c[0]); val cl = clearAt(pt, camYaw + c[1])
+                    val pt = min(1.52f, camPitch + c[0]); val cl = clearAt(pt, camYaw + c[1])
                     val sc = min(cl, 2.4f) - c[0] * 0.35f - abs(c[1]) * 0.45f
                     if (sc > score + 0.15f) { score = sc; wp = pt - camPitch; wy = c[1] }
                 }
@@ -5657,10 +5657,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val need = max(0f, maxOf(overPitch(pitch, yw, piv[0], piv[1], piv[2], 0.3f, true),
                 overPitch(pitch, yw, piv[0] + camVX * 0.4f, low, piv[2] + camVZ * 0.4f, 0.9f, barJump), land) - pitch)
             seeUp += (need - seeUp) * (if (snap) 1f else min(1f, dt * (if (need > seeUp) 10f else 2.6f)))
-            pitch = min(1.35f, pitch + seeUp)
+            pitch = min(1.52f, pitch + seeUp)
             val rampNeed = overRamp(pitch, yw) - pitch
             rampUp += (rampNeed - rampUp) * (if (snap) 1f else min(1f, dt * (if (rampNeed > rampUp) 3.8f else 2.2f)))
-            pitch = min(1.35f, pitch + rampUp)
+            pitch = min(1.52f, pitch + rampUp)
             val free = max(clearAt(pitch, yw), 1.2f)   // nunca entra no personagem
             clearD = if (snap || free < clearD) free else clearD + (free - clearD) * min(1f, dt * 3f)
         } else clearD = camDist
