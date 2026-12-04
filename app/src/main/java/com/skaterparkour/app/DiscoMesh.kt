@@ -221,7 +221,7 @@ void main(){
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
   vec3 base=mix(vec3(.040,.042,.062),vec3(.088,.084,.118),n1);
   base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
-  vec2 q=max(abs(p)-vec2(12.,11.),0.);float dd=length(q);
+  vec2 q=max(abs(p-vec2(0.,3.))-vec2(18.,14.),0.);float dd=length(q);
   vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
   float dm=min(dd,ds);
   float ang=atan(p.y,p.x);
@@ -242,9 +242,9 @@ void main(){
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1){
   // pista de dança: placas de LED de 1 m, ondas e padrões que se alternam, juntas escuras e aro brilhante
-  vec2 g=vec2(t.x*24.,t.y*22.);
+  vec2 g=vec2(t.x*36.,t.y*28.);
   vec2 id=floor(g);vec2 f=fract(g);
-  vec2 cI=id+.5-vec2(12.,11.);
+  vec2 cI=id+.5-vec2(18.,14.);
   float ring=max(abs(cI.x),abs(cI.y));
   float rad=length(cI);
   float h=hash21(id);

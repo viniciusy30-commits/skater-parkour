@@ -401,10 +401,12 @@ def export(dm,js,spawn=(0,DK+.3,0)):
         elif n.startswith('+') or n=='led_floor': K=np.ones((len(a),3),np.float32)
         else:
             K=np.broadcast_to(AMB*(.85+.25*np.clip(N[:,1:2],0,1)),(len(a),3)).copy()
-            d=L[None,:,0:3]-P[:,None,:]; dist=np.linalg.norm(d,axis=2)+1e-3
-            ndl=np.clip(np.einsum('vlk,vk->vl',d/dist[:,:,None],N),0,1)*.7+.3
-            att=L[None,:,6]/(1+(dist/L[None,:,7])**2)*np.clip(1.6-dist/(L[None,:,7]*2.2),0,1)
-            K+=np.einsum('vl,vlc->vc',att*ndl,np.broadcast_to(L[None,:,3:6],(len(a),len(L),3)))
+            for c0 in range(0,len(a),12000):
+                Pc=P[c0:c0+12000]; Nc=N[c0:c0+12000]
+                d=L[None,:,0:3]-Pc[:,None,:]; dist=np.linalg.norm(d,axis=2)+1e-3
+                ndl=np.clip(np.einsum('vlk,vk->vl',d/dist[:,:,None],Nc),0,1)*.7+.3
+                att=L[None,:,6]/(1+(dist/L[None,:,7])**2)*np.clip(1.6-dist/(L[None,:,7]*2.2),0,1)
+                K[c0:c0+12000]+=np.einsum('vl,vlc->vc',att*ndl,np.broadcast_to(L[None,:,3:6],(len(Pc),len(L),3)))
             if n.startswith(('neon','bb','screen','holo','sign')): K[:]=1.0
             K=np.clip(K,0,1.7).astype(np.float32)
         arr=np.concatenate([a,K],axis=1).astype('<f4'); nb=n.encode()
