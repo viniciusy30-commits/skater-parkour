@@ -175,7 +175,7 @@ def head(x,z,y,tx,tz,col):
         verts,idx=B(name)
         for e in (e1,e2):
             bs=len(verts)
-            for (p,w,v) in ((p0,.07,0),(p1,.62,1)):
+            for (p,w,v) in ((p0,.10,0),(p1,1.15,1)):
                 verts.append([*(p-e*w),0,1,0,0,v]); verts.append([*(p+e*w),0,1,0,1,v])
             idx+=[bs,bs+1,bs+2,bs+1,bs+3,bs+2]
     pivoted(name,pv,mk)
@@ -208,10 +208,22 @@ def surround():
         fence(s*14.6,-13.2,s*14.6,-2.0); fence(s*14.6,2.0,s*14.6,14.6)
     fence(-14.6,14.6,-2.0,14.6); fence(2.0,14.6,14.6,14.6)
 
+def pools():
+    """manchas de luz coloridas que passeiam pela pista (movidas no shader a partir do centro guardado em K)"""
+    spots=[(-4,-2,'c'),(4,2,'m'),(0,0,'v'),(-3,3,'m'),(3,-3,'c'),(0,-4,'v')]
+    for x,z,col in spots:
+        name='+pool_'+col; r=3.0; y=DK+.34
+        def mk():
+            verts,idx=B(name); bs=len(verts)
+            for (dx,dz,u,v) in ((-r,-r,0,0),(r,-r,1,0),(r,r,1,1),(-r,r,0,1)):
+                verts.append([x+dx,y,z+dz,0,1,0,u,v])
+            idx+=[bs,bs+1,bs+2,bs,bs+2,bs+3]
+        pivoted(name,(x,y,z),mk)
+
 def build():
     for k in list(BAT): del BAT[k]
     GLOW.clear(); BLK.clear(); LIGHTS.clear(); NEONLIGHT_BUDGET[0]=0
-    base(); dance(); stage_body(); stairs_side(-1); stairs_side(1); side_rails(); rig(); surround()
+    base(); dance(); stage_body(); pools(); stairs_side(-1); stairs_side(1); side_rails(); rig(); surround()
     light(0,40,0,(.5,.5,.8),.22,70)
     GLOW['rstage']=.75; GLOW['rfascia']=.8
 

@@ -44,6 +44,7 @@ class DiscoMesh(am: AssetManager, path: String) {
             val ebo = Gl.buffer(GL_ELEMENT_ARRAY_BUFFER, ibuf, ni * 4)
             glBindVertexArray(0)
             val anim = when {
+                add && name.startsWith("pool") -> 12     // mancha de luz que passeia pela pista
                 add && name.startsWith("beam") -> 6      // feixe do moving head (gira em torno do pivô)
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
                 name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader)
@@ -114,6 +115,10 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   float pan=sin(uTime*(.55+.25*fract(ph*.37))+ph)*.60;
   float tilt=sin(uTime*(.80+.2*fract(ph*.53))+ph*1.7)*.32;
   p=K+mh(P-K,pan,tilt);nn=mh(N,pan,tilt);kk=vec3(.60);
+ }
+ if(uAnim==12){
+  float ph=K.x*.37+K.z*.53;
+  p.x=P.x+sin(uTime*(.45+.2*fract(ph))+ph)*7.;p.z=P.z+cos(uTime*(.38+.2*fract(ph*1.3))+ph*1.7)*6.;kk=vec3(.6);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
         const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim;out vec4 o;
@@ -196,6 +201,7 @@ void main(){
  float fog=ss(90.,300.,dist)*.7;
  vec3 fc=vec3(.14,.09,.28);
  if(uAdd>.5){
+  if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6:1.;
@@ -222,9 +228,16 @@ void main(){
   float edge=max(d.x,d.y);
   float inner=1.-ss(.45,.95,edge);
   float seam=ss(.90,.97,edge);
-  float lip=ss(.70,.88,edge)*(1.-seam);
-  vec3 col=base*inten*(.40+.60*inner)+base*lip*(.30+.70*pat);
-  col+=vec3(1.)*inner*inner*blink*.22;
+  float core=1.-ss(0.,.80,length(d)*.7071);
+  float frame=ss(.60,.68,edge)*(1.-ss(.76,.82,edge));
+  float well=ss(.80,.86,edge)*(1.-seam);
+  vec3 col=base*inten*(.20+.60*core+.30*inner);
+  col+=base*frame*(.55+1.0*pat+.5*uBeat)*1.15;
+  col+=vec3(1.)*frame*blink*.45;
+  col*=1.-well*.55;
+  float hl=ss(.10,.0,abs((f.x+f.y)-.62-.12*sin(tm*.5+h*6.)))*.16*inner;
+  col+=vec3(.8,.9,1.)*hl*(.4+pat);
+  col+=vec3(1.)*core*core*blink*.35;
   col=mix(col,vec3(.008,.008,.025),seam*.94);
   float cen=1.-ss(1.5,2.6,ring);
   col+=cen*pal3(tm*.2+h*.3)*(.25+.35*sin(tm*3.+h*6.))*(1.-seam);

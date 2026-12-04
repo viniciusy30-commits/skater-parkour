@@ -165,3 +165,41 @@ def screens6():
     g=cv2.GaussianBlur(np.maximum(m[...,0],m[...,1]),(0,0),8)*1.5
     m[...,2]=np.clip(g,0,1); save('screen_rlbb',m); save('screen_rrbb',m)
 if __name__=='__main__': screens6(); print('screens6')
+
+# ---------- v8: deck liso e escuro, feixes mais largos, manchas de luz no chão ----------
+def rdeck():    # laje polida escura: placas de 2 m com chanfro, filete de luz, granulado fino e parafusos
+    S=1024
+    g=pnoise(S,2.2,5); m=pnoise(S,90,8)
+    c=np.array([.10,.11,.19])[None,None,:]*(.78+.30*g[...,None])*(.88+.22*m[...,None])
+    yy,xx=np.mgrid[0:S,0:S]
+    u=(xx%512).astype(np.float32); v=(yy%512).astype(np.float32)
+    e=np.minimum(np.minimum(u,511-u),np.minimum(v,511-v))          # distância à borda da placa (px)
+    c*=(.55+.45*sm(2,26,e))[...,None]                               # juntas escuras e chanfro
+    rim=np.exp(-((e-10)/2.2)**2)                                     # filete de luz ao redor de cada placa
+    cx=np.sin((xx//512)*1.7+(yy//512)*2.3)>0
+    col=np.where(cx[...,None],np.array([.05,.55,.85]),np.array([.65,.10,.70]))
+    c+=rim[...,None]*col*.55
+    c+=(sm(0,200,np.hypot(u-256,v-256))[...,None]*0-0)
+    cen=np.exp(-(np.hypot(u-256,v-256)/190)**2)                      # brilho suave no meio da placa
+    c+=cen[...,None]*np.array([.05,.06,.12])
+    for x in (0,512):
+        for y in (0,512):
+            for dx,dy in ((26,26),(486,26),(26,486),(486,486)):
+                px,py=(x+dx)%S,(y+dy)%S
+                cv2.circle(c,(px,py),7,(.02,.02,.04),-1); cv2.circle(c,(px,py),4,(.26,.28,.40),-1)
+    save('rdeck',np.clip(c,0,1))
+def beams():
+    for nm,col in (('beam_c',(.10,.80,1.)),('beam_m',(1.,.12,.70)),('beam_v',(.55,.25,1.))):
+        W,H=128,128; u=np.linspace(0,1,W)[None,:]; v=np.linspace(0,1,H)[:,None]
+        prof=.75*np.exp(-((u-.5)/.24)**2)+.55*np.exp(-((u-.5)/.07)**2)
+        rays=.80+.20*np.sin(u*70+v*3)
+        along=(1-v)**.8*(.22+.78*sm(0.,.05,v))
+        a=(prof*rays*along)[...,None]*np.array(col)[None,None,:]*1.1
+        a=np.clip(a,0,1); cv2.imwrite('out/tex/t_%s.png'%nm,cv2.cvtColor((a*255).astype(np.uint8),cv2.COLOR_RGB2BGR))
+def pools():    # mancha de luz no chão (aditiva): miolo claro + anel
+    for nm,col in (('pool_c',(.10,.85,1.)),('pool_m',(1.,.15,.75)),('pool_v',(.6,.3,1.))):
+        S=128; yy,xx=np.mgrid[0:S,0:S]; R=np.hypot(xx-S/2+.5,yy-S/2+.5)/(S/2)
+        a=np.exp(-(R/.45)**2)*.9+np.exp(-((R-.78)/.08)**2)*.55
+        a=a*(R<1)*(1-sm(.85,1.,R))
+        save(nm,np.clip(a[...,None]*np.array(col)[None,None,:],0,1))
+if __name__=='__main__': rdeck(); beams(); pools(); print('v8 tex')
