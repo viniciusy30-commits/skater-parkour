@@ -253,15 +253,24 @@ void main(){
  vec2 p=w.xz;bool below=uEye.y<uWl;
  if(uVol>.5){
   vec3 vv=normalize(w-uEye);
+  float edge=min(min(p.x-uInfo.x,uInfo.y-p.x),min(p.y-uInfo.z,uInfo.w-p.y));
+  float eg=exp(-edge*5.);
+  float cosv=clamp(abs(vv.y),0.,1.);float fres=.06+.94*pow(1.-cosv,4.);
+  vec3 Ld=normalize(vec3(-.35,.55,.6));
+  float sp=pow(max(dot(reflect(vv,vec3(0.,vv.y>0.?-1.:1.,0.)),Ld),0.),70.);
+  float sheen=.5+.5*vn(p*.35+vec2(uT*.05,-uT*.04));
   if(below){
    float up=clamp(vv.y,0.,1.);vec2 pp=p+vv.xz/max(vv.y,.08)*dp;
    float c1=abs(sin(pp.x*1.9+uT*.33+sin(pp.y*1.3+uT*.6)*1.5)),c2=abs(sin(pp.y*2.7-uT*.27+sin(pp.x*1.1-uT*.5)*1.6));
    float ca=pow(max(1.-c1,0.),6.)*.7+pow(max(1.-c2,0.),6.)*.7;
-   float rays=pow(vn(pp*.9+vec2(uT*.2,0.)),3.)*.35;
-   vec3 col=mix(vec3(.01,.17,.33),vec3(.07,.60,.80),pow(up,.5));
-   col+=vec3(.45,.95,1.)*(ca*(.30+.5*up)+rays*up);
-   o=vec4(col*(1.+.15*uBeat),.93);return;}
-  o=vec4(.02,.30,.42,.28);return;}
+   vec3 col=mix(vec3(.03,.30,.44),vec3(.12,.70,.90),pow(up,.5));
+   col+=vec3(.45,.95,1.)*ca*(.22+.3*up);
+   col=mix(col,vec3(.75,.95,1.)*(.7+.5*sheen),fres*.55);
+   col+=vec3(.5,.9,1.)*eg*.7+vec3(1.,.95,.9)*sp*.8;
+   o=vec4(col,clamp(.36+.5*fres+.5*eg+sp*.5,0.,.9));return;}
+  vec3 col=mix(vec3(.05,.34,.46),vec3(.30,.80,.95)*(.6+.6*sheen),fres);
+  col+=vec3(.5,.95,1.)*eg*.9+vec3(1.,.95,.9)*sp*.9;
+  o=vec4(col,clamp(.20+.55*fres+.6*eg+sp*.6,0.,.9));return;}
  float d0=length(p-uC);if(!below&&d0>59.){o=vec4(.15,.083,.062,.92);return;}
  vec2 g=wg(p,uT);float foam=0.;float neonA=0.;
  for(int i=0;i<8;i++){float a=uRip[i].z;if(a>=0.&&a<2.2){vec2 dv=p-uRip[i].xy;float dd=length(dv);float fd=(1.-a/2.2)*uRip[i].w;float r1=.12+a*1.15;
@@ -272,7 +281,8 @@ void main(){
  if(below){
   nrm=-nrm;float cv=abs(dot(v,nrm));float win=smoothstep(.6,.72,cv);
   vec3 col=mix(vec3(.01,.1,.24),vec3(.25,.62,.82)*(.8+.3*vn(p*3.+uT*.4)),win);
-  o=vec4(mix(col,fog,fk),.82);return;}
+  float rm=step(uEye.y,uWl-dp-.01);col=mix(col,vec3(.08,.46,.64)*(.7+.5*vn(p*3.+uT*.4)),rm);
+  o=vec4(mix(col,fog,fk),mix(.82,.28,rm));return;}
  vec3 r=reflect(v,nrm);r.y=abs(r.y);
  float fres=.03+.97*pow(1.-clamp(dot(-v,nrm),0.,1.),5.);
  vec3 sky=mix(vec3(.34,.15,.07),vec3(.02,.04,.062),smoothstep(.02,.4,r.y));

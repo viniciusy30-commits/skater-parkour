@@ -120,15 +120,11 @@ def room():
     box(SX1-.5,SX1,DK,UY,SZ0_,SZ1_,'rmetal',top='rmetal',s=3)
     box(SX0,SX0+.5,DK,CL,-LZ,LZ,'rmetal',top='rmetal',s=3)
     # piso do lounge (placas escuras com juntas) só visual
-    box(SX0+.5,SX1-.5,DK,DK+.03,SZ0_+.5,SZ1_-.5,'rmetal',top='rstage',s=3,sol=False)
+    box(SX0+.5,SX1-.5,DK,DK+.03,SZ0_+.5,SZ1_-.5,'rmetal',top='rmetal',s=6,sol=False)
     # moldura de LED em volta do vidro, no teto (nada de vigas no meio)
     e=.25
     neon(PX0-e,PX1+e,CL-.07,CL,PZ0-e,PZ0,'cyan',lt=False); neon(PX0-e,PX1+e,CL-.07,CL,PZ1,PZ1+e,'cyan',lt=False)
     neon(PX0-e,PX0,CL-.07,CL,PZ0-e,PZ1+e,'mag',lt=False); neon(PX1,PX1+e,CL-.07,CL,PZ0-e,PZ1+e,'mag',lt=False)
-    # contorno no chão marcando a área sob o vidro
-    q=1.8
-    neon(PX0+q,PX1-q,DK+.03,DK+.06,PZ0+q-.05,PZ0+q+.05,'cyan',lt=False); neon(PX0+q,PX1-q,DK+.03,DK+.06,PZ1-q-.05,PZ1-q+.05,'cyan',lt=False)
-    neon(PX0+q-.05,PX0+q+.05,DK+.03,DK+.06,PZ0+q,PZ1-q,'mag',lt=False); neon(PX1-q-.05,PX1-q+.05,DK+.03,DK+.06,PZ0+q,PZ1-q,'mag',lt=False)
     # colunas nas laterais (fora do centro)
     for xx in (PX0+3.0,cx,PX1-3.0):
         for zz in (-16.9,16.9):
@@ -361,6 +357,10 @@ def pool_deco():
     # aro de luz no encontro do vidro com as paredes
     neon(PX0,PX1,yb+.01,yb+.05,PZ0,PZ0+.1,'cyan',lt=False); neon(PX0,PX1,yb+.01,yb+.05,PZ1-.1,PZ1,'cyan',lt=False)
     neon(PX0,PX0+.1,yb+.01,yb+.05,PZ0,PZ1,'cyan',lt=False); neon(PX1-.1,PX1,yb+.01,yb+.05,PZ0,PZ1,'cyan',lt=False)
+    for xx in [PX0+1.0+k*2.0 for k in range(14)]:
+        box(xx-.14,xx+.14,yb-.02,yb+.2,PZ0,PZ0+.22,'rpipe',sol=False,s=1); box(xx-.14,xx+.14,yb-.02,yb+.2,PZ1-.22,PZ1,'rpipe',sol=False,s=1)
+    for zz in [PZ0+1.0+k*2.0 for k in range(12)]:
+        box(PX0,PX0+.22,yb-.02,yb+.2,zz-.14,zz+.14,'rpipe',sol=False,s=1); box(PX1-.22,PX1,yb-.02,yb+.2,zz-.14,zz+.14,'rpipe',sol=False,s=1)
     def ladder(x,z,sg):
         for dz in (-.24,.24):
             tube(x,z+dz,yb+.1,UY+.95,.035); tube(x-sg*.35,z+dz,UY+.45,UY+.95,.035)
