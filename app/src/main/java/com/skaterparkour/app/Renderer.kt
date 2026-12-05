@@ -395,6 +395,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 val lm = g.course.level?.mesh
                 if (!lm.isNullOrEmpty()) {
                     if (neon == null && !neonFail) try { neon = DiscoMesh(ctx.assets, lm) } catch (_: Throwable) { neonFail = true }
+                    neon?.let { n ->
+                        // luzes de passo da pista de dança: jogador e inimigos
+                        n.feet(0, g.P.f.x, g.P.f.y, g.P.f.z, g.P.st == St.DANCE)
+                        for (i in 0 until g.enemies.size) { val e = g.enemies[i]; if (e.active && e.alive) n.feet(i + 1, e.f.x, e.f.y, e.f.z, e.st == St.DANCE) }
+                    }
                     neon?.draw(VP, g.cam[0], g.cam[1], g.cam[2], beat)
                 }
             }

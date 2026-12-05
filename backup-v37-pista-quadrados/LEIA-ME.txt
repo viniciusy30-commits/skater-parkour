@@ -1,0 +1,3 @@
+PONTO DE BACKUP (v37): pista de dança com placas quadradas brilhantes + caminho com neon antigo.
+Para voltar so a pista quadrada: em DiscoMesh.kt troque  PISTA_CONTINUA = true  por  false  (o shader antigo continua dentro do arquivo).
+Copias completas dos arquivos da v37 estao aqui (.txt): DiscoMesh_v37.kt.txt e scene14_v37.py.txt.

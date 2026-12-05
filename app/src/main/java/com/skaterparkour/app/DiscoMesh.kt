@@ -28,6 +28,49 @@ class DiscoMesh(am: AssetManager, path: String) {
     private val prog = Gl.Prog(VS, FS)
     private val t0 = System.nanoTime()
 
+    // ---------- luzes de passo da pista contínua (v38) ----------
+    // anel de até 16 pisadas: (x, z, instante, cor + 10*tipo); tipo 0 = passo, 1 = aterrissagem (onda maior)
+    private val st = FloatArray(NSTEP * 4).also { for (i in 0 until NSTEP) it[i * 4 + 2] = -100f }
+    private var stHead = 0
+    private var stCol = 0
+    private class Walker { var lx = 0f; var lz = 0f; var acc = 0f; var has = false; var air = false; var left = false; var dn = -10f }
+    private val walkers = HashMap<Int, Walker>()
+    private fun nowT(): Float = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
+    private fun addStep(x: Float, z: Float, type: Int) {
+        val i = stHead; stHead = (stHead + 1) % NSTEP
+        st[i * 4] = x; st[i * 4 + 1] = z; st[i * 4 + 2] = nowT(); st[i * 4 + 3] = (stCol % 6) + type * 10f
+        stCol++
+    }
+
+    /**
+     * Avisa onde alguém está pisando. Chame uma vez por quadro para cada personagem (id fixo por personagem).
+     * Andando: uma pisada a cada STRIDE metros, alternando pé esquerdo/direito; ao aterrissar de um pulo: onda grande;
+     * dançando (festa): uma pisada por batida no lugar.
+     */
+    fun feet(id: Int, x: Float, y: Float, z: Float, dancing: Boolean) {
+        val w = walkers.getOrPut(id) { Walker() }
+        val inXZ = x > -18.4f && x < 18.4f && z > -11.4f && z < 17.4f
+        if (!inXZ || y < 11.8f || y > 16f) { w.has = false; w.air = false; return }
+        if (y >= 12.62f) { w.air = true; w.has = false; return }                 // no ar (o piso fica em y = 12,3)
+        if (w.air) { w.air = false; addStep(x, z, 1); w.has = true; w.lx = x; w.lz = z; w.acc = 0f; return }
+        if (dancing) {
+            val now = nowT()
+            val gap = Audio.BEAT * (if (id == 0) 1f else 2f)
+            if (now < w.dn || now - w.dn >= gap) { w.dn = now; w.left = !w.left; addStep(x + (if (w.left) -.30f else .30f), z, 0) }
+            w.has = false; return
+        }
+        if (!w.has) { w.has = true; w.lx = x; w.lz = z; w.acc = STRIDE * .5f; return }
+        val dx = x - w.lx; val dz = z - w.lz; val d = Math.sqrt((dx * dx + dz * dz).toDouble()).toFloat()
+        w.lx = x; w.lz = z
+        if (d > 3f) return                                                         // teletransporte
+        w.acc += d
+        if (w.acc >= STRIDE && d > 1e-4f) {
+            w.acc -= STRIDE; w.left = !w.left
+            val off = if (w.left) .15f else -.15f
+            addStep(x + (-dz / d) * off, z + (dx / d) * off, 0)
+        }
+    }
+
     init {
         val bin = Bin(am.readAll(path))
         bin.magic("DMSH")
@@ -64,7 +107,9 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("pool") -> 12     // mancha de luz que passeia pela pista
                 add && name.startsWith("beam") -> 6      // feixe do moving head (gira em torno do pivô)
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
-                name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader)
+                name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader; ver PISTA_CONTINUA)
+                name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
+                add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
@@ -111,6 +156,8 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniform1f(prog.u("uBeat"), beat)
         glUniform1f(prog.u("uTime"), ((System.nanoTime() - t0) / 1e9).toFloat() % 600f)
         glUniform1i(prog.u("uTex"), 0)
+        glUniform4fv(prog.u("uSt"), NSTEP, st, 0)
+        glUniform1i(prog.u("uPista"), if (PISTA_CONTINUA) 1 else 0)
         glActiveTexture(GL_TEXTURE0)
         // planos do frustum (esq, dir, baixo, cima, perto, longe) a partir da matriz view*projeção (coluna por coluna)
         for (q in 0 until 6) {
@@ -178,6 +225,13 @@ class DiscoMesh(am: AssetManager, path: String) {
     }
 
     companion object {
+        /**
+         * PONTO DE BACKUP da pista de dança: true = pista contínua que acende a cada passo (v38);
+         * false = pista antiga de placas quadradas brilhantes (v37). O shader antigo continua inteiro neste arquivo.
+         */
+        const val PISTA_CONTINUA = true
+        const val NSTEP = 16
+        const val STRIDE = 0.85f      // metros entre uma pisada e a próxima
         const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform int uAnim;out vec3 w,n,k;out vec2 t;
 vec3 mh(vec3 r,float pan,float tilt){float cp=cos(pan),sp=sin(pan),ct=cos(tilt),st=sin(tilt);
  r=vec3(cp*r.x+sp*r.z,r.y,-sp*r.x+cp*r.z);return vec3(r.x,ct*r.y-st*r.z,st*r.y+ct*r.z);}
@@ -193,7 +247,7 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   p.x=P.x+sin(uTime*(.45+.2*fract(ph))+ph)*7.;p.z=P.z+cos(uTime*(.38+.2*fract(ph*1.3))+ph*1.7)*6.;kk=vec3(.6);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
-        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim;out vec4 o;
+        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -273,6 +327,9 @@ vec3 scrSide(vec3 c,vec2 t,float tm,float bt,vec3 c1,vec3 c2){
  col+=c1*(1.-ss(.08,.16,e))*(.8+.5*pu);
  return col*(.95+.1*bt);
 }
+vec3 stepCol(float i){i=mod(i,6.);
+ return i<1.?vec3(.08,.90,1.):(i<2.?vec3(1.,.10,.75):(i<3.?vec3(.55,.22,1.):(i<4.?vec3(1.,.78,.12):(i<5.?vec3(.15,1.,.45):vec3(1.,.35,.15)))));}
+float ln1(float d,float wd,float aa){return 1.-smoothstep(wd-aa,wd+aa,d);}
 void main(){
  vec3 c=texture(uTex,t).rgb;
  vec3 em=vec3(0.);
@@ -281,6 +338,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
+  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(c*hp*1.2*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
@@ -308,6 +366,55 @@ void main(){
   col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
   col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
+ if(uAnim==14){
+  float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
+  o=vec4(grade(mix(c*2.3*pp,fc,fog*.6)),1.);return;}
+ if(uAnim==1&&uPista==1){
+  // pista contínua: vidro escuro com grade fina de LED; cada pisada solta ondas de neon que acendem a grade
+  vec2 p=w.xz;float tm=uTime;
+  float aa=max(fwidth(p.x),fwidth(p.y));
+  float fg=1.-ss(.06,.28,aa);
+  vec2 gm=abs(fract(p+.5)-.5);
+  float gMaj=ln1(min(gm.x,gm.y),.014,aa)*fg;
+  vec2 gn=abs(fract(p*4.+.5)-.5)*.25;
+  float gMin=ln1(min(gn.x,gn.y),.0045,aa*.6)*fg*.45;
+  float gridv=max(gMaj,gMin);
+  vec3 base=vec3(.008,.010,.024)+vec3(.010,.012,.030)*vn(p*1.1+3.)+vec3(.006,.008,.016)*vn(p*5.);
+  vec3 col=base;
+  vec2 qq=abs(p-vec2(0.,3.))-vec2(18.,14.);float sd=max(qq.x,qq.y);
+  col+=pal3(atan(p.y-3.,p.x)*.16+tm*.10)*exp(sd*2.4)*(.07+.05*uBeat);
+  col+=pal3(p.x*.04+p.y*.03-tm*.07)*gridv*(.07+.07*uBeat);
+  float cy=fract(tm*.16);float R0=cy*34.;float rc=length(p-vec2(0.,3.));
+  col+=pal3(floor(tm*.16)*.21)*exp(-pow((rc-R0)*.9,2.))*(1.-cy)*(.12+.1*gridv);
+  vec3 acc=vec3(0.);
+  for(int i=0;i<16;i++){
+   vec4 s=uSt[i];float dt=tm-s.z;
+   if(dt<0.||dt>3.2) continue;
+   float ty=floor(s.w/10.+.01);float ci=s.w-ty*10.;
+   vec3 c1=stepCol(ci);vec3 c2=stepCol(ci+2.);
+   vec2 d=p-s.xy;float r=length(d);
+   float fade=exp(-dt*mix(1.35,.95,ty));
+   float R=dt*mix(3.8,7.5,ty)*(1.-.07*dt);
+   float front=exp(-pow((r-R)*mix(3.6,3.1,ty),2.));
+   float echo=exp(-pow((r-R*.58)*5.,2.));
+   float flash=exp(-r*r*(9.+dt*16.))*exp(-dt*4.2);
+   float foot=exp(-r*r*(12.+ty*-6.))*exp(-dt*1.15);
+   float inside=ss(R+.30,R-.55,r);
+   float gc=gridv*inside*exp(-r*.30)*pow(fade,.7);
+   float ang=atan(d.y,d.x);
+   float spk=pow(.5+.5*cos(ang*7.+dt*1.6*(mod(ci,2.)*2.-1.)),6.)*exp(-r*.85)*ss(R+.1,R-.7,r)*fade;
+   float glt=step(.968,hash21(floor(p*16.)+floor(tm*9.)*.37))*exp(-r*.45)*ss(R,R-.6,r)*fade;
+   float kk2=1.+ty*.3;
+   acc+=c1*front*1.9*kk2*fade+c2*echo*.85*fade+mix(c1,vec3(1.),.65)*flash*2.3+c1*foot*.6
+       +mix(c2,c1,clamp(r/(R+.05),0.,1.))*gc*1.7+c2*spk*.75+vec3(1.)*glt*1.5;
+  }
+  col+=acc;
+  vec3 vd=normalize(uEye-w);
+  float fr=pow(1.-clamp(vd.y,0.,1.),3.);
+  col+=vec3(.30,.22,.60)*fr*.14+acc*fr*.55;
+  col+=vec3(.25,.35,.45)*pow(max(0.,sin(w.x*.30+w.z*.20-tm*.8)),24.)*.07;
+  col*=1.+.15*uBeat;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1){
   // pista de dança: placas de LED de 1 m, ondas e padrões que se alternam, juntas escuras e aro brilhante

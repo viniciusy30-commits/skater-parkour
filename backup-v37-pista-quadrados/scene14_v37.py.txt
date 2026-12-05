@@ -1,0 +1,517 @@
+# v27 (sobre a v26): ANDAR DE BAIXO reformulado
+#  - placas: só ficam as dos banheiros, agora com símbolos (bonequinho / bonequinha), sem texto
+#  - plantas: todas removidas
+#  - caixas de som: só as do palco (saem as da pista e das mesas)
+#  - entrada: parede-vitrine que separa a porta da pista, fonte atrás dela e caminho de pedra destacado do piso
+#  - caminho (sem luz): entrada -> corredor da frente -> meio de cada lado -> pista, escadas do palco, camarote e banheiros
+#  - bar do início do lado direito removido (e o lounge do lado esquerdo): na frente agora só mesas e cadeiras
+#  - mesas e cadeiras novas, bares dos fundos (um de cada lado) refeitos, tudo simétrico e conferido por código
+import sys, os, math, random, inspect
+import numpy as np
+from scene13 import *
+import scene13 as S13
+import scene10 as _S10, scene11 as _S11, f11 as _F11, scene11b as _B11
+import gen
+
+
+# ---------------------------------------------------------------- limpeza global (placas e plantas)
+def _nop(*a, **k): pass
+
+
+_KEEP = ('sign_wm', 'sign_wf', 'sign_wc', 'sign_club')       # club = nome do clube na fachada de fora
+
+
+def _wrap_pic(orig):
+    if getattr(orig, '_v27', False): return orig
+
+    def pic(tex, cx, cy, cz, w, h, face, th=.1):
+        if str(tex).startswith('sign_') and tex not in _KEEP: return
+        if tex in ('sign_wm', 'sign_wf'): w = h = 1.8        # placas de símbolo são quadradas
+        return orig(tex, cx, cy, cz, w, h, face, th)
+    pic._v27 = True
+    return pic
+
+
+for _m in (_S10, _F11, _S11, _B11, S13, sys.modules[__name__]):
+    for _n in ('palm', 'shrub', 'planter'):
+        if hasattr(_m, _n): setattr(_m, _n, _nop)
+    if hasattr(_m, 'pic'): _m.pic = _wrap_pic(_m.pic)
+
+Y0 = DK + .04                    # topo do carpete das laterais (móveis ficam em cima dele)
+FOOT = []                        # (nome, x0, x1, z0, z1) do lado leste; o oeste é o espelho
+NET = []                         # retângulos do caminho (inteiros, simétricos)
+
+
+def reg(nm, x0, x1, z0, z1): FOOT.append((nm, min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1)))
+
+
+def net(x0, x1, z0, z1): NET.append((x0, x1, z0, z1))
+
+
+def net_sym(x0, x1, z0, z1): net(x0, x1, z0, z1); net(-x1, -x0, z0, z1)
+
+
+# ---------------------------------------------------------------- cópias editadas de funções antigas
+def _derive(fn, new_name, cuts=(), reps=()):
+    src = inspect.getsource(fn)
+    for c in cuts:
+        assert c in src, c[:60]
+        src = src.replace(c, '')
+    for a, b in reps:
+        assert a in src, a[:60]
+        src = src.replace(a, b)
+    src = src.replace('def %s(' % fn.__name__, 'def %s(' % new_name, 1)
+    exec(compile(src, new_name, 'exec'), globals())
+
+
+# pista de dança sem as caixas de som dos lados
+_src = inspect.getsource(_S10.dance2)
+_src = _src[:_src.index("    for s in (-1, 1):\n        for (zz, hh) in ((-9.5, 4.8), (11.5, 4.0)):")]
+_src = _src.replace('def dance2(', 'def dance3(').replace('verts, idx = B(name)', 'verts, idx = gen.B(name)')
+exec(compile(_src, 'dance3', 'exec'), globals())
+
+# corredor atrás do palco sem as faixas de LED no chão (o caminho é de pedra, sem luz)
+_derive(_B11.wc_shell, 'wc_shell3', cuts=("    for z, c in ((-38.0, 'cyan'), (-36.5, 'mag')): N(-21.0, 21.0, DK + .04, DK + .08, z - .04, z + .04, c)\n",))
+
+# camarote: sem o "embaixo" antigo (agora o andar de baixo é redesenhado em ground_east)
+_derive(S13.gallery_east, 'gallery_east2', cuts=(
+    "    box(30.5, 46.5, DK, DK + 6.6, GN0 - .35, GN0 - .05, 'wall_slat', top='rmetal', s=3, sol=False)\n",
+    "    shift_new(B.under_east, DZ)\n", "    under_south()\n"))
+
+
+# ---------------------------------------------------------------- peças novas
+def vring(x, y, z, r, tex='neon_cyan', n=28, th=.07):
+    """anel vertical (no plano x-y)"""
+    for i in range(n):
+        a0 = 2 * math.pi * i / n; a1 = 2 * math.pi * (i + 1) / n
+        beam((x + r * math.cos(a0), y + r * math.sin(a0), z), (x + r * math.cos(a1), y + r * math.sin(a1), z), th, tex)
+
+
+_CH = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chair_bistro.npz'))
+CH_SCALE = .92                                   # modelo do Tripo (1,0 m) -> cadeira de ~0,92 m
+
+
+def chair2(x, z, tx, tz, col='mag', y=DK):
+    """cadeira de bistrô: modelo do Tripo (2,2 mil triângulos), virada para (tx, tz)"""
+    dx, dz = tx - x, tz - z; L = math.hypot(dx, dz) or 1.0; dx /= L; dz /= L          # frente do modelo = +z
+    nm = 'chair_bistro_m' if col == 'mag' else 'chair_bistro'
+    verts, idx = gen.B(nm); base = len(verts)
+    gen.GLOW[nm] = .5
+    P = _CH['P'] * CH_SCALE; N = _CH['N']; UV = _CH['UV']
+    for i in range(len(P)):
+        px, py, pz = P[i]; nx, ny, nz = N[i]
+        verts.append([x + px * dz + pz * dx, y + py, z - px * dx + pz * dz, nx * dz + nz * dx, ny, -nx * dx + nz * dz, float(UV[i][0]), float(UV[i][1])])
+    idx += [base + int(k) for k in _CH['I'].ravel()]
+
+
+# ---- modelos do Tripo: banco do bar e mesa de bistrô (3 níveis de detalhe cada; lod_dmsh.py cria os @1 e @2)
+_D = os.path.dirname(os.path.abspath(__file__))
+STOOL_SC = .8            # banco: 1,0 -> 0,80 m de altura (assento a 0,80 m)
+MESA_SC = .907           # mesa: 0,937 -> 0,85 m de altura, tampo de 0,91 m de diâmetro
+_STOOL = np.load(os.path.join(_D, 'stool_bar.npz')); _MESA = np.load(os.path.join(_D, 'mesa_bistro.npz'))
+
+
+def _put(nm, M, sc, x, z, y):
+    verts, idx = gen.B(nm); base = len(verts); gen.GLOW[nm] = .5
+    P = M['P'] * sc; N = M['N']; UV = M['UV']
+    for i in range(len(P)):
+        verts.append([x + P[i][0], y + P[i][1], z + P[i][2], N[i][0], N[i][1], N[i][2], float(UV[i][0]), float(UV[i][1])])
+    idx += [base + int(k) for k in M['I'].ravel()]
+
+
+def stool_glb(x, z, y=DK, h=.72, col='mag'):
+    """banco do bar: modelo do Tripo (substitui o banco de cilindros)"""
+    _put('stool_bar_m' if col == 'mag' else 'stool_bar', _STOOL, STOOL_SC, x, z, y)
+
+
+for _m in list(sys.modules.values()):          # todos os módulos de cena chamam stool(): troca em todos
+    if getattr(_m, 'stool', None) is _F11.stool: _m.stool = stool_glb
+
+
+def chair2_old(x, z, tx, tz, col='mag', y=DK):
+    """cadeira estofada: pés de aço, assento, encosto com almofada e fio de luz no topo"""
+    f = dirf(x, z, tx, tz); back = FACE_BACK[f]
+    Bf, L, D = frame(x - .26, x + .26, z - .26, z + .26, back)
+    vt = vtex(col); nc = 'neon_' + ('mag' if col == 'mag' else 'cyan'); h = .46
+    for (l, d) in ((.05, .05), (.47, .05), (.05, .47), (.47, .47)):
+        Bf(l - .022, l + .022, y, y + h - .06, d - .022, d + .022, 'gold', s=1)
+    Bf(0, .52, y + h - .06, y + h, 0, .52, 'rmetal', top='rmetal', s=1)
+    Bf(.02, .50, y + h, y + h + .07, .06, .50, vt, top=vt, s=1)
+    Bf(0, .52, y + h, y + h + .66, 0, .045, 'rmetal', top='gold', s=1)
+    Bf(.05, .47, y + h + .14, y + h + .58, .045, .095, vt, s=1)
+    Bf(0, .52, y + h + .62, y + h + .67, 0, .07, 'gold', top='gold', s=1)
+    Bf(.1, .42, y + h + .675, y + h + .69, .012, .058, nc, s=1)
+
+
+def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
+    """mesa de bistrô: modelo do Tripo (tampo com fio de luz, coluna e base) e 4 cadeiras"""
+    _put('mesa_bistro_m' if col == 'mag' else 'mesa_bistro', _MESA, MESA_SC, x, z, y)
+    rr = .4535; hh = .85
+    solid(x - rr, x + rr, y, y + hh + .02, z - rr, z + rr)
+    r = .79 - .46                                   # as cadeiras ficam a 0,79 m do centro (chair2 soma .46 abaixo)
+    for (dx, dz) in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+        chair2(x + dx * (r + .46), z + dz * (r + .46), x, z, col, y)
+    reg('mesa', x - 1.36, x + 1.36, z - 1.36, z + 1.36)
+
+
+def lounge_pod(cx, cz, col, y, face, span=3.4):
+    pod(cx, cz, col, y, face, span)
+    reg('pod', cx - span, cx + span, cz - span * .9, cz + span * .9)
+
+
+def htable(x, z, col, y):
+    hightable(x, z, col, y, 1.08, 3)
+    reg('mesa alta', x - 1.25, x + 1.25, z - 1.25, z + 1.25)
+
+
+# ---------------------------------------------------------------- bar (lado leste; o oeste vem do espelho)
+BX0, BX1 = 31.6, 48.4            # balcão
+BB0, BB1 = 33.2, 46.8            # armário de fundo (garrafas)
+ZW = -33.85                      # face da parede de fundo do bar
+
+
+def _face(front, x0, x1, z0, z1):
+    """devolve F(u0,u1,y0,y1,d0,d1,tex,top,s): caixa pelo comprimento (u) e profundidade para fora (d) da face voltada aos clientes"""
+    if front == '+z': return (lambda u0, u1, a, b, d0, d1, t, top=None, s=1: fl(x0 + u0, x0 + u1, a, b, z1 + d0, z1 + d1, t, top, s)), x1 - x0
+    if front == '+x': return (lambda u0, u1, a, b, d0, d1, t, top=None, s=1: fl(x1 + d0, x1 + d1, a, b, z0 + u0, z0 + u1, t, top, s)), z1 - z0
+    return (lambda u0, u1, a, b, d0, d1, t, top=None, s=1: fl(x0 - d1, x0 - d0, a, b, z0 + u0, z0 + u1, t, top, s)), z1 - z0
+
+
+def counter(x0, x1, z0, z1, col, front, y):
+    """balcão: corpo, painéis de aço/vidro com LED embaixo, pilastras, tampo de pedra com borda de aço, apoio de pés"""
+    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan'); oc = 'neon_' + ('cyan' if col == 'mag' else 'mag')
+    solid(x0, x1, y, y + 1.14, z0, z1)
+    fl(x0, x1, y, y + 1.04, z0, z1, 'rfascia', 'rfascia', s=2)
+    fl(x0 - .1, x1 + .1, y + 1.04, y + 1.12, z0 - .1, z1 + .1, 'rstage', 'rstage', s=2)
+    fl(x0 - .1, x1 + .1, y + 1.12, y + 1.15, z0 - .1, z1 + .1, 'gold', 'gold', s=1)
+    F, L = _face(front, x0, x1, z0, z1)
+    n = max(1, int(round(L / 1.05))); w = L / n
+    for i in range(n):
+        a, b = i * w, (i + 1) * w
+        F(a + .07, b - .07, y + .16, y + .96, 0, .035, 'wall_mirror' if i % 2 == 0 else 'rmetal', None, 1)
+        F(a + .13, b - .13, y + .08, y + .12, 0, .045, nc if i % 2 == 0 else oc)
+        F(b - .03, b + .03, y + .04, y + 1.0, 0, .05, 'gold')
+    F(0, .06, y + .04, y + 1.0, 0, .05, 'gold')
+    F(0, L, y + 1.0, y + 1.04, 0, .06, nc)                         # fio de luz sob o tampo
+    F(0, L, y + .16, y + .2, .36, .42, 'gold')                      # apoio de pés
+    for i in range(0, n + 1, 2): F(max(0, i * w - .03), min(L, i * w + .03), y, y + .16, .36, .42, 'gold')
+
+
+def taps(x, z, y, col):
+    """torre de chope: base, haste de aço, barra e três manetes acesas"""
+    cylv(x, z, y + 1.15, y + 1.2, .11, 'gold', 8, s=1); cylv(x, z, y + 1.2, y + 1.62, .045, 'gold', 8, s=1)
+    fl(x - .3, x + .3, y + 1.5, y + 1.56, z - .04, z + .04, 'gold', s=1)
+    for k, dx in enumerate((-.22, 0, .22)):
+        cylv(x + dx, z, y + 1.28, y + 1.5, .018, 'neon_' + ('cyan' if (k + (col == 'mag')) % 2 else 'mag'), 6, s=1)
+    fl(x - .28, x + .28, y + 1.152, y + 1.16, z - .16, z + .16, 'rstage', s=1)
+
+
+def glass_rack(x0, x1, z, y):
+    """suporte de taças pendurado: duas barras de aço com taças penduradas"""
+    for dz in (-.13, .13):
+        beam((x0, y, z + dz), (x1, y, z + dz), .03, 'gold')
+        n = int((x1 - x0) / .32)
+        for i in range(n):
+            xg = x0 + .2 + i * (x1 - x0 - .4) / max(1, n - 1)
+            cylv(xg, z + dz, y - .26, y - .03, .028, 'rpipe', 6, s=1); cylv(xg, z + dz, y - .3, y - .26, .05, 'rpipe', 6, s=1)
+    for xx in (x0 + .1, x1 - .1): tube(xx, z, y, CLs, .012, 'rpipe', 4)
+
+
+def vitrina(x, z, y, col):
+    """vitrine de vidro com prateleiras, garrafas acesas e fio de luz"""
+    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan')
+    H = 4.7
+    for (px, pz) in ((x - .6, z - .3), (x + .6, z - .3), (x - .6, z + .3), (x + .6, z + .3)): fl(px - .04, px + .04, y, y + H, pz - .04, pz + .04, 'gold', s=1)
+    fl(x - .66, x + .66, y, y + .14, z - .36, z + .36, 'rfascia', 'gold', s=1); fl(x - .66, x + .66, y + H, y + H + .1, z - .36, z + .36, 'rfascia', 'gold', s=1)
+    fl(x - .56, x + .56, y + .14, y + H, z - .3, z - .26, 'wall_mirror', s=1)
+    gen.quad('+vidro', (x - .6, y + .14, z + .3), (1.2, 0, 0), (0, H - .14, 0), (0, 0, 1), su=2, sv=2, ax=(0, 1), sub=4)
+    gen.quad('+vidro', (x - .6, y + .14, z - .3), (0, 0, .6), (0, H - .14, 0), (-1, 0, 0), su=2, sv=2, ax=(2, 1), sub=4)
+    gen.quad('+vidro', (x + .6, y + .14, z - .3), (0, 0, .6), (0, H - .14, 0), (1, 0, 0), su=2, sv=2, ax=(2, 1), sub=4)
+    for k in range(5):
+        yy = y + .9 + k * .78
+        fl(x - .55, x + .55, yy, yy + .04, z - .26, z + .28, 'rstage', s=1)
+        N(x - .55, x + .55, yy - .025, yy, z + .22, z + .28, 'mag' if col == 'mag' else 'cyan')
+        bottles(x - .5, x + .5, yy + .04, z + .05, '+z', k + 1, .12)
+
+
+def bar_east():
+    y = Y0; xc = (BX0 + BX1) / 2
+    box(30.6, 49.4, DK, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)                       # parede de fundo
+    fl(BX0 + .2, BX1 - .2, DK, DK + .07, ZW + .02, -31.4, 'rstage', s=2, sub=6)                      # piso de quem serve
+    # --- armário de fundo: portas de vidro fumê/aço alternadas com fio de luz
+    nb = 13; w = (BB1 - BB0) / nb
+    fl(BB0, BB1, y, y + 1.0, ZW, ZW + .55, 'rfascia', 'rstage', s=2)
+    for i in range(nb):
+        xa, xb = BB0 + i * w, BB0 + (i + 1) * w; c = 'cyan' if i % 2 == 0 else 'mag'
+        fl(xa + .06, xb - .06, y + .14, y + .94, ZW + .55, ZW + .585, 'wall_mirror' if i % 2 == 0 else 'rmetal', s=1)
+        N(xa + .1, xb - .1, y + .07, y + .11, ZW + .55, ZW + .6, c)
+        if i % 2 == 0: N(xa + .09, xa + .12, y + .16, y + .92, ZW + .585, ZW + .6, c)
+    fl(BB0 - .05, BB1 + .05, y + 1.0, y + 1.07, ZW - .02, ZW + .62, 'rstage', 'rstage', s=2)
+    fl(BB0 - .05, BB1 + .05, y + 1.07, y + 1.1, ZW + .56, ZW + .62, 'gold', s=1)
+    # --- espelho de vidro fumê com moldura, 4 prateleiras acesas com garrafas
+    fl(BB0 + .15, BB1 - .15, y + 1.45, y + 4.4, ZW, ZW + .04, 'wall_mirror', s=2)
+    for (a, b, c, d) in ((BB0 + .1, BB1 - .1, y + 1.4, y + 1.46), (BB0 + .1, BB1 - .1, y + 4.4, y + 4.46)): fl(a, b, c, d, ZW, ZW + .08, 'gold', s=1)
+    for xx in (BB0 + .1, BB1 - .16): fl(xx, xx + .06, y + 1.4, y + 4.46, ZW, ZW + .08, 'gold', s=1)
+    for k, ty in enumerate((1.6, 2.3, 3.0, 3.7)):
+        fl(BB0 + .25, BB1 - .25, y + ty, y + ty + .045, ZW + .04, ZW + .4, 'rstage', s=1)
+        N(BB0 + .25, BB1 - .25, y + ty - .03, y + ty, ZW + .34, ZW + .4, 'cyan' if k % 2 == 0 else 'mag')
+        bottles(BB0 + .35, BB1 - .35, y + ty + .045, ZW + .07, '+z', k + 1, .12)
+    fl(BB0, BB1, y + 4.6, y + 4.86, ZW, ZW + .6, 'rfascia', 'gold', s=2)                            # friso de cima
+    N(BB0, BB1, y + 4.54, y + 4.59, ZW + .5, ZW + .58, 'mag')
+    # --- escultura de anéis de neon no alto da parede
+    yc = y + 6.05
+    vring(xc, yc, ZW + .14, 1.25, 'neon_mag', 32, .07); vring(xc, yc, ZW + .14, .88, 'neon_cyan', 26, .06); vring(xc, yc, ZW + .14, .5, 'neon_mag', 20, .05)
+    for k in range(8):
+        a = k * math.pi / 4 + .39
+        beam((xc + .5 * math.cos(a), yc + .5 * math.sin(a), ZW + .14), (xc + 1.25 * math.cos(a), yc + 1.25 * math.sin(a), ZW + .14), .022, 'gold')
+    for dx in (-3.3, 3.3):
+        vring(xc + dx, yc, ZW + .14, .55, 'neon_cyan' if dx < 0 else 'neon_mag', 20, .05)
+    N(BB0 + .3, BB1 - .3, y + 7.2, y + 7.26, ZW + .02, ZW + .09, 'cyan')
+    # --- vitrines de exposição nas pontas
+    vitrina(32.4, -33.5, y, 'cyan'); vitrina(47.6, -33.5, y, 'mag')
+    # --- balcão em U (principal + duas alas) e banquetas
+    counter(BX0, BX1, -31.4, -30.0, 'mag', '+z', y)
+    counter(BX0, BX0 + 1.4, -30.0, -27.2, 'mag', '+x', y)
+    counter(BX1 - 1.4, BX1, -30.0, -27.2, 'mag', '-x', y)
+    for j in range(8): stool(xc + (j - 3.5) * 1.4, -29.2, y, .72, 'mag' if j % 2 == 0 else 'cyan')
+    for k in range(3): stool(34.3, -28.9 + 0.0, y, .72, 'cyan') if False else None
+    # --- cima do balcão: chopeiras e bandeja de garrafas
+    for dx in (-1.6, 0, 1.6): taps(xc + dx, -30.7, y, 'mag')
+    for dx in (-5.0, 5.0):
+        fl(xc + dx - .45, xc + dx + .45, y + 1.15, y + 1.2, -30.95, -30.45, 'gold', s=1)
+        for k in range(4): fl(xc + dx - .36 + k * .24 - .04, xc + dx - .36 + k * .24 + .04, y + 1.2, y + 1.52, -30.75, -30.67, ('neon_cyan', 'neon_mag')[k % 2], s=1)
+    # --- cobertura: estrutura de aço com taças penduradas e luminárias
+    for z in (-32.9, -29.5): beam((BX0 + .2, y + 4.1, z), (BX1 - .2, y + 4.1, z), .05, 'rpipe')
+    for x in (BX0 + .2, xc, BX1 - .2): beam((x, y + 4.1, -32.9), (x, y + 4.1, -29.5), .04, 'rpipe')
+    for x in (BX0 + .2, BX1 - .2):
+        for z in (-32.9, -29.5): tube(x, z, y + 4.1, CLs, .02, 'rpipe', 4)
+    N(BX0 + .2, BX1 - .2, y + 4.04, y + 4.08, -32.95, -32.88, 'cyan'); N(BX0 + .2, BX1 - .2, y + 4.04, y + 4.08, -29.52, -29.46, 'mag')
+    glass_rack(xc - 5.6, xc + 5.6, -31.9, y + 3.95)
+    for dx in (-6.0, -3.0, 0.0, 3.0, 6.0): pendant(xc + dx, -29.0, CLs, y + 3.3, 'mag' if dx % 6 == 0 else 'cyan')
+    for (x, z, c, I, R) in ((xc, -31.4, MG, 1.4, 13), (xc - 5.5, -29.0, CY, 1.0, 10), (xc + 5.5, -29.0, CY, 1.0, 10), (xc, -33.0, PU, .9, 10)):
+        light(x, y + 3.6, z, c, I, R)
+    reg('bar', 30.6, 49.4, -34.25, -26.9)
+
+
+# ---------------------------------------------------------------- caminho de pedra (sem luz, só um pouco acima do piso)
+def build_net():
+    net(-3.2, 3.2, 35.1, 54.6)                       # da rua até a passagem de frente
+    net(-39.6, 39.6, 31.9, 35.1)                     # passagem da frente (de lado a lado)
+    net(-12.2, 12.2, 20.0, 23.0)                     # atrás da parede-vitrine
+    net(-3.0, 3.0, 17.6, 20.0)                       # entrada da pista
+    net(-29.9, 29.9, -38.9, -35.5)                   # corredor atrás do palco
+    net(-3.0, 3.0, -40.0, -38.9)                     # porta dos banheiros
+    net_sym(9.0, 12.2, 23.0, 31.9)                   # sobe ao lado da parede-vitrine
+    net_sym(36.4, 39.6, -23.0, 31.9)                 # meio de cada lado, entre as mesas
+    net_sym(26.04, 39.6, -26.0, -23.0)               # até as escadas do palco
+    net_sym(26.9, 29.9, -35.5, -26.0)                # contorna o bar e vai ao corredor dos banheiros
+    net_sym(18.7, 36.4, .5, 4.5)                     # até a pista
+    net_sym(39.6, 49.7, -6.2, -2.75)                 # até a escada do camarote
+
+
+def _sub(lo, hi, covers):
+    segs = [(lo, hi)]
+    for (a, b) in covers:
+        out = []
+        for (s, e) in segs:
+            if b <= s or a >= e: out.append((s, e)); continue
+            if a > s: out.append((s, a))
+            if b < e: out.append((b, e))
+        segs = out
+    return [(s, e) for (s, e) in segs if e - s > .02]
+
+
+def draw_net():
+    h = .075; w = .09; e = .09
+    for (x0, x1, z0, z1) in NET:
+        box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
+    for r in NET:
+        x0, x1, z0, z1 = r
+        for side in ('z0', 'z1'):
+            cov = [(max(o[0], x0), min(o[1], x1)) for o in NET if o is not r and abs((o[3] if side == 'z0' else o[2]) - (z0 if side == 'z0' else z1)) < 1e-6 and min(o[1], x1) > max(o[0], x0)]
+            for (a, b) in _sub(x0, x1, cov):
+                zl = z0 + .03 if side == 'z0' else z1 - .03 - w
+                fl(a, b, DK + h, DK + h + .03, zl, zl + w, 'neon_cyan', s=2)
+        for side in ('x0', 'x1'):
+            cov = [(max(o[2], z0), min(o[3], z1)) for o in NET if o is not r and abs((o[1] if side == 'x0' else o[0]) - (x0 if side == 'x0' else x1)) < 1e-6 and min(o[3], z1) > max(o[2], z0)]
+            for (a, b) in _sub(z0, z1, cov):
+                a2 = a + (.03 + w if abs(a - z0) < 1e-6 else 0); b2 = b - (.03 + w if abs(b - z1) < 1e-6 else 0)
+                xl = x0 + .03 if side == 'x0' else x1 - .03 - w
+                if b2 > a2: fl(xl, xl + w, DK + h, DK + h + .03, a2, b2, 'neon_cyan', s=2)
+
+
+# ---------------------------------------------------------------- lado leste do andar de baixo
+def ground_east():
+    y = Y0
+    fl(26.0, 49.7, DK, y, ZW, 41.4, 'carpet', s=5, sub=8)                                  # carpete das laterais
+    TXI = (29.8, 33.6); TXO = (42.2, 46.0)
+    # frente: mesas ao norte e ao sul da passagem
+    for j, z in enumerate((24.4, 28.6)):
+        for i, x in enumerate(TXI + TXO): mesa(x, z, ('mag', 'cyan')[(i + j) % 2], y)
+    for i, x in enumerate(TXI + TXO): mesa(x, 38.4, ('cyan', 'mag')[i % 2], y)
+    # meio: mesas dos dois lados do caminho
+    for j, z in enumerate((17.0, 12.8, 8.6, -1.8)):
+        for i, x in enumerate(TXI): mesa(x, z, ('mag', 'cyan')[(i + j) % 2], y)
+    for j, z in enumerate((17.0, 12.8, 8.6)): mesa(TXO[0], z, ('cyan', 'mag')[j % 2], y)
+    for i, x in enumerate(TXI): htable(x, -5.6, ('mag', 'cyan')[i % 2], y)
+    # fundo: lounges em frente ao bar
+    lounge_pod(31.0, -10.8, 'cyan', y, '+x'); lounge_pod(31.0, -17.6, 'mag', y, '+x')
+    lounge_pod(45.0, -10.8, 'mag', y, '-x'); lounge_pod(45.0, -17.6, 'cyan', y, '-x')
+    bar_east()
+    # lustres sobre os grupos de mesas
+    for (x, z, c) in ((31.7, 26.5, 'mag'), (44.1, 26.5, 'cyan'), (31.7, 12.8, 'cyan'), (42.2, 12.8, 'mag')):
+        chandelier(x, z, CLs - 1.3, 1.7, c, CLs)
+    for (x, z, c) in ((31.7, 38.4, MG), (44.1, 38.4, CY), (38.0, 10.0, PU), (31.0, -14.2, CY), (45.0, -14.2, MG), (38.0, -3.0, PU)):
+        light(x, DK + 4.6, z, c, 1.0, 12)
+    reg('escada', 46.5, 50.0, -2.8, 20.8)
+
+
+# ---------------------------------------------------------------- entrada
+def divider():
+    """parede-vitrine em frente à porta: ninguém vê a pista da entrada; o caminho dá a volta pelos lados"""
+    x0, x1, z0, z1 = -8.5, 8.5, 30.0, 30.6
+    box(x0, x1, DK, DK + 5.6, z0, z1, 'wall_slat', top='rmetal', s=3)
+    fl(x0 - .3, x1 + .3, DK, DK + .55, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
+    fl(x0 - .3, x1 + .3, DK + 5.6, DK + 5.84, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
+    for (za, zb) in ((z1, z1 + .05), (z0 - .05, z0)): fl(x0 + .5, x1 - .5, DK + 1.1, DK + 4.7, za, zb, 'wall_mirror', s=2)
+    for k, xx in enumerate((x0 + .35, x1 - .35)):
+        for (za, zb) in ((z1 + .05, z1 + .1), (z0 - .1, z0 - .05)): N(xx - .05, xx + .05, DK + .7, DK + 5.4, za, zb, ('cyan', 'mag')[k])
+    for (za, zb) in ((z1 + .05, z1 + .1), (z0 - .1, z0 - .05)):
+        N(x0 + .35, x1 - .35, DK + .72, DK + .78, za, zb, 'cyan'); N(x0 + .35, x1 - .35, DK + 5.18, DK + 5.24, za, zb, 'mag')
+        for xx in (-1.6, 1.6): N(xx - .03, xx + .03, DK + 1.1, DK + 4.7, za, zb, 'cyan' if xx < 0 else 'mag')
+    for xx, c1, c2 in ((-4.6, 'neon_cyan', 'neon_mag'), (4.6, 'neon_mag', 'neon_cyan')):
+        zz = z1 + .13
+        vring(xx, DK + 2.9, zz, 1.7, c1, 32, .06); vring(xx, DK + 2.9, zz, 1.15, c2, 28, .05); vring(xx, DK + 2.9, zz, .6, c1, 20, .045)
+        for k in range(8):
+            a_ = k * math.pi / 4 + math.pi / 8
+            beam((xx + .7 * math.cos(a_), DK + 2.9 + .7 * math.sin(a_), zz), (xx + 1.1 * math.cos(a_), DK + 2.9 + 1.1 * math.sin(a_), zz), .035, c2)
+    art('graffiti', -4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z'); art('graffiti2', 4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z')
+    for xx in (-6.9, 6.9, 0.0): sconce(xx, DK + 4.9, z1 + .1, '+z', 'mag' if xx >= 0 else 'cyan') if False else None
+    light(0, DK + 4.5, 32.6, MG, 1.3, 12); light(-5, DK + 4.5, 27.0, CY, 1.0, 10); light(5, DK + 4.5, 27.0, MG, 1.0, 10)
+
+
+def fountain(x, z):
+    cylv(x, z, DK, DK + .5, 2.0, 'rstage', 24, s=2); cylv(x, z, DK + .46, DK + .56, 2.12, 'gold', 24, s=1)
+    cylv(x, z, DK + .5, DK + .53, 1.85, 'caustic', 24, s=2)
+    ring(x, z, DK + .6, 1.55, 'neon_cyan', 28, .03)
+    cylv(x, z, DK + .5, DK + 1.05, .5, 'rfascia', 12, s=1); cylv(x, z, DK + 1.05, DK + 1.1, .62, 'gold', 12, s=1)
+    for k in range(7):
+        a = k * 2 * math.pi / 7
+        beam((x, DK + 1.1, z), (x + 1.0 * math.cos(a), DK + 2.1 + .25 * (k % 2), z + 1.0 * math.sin(a)), .045, 'neon_cyan' if k % 2 else 'neon_mag')
+    ring(x, z, DK + 2.15, 1.0, 'neon_mag', 24, .04)
+    solid(x - 2.0, x + 2.0, DK, DK + .6, z - 2.0, z + 2.0)
+    light(x, DK + 2.4, z, CY, 1.1, 10)
+
+
+def foyer3():
+    S10.floor(-26.0, 26.0, 19.0, ZH1, 'marble', h=.05, s=6)
+    for (r, c) in ((5.0, 'neon_cyan'), (3.0, 'neon_mag'), (1.4, 'neon_cyan')): ring(0, 30, CLs - 1.4, r, c, 32, .1)
+    for a in range(6): tube(4.5 * math.cos(a * 1.047), 30 + 4.5 * math.sin(a * 1.047), CLs - 1.4, CLs, .04, 'rpipe', 6)
+    light(0, CLs - 2.5, 30, MG, 2.0, 18)
+    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # monumentos de LED nos cantos da entrada
+        mx, mz = 12.5 * s, 37.5; nt = 'neon_' + ('cyan' if col == 'cyan' else 'mag'); nt2 = 'neon_mag' if col == 'cyan' else 'neon_cyan'
+        cylv(mx, mz, DK, DK + .5, 1.9, 'rstage', 24, s=2); cylv(mx, mz, DK + .46, DK + .56, 2.0, 'rfascia', 24, s=1)
+        ring(mx, mz, DK + .6, 1.6, nt, 28, .04)
+        cylv(mx, mz, DK + .5, DK + 1.1, .42, 'rfascia', 12, s=1); cylv(mx, mz, DK + 1.1, DK + 1.16, .6, 'rmetal', 12, s=1)
+        vring(mx, DK + 2.5, mz, 1.0, nt, 32, .06); vring(mx, DK + 2.5, mz, .7, nt2, 24, .05)
+        for k in range(24):                                                         # anel no plano z-y
+            a0 = 2 * math.pi * k / 24; a1 = 2 * math.pi * (k + 1) / 24
+            beam((mx, DK + 2.5 + math.sin(a0), mz + math.cos(a0)), (mx, DK + 2.5 + math.sin(a1), mz + math.cos(a1)), .05, nt2)
+        tube(mx, mz, DK + 1.16, DK + 1.9, .05, 'rpipe', 8)
+        solid(mx - 2.0, mx + 2.0, DK, DK + .6, mz - 2.0, mz + 2.0)
+        bx0, bx1 = mx - 3.0, mx + 3.0                                               # banco de veludo com LED embaixo
+        box(bx0, bx1, DK, DK + .4, 40.3, 41.5, 'rmetal', top='rmetal', s=2); fl(bx0 - .05, bx1 + .05, DK + .4, DK + .56, 40.3, 41.5, vtex(col), s=1)
+        fl(bx0 - .05, bx1 + .05, DK + .56, DK + 1.0, 41.3, 41.5, vtex(col), s=1)
+        N(bx0, bx1, DK + .08, DK + .13, 40.25, 40.3, col)
+        light(mx, DK + 2.5, mz, CY if col == 'cyan' else MG, 1.2, 9)
+    divider(); fountain(0.0, 26.0)
+    for s in (-1, 1): pass
+    lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')
+    for (x, z) in ((19.8, 38.0), (-19.8, 38.0)): htable(x, z, 'mag' if x > 0 else 'cyan', DK + .05)
+    for (x, c) in ((-8, MG), (8, MG), (0, CY)): light(x, DK + 6, 24, c, 1.3, 14)
+    light(0, DK + 6, 38, CY, 1.5, 14)
+    # praça de fora
+    zo = ZH1 + .6
+    box(-18, 18, DK, DK + .03, ZH1, zo + 12.0, 'marble', top='marble', s=6, sol=False, sub=8)
+    for k, x in enumerate((-15, 15)): S6.lamp(x, zo + 3.0, CC[k % 2])
+    for x in (-10, 10): S6.bench_out(x, zo + 9.5)
+    for zz in (zo + 2.0, zo + 4.5, zo + 7.0): rope(-3.8, zz, 'mag'); rope(3.8, zz, 'cyan')
+    light(0, DK + 5, zo + 4, CY, 1.7, 18); light(0, DK + 9, ZH1 + 1.0, MG, 1.5, 14); light(-12, DK + 5, zo + 6, MG, 1.2, 12); light(12, DK + 5, zo + 6, CY, 1.2, 12)
+
+
+# ---------------------------------------------------------------- conferência (nada atravessa nada, nada bloqueia o caminho)
+def check():
+    prob = []
+    foot = list(FOOT) + [(n + ' (oeste)', -b, -a, c, d) for (n, a, b, c, d) in FOOT]
+    for i, a in enumerate(foot):
+        for b in foot[i + 1:]:
+            if a[1] < b[2] - 1e-6 or b[1] < a[2] - 1e-6 or a[3] < b[4] - 1e-6 or b[3] < a[4] - 1e-6: continue
+            prob.append('SOBREPOE: %s %s  x  %s %s' % (a[0], a[1:], b[0], b[1:]))
+    m = .3
+    for a in foot:
+        for r in NET:
+            if a[1] + m > r[0] and r[1] + m > a[2] and a[3] + m > r[2] and r[3] + m > a[4]: prob.append('NO CAMINHO: %s %s  x  caminho %s' % (a[0], a[1:], r))
+    for b in gen.BLK:
+        if b['y0'] > DK + 2.0 or b['h'] < DK + .3: continue
+        x0, x1, z0, z1 = b['x'] - b['w'] / 2, b['x'] + b['w'] / 2, b['z'] - b['d'] / 2, b['z'] + b['d'] / 2
+        for r in NET:
+            if x1 > r[0] + .1 and r[1] - .1 > x0 and z1 > r[2] + .1 and r[3] - .1 > z0:
+                prob.append('COLISAO NO CAMINHO: bloco x %.1f..%.1f z %.1f..%.1f (y0 %.2f h %.2f)  x  caminho %s' % (x0, x1, z0, z1, b['y0'], b['h'], r))
+    return prob
+
+
+# ---------------------------------------------------------------- montagem
+# ---------------------------------------------------------------- estética de clube: neon só na pista, no palco e nos telões
+CLUB_ZONE = (-27.0, 27.0, -42.0, 22.0)          # x0, x1, z0, z1: salão da pista + palco + telões (aqui o neon continua aceso)
+WARM = np.array((1.0, .78, .52))
+
+
+def _in_zone(x, z): return CLUB_ZONE[0] <= x <= CLUB_ZONE[1] and CLUB_ZONE[2] <= z <= CLUB_ZONE[3]
+
+
+def club_pass():
+    """fora do salão da pista/palco: as tiras de neon viram \"trim\" apagado (escuro) e as luzes coloridas viram luz quente e fraca"""
+    for nm, nw in (('neon_cyan', 'trim_cyan'), ('neon_mag', 'trim_mag')):
+        if nm not in gen.BAT: continue
+        verts, idx = gen.BAT[nm]
+        V = np.array(verts, float); I = np.array(idx, int).reshape(-1, 3)
+        c = V[I][:, :, :3].mean(1); inz = np.array([_in_zone(p[0], p[2]) for p in c])
+        for keep, name in ((inz, nm), (~inz, nw)):
+            T = I[keep]; used = np.unique(T); mp = -np.ones(len(V), int); mp[used] = np.arange(len(used))
+            gen.BAT[name] = [[list(r) for r in V[used]], [int(k) for k in mp[T].ravel()]]
+        gen.GLOW[nm] = 1.0; gen.GLOW[nw] = 0.0
+        print('neon', nm, 'no salão', int(inz.sum()), 'apagados', int((~inz).sum()))
+    out = []
+    for (x, y, z, col, I, R) in gen.LIGHTS:
+        if not _in_zone(x, z):
+            col = tuple(np.array(col) * .35 + WARM * .65 * max(col) * .9); I = I * .6
+        out.append((x, y, z, col, I, R))
+    gen.LIGHTS[:] = out
+
+
+def build():
+    S5.AMB = np.array((.145, .14, .155))                       # ambiente neutro (antes azulado/roxo)
+    for k in list(gen.BAT): del gen.BAT[k]
+    gen.GLOW.clear(); gen.BLK.clear(); gen.LIGHTS.clear(); gen.NEONLIGHT_BUDGET[0] = 0
+    FOOT.clear(); NET.clear()
+    S5.base()
+    box(-64, -30, 0, DK, -46, 62, 'rmetal', top='rdeck', s=4)
+    box(-30, 84, 0, DK, 34, 62, 'rmetal', top='rdeck', s=4)
+    box(-64, 84, 0, DK, -64, -46, 'rmetal', top='rdeck', s=4)
+    S10.floor(XH0, XH1, ZH0, ZH1, 'marble', h=.03, s=6)
+    dance3(); S5.stage_body(); S5.stairs_side(-1); S5.stairs_side(1); S5.side_rails(); S5.rig()
+    shell3(); mezz3(); pool3(); mezz_props3()
+    mirror_copy(walls_east)
+    mirror_copy(gallery_east2)
+    mirror_copy(stairs_gate)
+    mirror_copy(backstage_lounge)
+    wc_shell3(); mirror_copy(wc_room_e); wc_male_extra(); wc_female_extra(); wc_hall()
+    mirror_copy(ground_east)
+    foyer3()
+    build_net(); draw_net()
+    S10.facade(); S10.props_out()
+    S10.ball(0.0, DK + 19.0, -2.0)
+    light(0, 40, 0, (.5, .5, .8), .2, 90)
+    S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6
+    gen.LIGHTS[:] = [(l[0], l[1], l[2], l[3], l[4] * .55, l[5]) for l in gen.LIGHTS]
+    club_pass()

@@ -322,7 +322,8 @@ def _sub(lo, hi, covers):
 
 
 def draw_net():
-    h = .075; w = .09; e = .09
+    """caminho de pedra + neon nas bordas (v38: tira mais larga e clara, halo aditivo no chão em volta e luz ciano ao longo do caminho)"""
+    h = .075; w = .12; e = .09; HW = .95; hy = DK + h + .012
     for (x0, x1, z0, z1) in NET:
         box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
     for r in NET:
@@ -331,13 +332,33 @@ def draw_net():
             cov = [(max(o[0], x0), min(o[1], x1)) for o in NET if o is not r and abs((o[3] if side == 'z0' else o[2]) - (z0 if side == 'z0' else z1)) < 1e-6 and min(o[1], x1) > max(o[0], x0)]
             for (a, b) in _sub(x0, x1, cov):
                 zl = z0 + .03 if side == 'z0' else z1 - .03 - w
-                fl(a, b, DK + h, DK + h + .03, zl, zl + w, 'neon_cyan', s=2)
+                fl(a, b, DK + h, DK + h + .05, zl, zl + w, 'neon_path', s=2)
+                gen.quad('+halo_path', (a, hy, zl + w / 2 - HW / 2), (b - a, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
         for side in ('x0', 'x1'):
             cov = [(max(o[2], z0), min(o[3], z1)) for o in NET if o is not r and abs((o[1] if side == 'x0' else o[0]) - (x0 if side == 'x0' else x1)) < 1e-6 and min(o[3], z1) > max(o[2], z0)]
             for (a, b) in _sub(z0, z1, cov):
                 a2 = a + (.03 + w if abs(a - z0) < 1e-6 else 0); b2 = b - (.03 + w if abs(b - z1) < 1e-6 else 0)
                 xl = x0 + .03 if side == 'x0' else x1 - .03 - w
-                if b2 > a2: fl(xl, xl + w, DK + h, DK + h + .03, a2, b2, 'neon_cyan', s=2)
+                if b2 > a2:
+                    fl(xl, xl + w, DK + h, DK + h + .05, a2, b2, 'neon_path', s=2)
+                    gen.quad('+halo_path', (xl + w / 2 - HW / 2, hy, a2), (0, 0, b2 - a2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+
+
+def path_lights():
+    """luz ciano ao longo do eixo do caminho: clareia o piso, as mesas e as cadeiras em volta (entra DEPOIS do club_pass, não esquenta)"""
+    seen = set(); n = 0
+    for (x0, x1, z0, z1) in NET:
+        along_x = (x1 - x0) >= (z1 - z0)
+        L = (x1 - x0) if along_x else (z1 - z0)
+        k = max(1, int(round(L / 3.4)))
+        for i in range(k):
+            f = (i + .5) / k
+            x = (x0 + x1) / 2 if not along_x else x0 + (x1 - x0) * f
+            z = (z0 + z1) / 2 if along_x else z0 + (z1 - z0) * f
+            key = (round(x / 1.5), round(z / 1.5))
+            if key in seen: continue
+            seen.add(key); light(x, DK + .9, z, (.25, .92, 1.0), .75, 6.0); n += 1
+    print('luzes do caminho', n)
 
 
 # ---------------------------------------------------------------- lado leste do andar de baixo
@@ -515,3 +536,4 @@ def build():
     S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6
     gen.LIGHTS[:] = [(l[0], l[1], l[2], l[3], l[4] * .55, l[5]) for l in gen.LIGHTS]
     club_pass()
+    path_lights()
