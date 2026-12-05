@@ -461,8 +461,36 @@ def check():
 
 
 # ---------------------------------------------------------------- montagem
+# ---------------------------------------------------------------- estética de clube: neon só na pista, no palco e nos telões
+CLUB_ZONE = (-27.0, 27.0, -42.0, 22.0)          # x0, x1, z0, z1: salão da pista + palco + telões (aqui o neon continua aceso)
+WARM = np.array((1.0, .78, .52))
+
+
+def _in_zone(x, z): return CLUB_ZONE[0] <= x <= CLUB_ZONE[1] and CLUB_ZONE[2] <= z <= CLUB_ZONE[3]
+
+
+def club_pass():
+    """fora do salão da pista/palco: as tiras de neon viram \"trim\" apagado (escuro) e as luzes coloridas viram luz quente e fraca"""
+    for nm, nw in (('neon_cyan', 'trim_cyan'), ('neon_mag', 'trim_mag')):
+        if nm not in gen.BAT: continue
+        verts, idx = gen.BAT[nm]
+        V = np.array(verts, float); I = np.array(idx, int).reshape(-1, 3)
+        c = V[I][:, :, :3].mean(1); inz = np.array([_in_zone(p[0], p[2]) for p in c])
+        for keep, name in ((inz, nm), (~inz, nw)):
+            T = I[keep]; used = np.unique(T); mp = -np.ones(len(V), int); mp[used] = np.arange(len(used))
+            gen.BAT[name] = [[list(r) for r in V[used]], [int(k) for k in mp[T].ravel()]]
+        gen.GLOW[nm] = 1.0; gen.GLOW[nw] = 0.0
+        print('neon', nm, 'no salão', int(inz.sum()), 'apagados', int((~inz).sum()))
+    out = []
+    for (x, y, z, col, I, R) in gen.LIGHTS:
+        if not _in_zone(x, z):
+            col = tuple(np.array(col) * .35 + WARM * .65 * max(col) * .9); I = I * .6
+        out.append((x, y, z, col, I, R))
+    gen.LIGHTS[:] = out
+
+
 def build():
-    S5.AMB = np.array((.10, .09, .17))
+    S5.AMB = np.array((.145, .14, .155))                       # ambiente neutro (antes azulado/roxo)
     for k in list(gen.BAT): del gen.BAT[k]
     gen.GLOW.clear(); gen.BLK.clear(); gen.LIGHTS.clear(); gen.NEONLIGHT_BUDGET[0] = 0
     FOOT.clear(); NET.clear()
@@ -486,3 +514,4 @@ def build():
     light(0, 40, 0, (.5, .5, .8), .2, 90)
     S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6
     gen.LIGHTS[:] = [(l[0], l[1], l[2], l[3], l[4] * .55, l[5]) for l in gen.LIGHTS]
+    club_pass()
