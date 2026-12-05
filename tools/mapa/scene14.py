@@ -289,7 +289,7 @@ def _sub(lo, hi, covers):
 
 
 def draw_net():
-    h = .075; w = .06; e = .09
+    h = .075; w = .09; e = .09
     for (x0, x1, z0, z1) in NET:
         box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
     for r in NET:
@@ -298,13 +298,13 @@ def draw_net():
             cov = [(max(o[0], x0), min(o[1], x1)) for o in NET if o is not r and abs((o[3] if side == 'z0' else o[2]) - (z0 if side == 'z0' else z1)) < 1e-6 and min(o[1], x1) > max(o[0], x0)]
             for (a, b) in _sub(x0, x1, cov):
                 zl = z0 + .03 if side == 'z0' else z1 - .03 - w
-                fl(a, b, DK + h, DK + h + .014, zl, zl + w, 'gold', s=1)
+                fl(a, b, DK + h, DK + h + .03, zl, zl + w, 'neon_cyan', s=2)
         for side in ('x0', 'x1'):
             cov = [(max(o[2], z0), min(o[3], z1)) for o in NET if o is not r and abs((o[1] if side == 'x0' else o[0]) - (x0 if side == 'x0' else x1)) < 1e-6 and min(o[3], z1) > max(o[2], z0)]
             for (a, b) in _sub(z0, z1, cov):
                 a2 = a + (.03 + w if abs(a - z0) < 1e-6 else 0); b2 = b - (.03 + w if abs(b - z1) < 1e-6 else 0)
                 xl = x0 + .03 if side == 'x0' else x1 - .03 - w
-                if b2 > a2: fl(xl, xl + w, DK + h, DK + h + .014, a2, b2, 'gold', s=1)
+                if b2 > a2: fl(xl, xl + w, DK + h, DK + h + .03, a2, b2, 'neon_cyan', s=2)
 
 
 # ---------------------------------------------------------------- lado leste do andar de baixo
@@ -346,7 +346,12 @@ def divider():
     for (za, zb) in ((z1 + .05, z1 + .1), (z0 - .1, z0 - .05)):
         N(x0 + .35, x1 - .35, DK + .72, DK + .78, za, zb, 'cyan'); N(x0 + .35, x1 - .35, DK + 5.18, DK + 5.24, za, zb, 'mag')
         for xx in (-1.6, 1.6): N(xx - .03, xx + .03, DK + 1.1, DK + 4.7, za, zb, 'cyan' if xx < 0 else 'mag')
-    art('holo_a', -4.6, DK + 2.9, z1 + .12, 4.4, 3.0, '+z'); art('holo_b', 4.6, DK + 2.9, z1 + .12, 4.4, 3.0, '+z')
+    for xx, c1, c2 in ((-4.6, 'neon_cyan', 'neon_mag'), (4.6, 'neon_mag', 'neon_cyan')):
+        zz = z1 + .13
+        vring(xx, DK + 2.9, zz, 1.7, c1, 32, .06); vring(xx, DK + 2.9, zz, 1.15, c2, 28, .05); vring(xx, DK + 2.9, zz, .6, c1, 20, .045)
+        for k in range(8):
+            a_ = k * math.pi / 4 + math.pi / 8
+            beam((xx + .7 * math.cos(a_), DK + 2.9 + .7 * math.sin(a_), zz), (xx + 1.1 * math.cos(a_), DK + 2.9 + 1.1 * math.sin(a_), zz), .035, c2)
     art('graffiti', -4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z'); art('graffiti2', 4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z')
     for xx in (-6.9, 6.9, 0.0): sconce(xx, DK + 4.9, z1 + .1, '+z', 'mag' if xx >= 0 else 'cyan') if False else None
     light(0, DK + 4.5, 32.6, MG, 1.3, 12); light(-5, DK + 4.5, 27.0, CY, 1.0, 10); light(5, DK + 4.5, 27.0, MG, 1.0, 10)
@@ -370,15 +375,22 @@ def foyer3():
     for (r, c) in ((5.0, 'neon_cyan'), (3.0, 'neon_mag'), (1.4, 'neon_cyan')): ring(0, 30, CLs - 1.4, r, c, 32, .1)
     for a in range(6): tube(4.5 * math.cos(a * 1.047), 30 + 4.5 * math.sin(a * 1.047), CLs - 1.4, CLs, .04, 'rpipe', 6)
     light(0, CLs - 2.5, 30, MG, 2.0, 18)
-    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # bilheteria (oeste) e chapelaria (leste)
-        a, b = (-17.0, -8.0) if s < 0 else (8.0, 17.0)
-        box(a, b, DK, DK + 1.15, 36.5, 38.0, 'rmetal', top='rstage', s=2); N(a, b, DK + .3, DK + .36, 36.46, 36.5, col); N(a, b, DK + 1.15, DK + 1.2, 36.5, 36.55, col)
-        for xx in (a + .5, b - .5): tube(xx, 38.2, DK + 1.15, DK + 3.4, .05, 'rpipe', 8)
-        box(a, b, DK + 3.4, DK + 3.55, 36.4, 38.6, 'rfascia', top='rmetal', s=2, sol=False); N(a, b, DK + 3.3, DK + 3.36, 36.4, 36.46, col)
-        if s > 0:
-            box(a, b, DK + 2.8, DK + 2.86, 40.8, 41.4, 'rpipe', sol=False, s=1)
-            for i in range(11): N(a + .4 + i * .8 - .04, a + .4 + i * .8 + .04, DK + .8, DK + 2.8, 41.0, 41.1, CC[i % 2])
-        light((a + b) / 2, DK + 3.0, 36.0, CY if col == 'cyan' else MG, 1.1, 9)
+    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # monumentos de LED nos cantos da entrada
+        mx, mz = 12.5 * s, 37.5; nt = 'neon_' + ('cyan' if col == 'cyan' else 'mag'); nt2 = 'neon_mag' if col == 'cyan' else 'neon_cyan'
+        cylv(mx, mz, DK, DK + .5, 1.9, 'rstage', 24, s=2); cylv(mx, mz, DK + .46, DK + .56, 2.0, 'rfascia', 24, s=1)
+        ring(mx, mz, DK + .6, 1.6, nt, 28, .04)
+        cylv(mx, mz, DK + .5, DK + 1.1, .42, 'rfascia', 12, s=1); cylv(mx, mz, DK + 1.1, DK + 1.16, .6, 'rmetal', 12, s=1)
+        vring(mx, DK + 2.5, mz, 1.0, nt, 32, .06); vring(mx, DK + 2.5, mz, .7, nt2, 24, .05)
+        for k in range(24):                                                         # anel no plano z-y
+            a0 = 2 * math.pi * k / 24; a1 = 2 * math.pi * (k + 1) / 24
+            beam((mx, DK + 2.5 + math.sin(a0), mz + math.cos(a0)), (mx, DK + 2.5 + math.sin(a1), mz + math.cos(a1)), .05, nt2)
+        tube(mx, mz, DK + 1.16, DK + 1.9, .05, 'rpipe', 8)
+        solid(mx - 2.0, mx + 2.0, DK, DK + .6, mz - 2.0, mz + 2.0)
+        bx0, bx1 = mx - 3.0, mx + 3.0                                               # banco de veludo com LED embaixo
+        box(bx0, bx1, DK, DK + .4, 40.3, 41.5, 'rmetal', top='rmetal', s=2); fl(bx0 - .05, bx1 + .05, DK + .4, DK + .56, 40.3, 41.5, vtex(col), s=1)
+        fl(bx0 - .05, bx1 + .05, DK + .56, DK + 1.0, 41.3, 41.5, vtex(col), s=1)
+        N(bx0, bx1, DK + .08, DK + .13, 40.25, 40.3, col)
+        light(mx, DK + 2.5, mz, CY if col == 'cyan' else MG, 1.2, 9)
     divider(); fountain(0.0, 26.0)
     for s in (-1, 1): pass
     lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')

@@ -32,14 +32,15 @@ def sym(name, col, woman, S=512):
 
 def trilha(S=256):
     r = np.random.RandomState(7)
-    base = np.zeros((S, S, 3), np.float32) + np.array([.115, .105, .145], np.float32)
-    base += (r.rand(S, S, 1).astype(np.float32) - .5) * .02
-    im = base.copy()
-    for k in range(0, S, 64):                                            # juntas de placas
-        im[k:k + 2, :] *= .55; im[:, k:k + 2] *= .55
-    # frisos laterais fosco-azulados (sem brilho)
-    im[:10, :] = np.array([.16, .2, .26]); im[-10:, :] = np.array([.16, .2, .26])
-    im[10:13, :] *= .6; im[-13:-10, :] *= .6
+    im = np.zeros((S, S, 3), np.float32) + np.array([.085, .08, .115], np.float32)
+    im += (r.rand(S, S, 1).astype(np.float32) - .5) * .018
+    T = 64
+    for k in range(0, S, T):                                             # placas com junta e chanfro (emendam sem faixa)
+        im[k:k + 2, :] *= .45; im[:, k:k + 2] *= .45
+        im[k + 2:k + 4, :] += .02; im[:, k + 2:k + 4] += .02
+    for y in range(0, S, T):
+        for x in range(0, S, T):
+            for dy, dx in ((8, 8), (8, T - 9), (T - 9, 8), (T - 9, T - 9)): cv2.circle(im, (x + dx, y + dy), 2, (.2, .2, .26), -1)
     cv2.imwrite(OUT + 't_trilha.png', cv2.cvtColor((np.clip(im, 0, 1) * 255).astype(np.uint8), cv2.COLOR_RGB2BGR))
 
 sym('sign_wm', CY, False); sym('sign_wf', MG, True); trilha(); print('ok')
