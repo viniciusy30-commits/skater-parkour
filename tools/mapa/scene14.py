@@ -15,6 +15,7 @@ import gen
 
 
 # ---------------------------------------------------------------- limpeza global (placas e plantas)
+_PALM, _SHRUB = palm, shrub                                    # v48: guarda as plantas reais antes da limpeza
 def _nop(*a, **k): pass
 
 
@@ -143,7 +144,7 @@ def chair2_old(x, z, tx, tz, col='mag', y=DK):
     Bf(.1, .42, y + h + .675, y + h + .69, .012, .058, nc, s=1)
 
 
-def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
+def mesa(x, z, col='mag', y=DK, r=.62, h=.74, track=True):
     """mesa de bistrô: modelo do Tripo (tampo com fio de luz, coluna e base) e 4 cadeiras"""
     _put('mesa_bistro', _MESA, MESA_SC, x, z, y)
     rr = .40; hh = .77                              # tampo de 0,80 m a 0,76 m do chão
@@ -151,7 +152,7 @@ def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
     d = .58                                         # centro do assento a 0,58 m do centro da mesa: a frente do assento entra sob o tampo
     for (dx, dz) in ((0, -1), (1, 0), (0, 1), (-1, 0)):
         chair2(x + dx * d, z + dz * d, x, z, col, y)
-    reg('mesa', x - 1.36, x + 1.36, z - 1.36, z + 1.36)
+    if track: reg('mesa', x - 1.0, x + 1.0, z - 1.0, z + 1.0)
 
 
 def lounge_pod(cx, cz, col, y, face, span=3.4):
@@ -413,27 +414,51 @@ def path_lights():
 
 
 # ---------------------------------------------------------------- lado leste do andar de baixo
+def cluster(x, z, y, h=1.7, track=True):
+    """mesa com 4 cadeiras sobre um tapete de friso dourado"""
+    rug(x - h, x + h, z - h, z + h, y, 'carpet')
+    mesa(x, z, 'mag', y, track=track)
+
+
+def greens(x, z, y, kind='shrub'):
+    if kind == 'palm': _PALM(x, z, y, 3.0, .42)
+    else: _SHRUB(x, z, y, .42)
+
+
 def ground_east():
+    """v48: laterais cheias, alinhadas e variadas: fileiras de mesas sobre tapetes, lounges no meio, sofás de parede, plantas e lustres"""
     y = Y0
-    fl(26.0, 49.7, DK, y, ZW, 41.4, 'carpet', s=5, sub=8)                                  # carpete das laterais
-    TXI = (29.8, 33.6); TXO = (42.2, 46.0)
-    # frente: mesas ao norte e ao sul da passagem
-    for j, z in enumerate((24.4, 28.6)):
-        for i, x in enumerate(TXI + TXO): mesa(x, z, ('mag', 'cyan')[(i + j) % 2], y)
-    for i, x in enumerate(TXI + TXO): mesa(x, 38.4, ('cyan', 'mag')[i % 2], y)
-    # meio: mesas dos dois lados do caminho
-    for j, z in enumerate((17.0, 12.8, 8.6, -1.8)):
-        for i, x in enumerate(TXI): mesa(x, z, ('mag', 'cyan')[(i + j) % 2], y)
-    for j, z in enumerate((17.0, 12.8, 8.6)): mesa(TXO[0], z, ('cyan', 'mag')[j % 2], y)
-    for i, x in enumerate(TXI): htable(x, -5.6, ('mag', 'cyan')[i % 2], y)
-    # fundo: lounges em frente ao bar
+    fl(26.0, 49.7, DK, y, ZW, 41.4, 'carpet', s=5, sub=8)
+    XI = (29.0, 33.0)
+    for z in (7.2, 11.0, 26.2, 30.0, 37.6):
+        for x in XI: cluster(x, z, y)
+    lounge_pod(31.0, 18.6, 'mag', y, '+x', 3.4)
+    for i, x in enumerate((29.8, 33.6)): htable(x, -5.6, ('mag', 'cyan')[i % 2], y)
+    for x in XI: cluster(x, -1.4, y)
+    for z in (-0.4, 3.4, 7.2): cluster(43.0, z, y)
+    lounge_pod(43.0, 14.0, 'cyan', y, '-x', 3.1)
+    cluster(43.0, 18.6, y)
+    for z in (22.4, 26.2):
+        for x in (42.4, 46.6): cluster(x, z, y)
+    lounge_pod(44.2, 31.9, 'mag', y, '-x', 3.4)
+    for x in (42.4, 46.6): cluster(x, 37.6, y)
+    for (z0, z1, c) in ((22.0, 29.0, 'cyan'), (34.5, 40.5, 'mag')):
+        sofa2(48.4, 49.6, z0, z1, c, 'e', y)
+    for z in (9.1, 22.4, 28.1, 37.0): greens(26.8, z, y, 'palm')
+    for z in (9.1, 13.0, 24.3, 28.1, 36.0, 39.5): greens(35.5, z, y)
+    for z in (1.5, 5.3, 9.1, 12.0, 16.2, 20.5): greens(40.6, z, y)
+    for z in (1.5, 5.3, 9.1, 12.0, 16.2, 20.5): greens(45.5, z, y)
+    for z in (24.3, 28.0, 35.5, 39.6): greens(44.5, z, y, 'palm' if z in (24.3, 39.6) else 'shrub')
+    greens(40.6, 22.0, y); greens(40.6, 34.3, y); greens(40.6, 39.9, y)
     lounge_pod(31.0, -10.8, 'cyan', y, '+x'); lounge_pod(31.0, -17.6, 'mag', y, '+x')
     lounge_pod(45.0, -10.8, 'mag', y, '-x'); lounge_pod(45.0, -17.6, 'cyan', y, '-x')
+    for z in (-20.0, -14.2, -8.4): greens(35.5, z, y); greens(40.5, z, y)
+    greens(49.0, -17.4, y, 'palm'); greens(49.0, -11.0, y, 'palm'); greens(27.0, -21.5, y)
     bar_east()
-    # lustres sobre os grupos de mesas
-    for (x, z, c) in ((31.7, 26.5, 'mag'), (44.1, 26.5, 'cyan'), (31.7, 12.8, 'cyan'), (42.2, 12.8, 'mag')):
-        chandelier(x, z, CLs - 1.3, 1.7, c, CLs)
-    for (x, z, c) in ((31.7, 38.4, MG), (44.1, 38.4, CY), (38.0, 10.0, PU), (31.0, -14.2, CY), (45.0, -14.2, MG), (38.0, -3.0, PU)):
+    for (x, z, c) in ((31.0, 9.1, 'mag'), (31.0, 18.6, 'cyan'), (31.0, 28.1, 'mag'), (43.0, 1.5, 'cyan'), (43.0, 14.0, 'mag'),
+                      (44.2, 24.3, 'mag'), (44.2, 31.9, 'cyan'), (44.2, 37.6, 'mag'), (31.0, 37.6, 'cyan')):
+        chandelier(x, z, CLs - 1.3, 1.5, c, CLs)
+    for (x, z, c) in ((31.0, 4.0, PU), (43.0, 10.0, CY), (31.0, -14.2, CY), (45.0, -14.2, MG), (38.0, -3.0, PU), (46.0, 4.0, PU)):
         light(x, DK + 4.6, z, c, 1.0, 12)
     reg('escada', 46.5, 50.0, -2.8, 20.8)
 
@@ -579,26 +604,33 @@ def mezz4():
 
 
 def mezz_props4():
-    """como mezz_props3, sem a piscina e sem o que ficava nas alas que saíram"""
+    """v48: mezanino cheio e simétrico: alas com lounges em duas colunas e corredor de plantas/fogo no meio; centro com 12 mesas, bar ao fundo"""
+    y = UYc
     for s in (-1, 1):
-        for i, zz in enumerate((21.4, 24.0)):
-            lounger2(s * 17.2, zz, ('cyan', 'mag')[i % 2]); lounger2(s * 20.2, zz, ('mag', 'cyan')[i % 2])
-        palm(s * 15.9, 20.9, UYc, 3.0)
-        for k, zz in enumerate((24.5, 33.5)):
-            cabana2(s * 30.0, zz, ('cyan', 'mag')[(k + (s > 0)) % 2], -s); cabana2(s * 43.0, zz, ('cyan', 'mag')[(k + 1 + (s > 0)) % 2], -s)
-        for (x, z) in ((s * 36.5, 21.0), (s * 36.5, 29.0), (s * 36.5, 38.0)): shrub(x, z, UYc)
-        hightable(s * 36.5, 29.0, 'cyan', UYc, 1.0, 2, .5)
-        fire_bowl(s * 36.5, 34.0, UYc, 'mag')
-    bar_counter(-12, 12, 38.4, 39.6, UYc, 'mag', 'x')
-    backbar(-11.6, 11.6, 41.3, '-z', UYc, 'cyan', 3)
-    for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.75, UYc, .72, 'mag')
-    for xx in (-8.0, 0.0, 8.0): pendant(xx, 38.4, UYc + 4.6, UYc + 3.4, 'mag')
-    for (x, z, col) in ((-8, 29, 'mag'), (8, 29, 'cyan'), (0, 26, 'mag'), (-15, 27, 'cyan'), (15, 27, 'mag')): bistro(x, z, col, UYc)
-    for (x0, x1) in ((-21.5, -14.5), (14.5, 21.5)): sofa2(x0, x1, 38.6, 40.8, 'cyan', 's', UYc)
-    for xx in (-19.5, 19.5): palm(xx, 36.2, UYc, 3.0)
-    chandelier(0.0, 30.0, UYc + 8.5, 2.6, 'mag')
-    for (x, z, c) in ((-30, 24, CY), (30, 24, MG), (-43, 34, MG), (43, 34, CY), (-30, 36, CY), (30, 36, MG), (-18, 30, MG), (18, 30, CY), (0, 24, PU)):
-        light(x, UYc + 3.5, z, c, 1.0, 13)
+        for k, z in enumerate((23.3, 30.1, 36.9)):
+            pod(s * 30.5, z, ('cyan', 'mag')[(k + (s > 0)) % 2], y, '+x' if s > 0 else '-x', 3.4)
+            pod(s * 43.0, z, ('mag', 'cyan')[(k + (s > 0)) % 2], y, '-x' if s > 0 else '+x', 3.4)
+        for z in (26.6, 33.5): fire_bowl(s * 36.5, z, y, 'mag' if z < 30 else 'cyan')
+        for z in (21.4, 40.2): greens(s * 36.5, z, y, 'palm')
+        for z in (23.3, 36.9): chandelier(s * 36.5, z, y + 7.2, 1.6, 'mag' if z < 30 else 'cyan')
+        greens(s * 48.9, 21.2, y, 'palm'); greens(s * 48.9, 40.6, y, 'palm'); greens(s * 25.0, 40.6, y, 'palm')
+    for z in (24.0, 28.6, 33.2):
+        for xx in (-14.0, -6.0, 6.0, 14.0): cluster(xx, z, y, track=False)
+    for z in (26.3, 31.0): fire_bowl(0.0, z, y, 'cyan' if z < 28 else 'mag')
+    for s in (-1, 1):
+        lounger2(s * 20.6, 21.8, 'cyan'); lounger2(s * 20.6, 24.4, 'mag')
+        for z in (28.6, 33.2): greens(s * 20.6, z, y)
+        greens(s * 3.0, 21.2, y, 'palm')
+    bar_counter(-12, 12, 38.4, 39.6, y, 'mag', 'x')
+    backbar(-11.6, 11.6, 41.3, '-z', y, 'cyan', 3)
+    for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.75, y, .72, 'mag')
+    for xx in (-8.0, 0.0, 8.0): pendant(xx, 38.4, y + 4.6, y + 3.4, 'mag')
+    for (x0, x1) in ((-21.5, -14.5), (14.5, 21.5)): sofa2(x0, x1, 38.6, 40.8, 'cyan', 's', y)
+    for xx in (-19.5, 19.5): greens(xx, 36.2, y, 'palm')
+    chandelier(0.0, 28.6, y + 8.5, 2.8, 'mag')
+    for (x, z, c) in ((-30, 24, CY), (30, 24, MG), (-43, 34, MG), (43, 34, CY), (-30, 36, CY), (30, 36, MG), (-10, 28.6, MG), (10, 28.6, CY), (0, 24, PU), (-10, 36, CY), (10, 36, MG)):
+        light(x, y + 3.5, z, c, 1.0, 13)
+
 
 
 def build():
