@@ -278,7 +278,7 @@ def glass_rack_z(z0, z1, x, y):
 
 # v53: o bar é UM só, em L, sem parede: ocupa a parede norte inteira (do banheiro até o canto) e a parede leste.
 # A estrutura suspensa do bar antigo (taças, aço, luminárias) e as vitrines vieram para cá.
-WN, WE = -56.0, 50.0             # face da parede norte e da parede leste
+WN, WE = -55.7, 49.7             # face da parede norte e da parede leste
 CNZ = (WN + 2.45, WN + 3.85)     # balcão do braço norte (z)
 CEX = (WE - 3.85, WE - 2.45)     # balcão do braço leste (x)
 XB0, ZB1 = 22.05, -34.0          # começo do bar junto à parede do banheiro / fim do braço leste
@@ -287,14 +287,14 @@ XB0, ZB1 = 22.05, -34.0          # começo do bar junto à parede do banheiro / 
 def pendant_down(x, z, y, col):
     """v54: luminária que também ilumina para baixo (luz fraca sobre a bancada) e mostra o foco aceso por baixo"""
     pendant(x, z, CLs, y + 3.3, col)
-    light(x, y + 3.0, z, CY if col == 'cyan' else MG, .55, 5.0)
-    light(x, y + 2.9, z, (1.0, .78, .52), .35, 4.0)
-    cylv(x, z, y + 3.26, y + 3.28, .24, 'neon_' + ('cyan' if col == 'cyan' else 'mag'), 12, s=1)
+    light(x, y + 3.0, z, CY if col == 'cyan' else MG, 1.3, 7.0)
+    light(x, y + 2.8, z, (1.0, .8, .55), 1.0, 6.0)
+    fl(x - .26, x + .26, y + 3.265, y + 3.295, z - .26, z + .26, 'neon_warm', s=1)        # foco aceso sob a luminária
 
 
 def bar_north():
     y = DK
-    fl(22.0, 49.6, y, y + .03, ZH0 + .4, -33.9, 'carpet', s=3, sub=8)
+    fl(22.0, 49.6, y, y + .045, ZH0 + .4, -33.9, 'carpet', s=3, sub=8)
     fl(22.4, 47.6, y, y + .07, WN + .12, CNZ[0] - .05, 'rstage', s=2, sub=6)               # piso de quem serve (braço norte)
     fl(CEX[1] + .05, WE - .5, y, y + .07, WN + .12, ZB1, 'rstage', s=2, sub=6)              # piso de quem serve (braço leste)
     _bw('z', WN, XB0, WE - .62, y, 1)                                                          # parede de bebidas na parede norte

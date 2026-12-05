@@ -408,6 +408,7 @@ def export(dm,js,spawn=(0,DK+.3,0)):
                 att=L[None,:,6]/(1+(dist/L[None,:,7])**2)*np.clip(1.6-dist/(L[None,:,7]*2.2),0,1)
                 K[c0:c0+12000]+=np.einsum('vl,vlc->vc',att*ndl,np.broadcast_to(L[None,:,3:6],(len(Pc),len(L),3)))
             if n.startswith(('neon','bb','screen','holo','sign')): K[:]=1.0
+            if n.startswith(('gl_','lb_')): K[:]=1.0                      # v56: garrafas visíveis mesmo longe das luzes
             K=np.clip(K,0,1.7).astype(np.float32)
         arr=np.concatenate([a,K],axis=1).astype('<f4'); nb=n.encode()
         out+=struct.pack('<H',len(nb))+nb+struct.pack('<f',GLOW[n])+struct.pack('<ii',len(a),len(idx))
