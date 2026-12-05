@@ -27,6 +27,8 @@ class DiscoMesh(am: AssetManager, path: String) {
     private val batches = ArrayList<Batch>()
     private val prog = Gl.Prog(VS, FS)
     private val t0 = System.nanoTime()
+    private val am0 = am
+    private var pathTex = 0
 
     // ---------- luzes de passo da pista contínua (v38) ----------
     // anel de até 16 pisadas: (x, z, instante, cor + 10*tipo); tipo 0 = passo, 1 = aterrissagem (onda maior)
@@ -150,6 +152,25 @@ class DiscoMesh(am: AssetManager, path: String) {
         return t[0]
     }
 
+    /** mapa de distância ao caminho (g/t_path_df.png), na unidade de textura 1; sem o arquivo, vira "longe de tudo" */
+    private fun loadPathTex(): Int {
+        val t = IntArray(1); glGenTextures(1, t, 0)
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, t[0])
+        try {
+            val bmp = am0.open("g/t_path_df.png").use { BitmapFactory.decodeStream(it) }
+            GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0); bmp.recycle()
+        } catch (e: Exception) {
+            val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()); px.put(byteArrayOf(-1, -1, -1, -1)); px.position(0)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px)
+        }
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        glActiveTexture(GL_TEXTURE0)
+        return t[0]
+    }
+
     fun draw(vp: FloatArray, ex: Float, ey: Float, ez: Float, beat: Float) {
         glUseProgram(prog.id)
         glUniformMatrix4fv(prog.u("uVP"), 1, false, vp, 0)
@@ -157,6 +178,8 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniform1f(prog.u("uBeat"), beat)
         glUniform1f(prog.u("uTime"), ((System.nanoTime() - t0) / 1e9).toFloat() % 600f)
         glUniform1i(prog.u("uTex"), 0)
+        if (pathTex == 0) pathTex = loadPathTex()
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, pathTex); glUniform1i(prog.u("uPath"), 1)
         glUniform4fv(prog.u("uSt"), NSTEP, st, 0)
         glUniform1i(prog.u("uPista"), if (PISTA_CONTINUA) 1 else 0)
         glActiveTexture(GL_TEXTURE0)
@@ -217,6 +240,7 @@ class DiscoMesh(am: AssetManager, path: String) {
     }
 
     fun release() {
+        if (pathTex != 0) { glDeleteTextures(1, intArrayOf(pathTex), 0); pathTex = 0 }
         for (b in batches) {
             glDeleteVertexArrays(1, intArrayOf(b.vao), 0)
             glDeleteBuffers(3, intArrayOf(b.vbo, b.vbo2, b.ebo), 0)
@@ -248,7 +272,7 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   p.x=P.x+sin(uTime*(.45+.2*fract(ph))+ph)*7.;p.z=P.z+cos(uTime*(.38+.2*fract(ph*1.3))+ph*1.7)*6.;kk=vec3(.6);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
-        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
+        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -331,6 +355,13 @@ vec3 scrSide(vec3 c,vec2 t,float tm,float bt,vec3 c1,vec3 c2){
 vec3 stepCol(float i){i=mod(i,6.);
  return i<1.?vec3(.08,.90,1.):(i<2.?vec3(1.,.10,.75):(i<3.?vec3(.55,.22,1.):(i<4.?vec3(1.,.78,.12):(i<5.?vec3(.15,1.,.45):vec3(1.,.35,.15)))));}
 float ln1(float d,float wd,float aa){return 1.-smoothstep(wd-aa,wd+aa,d);}
+// luz suave ao redor do caminho, na cor que o neon estiver agora (só perto do chão do térreo; uPath = distância ao caminho / 8 m)
+vec3 pathLight(vec3 p,float lum){
+ vec2 q=(p.xz+60.)/120.;
+ if(p.y>16.||q.x<0.||q.x>1.||q.y<0.||q.y>1.) return vec3(0.);
+ float d=textureLod(uPath,q,0.).r*8.;
+ float att=exp(-d*.85)*exp(-max(p.y-12.,0.)*.55)*(1.-ss(5.,8.,d));
+ return pal3(uTime*.12)*att*(.05+2.2*lum);}
 void main(){
  vec3 c=texture(uTex,t).rgb;
  vec3 em=vec3(0.);
@@ -367,6 +398,8 @@ void main(){
   col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
   col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
+  col+=sc*exp(-dm*.55)*(.07+.05*uBeat);
+  col+=pathLight(w,dot(base,vec3(.3,.59,.11)));
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==16&&max(c.r,max(c.g,c.b))>.6){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
@@ -387,6 +420,8 @@ void main(){
   col+=vec3(.025,.030,.055)*(1.-ss(0.,.9,edge))*.5*(1.-seam);
   col+=pal3(id.x*.05+id.y*.04-tm*.05)*ss(.80,.90,edge)*(1.-seam)*(.035+.02*uBeat)*fg;
   col=mix(col,vec3(.004,.004,.012),seam*.9);
+  vec3 wash=pal3(id.x*.05+id.y*.04-tm*.06+.25*vn(p*.25+vec2(tm*.1,-tm*.08)));
+  col+=wash*(.12+.09*uBeat)*(.60+.40*sin(tm*1.3+h*6.2832))*(1.-seam);
   vec3 lit=vec3(0.);
   for(int i=0;i<16;i++){
    vec4 s=uSt[i];float dt=tm-s.z;
@@ -486,7 +521,9 @@ void main(){
   float inner=1.-ss(.55,.92,e);
   float rim=ss(.78,.93,e)*(1.-ss(.95,.995,e));
   float tw=ss(.85,1.,.5+.5*sin(uTime*2.+h*40.));
+  vec2 qs=max(abs(w.xz-vec2(0.,-24.5))-vec2(21.,10.),0.);float zs=1.-ss(0.,5.,length(qs));
   em=base*(.06+.50*wave*wave+.22*uBeat+.35*tw)*(.30+.70*inner)+base*rim*(.25+.9*wave+.4*uBeat);
+  em=em*(1.+.60*zs)+base*zs*(.10+.06*uBeat);
   float r=length(w.xz-vec2(0.,-24.5));
   float bnd=min(fract(r*.22-uTime*.30),1.-fract(r*.22-uTime*.30));
   em+=pal3(r*.03-uTime*.2)*ss(.06,0.,bnd)*exp(-r*.07)*1.5;
@@ -520,6 +557,7 @@ void main(){
  if(uAnim==5){float lens=step(.5,uGlow);col=mix(col,c*1.6*(.8+.4*sin(uTime*6.)),lens);}
  col*=1.+.15*uBeat*gl;
  col+=em;
+ col+=pathLight(w,dot(c,vec3(.299,.587,.114))*(1.-gl));
  {
   vec3 vd2=vd0;
   float fres=pow(1.-clamp(dot(nn,vd2),0.,1.),3.);
