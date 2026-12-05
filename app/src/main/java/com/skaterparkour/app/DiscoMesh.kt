@@ -338,7 +338,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
-  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(c*hp*.55*(1.-fog),1.);return;}
+  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(c*hp*.4*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
@@ -369,7 +369,7 @@ void main(){
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(c*1.35*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(c*1.5*pp,fc,fog*.6)),1.);return;}
  if(uAnim==1&&uPista==1){
   // pista contínua escura: placas de 1 m apagadas; a placa sob o pé acende (borda, brilho interno, centro quente) e apaga devagar
   vec2 p=w.xz;float tm=uTime;

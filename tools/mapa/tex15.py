@@ -5,7 +5,7 @@ OUT = '../../app/src/main/assets/g/'
 def save(name, a): Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8), 'RGB').save(OUT + 't_%s.png' % name)
 S = 64
 # tira: ciano quase branco no meio do miolo, igual no resto (a tira é fina; o shader soma o brilho)
-a = np.zeros((S, S, 3), np.float32) + np.array([.55, 1.0, 1.0], np.float32)
+a = np.zeros((S, S, 3), np.float32) + np.array([.10, .80, .92], np.float32)
 save('neon_path', a)
 # halo: gradiente só no sentido v (largura da faixa), pico no meio, zero nas bordas
 v = (np.arange(S, dtype=np.float32) + .5) / S

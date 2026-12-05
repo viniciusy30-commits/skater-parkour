@@ -321,27 +321,44 @@ def _sub(lo, hi, covers):
     return [(s, e) for (s, e) in segs if e - s > .02]
 
 
+def _boundary():
+    """contorno da união dos retângulos do caminho: segmentos horizontais (a, b, z) e verticais (x, a, b), já emendados"""
+    xs = sorted({v for r in NET for v in (r[0], r[1])}); zs = sorted({v for r in NET for v in (r[2], r[3])})
+    def cov(i, j):
+        if i < 0 or j < 0 or i >= len(xs) - 1 or j >= len(zs) - 1: return False
+        cx = (xs[i] + xs[i + 1]) / 2; cz = (zs[j] + zs[j + 1]) / 2
+        return any(r[0] <= cx <= r[1] and r[2] <= cz <= r[3] for r in NET)
+    hs = []; vs = []
+    for j in range(len(zs)):
+        run = None
+        for i in range(len(xs) - 1):
+            if cov(i, j - 1) != cov(i, j): run = (run[0] if run else xs[i], xs[i + 1])
+            elif run: hs.append((run[0], run[1], zs[j])); run = None
+        if run: hs.append((run[0], run[1], zs[j]))
+    for i in range(len(xs)):
+        run = None
+        for j in range(len(zs) - 1):
+            if cov(i - 1, j) != cov(i, j): run = (run[0] if run else zs[j], zs[j + 1])
+            elif run: vs.append((xs[i], run[0], run[1])); run = None
+        if run: vs.append((xs[i], run[0], run[1]))
+    return hs, vs
+
+
 def draw_net():
-    """caminho de pedra + neon nas bordas (v38: tira mais larga e clara, halo aditivo no chão em volta e luz ciano ao longo do caminho)"""
-    h = .075; w = .12; e = .09; HW = .95; hy = DK + h + .012
+    """caminho de pedra + neon contínuo no contorno (v40: tira centrada na borda, esticada meia largura nas pontas = cantos sempre fechados)"""
+    h = .075; w = .12; HW = .95; hy = DK + h + .012; y0 = DK + .02; y1 = DK + h + .05
     for (x0, x1, z0, z1) in NET:
         box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
-    for r in NET:
-        x0, x1, z0, z1 = r
-        for side in ('z0', 'z1'):
-            cov = [(max(o[0], x0), min(o[1], x1)) for o in NET if o is not r and abs((o[3] if side == 'z0' else o[2]) - (z0 if side == 'z0' else z1)) < 1e-6 and min(o[1], x1) > max(o[0], x0)]
-            for (a, b) in _sub(x0, x1, cov):
-                zl = z0 + .03 if side == 'z0' else z1 - .03 - w
-                fl(a, b, DK + h, DK + h + .05, zl, zl + w, 'neon_path', s=2)
-                gen.quad('+halo_path', (a, hy, zl + w / 2 - HW / 2), (b - a, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
-        for side in ('x0', 'x1'):
-            cov = [(max(o[2], z0), min(o[3], z1)) for o in NET if o is not r and abs((o[1] if side == 'x0' else o[0]) - (x0 if side == 'x0' else x1)) < 1e-6 and min(o[3], z1) > max(o[2], z0)]
-            for (a, b) in _sub(z0, z1, cov):
-                a2 = a + (.03 + w if abs(a - z0) < 1e-6 else 0); b2 = b - (.03 + w if abs(b - z1) < 1e-6 else 0)
-                xl = x0 + .03 if side == 'x0' else x1 - .03 - w
-                if b2 > a2:
-                    fl(xl, xl + w, DK + h, DK + h + .05, a2, b2, 'neon_path', s=2)
-                    gen.quad('+halo_path', (xl + w / 2 - HW / 2, hy, a2), (0, 0, b2 - a2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+    hs, vs = _boundary()
+    for (a, b, z) in hs:
+        if b - a < .02: continue
+        fl(a - w / 2, b + w / 2, y0, y1, z - w / 2, z + w / 2, 'neon_path', s=2)
+        gen.quad('+halo_path', (a - w / 2, hy, z - HW / 2), (b - a + w, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    for (x, a, b) in vs:
+        if b - a < .02: continue
+        fl(x - w / 2, x + w / 2, y0, y1, a - w / 2, b + w / 2, 'neon_path', s=2)
+        gen.quad('+halo_path', (x - HW / 2, hy, a - w / 2), (0, 0, b - a + w), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+    print('contorno do caminho: %d horizontais, %d verticais' % (len(hs), len(vs)))
 
 
 def path_lights():
@@ -536,4 +553,4 @@ def build():
     S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6
     gen.LIGHTS[:] = [(l[0], l[1], l[2], l[3], l[4] * .55, l[5]) for l in gen.LIGHTS]
     club_pass()
-    path_lights()
+    # path_lights()   # v40: sem luz extra no caminho (andar de baixo escuro)
