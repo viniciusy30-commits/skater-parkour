@@ -3,7 +3,7 @@
 import numpy as np, sys
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-d = np.load('/home/claude/ch/mesh.npz'); P, N, UV, I = d['P'], d['N'], d['UV'], d['I']
+d = np.load(sys.argv[2] if len(sys.argv) > 2 else '/home/claude/ch/mesh.npz'); P, N, UV, I = d['P'], d['N'], d['UV'], d['I']
 G = float(sys.argv[1]) if len(sys.argv) > 1 else .05
 n0 = len(P)
 g = coo_matrix((np.ones(len(I) * 2), (np.r_[I[:, 0], I[:, 1]], np.r_[I[:, 1], I[:, 2]])), shape=(n0, n0))
