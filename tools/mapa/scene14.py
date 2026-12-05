@@ -237,40 +237,9 @@ def vitrina(x, z, y, col):
 
 def bar_east():
     y = Y0; xc = (BX0 + BX1) / 2
-    box(30.6, 46.8, DK, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)                       # parede de fundo (v51: abre uma passagem para o braço em L)
-    box(46.8, 49.4, DK + 3.2, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)
     fl(BX0 + .2, BX1 - .2, DK, DK + .07, ZW + .02, -31.4, 'rstage', s=2, sub=6)                      # piso de quem serve
-    # --- armário de fundo: portas de vidro fumê/aço alternadas com fio de luz
-    nb = 13; w = (BB1 - BB0) / nb
-    fl(BB0, BB1, y, y + 1.0, ZW, ZW + .55, 'rfascia', 'rstage', s=2)
-    for i in range(nb):
-        xa, xb = BB0 + i * w, BB0 + (i + 1) * w; c = 'cyan' if i % 2 == 0 else 'mag'
-        fl(xa + .06, xb - .06, y + .14, y + .94, ZW + .55, ZW + .585, 'wall_mirror' if i % 2 == 0 else 'rmetal', s=1)
-        N(xa + .1, xb - .1, y + .07, y + .11, ZW + .55, ZW + .6, c)
-        if i % 2 == 0: N(xa + .09, xa + .12, y + .16, y + .92, ZW + .585, ZW + .6, c)
-    fl(BB0 - .05, BB1 + .05, y + 1.0, y + 1.07, ZW - .02, ZW + .62, 'rstage', 'rstage', s=2)
-    fl(BB0 - .05, BB1 + .05, y + 1.07, y + 1.1, ZW + .56, ZW + .62, 'gold', s=1)
-    # --- espelho de vidro fumê com moldura, 4 prateleiras acesas com garrafas
-    fl(BB0 + .15, BB1 - .15, y + 1.45, y + 4.4, ZW, ZW + .04, 'wall_mirror', s=2)
-    for (a, b, c, d) in ((BB0 + .1, BB1 - .1, y + 1.4, y + 1.46), (BB0 + .1, BB1 - .1, y + 4.4, y + 4.46)): fl(a, b, c, d, ZW, ZW + .08, 'gold', s=1)
-    for xx in (BB0 + .1, BB1 - .16): fl(xx, xx + .06, y + 1.4, y + 4.46, ZW, ZW + .08, 'gold', s=1)
-    for k, ty in enumerate((1.6, 2.3, 3.0, 3.7)):
-        fl(BB0 + .25, BB1 - .25, y + ty, y + ty + .045, ZW + .04, ZW + .4, 'rstage', s=1)
-        N(BB0 + .25, BB1 - .25, y + ty - .03, y + ty, ZW + .34, ZW + .4, 'cyan' if k % 2 == 0 else 'mag')
-        bottles(BB0 + .35, BB1 - .35, y + ty + .045, ZW + .07, '+z', k + 1, .12)
-    fl(BB0, BB1, y + 4.6, y + 4.86, ZW, ZW + .6, 'rfascia', 'gold', s=2)                            # friso de cima
-    N(BB0, BB1, y + 4.54, y + 4.59, ZW + .5, ZW + .58, 'mag')
-    # --- escultura de anéis de neon no alto da parede
-    yc = y + 6.05
-    vring(xc, yc, ZW + .14, 1.25, 'neon_mag', 32, .07); vring(xc, yc, ZW + .14, .88, 'neon_cyan', 26, .06); vring(xc, yc, ZW + .14, .5, 'neon_mag', 20, .05)
-    for k in range(8):
-        a = k * math.pi / 4 + .39
-        beam((xc + .5 * math.cos(a), yc + .5 * math.sin(a), ZW + .14), (xc + 1.25 * math.cos(a), yc + 1.25 * math.sin(a), ZW + .14), .022, 'gold')
-    for dx in (-3.3, 3.3):
-        vring(xc + dx, yc, ZW + .14, .55, 'neon_cyan' if dx < 0 else 'neon_mag', 20, .05)
-    N(BB0 + .3, BB1 - .3, y + 7.2, y + 7.26, ZW + .02, ZW + .09, 'cyan')
     # --- vitrines de exposição nas pontas
-    vitrina(32.4, -33.5, y, 'cyan')
+    vitrina(32.4, -33.2, y, 'cyan')
     # --- balcão em U (principal + duas alas) e banquetas
     counter(BX0, BX1, -31.4, -30.0, 'mag', '+z', y)
     counter(BX0, BX0 + 1.4, -30.0, -27.2, 'mag', '+x', y)
@@ -290,9 +259,9 @@ def bar_east():
     N(BX0 + .2, BX1 - .2, y + 4.04, y + 4.08, -32.95, -32.88, 'cyan'); N(BX0 + .2, BX1 - .2, y + 4.04, y + 4.08, -29.52, -29.46, 'mag')
     glass_rack(xc - 5.6, xc + 5.6, -31.9, y + 3.95)
     for dx in (-6.0, -3.0, 0.0, 3.0, 6.0): pendant(xc + dx, -29.0, CLs, y + 3.3, 'mag' if dx % 6 == 0 else 'cyan')
-    for (x, z, c, I, R) in ((xc, -31.4, MG, 1.4, 13), (xc - 5.5, -29.0, CY, 1.0, 10), (xc + 5.5, -29.0, CY, 1.0, 10), (xc, -33.0, PU, .9, 10)):
+    for (x, z, c, I, R) in ((xc, -31.4, MG, 1.4, 13), (xc - 5.5, -29.0, CY, 1.0, 10), (xc + 5.5, -29.0, CY, 1.0, 10), (xc, -33.0, PU, .9, 10), (38.0, -35.0, PU, .9, 10)):
         light(x, y + 3.6, z, c, I, R)
-    reg('bar', 30.6, 49.4, -34.25, -26.9)
+    reg('bar', 30.6, 49.4, -34.0, -26.9)
 
 
 
@@ -313,18 +282,20 @@ def backbar_z(xw, z0, z1, y=DK, col='cyan', tiers=3, h0=1.3):
 
 
 def bar_north():
-    """braço em L do bar: a passagem na parede de trás leva ao balcão que segue pela parede leste, com garrafas e banquetas"""
+    """v52: o bar é um só, em L e sem parede: o balcão da frente continua pelo braço da parede leste; banquetas nos balcões e mesas com cadeiras no meio"""
     y = DK
-    fl(23.0, 49.6, y, y + .03, ZH0 + .4, -36.0, 'carpet', s=3, sub=8)
-    fl(45.6, 49.45, y, y + .07, -53.8, -33.85, 'rstage', s=2, sub=4)                    # piso de quem serve
-    backbar_z(49.9, -53.6, -36.0, y, 'cyan', 3)
-    counter(44.2, 45.6, -53.2, -36.6, 'mag', '-x', y)
-    for j in range(11): stool(43.2, -37.6 - j * 1.5, y, .72, 'mag' if j % 2 == 0 else 'cyan')
-    for k, z in enumerate((-39.0, -43.5, -48.0, -52.0)): pendant(44.9, z, CLs, y + 3.3, 'cyan' if k % 2 else 'mag')
+    fl(23.0, 49.6, y, y + .03, ZH0 + .4, -33.9, 'carpet', s=3, sub=8)
+    fl(45.6, 49.45, y, y + .07, -53.8, -31.4, 'rstage', s=2, sub=4)                     # piso de quem serve
+    backbar_z(49.9, -53.6, -31.6, y, 'cyan', 3)                                          # garrafas na parede leste, inteira
+    counter(44.2, 45.6, -53.2, -34.0, 'mag', '-x', y)
+    for j in range(12): stool(43.2, -35.2 - j * 1.5, y, .72, 'mag' if j % 2 == 0 else 'cyan')
+    for k, z in enumerate((-36.0, -40.5, -45.0, -49.5, -52.5)): pendant(44.9, z, CLs, y + 3.3, 'cyan' if k % 2 else 'mag')
     for (r, c, n) in ((1.6, 'neon_mag', 32), (1.1, 'neon_cyan', 26), (.6, 'neon_mag', 20)): vring(37.0, y + 5.8, -55.6, r, c, n, .06)
     chandelier(36.0, -46.0, y + 8.0, 2.0, 'mag', y + 14.0)
-    for (xx, zz, c) in ((44.9, -45.0, CY), (38.0, -44.0, MG), (30.0, -42.0, PU)): light(xx, y + 3.8, zz, c, 1.1, 12)
-    reg('bar-L', 44.2, 49.9, -53.8, -34.25)
+    for i, xx in enumerate((33.2, 37.0, 40.6)):
+        for j, zz in enumerate((-39.0, -42.8, -46.6, -50.4)): mesa(xx, zz, ('mag', 'cyan')[(i + j) % 2], y)
+    for (xx, zz, c) in ((44.9, -45.0, CY), (38.0, -41.0, MG), (34.0, -48.0, CY), (38.0, -51.0, PU)): light(xx, y + 3.8, zz, c, 1.1, 12)
+    reg('bar-L', 44.2, 49.9, -53.8, -34.0)
 
 
 # ---------------------------------------------------------------- v41: LED de cada degrau alternando ciano / magenta (como a bancada do bar)
