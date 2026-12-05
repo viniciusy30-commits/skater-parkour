@@ -12,6 +12,7 @@ from scene13 import *
 import scene13 as S13
 import scene10 as _S10, scene11 as _S11, f11 as _F11, scene11b as _B11
 import gen
+import drinks as DR
 
 
 # ---------------------------------------------------------------- limpeza global (placas e plantas)
@@ -235,7 +236,7 @@ def vitrina(x, z, y, col):
         bottles(x - .5, x + .5, yy + .04, z + .05, '+z', k + 1, .12)
 
 
-def _bw(axis, w, u0, u1, y):
+def _bw(axis, w, u0, u1, y, seed=0):
     """parede de bebidas do bar: armário baixo de portas, espelho, 4 prateleiras acesas com garrafas, friso e luz.
     axis 'z': parede em z = w, o bar corre em x (profundidade para +z); axis 'x': parede em x = w, o bar corre em z (profundidade para -x)"""
     def F(a, b, y0, y1, d0, d1, t, top=None, s=1):
@@ -259,10 +260,8 @@ def _bw(axis, w, u0, u1, y):
     for k, ty in enumerate((1.6, 2.3, 3.0, 3.7)):
         F(u0 + .25, u1 - .25, y + ty, y + ty + .045, .04, .4, 'rstage')
         Nn(u0 + .25, u1 - .25, y + ty - .03, y + ty, .34, .4, 'cyan' if k % 2 == 0 else 'mag')
-        n = int((u1 - u0 - .7) / .17)
-        for i in range(n):
-            uu = u0 + .35 + (i + .5) * (u1 - u0 - .7) / n; t = ('neon_cyan', 'gold', 'neon_mag', 'pool_tile', 'gold')[(i * 3 + k + 1) % 5]
-            F(uu - .04, uu + .04, y + ty + .045, y + ty + .285 + .05 * (i % 3), .07, .19, t)
+        DR.shelf_row(axis, w, u0 + .3, u1 - .3, y + ty + .045, .22, seed, k)          # v54: garrafas de verdade, variadas
+    DR.cabinet_top(axis, w, u0, u1, y + 1.07, seed)
     F(u0, u1, y + 4.6, y + 4.86, 0, .6, 'rfascia', 'gold', 2)
     Nn(u0, u1, y + 4.54, y + 4.59, .5, .58, 'mag')
 
@@ -286,17 +285,27 @@ CEX = (WE - 3.85, WE - 2.45)     # balcão do braço leste (x)
 XB0, ZB1 = 22.05, -34.0          # começo do bar junto à parede do banheiro / fim do braço leste
 
 
+def pendant_down(x, z, y, col):
+    """v54: luminária que também ilumina para baixo (luz fraca sobre a bancada) e mostra o foco aceso por baixo"""
+    pendant(x, z, CLs, y + 3.3, col)
+    light(x, y + 3.0, z, CY if col == 'cyan' else MG, .55, 5.0)
+    light(x, y + 2.9, z, (1.0, .78, .52), .35, 4.0)
+    cylv(x, z, y + 3.26, y + 3.28, .24, 'neon_' + ('cyan' if col == 'cyan' else 'mag'), 12, s=1)
+
+
 def bar_north():
     y = DK
     fl(22.0, 49.6, y, y + .03, ZH0 + .4, -33.9, 'carpet', s=3, sub=8)
     fl(22.4, 47.6, y, y + .07, WN + .12, CNZ[0] - .05, 'rstage', s=2, sub=6)               # piso de quem serve (braço norte)
     fl(CEX[1] + .05, WE - .5, y, y + .07, WN + .12, ZB1, 'rstage', s=2, sub=6)              # piso de quem serve (braço leste)
-    _bw('z', WN, XB0, WE - .62, y)                                                          # parede de bebidas na parede norte
-    _bw('x', WE, WN + .62, ZB1, y)                                                          # parede de bebidas na parede leste
+    _bw('z', WN, XB0, WE - .62, y, 1)                                                          # parede de bebidas na parede norte
+    _bw('x', WE, WN + .62, ZB1, y, 2)                                                          # parede de bebidas na parede leste
     counter(23.0, CEX[1], CNZ[0], CNZ[1], 'mag', '+z', y)
     counter(CEX[0], CEX[1], CNZ[0], ZB1, 'mag', '-x', y)
     for j in range(13): stool(43.1 - j * 1.5, CNZ[1] + 1.0, y, .72, 'mag' if j % 2 == 0 else 'cyan')
     for j in range(9): stool(CEX[0] - 1.0, -36.0 - j * 1.5, y, .72, 'cyan' if j % 2 == 0 else 'mag')
+    DR.counter_top('z', CNZ[1], 23.0, CEX[1], y + 1.15, [43.1 - j * 1.5 for j in range(13)], 3, CNZ[0], avoid=(27.0, 35.0, 43.0))
+    DR.counter_top('x', CEX[0], CNZ[0], ZB1, y + 1.15, [-36.0 - j * 1.5 for j in range(9)], 4, CEX[1], avoid=(-48.0, -40.0))
     # --- cobertura suspensa (veio do bar antigo): estrutura de aço, taças penduradas, chopeiras, luminárias
     zb, zf = CNZ[0] - 1.5, CNZ[1] + .5
     for z in (zb, zf): beam((23.2, y + 4.1, z), (CEX[1] - .2, y + 4.1, z), .05, 'rpipe')
@@ -314,14 +323,17 @@ def bar_north():
     glass_rack_z(-52.0, -44.5, CEX[1] + .5, y + 3.95); glass_rack_z(-43.0, -35.5, CEX[1] + .5, y + 3.95)
     for xx in (27.0, 35.0, 43.0): taps(xx, (CNZ[0] + CNZ[1]) / 2 + .3, y, 'mag')
     for zz in (-48.0, -40.0): taps((CEX[0] + CEX[1]) / 2, zz, y, 'cyan')
-    for k, xx in enumerate((25.0, 29.5, 34.0, 38.5, 43.0)): pendant(xx, zf, CLs, y + 3.3, 'mag' if k % 2 == 0 else 'cyan')
-    for k, zz in enumerate((-37.0, -41.5, -46.0, -50.5)): pendant(xf, zz, CLs, y + 3.3, 'cyan' if k % 2 == 0 else 'mag')
-    vitrina(23.4, WN + 1.3, y, 'cyan'); vitrina(WE - 1.0, ZB1 - .9, y, 'mag')
+    for k, xx in enumerate((25.0, 29.5, 34.0, 38.5, 43.0)): pendant_down(xx, zf, y, 'mag' if k % 2 == 0 else 'cyan')
+    for k, zz in enumerate((-37.0, -41.5, -46.0, -50.5)): pendant_down(xf, zz, y, 'cyan' if k % 2 == 0 else 'mag')
     for (r, c, n) in ((1.6, 'neon_mag', 32), (1.1, 'neon_cyan', 26), (.6, 'neon_mag', 20)): vring(36.0, y + 6.8, WN + .14, r, c, n, .06)
     chandelier(35.0, -45.0, y + 8.0, 2.0, 'mag', y + 14.0)
     # --- mesas e cadeiras no meio, de frente para os balcões
     for i, xx in enumerate((25.6, 29.6, 33.6, 37.6, 41.6)):
-        for j, zz in enumerate((-47.5, -43.5)): mesa(xx, zz, ('mag', 'cyan')[(i + j) % 2], y)
+        for j, zz in enumerate((-47.5, -43.5, -39.5)): mesa(xx, zz, ('mag', 'cyan')[(i + j) % 2], y)
+    # v54: sofás encostados na parede dos banheiros (oeste do bar) e na linha sul, para encher o espaço
+    for k, zz in enumerate((-50.0, -45.5, -41.0)): sofa2(22.4, 24.4, zz - 1.5, zz + 1.5, ('mag', 'cyan')[k % 2], 'w', y); reg('sofa-w%d' % k, 22.4, 24.4, zz - 1.5, zz + 1.5)
+    for k, xx in enumerate((32.8, 36.8, 40.8)): sofa2(xx - 1.4, xx + 1.4, -36.4, -34.4, ('cyan', 'mag')[k % 2], 's', y); reg('sofa-s%d' % k, xx - 1.4, xx + 1.4, -36.4, -34.4)
+    for xx in (25.6, 29.6, 33.6, 37.6, 41.6): reg('mesas%.0f' % xx, xx - 1.0, xx + 1.0, -48.5, -38.5)
     for (xx, zz, c) in ((28.0, WN + 3.0, CY), (38.0, WN + 3.0, MG), (46.0, -48.0, CY), (46.0, -40.0, MG), (33.0, -44.0, PU), (41.0, -44.0, PU)): light(xx, y + 3.8, zz, c, 1.1, 12)
     reg('bar-N', XB0, WE - .5, WN, CNZ[1] + .1); reg('bar-L', CEX[0] - .1, WE - .5, WN, ZB1)
 
