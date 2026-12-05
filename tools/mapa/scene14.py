@@ -88,7 +88,7 @@ def vring(x, y, z, r, tex='neon_cyan', n=28, th=.07):
 
 
 _CH = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chair_bistro.npz'))
-CH_SCALE = .92                                   # modelo do Tripo (1,0 m) -> cadeira de ~0,92 m
+CH_SCALE = 1.0                                   # v44: modelo próprio (furn.py), já em metros (assento a 0,46 m)
 
 
 def chair2(x, z, tx, tz, col='mag', y=DK):
@@ -106,8 +106,8 @@ def chair2(x, z, tx, tz, col='mag', y=DK):
 
 # ---- modelos do Tripo: banco do bar e mesa de bistrô (3 níveis de detalhe cada; lod_dmsh.py cria os @1 e @2)
 _D = os.path.dirname(os.path.abspath(__file__))
-STOOL_SC = .8            # banco: 1,0 -> 0,80 m de altura (assento a 0,80 m)
-MESA_SC = .907           # mesa: 0,937 -> 0,85 m de altura, tampo de 0,91 m de diâmetro
+STOOL_SC = 1.0           # v44: banco próprio (furn.py), assento a 0,825 m
+MESA_SC = 1.0            # v44: mesa própria (furn.py), tampo a 0,76 m e 0,80 m de diâmetro
 _STOOL = np.load(os.path.join(_D, 'stool_bar.npz')); _MESA = np.load(os.path.join(_D, 'mesa_bistro.npz'))
 
 
@@ -146,11 +146,11 @@ def chair2_old(x, z, tx, tz, col='mag', y=DK):
 def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
     """mesa de bistrô: modelo do Tripo (tampo com fio de luz, coluna e base) e 4 cadeiras"""
     _put('mesa_bistro_m' if col == 'mag' else 'mesa_bistro', _MESA, MESA_SC, x, z, y)
-    rr = .4535; hh = .85
-    solid(x - rr, x + rr, y, y + hh + .02, z - rr, z + rr)
-    r = .79 - .46                                   # as cadeiras ficam a 0,79 m do centro (chair2 soma .46 abaixo)
+    rr = .40; hh = .77                              # tampo de 0,80 m a 0,76 m do chão
+    solid(x - rr, x + rr, y, y + hh, z - rr, z + rr)
+    d = .58                                         # centro do assento a 0,58 m do centro da mesa: a frente do assento entra sob o tampo
     for (dx, dz) in ((0, -1), (1, 0), (0, 1), (-1, 0)):
-        chair2(x + dx * (r + .46), z + dz * (r + .46), x, z, col, y)
+        chair2(x + dx * d, z + dz * d, x, z, col, y)
     reg('mesa', x - 1.36, x + 1.36, z - 1.36, z + 1.36)
 
 
@@ -591,7 +591,7 @@ def mezz_props4():
         fire_bowl(s * 36.5, 34.0, UYc, 'mag')
     bar_counter(-12, 12, 38.4, 39.6, UYc, 'mag', 'x')
     backbar(-11.6, 11.6, 41.3, '-z', UYc, 'cyan', 3)
-    for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.3, UYc, .72, 'mag')
+    for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.75, UYc, .72, 'mag')
     for xx in (-8.0, 0.0, 8.0): pendant(xx, 38.4, UYc + 4.6, UYc + 3.4, 'mag')
     for (x, z, col) in ((-8, 29, 'mag'), (8, 29, 'cyan'), (0, 26, 'mag'), (-15, 27, 'cyan'), (15, 27, 'mag')): bistro(x, z, col, UYc)
     for (x0, x1) in ((-21.5, -14.5), (14.5, 21.5)): sofa2(x0, x1, 38.6, 40.8, 'cyan', 's', UYc)
