@@ -237,7 +237,8 @@ def vitrina(x, z, y, col):
 
 def bar_east():
     y = Y0; xc = (BX0 + BX1) / 2
-    box(30.6, 49.4, DK, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)                       # parede de fundo
+    box(30.6, 46.8, DK, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)                       # parede de fundo (v51: abre uma passagem para o braço em L)
+    box(46.8, 49.4, DK + 3.2, DK + 7.4, -34.25, ZW, 'wall_slat', top='rmetal', s=3)
     fl(BX0 + .2, BX1 - .2, DK, DK + .07, ZW + .02, -31.4, 'rstage', s=2, sub=6)                      # piso de quem serve
     # --- armário de fundo: portas de vidro fumê/aço alternadas com fio de luz
     nb = 13; w = (BB1 - BB0) / nb
@@ -269,7 +270,7 @@ def bar_east():
         vring(xc + dx, yc, ZW + .14, .55, 'neon_cyan' if dx < 0 else 'neon_mag', 20, .05)
     N(BB0 + .3, BB1 - .3, y + 7.2, y + 7.26, ZW + .02, ZW + .09, 'cyan')
     # --- vitrines de exposição nas pontas
-    vitrina(32.4, -33.5, y, 'cyan'); vitrina(47.6, -33.5, y, 'mag')
+    vitrina(32.4, -33.5, y, 'cyan')
     # --- balcão em U (principal + duas alas) e banquetas
     counter(BX0, BX1, -31.4, -30.0, 'mag', '+z', y)
     counter(BX0, BX0 + 1.4, -30.0, -27.2, 'mag', '+x', y)
@@ -293,6 +294,37 @@ def bar_east():
         light(x, y + 3.6, z, c, I, R)
     reg('bar', 30.6, 49.4, -34.25, -26.9)
 
+
+
+# ---------------------------------------------------------------- v51: o bar vira L (a sala de estar de trás deixa de existir)
+def backbar_z(xw, z0, z1, y=DK, col='cyan', tiers=3, h0=1.3):
+    """parede de garrafas encostada na parede leste (x = xw), olhando para -x"""
+    fl(xw - .45, xw, y, y + 4.2, z0, z1, 'rfascia', s=2)
+    for k in range(tiers):
+        yy = y + h0 + k * .8
+        fl(xw - .38, xw - .04, yy, yy + .05, z0 + .1, z1 - .1, 'rstage', s=1)
+        N(xw - .42, xw - .38, yy - .03, yy, z0 + .1, z1 - .1, col)
+        n = int((z1 - z0 - .4) / .17)
+        for i in range(n):
+            zz = z0 + .2 + (i + .5) * (z1 - z0 - .4) / n; t = ('neon_cyan', 'gold', 'neon_mag', 'pool_tile', 'gold')[(i * 3 + k + 1) % 5]
+            fl(xw - .17, xw - .06, yy + .05, yy + .29 + .05 * (i % 3), zz - .04, zz + .04, t, s=1)
+    fl(xw - .04, xw, y + 3.35, y + 3.95, z0 + .2, z1 - .2, 'wall_mirror', s=2)
+    fl(xw - .5, xw, y + 4.0, y + 4.2, z0, z1, 'gold', s=1)
+
+
+def bar_north():
+    """braço em L do bar: a passagem na parede de trás leva ao balcão que segue pela parede leste, com garrafas e banquetas"""
+    y = DK
+    fl(23.0, 49.6, y, y + .03, ZH0 + .4, -36.0, 'carpet', s=3, sub=8)
+    fl(45.6, 49.45, y, y + .07, -53.8, -33.85, 'rstage', s=2, sub=4)                    # piso de quem serve
+    backbar_z(49.9, -53.6, -36.0, y, 'cyan', 3)
+    counter(44.2, 45.6, -53.2, -36.6, 'mag', '-x', y)
+    for j in range(11): stool(43.2, -37.6 - j * 1.5, y, .72, 'mag' if j % 2 == 0 else 'cyan')
+    for k, z in enumerate((-39.0, -43.5, -48.0, -52.0)): pendant(44.9, z, CLs, y + 3.3, 'cyan' if k % 2 else 'mag')
+    for (r, c, n) in ((1.6, 'neon_mag', 32), (1.1, 'neon_cyan', 26), (.6, 'neon_mag', 20)): vring(37.0, y + 5.8, -55.6, r, c, n, .06)
+    chandelier(36.0, -46.0, y + 8.0, 2.0, 'mag', y + 14.0)
+    for (xx, zz, c) in ((44.9, -45.0, CY), (38.0, -44.0, MG), (30.0, -42.0, PU)): light(xx, y + 3.8, zz, c, 1.1, 12)
+    reg('bar-L', 44.2, 49.9, -53.8, -34.25)
 
 
 # ---------------------------------------------------------------- v41: LED de cada degrau alternando ciano / magenta (como a bancada do bar)
@@ -432,29 +464,21 @@ def _fr(face, cx, cz, d0, d1, l0, l1):
     return min(xs), max(xs), min(zs), max(zs)
 
 
-def booth(cx, cz, col, y0, face='-x', track=True):
-    """booth em U sobre plataforma baixa: sofá de fundo, dois laterais e mesa de centro; a frente aberta olha a pista"""
-    px0, px1, pz0, pz1 = _fr(face, cx, cz, -1.9, 2.45, -HW, HW)
+def booth(cx, cz, col, y0, face='-x', track=True, hw=HW):
+    """booth em U sobre plataforma baixa: sofá de fundo, dois laterais e mesa de centro; a frente aberta olha a pista (hw menor = sofá pequeno)"""
+    px0, px1, pz0, pz1 = _fr(face, cx, cz, -1.9, 2.45, -hw, hw)
     box(px0, px1, y0, y0 + .22, pz0, pz1, 'rfascia', top='rmetal', s=2)
     rug(px0 + .12, px1 - .12, pz0 + .12, pz1 - .12, y0 + .22, 'carpet')
-    y = y0 + .26
-    sofa2(*_fr(face, cx, cz, 1.35, 2.25, -2.1, 2.1), col, _BACK[face], y, arms=False)
-    sofa2(*_fr(face, cx, cz, -1.0, 1.35, 1.2, 2.1), col, _POS[face], y, arms=False)
-    sofa2(*_fr(face, cx, cz, -1.0, 1.35, -2.1, -1.2), col, _NEG[face], y, arms=False)
-    coffee(*_fr(face, cx, cz, -.45, .55, -.75, .75), col, y)
+    y = y0 + .26; th = max(.3, (hw - 1.2) * .6)
+    sofa2(*_fr(face, cx, cz, 1.35, 2.25, -(hw - .3), hw - .3), col, _BACK[face], y, arms=False)
+    sofa2(*_fr(face, cx, cz, -1.0, 1.35, hw - 1.2, hw - .3), col, _POS[face], y, arms=False)
+    sofa2(*_fr(face, cx, cz, -1.0, 1.35, -(hw - .3), -(hw - 1.2)), col, _NEG[face], y, arms=False)
+    coffee(*_fr(face, cx, cz, -.45, .55, -th, th), col, y)
     if track: reg('booth', px0, px1, pz0, pz1)
 
 
-def rail(x0, x1, z0, z1, y, col='mag'):
-    """balcão alto de apoio, de onde se vê a pista"""
-    solid(x0, x1, y, y + 1.1, z0, z1)
-    fl(x0, x1, y, y + 1.04, z0, z1, 'rfascia', 'rfascia', s=2)
-    fl(x0 - .08, x1 + .08, y + 1.04, y + 1.10, z0 - .08, z1 + .08, 'rstage', 'rstage', s=2)
-    fl(x0 - .08, x1 + .08, y + 1.10, y + 1.12, z0 - .08, z1 + .08, 'gold', s=1)
-
-
 def ground_east():
-    """v50: sem plantas; booths em U voltados para a pista/palco em duas colunas, balcão de apoio com bancos na beira da pista"""
+    """v51: sem plantas, sem mesas e sem balcão de apoio: só sofás (booths em U voltados para a pista/palco em duas colunas)"""
     y = Y0
     fl(26.0, 49.7, DK, y, ZW, 41.4, 'carpet', s=5, sub=8)
     IX, OX = 33.5, 43.7
@@ -463,15 +487,9 @@ def ground_east():
     outer = (-20.2, -14.4, -9.1, 0.15, 5.95, 11.75, 17.55, 23.35, 29.15)
     for i, z in enumerate(inner): booth(IX, z, cc[i % 2], y, '-x')
     for i, z in enumerate(outer): booth(OX, z, cc[(i + 1) % 2], y, '-x')
-    # balcão de apoio na beira da pista, bancos virados para ela
-    for (za, zb) in ((-22.1, 0.0), (5.0, 15.7), (20.3, 31.0)):
-        rail(26.4, 27.0, za, zb, y)
-        reg('balcao', 26.3, 28.0, za, zb)
-        n = max(1, int((zb - za) / 1.9))
-        for k in range(n): stool(27.65, za + (zb - za) * (k + .5) / n, y, .72, cc[k % 2])
-    # depois da passagem da frente: grupos de mesas
-    for x in (29.0, 33.4): cluster(x, 38.2, y)
-    for x in (42.2, 46.4): cluster(x, 38.2, y)
+    # entrada do clube: sofás pequenos virados para a pista (no lugar das mesas)
+    for i, xx in enumerate((29.0, 33.2)): booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)
+    for i, xx in enumerate((42.4, 46.4)): booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)
     bar_east()
     for i, z in enumerate(inner):
         if i % 2 == 0: chandelier(IX + .05, z, CLs - 1.3, 1.5, cc[i % 2], CLs)
@@ -543,7 +561,7 @@ def foyer3():
     divider(); fountain(0.0, 26.0)
     for s in (-1, 1): pass
     lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')
-    for (x, z) in ((19.8, 38.0), (-19.8, 38.0)): htable(x, z, 'mag' if x > 0 else 'cyan', DK + .05)
+    booth(19.8, 37.6, 'mag', DK + .05, '-z', track=False, hw=1.8); booth(-19.8, 37.6, 'cyan', DK + .05, '-z', track=False, hw=1.8)
     for (x, c) in ((-8, MG), (8, MG), (0, CY)): light(x, DK + 6, 24, c, 1.3, 14)
     light(0, DK + 6, 38, CY, 1.5, 14)
     # praça de fora
@@ -626,12 +644,9 @@ def mezz_props4():
     """v50: mezanino sem plantas: balcão com bancos olhando a pista, uma fileira de booths em U virados para ela e, atrás, mesas e o bar"""
     y = UYc
     cc = ('cyan', 'mag')
-    rail(-22.0, 22.0, 20.2, 20.8, y)
-    for k, xx in enumerate(np.arange(-20.9, 21.0, 2.2)): stool(xx, 21.45, y, .72, cc[k % 2])
     for k in range(-7, 8): booth(5.8 * k, 26.0, cc[k % 2], y, '-z', track=False)
-    for k in range(0, 8):
-        for s in (1, -1):
-            cluster(s * (2.9 + 5.8 * k), 33.3, y, track=False)
+    for k in range(0, 9):
+        for s in (1, -1): booth(s * (2.3 + 4.6 * k), 32.0, cc[k % 2], y, '-z', track=False, hw=1.8)
     bar_counter(-12, 12, 38.4, 39.6, y, 'mag', 'x')
     backbar(-11.6, 11.6, 41.3, '-z', y, 'cyan', 3)
     for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.75, y, .72, 'mag')
@@ -659,7 +674,7 @@ def build():
     mirror_copy(walls_east)
     mirror_copy(gallery_east2)
     mirror_copy(stairs_gate)
-    mirror_copy(backstage_lounge)
+    mirror_copy(bar_north)
     wc_shell3(); mirror_copy(wc_room_e); wc_male_extra(); wc_female_extra(); wc_hall()
     mirror_copy(ground_east)
     foyer3()
