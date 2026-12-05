@@ -357,7 +357,7 @@ def path_lights():
             z = (z0 + z1) / 2 if along_x else z0 + (z1 - z0) * f
             key = (round(x / 1.5), round(z / 1.5))
             if key in seen: continue
-            seen.add(key); light(x, DK + .9, z, (.25, .92, 1.0), .75, 6.0); n += 1
+            seen.add(key); light(x, DK + .9, z, (.25, .92, 1.0), .22, 4.5); n += 1
     print('luzes do caminho', n)
 
 

@@ -338,7 +338,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
-  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(c*hp*1.2*(1.-fog),1.);return;}
+  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(c*hp*.55*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
@@ -369,52 +369,47 @@ void main(){
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(c*2.3*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(c*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==1&&uPista==1){
-  // pista contínua: vidro escuro com grade fina de LED; cada pisada solta ondas de neon que acendem a grade
+  // pista contínua escura: placas de 1 m apagadas; a placa sob o pé acende (borda, brilho interno, centro quente) e apaga devagar
   vec2 p=w.xz;float tm=uTime;
+  vec2 id=floor(p);vec2 f=fract(p);
+  vec2 d=abs(f-.5)*2.;float edge=max(d.x,d.y);
   float aa=max(fwidth(p.x),fwidth(p.y));
-  float fg=1.-ss(.06,.28,aa);
-  vec2 gm=abs(fract(p+.5)-.5);
-  float gMaj=ln1(min(gm.x,gm.y),.014,aa)*fg;
-  vec2 gn=abs(fract(p*4.+.5)-.5)*.25;
-  float gMin=ln1(min(gn.x,gn.y),.0045,aa*.6)*fg*.45;
-  float gridv=max(gMaj,gMin);
-  vec3 base=vec3(.008,.010,.024)+vec3(.010,.012,.030)*vn(p*1.1+3.)+vec3(.006,.008,.016)*vn(p*5.);
-  vec3 col=base;
-  vec2 qq=abs(p-vec2(0.,3.))-vec2(18.,14.);float sd=max(qq.x,qq.y);
-  col+=pal3(atan(p.y-3.,p.x)*.16+tm*.10)*exp(sd*2.4)*(.07+.05*uBeat);
-  col+=pal3(p.x*.04+p.y*.03-tm*.07)*gridv*(.07+.07*uBeat);
-  float cy=fract(tm*.16);float R0=cy*34.;float rc=length(p-vec2(0.,3.));
-  col+=pal3(floor(tm*.16)*.21)*exp(-pow((rc-R0)*.9,2.))*(1.-cy)*(.12+.1*gridv);
-  vec3 acc=vec3(0.);
+  float fg=1.-ss(.08,.30,aa);
+  float seam=ss(.93,.975,edge);
+  float h=hash21(id);
+  vec3 col=vec3(.011,.012,.026)+vec3(.005,.006,.014)*h;
+  col+=vec3(.025,.030,.055)*(1.-ss(0.,.9,edge))*.5*(1.-seam);
+  col+=pal3(id.x*.05+id.y*.04-tm*.05)*ss(.80,.90,edge)*(1.-seam)*(.035+.02*uBeat)*fg;
+  col=mix(col,vec3(.004,.004,.012),seam*.9);
+  vec3 lit=vec3(0.);
   for(int i=0;i<16;i++){
    vec4 s=uSt[i];float dt=tm-s.z;
-   if(dt<0.||dt>3.2) continue;
+   if(dt<0.||dt>2.7) continue;
    float ty=floor(s.w/10.+.01);float ci=s.w-ty*10.;
-   vec3 c1=stepCol(ci);vec3 c2=stepCol(ci+2.);
-   vec2 d=p-s.xy;float r=length(d);
-   float fade=exp(-dt*mix(1.35,.95,ty));
-   float R=dt*mix(3.8,7.5,ty)*(1.-.07*dt);
-   float front=exp(-pow((r-R)*mix(3.6,3.1,ty),2.));
-   float echo=exp(-pow((r-R*.58)*5.,2.));
-   float flash=exp(-r*r*(9.+dt*16.))*exp(-dt*4.2);
-   float foot=exp(-r*r*(12.+ty*-6.))*exp(-dt*1.15);
-   float inside=ss(R+.30,R-.55,r);
-   float gc=gridv*inside*exp(-r*.30)*pow(fade,.7);
-   float ang=atan(d.y,d.x);
-   float spk=pow(.5+.5*cos(ang*7.+dt*1.6*(mod(ci,2.)*2.-1.)),6.)*exp(-r*.85)*ss(R+.1,R-.7,r)*fade;
-   float glt=step(.968,hash21(floor(p*16.)+floor(tm*9.)*.37))*exp(-r*.45)*ss(R,R-.6,r)*fade;
-   float kk2=1.+ty*.3;
-   acc+=c1*front*1.9*kk2*fade+c2*echo*.85*fade+mix(c1,vec3(1.),.65)*flash*2.3+c1*foot*.6
-       +mix(c2,c1,clamp(r/(R+.05),0.,1.))*gc*1.7+c2*spk*.75+vec3(1.)*glt*1.5;
+   vec2 dc=id-floor(s.xy);
+   float cd=max(abs(dc.x),abs(dc.y));
+   float k=cd<.5?1.:((ty>.5&&cd<1.5)?.45:0.);
+   if(k<=0.) continue;
+   vec3 c1=stepCol(ci);
+   float fade=exp(-dt*1.7)*(1.-ss(1.7,2.7,dt))*ss(0.,.05,dt);
+   float flash=1.+1.1*exp(-dt*9.);
+   float body=.30+.70*(1.-ss(0.,.95,edge));
+   float frame=ss(.70,.80,edge)*(1.-ss(.90,.95,edge));
+   float inner=ss(.05,0.,abs(edge-.56))*.45;
+   float core=exp(-dot(d,d)*2.6)*exp(-dt*5.);
+   float hl=ss(.12,0.,abs((f.x+f.y)-.70))*.12;
+   lit+=(c1*(body*.62+frame*1.0+inner)+mix(c1,vec3(1.),.7)*core*.8+vec3(.9,.95,1.)*hl)*fade*flash*k*(1.-seam);
+   lit+=c1*exp(-length(p-s.xy)*1.8)*.07*fade*k*(1.-fg*0.);
   }
-  col+=acc;
+  col+=lit;
   vec3 vd=normalize(uEye-w);
   float fr=pow(1.-clamp(vd.y,0.,1.),3.);
-  col+=vec3(.30,.22,.60)*fr*.14+acc*fr*.55;
-  col+=vec3(.25,.35,.45)*pow(max(0.,sin(w.x*.30+w.z*.20-tm*.8)),24.)*.07;
-  col*=1.+.15*uBeat;
+  col+=vec3(.30,.22,.60)*fr*.05+lit*fr*.25;
+  vec2 qq=abs(p-vec2(0.,3.))-vec2(18.,14.);float sd=max(qq.x,qq.y);
+  col+=pal3(atan(p.y-3.,p.x)*.16+tm*.10)*exp(sd*2.6)*.035;
+  col*=1.+.06*uBeat;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1){
   // pista de dança: placas de LED de 1 m, ondas e padrões que se alternam, juntas escuras e aro brilhante
