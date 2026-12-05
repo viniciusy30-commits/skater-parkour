@@ -104,6 +104,30 @@ def chair2(x, z, tx, tz, col='mag', y=DK):
     idx += [base + int(k) for k in _CH['I'].ravel()]
 
 
+# ---- modelos do Tripo: banco do bar e mesa de bistrô (3 níveis de detalhe cada; lod_dmsh.py cria os @1 e @2)
+_D = os.path.dirname(os.path.abspath(__file__))
+STOOL_SC = .8            # banco: 1,0 -> 0,80 m de altura (assento a 0,80 m)
+MESA_SC = .907           # mesa: 0,937 -> 0,85 m de altura, tampo de 0,91 m de diâmetro
+_STOOL = np.load(os.path.join(_D, 'stool_bar.npz')); _MESA = np.load(os.path.join(_D, 'mesa_bistro.npz'))
+
+
+def _put(nm, M, sc, x, z, y):
+    verts, idx = gen.B(nm); base = len(verts); gen.GLOW[nm] = .5
+    P = M['P'] * sc; N = M['N']; UV = M['UV']
+    for i in range(len(P)):
+        verts.append([x + P[i][0], y + P[i][1], z + P[i][2], N[i][0], N[i][1], N[i][2], float(UV[i][0]), float(UV[i][1])])
+    idx += [base + int(k) for k in M['I'].ravel()]
+
+
+def stool_glb(x, z, y=DK, h=.72, col='mag'):
+    """banco do bar: modelo do Tripo (substitui o banco de cilindros)"""
+    _put('stool_bar_m' if col == 'mag' else 'stool_bar', _STOOL, STOOL_SC, x, z, y)
+
+
+for _m in list(sys.modules.values()):          # todos os módulos de cena chamam stool(): troca em todos
+    if getattr(_m, 'stool', None) is _F11.stool: _m.stool = stool_glb
+
+
 def chair2_old(x, z, tx, tz, col='mag', y=DK):
     """cadeira estofada: pés de aço, assento, encosto com almofada e fio de luz no topo"""
     f = dirf(x, z, tx, tz); back = FACE_BACK[f]
@@ -120,19 +144,11 @@ def chair2_old(x, z, tx, tz, col='mag', y=DK):
 
 
 def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
-    """mesa redonda: base escalonada, tampo com fio de luz, luminária, copos e 4 cadeiras"""
-    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan'); oc = 'neon_' + ('cyan' if col == 'mag' else 'mag')
-    cylv(x, z, y, y + .04, .40, 'rmetal', 16, s=1); cylv(x, z, y + .04, y + .10, .30, 'rfascia', 16, s=1)
-    cylv(x, z, y + .10, y + h - .08, .07, 'gold', 10, s=1); cylv(x, z, y + h - .12, y + h - .05, .17, 'gold', 10, s=1)
-    cylv(x, z, y + h - .05, y + h + .04, r, 'rmetal', 22, s=1)
-    cylv(x, z, y + h + .04, y + h + .06, r - .05, 'rstage', 22, s=1)
-    cylv(x, z, y + h - .03, y + h + .01, r + .012, nc, 22, s=1)
-    cylv(x, z, y + h + .06, y + h + .075, .13, 'gold', 10, s=1); cylv(x, z, y + h + .075, y + h + .2, .035, oc, 8, s=1)
-    cylv(x, z, y + h + .2, y + h + .23, .075, 'gold', 8, s=1)
-    for k in range(3):
-        a = .6 + k * 2.1
-        cylv(x + .36 * math.cos(a), z + .36 * math.sin(a), y + h + .06, y + h + .17, .03, 'rpipe', 6, s=1)
-    solid(x - r, x + r, y, y + h + .06, z - r, z + r)
+    """mesa de bistrô: modelo do Tripo (tampo com fio de luz, coluna e base) e 4 cadeiras"""
+    _put('mesa_bistro_m' if col == 'mag' else 'mesa_bistro', _MESA, MESA_SC, x, z, y)
+    rr = .4535; hh = .85
+    solid(x - rr, x + rr, y, y + hh + .02, z - rr, z + rr)
+    r = .79 - .46                                   # as cadeiras ficam a 0,79 m do centro (chair2 soma .46 abaixo)
     for (dx, dz) in ((0, -1), (1, 0), (0, 1), (-1, 0)):
         chair2(x + dx * (r + .46), z + dz * (r + .46), x, z, col, y)
     reg('mesa', x - 1.36, x + 1.36, z - 1.36, z + 1.36)

@@ -1,13 +1,12 @@
 # pós-processa disco.dmsh: reordena os triângulos de cada lote em blocos espaciais (16 m) e acrescenta a tabela "CHNK"
 # (início, quantidade, esfera, faixa de distância) no fim do arquivo (formato "CHN2"). O leitor antigo ignora o que sobra; o novo corta o que está fora da tela.
-# Cadeiras (lotes chair_bistro*, com @1..@3 = níveis de detalhe feitos por lod_dmsh.py): cada cadeira é um bloco com faixa de distância (m).
+# Peças com níveis de detalhe (ver lod_cfg.py: cadeiras, bancos, mesas; @1.. feitos por lod_dmsh.py): cada peça é um bloco com faixa de distância (m).
 # Uso: python3 lod_dmsh.py gerado.dmsh disco.dmsh && python3 chunk_dmsh.py disco.dmsh   (rode DEPOIS de gerar o arquivo; não roda duas vezes no mesmo arquivo)
 import struct, sys, os, numpy as np
 CELL = 16.0
-BIG = 1e30
-LOD_RANGE = {0: (0., 8.), 1: (8., 18.), 2: (18., 40.), 3: (40., BIG)}     # nível de detalhe 0 = cheio ... 3 = mais leve
+from lod_cfg import FAMILIES, family, BIG
 _D = os.path.dirname(os.path.abspath(__file__))
-CHAIR_TRIS = [len(np.load(os.path.join(_D, f))['I']) for f in ('chair_bistro.npz', 'chair_bistro_l1.npz', 'chair_bistro_l2.npz', 'chair_bistro_l3.npz')]
+FAM_TRIS = {k: [len(np.load(os.path.join(_D, x))['I']) for x in v['files']] for k, v in FAMILIES.items()}     # triângulos de cada nível
 def main(path):
     f = open(path, 'rb').read()
     assert f[:4] == b'DMSH'
@@ -20,8 +19,9 @@ def main(path):
         I = np.frombuffer(f, '<i4', ni, o2).reshape(-1, 3); o2 += ni * 4
         n0 = name[1:] if name.startswith('+') else name
         anim = (name.startswith('+') and (n0.startswith('pool') or n0.startswith('beam'))) or n0.startswith('mh')
-        if n0.startswith('chair_bistro'):
-            lod = int(n0.split('@')[1]) if '@' in n0 else 0; T = CHAIR_TRIS[lod]; dmin, dmax = LOD_RANGE[lod]
+        fm = family(name)
+        if fm:
+            T = FAM_TRIS[fm[0]][fm[1]]; dmin, dmax = FAMILIES[fm[0]]['ranges'][fm[1]]
             assert len(I) % T == 0, (name, len(I), T)
             Is = I; ch = []
             for a in range(0, len(I), T):
