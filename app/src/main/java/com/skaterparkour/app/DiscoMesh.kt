@@ -14,7 +14,12 @@ import java.nio.ByteOrder
  * As texturas ficam em assets/g/t_<nome>.png. É só desenho: a colisão vem das caixas do nível.
  */
 class DiscoMesh(am: AssetManager, path: String) {
-    private class Batch(val vao: Int, val vbo: Int, val ebo: Int, val tex: Int, val n: Int, val glow: Float, val add: Boolean, val anim: Int)
+    private class Batch(val vao: Int, val vbo: Int, val ebo: Int, val tex: Int, val n: Int, val glow: Float, val add: Boolean, val anim: Int) {
+        // blocos espaciais (tabela CHNK no fim do arquivo): [início, quantidade] de índices e esfera [cx, cy, cz, raio]; raio < 0 = sempre desenha
+        var chI: IntArray? = null
+        var chF: FloatArray? = null
+    }
+    private val planes = FloatArray(24)
 
     private val batches = ArrayList<Batch>()
     private val prog = Gl.Prog(VS, FS)
@@ -59,6 +64,18 @@ class DiscoMesh(am: AssetManager, path: String) {
             }
             batches.add(Batch(vao[0], vbo, ebo, loadTex(am, "g/t_$name.png"), ni, glow, add, anim))
         }
+        if (bin.b.remaining() >= 8 && String(bin.bytes(4)) == "CHNK") {
+            val nbt = bin.i()
+            for (k in 0 until nbt) {
+                val nc = bin.i()
+                val ci = IntArray(nc * 2); val cf = FloatArray(nc * 4)
+                for (c in 0 until nc) {
+                    ci[c * 2] = bin.i(); ci[c * 2 + 1] = bin.i()
+                    cf[c * 4] = bin.f(); cf[c * 4 + 1] = bin.f(); cf[c * 4 + 2] = bin.f(); cf[c * 4 + 3] = bin.f()
+                }
+                if (k < batches.size) { batches[k].chI = ci; batches[k].chF = cf }
+            }
+        }
     }
 
     private fun loadTex(am: AssetManager, path: String): Int {
@@ -83,6 +100,14 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniform1f(prog.u("uTime"), ((System.nanoTime() - t0) / 1e9).toFloat() % 600f)
         glUniform1i(prog.u("uTex"), 0)
         glActiveTexture(GL_TEXTURE0)
+        // planos do frustum (esq, dir, baixo, cima, perto, longe) a partir da matriz view*projeção (coluna por coluna)
+        for (q in 0 until 6) {
+            val row = q / 2; val sg = if (q % 2 == 0) 1f else -1f
+            var pa = vp[3] + sg * vp[row]; var pb = vp[7] + sg * vp[4 + row]; var pc = vp[11] + sg * vp[8 + row]; var pd = vp[15] + sg * vp[12 + row]
+            val l = Math.sqrt((pa * pa + pb * pb + pc * pc).toDouble()).toFloat().coerceAtLeast(1e-6f)
+            pa /= l; pb /= l; pc /= l; pd /= l
+            planes[q * 4] = pa; planes[q * 4 + 1] = pb; planes[q * 4 + 2] = pc; planes[q * 4 + 3] = pd
+        }
         var blend = false
         val inRoom = ex > 39.5f && ex < 77.5f && ey > 11.5f && ey < 16.4f && ez > -19.8f && ez < 19.8f     // dentro da sala sob a piscina
         for (b in batches) {
@@ -93,7 +118,30 @@ class DiscoMesh(am: AssetManager, path: String) {
             glUniform1f(prog.u("uAdd"), if (b.add) 1f else 0f)
             glUniform1i(prog.u("uAnim"), b.anim)
             glBindVertexArray(b.vao)
-            glDrawElements(GL_TRIANGLES, b.n, GL_UNSIGNED_INT, 0)
+            val ci = b.chI; val cf = b.chF
+            if (ci == null || cf == null) { glDrawElements(GL_TRIANGLES, b.n, GL_UNSIGNED_INT, 0); continue }
+            // só desenha os blocos que aparecem na tela; blocos vizinhos visíveis viram uma chamada só
+            var rs = -1; var re = 0
+            for (c in 0 until ci.size / 2) {
+                val r = cf[c * 4 + 3]
+                var vis = true
+                if (r >= 0f) {
+                    val cx = cf[c * 4]; val cy = cf[c * 4 + 1]; val cz = cf[c * 4 + 2]
+                    for (q in 0 until 6) {
+                        val o = q * 4
+                        if (planes[o] * cx + planes[o + 1] * cy + planes[o + 2] * cz + planes[o + 3] < -r) { vis = false; break }
+                    }
+                }
+                if (vis) {
+                    val a0 = ci[c * 2]; val n0 = ci[c * 2 + 1]
+                    if (rs >= 0 && a0 == re) re += n0
+                    else {
+                        if (rs >= 0) glDrawElements(GL_TRIANGLES, re - rs, GL_UNSIGNED_INT, rs * 4)
+                        rs = a0; re = a0 + n0
+                    }
+                }
+            }
+            if (rs >= 0) glDrawElements(GL_TRIANGLES, re - rs, GL_UNSIGNED_INT, rs * 4)
         }
         if (blend) { glDisable(GL_BLEND); glDepthMask(true) }
         glBindVertexArray(0)
