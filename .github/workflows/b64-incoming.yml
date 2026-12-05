@@ -1,0 +1,46 @@
+name: B64 Incoming
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '_incoming/b64/MANIFEST'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble, verify and extract
+        run: |
+          set -e
+          cd _incoming/b64
+          sha=$(cut -d' ' -f1 MANIFEST)
+          ls part-*.b64 | sort | xargs cat | tr -d '\n' > /tmp/pkg.b64
+          cd ../..
+          base64 -d /tmp/pkg.b64 > /tmp/pkg.zip
+          echo "$sha  /tmp/pkg.zip" | sha256sum -c -
+          unzip -o /tmp/pkg.zip -d . -x '.github/*' '__MACOSX/*'
+          git rm -r -q _incoming/b64
+
+      - name: Commit
+        run: |
+          git config user.name "entrega-bot"
+          git config user.email "entrega-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nada para commitar"
+          else
+            git commit -m "Entrega automática (b64)"
+            git push
+          fi
+
+      - name: Dispatch Build APK
+        run: gh workflow run android.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
