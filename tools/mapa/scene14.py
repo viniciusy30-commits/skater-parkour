@@ -156,11 +156,6 @@ def mesa(x, z, col='mag', y=DK, r=.62, h=.74, track=True):
     if track: reg('mesa', x - 1.0, x + 1.0, z - 1.0, z + 1.0)
 
 
-def lounge_pod(cx, cz, col, y, face, span=3.4):
-    pod(cx, cz, col, y, face, span)
-    reg('pod', cx - span, cx + span, cz - span * .9, cz + span * .9)
-
-
 def htable(x, z, col, y):
     hightable(x, z, col, y, 1.08, 3)
     reg('mesa alta', x - 1.25, x + 1.25, z - 1.25, z + 1.25)
@@ -470,17 +465,146 @@ def _fr(face, cx, cz, d0, d1, l0, l1):
     return min(xs), max(xs), min(zs), max(zs)
 
 
+# ---------------------------------------------------------------- v57: sofás refinados (peça única, capitonê, almofadas), mesa redonda e lounge virado para a pista
+def _W(face, cx, cz):
+    """quadro local: l = lateral, d = da frente (aberta, virada para a pista) para o fundo"""
+    def mp(l0, l1, d0, d1):
+        if face == '-x': xs = (cx + d0, cx + d1); zs = (cz + l0, cz + l1)
+        elif face == '+x': xs = (cx - d1, cx - d0); zs = (cz + l0, cz + l1)
+        elif face == '-z': xs = (cx + l0, cx + l1); zs = (cz + d0, cz + d1)
+        else: xs = (cx + l0, cx + l1); zs = (cz - d1, cz - d0)
+        return min(xs), max(xs), min(zs), max(zs)
+
+    def B(l0, l1, y0, y1, d0, d1, tex, top=None, s=1):
+        x0, x1, z0, z1 = mp(l0, l1, d0, d1); fl(x0, x1, y0, y1, z0, z1, tex, top, s)
+
+    def Nn(l0, l1, y0, y1, d0, d1, c):
+        x0, x1, z0, z1 = mp(l0, l1, d0, d1); N(x0, x1, y0, y1, z0, z1, c)
+
+    def S(l0, l1, y0, y1, d0, d1):
+        x0, x1, z0, z1 = mp(l0, l1, d0, d1); solid(x0, x1, y0, y1, z0, z1)
+    return B, Nn, S, mp
+
+
+BK = .24                                   # espessura do encosto
+
+
+def _base3(B, S, l0, l1, d0, d1, y):
+    B(l0 + .05, l1 - .05, y, y + .1, d0 + .05, d1 - .05, 'rfascia')          # rodapé recuado (sombra)
+    B(l0, l1, y + .1, y + .36, d0, d1, 'rmetal', top='rmetal', s=2)          # caixa do assento
+    S(l0, l1, y, y + .5, d0, d1)
+
+
+def _cush3(B, l0, l1, d0, d1, y, vt, axis):
+    L = (l1 - l0) if axis == 'l' else (d1 - d0); n = max(1, int(round(L / .95))); w = L / n
+    for i in range(n):
+        a, b = i * w + .012, (i + 1) * w - .012
+        ll, dd = ((l0 + a, l0 + b), (d0, d1)) if axis == 'l' else ((l0, l1), (d0 + a, d0 + b))
+        B(ll[0], ll[1], y + .36, y + .47, dd[0], dd[1], vt, top=vt)                  # almofada do assento
+        B(ll[0] + .025, ll[1] - .025, y + .47, y + .53, dd[0] + .025, dd[1] - .025, vt, top=vt)   # topo abaulado
+
+
+def _back3(B, l0, l1, d0, d1, y, vt, axis):
+    """encosto capitonê: miolo escuro com painéis de veludo separados por frisos, rolo no topo e vivo dourado"""
+    L = (l1 - l0) if axis == 'l' else (d1 - d0); n = max(1, int(round(L / .3))); w = L / n
+    if axis == 'l': B(l0, l1, y + .5, y + 1.0, d0 + .03, d1 - .03, 'rfascia')
+    else: B(l0 + .03, l1 - .03, y + .5, y + 1.0, d0, d1, 'rfascia')
+    for i in range(n):
+        a, b = i * w + .008, (i + 1) * w - .008
+        if axis == 'l': B(l0 + a, l0 + b, y + .53, y + 1.0, d0, d1, vt, top=vt)
+        else: B(l0, l1, y + .53, y + 1.0, d0 + a, d0 + b, vt, top=vt)
+    if axis == 'l':
+        B(l0, l1, y + 1.0, y + 1.07, d0 - .012, d1 + .012, vt, top=vt)
+        B(l0 + .02, l1 - .02, y + 1.07, y + 1.11, d0 + .02, d1 - .02, vt, top=vt)
+        B(l0, l1, y + 1.0, y + 1.016, d0 - .02, d1 + .02, 'gold')
+    else:
+        B(l0 - .012, l1 + .012, y + 1.0, y + 1.07, d0, d1, vt, top=vt)
+        B(l0 + .02, l1 - .02, y + 1.07, y + 1.11, d0 + .02, d1 - .02, vt, top=vt)
+        B(l0 - .02, l1 + .02, y + 1.0, y + 1.016, d0, d1, 'gold')
+
+
+def _arm3(B, a, b, d0, d1, y, vt):
+    B(a, b, y + .36, y + .7, d0, d1, vt, top=vt)
+    B(a - .012, b + .012, y + .7, y + .75, d0 - .012, d1, vt, top=vt)
+    B(a + .02, b - .02, y + .75, y + .765, d0 + .01, d1 - .01, 'gold')
+
+
+def sofa_line(B, Nn, S, l0, l1, d0, d1, y, col, arms=True):
+    """sofá reto: caixa, almofadas, encosto capitonê, braços redondos e almofadas soltas"""
+    vt = vtex(col); alt = vtex('cyan' if vt == 'velvet' else 'mag'); nc = 'cyan' if col == 'mag' else 'mag'
+    ad = .2 if arms else 0
+    _base3(B, S, l0, l1, d0, d1, y)
+    Nn(l0 + .12, l1 - .12, y + .06, y + .09, d0 + .02, d0 + .05, nc)                 # luz embaixo, na frente
+    B(l0 + .02, l1 - .02, y + .335, y + .36, d0 - .012, d0, 'gold')                    # friso dourado na frente
+    _cush3(B, l0 + ad, l1 - ad, d0 + .0, d1 - BK, y, vt, 'l')
+    _back3(B, l0, l1, d1 - BK, d1, y, vt, 'l')
+    if arms:
+        for (a, b) in ((l0, l0 + ad), (l1 - ad, l1)): _arm3(B, a, b, d0, d1 - BK, y, vt)
+    W = l1 - l0 - 2 * ad
+    for pl in ((l0 + ad + .08,), (l0 + ad + .08, l1 - ad - .48))[1 if W > 1.8 else 0]:
+        B(pl, pl + .4, y + .53, y + .93, d1 - BK - .13, d1 - BK, alt, top=alt)
+        B(pl + .01, pl + .39, y + .53, y + .56, d1 - BK - .135, d1 - BK - .13, 'gold')
+
+
+def disc(x, z, y, r, tex, seg=16):
+    v, i = gen.B(tex); b = len(v)
+    v.append([x, y, z, 0, 1, 0, .5, .5])
+    for k in range(seg + 1):
+        a = 2 * math.pi * k / seg; v.append([x + r * math.cos(a), y, z + r * math.sin(a), 0, 1, 0, .5 + .5 * math.cos(a), .5 + .5 * math.sin(a)])
+    for k in range(seg): i.extend((b, b + 2 + k, b + 1 + k))
+
+
+def table_round(x, z, y, tr, col):
+    """mesa de centro redonda: tampo de pedra com aro dourado, coluna de aço, luz fraca por baixo, bandeja com dois copos"""
+    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan')
+    cylv(x, z, y, y + .04, tr * .62, 'gold', 16, s=1); cylv(x, z, y + .04, y + .36, .08, 'rmetal', 8, s=1)
+    cylv(x, z, y + .30, y + .34, tr - .04, nc, 16, s=1)
+    cylv(x, z, y + .34, y + .40, tr, 'rstage', 16, s=1); cylv(x, z, y + .395, y + .415, tr + .015, 'gold', 16, s=1)
+    disc(x, z, y + .415, tr, 'rstage', 16)
+    disc(x, z, y + .42, .2, 'gold', 12)
+    DR.tumbler(x - .08, y + .425, z + .03, 'amber'); DR.martini(x + .1, y + .425, z - .04, 'pink')
+    solid(x - tr, x + tr, y, y + .42, z - tr, z + tr)
+
+
 def booth(cx, cz, col, y0, face='-x', track=True, hw=HW):
-    """booth em U sobre plataforma baixa: sofá de fundo, dois laterais e mesa de centro; a frente aberta olha a pista (hw menor = sofá pequeno)"""
+    """booth em U de uma peça só (encostos contínuos, cantos fechados) sobre plataforma baixa, com mesa redonda folgada no meio"""
+    B, Nn, S, mp = _W(face, cx, cz)
     px0, px1, pz0, pz1 = _fr(face, cx, cz, -1.9, 2.45, -hw, hw)
     box(px0, px1, y0, y0 + .22, pz0, pz1, 'rfascia', top='rmetal', s=2)
     rug(px0 + .12, px1 - .12, pz0 + .12, pz1 - .12, y0 + .22, 'carpet')
-    y = y0 + .26; th = max(.3, (hw - 1.2) * .6)
-    sofa2(*_fr(face, cx, cz, 1.35, 2.25, -(hw - .3), hw - .3), col, _BACK[face], y, arms=False)
-    sofa2(*_fr(face, cx, cz, -1.0, 1.35, hw - 1.2, hw - .3), col, _POS[face], y, arms=False)
-    sofa2(*_fr(face, cx, cz, -1.0, 1.35, -(hw - .3), -(hw - 1.2)), col, _NEG[face], y, arms=False)
-    coffee(*_fr(face, cx, cz, -.45, .55, -th, th), col, y)
+    y = y0 + .26; vt = vtex(col); alt = vtex('cyan' if vt == 'velvet' else 'mag'); nc = 'cyan' if col == 'mag' else 'mag'
+    W = hw - .3; sw = .9
+    for (l0, l1, d0, d1) in ((-W, W, 1.35, 2.25), (W - sw, W, -1.0, 1.35), (-W, -(W - sw), -1.0, 1.35)): _base3(B, S, l0, l1, d0, d1, y)
+    _cush3(B, -(W - BK), W - BK, 1.35, 2.25 - BK, y, vt, 'l')
+    _cush3(B, W - sw, W - BK, -.8, 1.35, y, vt, 'd'); _cush3(B, -(W - BK), -(W - sw), -.8, 1.35, y, vt, 'd')
+    _back3(B, -(W - BK), W - BK, 2.25 - BK, 2.25, y, vt, 'l')
+    _back3(B, W - BK, W, -1.0, 2.25, y, vt, 'd'); _back3(B, -W, -(W - BK), -1.0, 2.25, y, vt, 'd')
+    for (a, b) in ((W - sw, W - BK), (-(W - BK), -(W - sw))): B(a, b, y + .36, y + .72, -1.0, -.8, vt, top=vt); B(a, b, y + .72, y + .74, -1.0, -.8, 'gold')   # fim arredondado do braço
+    # frisos dourados e luz fraca por baixo, só nas faces voltadas ao centro
+    B(W - sw - .012, W - sw, y + .335, y + .36, -.98, 1.35, 'gold'); B(-(W - sw), -(W - sw) + .012, y + .335, y + .36, -.98, 1.35, 'gold')
+    B(-(W - sw), W - sw, y + .335, y + .36, 1.35 - .012, 1.35, 'gold')
+    Nn(W - sw + .02, W - sw + .05, y + .06, y + .09, -.9, 1.3, nc); Nn(-(W - sw) - .05, -(W - sw) - .02, y + .06, y + .09, -.9, 1.3, nc)
+    Nn(-(W - sw) + .05, W - sw - .05, y + .06, y + .09, 1.37, 1.40, nc)
+    # almofadas soltas (cor oposta) junto ao encosto
+    for (a, b) in ((W - BK - .13, W - BK),): B(a, b, y + .53, y + .93, .35, .75, alt, top=alt)
+    B(-(W - BK), -(W - BK) + .13, y + .53, y + .93, .35, .75, alt, top=alt)
+    for ll in (-(W * .55), W * .55 - .4): B(ll, ll + .4, y + .53, y + .93, 2.25 - BK - .13, 2.25 - BK, alt, top=alt)
+    gap = 2 * (W - sw)
+    x0, x1, z0, z1 = mp(0, 0, .35, .35)
+    table_round(x0, z0, y, min(.5, gap / 2 - .3), col)
     if track: reg('booth', px0, px1, pz0, pz1)
+
+
+def lounge_pod(cx, cz, col, y, face, span=3.4):
+    """v57: sofá e duas poltronas na MESMA linha, todos virados para a pista, mesa redonda na frente; sem postes de luz"""
+    B, Nn, S, mp = _W(face, cx, cz)
+    rug(cx - span, cx + span, cz - span * .9, cz + span * .9, y, 'carpet')
+    oc = 'cyan' if col == 'mag' else 'mag'; y = y + .04
+    sofa_line(B, Nn, S, -1.6, 1.6, 2.1, 3.1, y, col)
+    for s in (-1, 1): sofa_line(B, Nn, S, s * 2.2 - .55, s * 2.2 + .55, 2.1, 3.1, y, oc)
+    x0, x1, z0, z1 = mp(0, 0, .9, .9)
+    table_round(x0, z0, y, .55, col)
+    reg('pod', cx - span, cx + span, cz - span * .9, cz + span * .9)
 
 
 def ground_east():
@@ -503,6 +627,13 @@ def ground_east():
     for (x, z, c) in ((31.0, 4.0, PU), (31.0, 17.8, MG), (41.0, 17.8, CY), (38.0, -3.0, PU), (46.0, 4.0, PU), (31.0, -14.2, CY), (45.0, -14.2, MG), (31.0, 38.2, MG), (44.2, 38.2, CY)):
         light(x, DK + 4.6, z, c, 1.0, 12)
     reg('escada', 46.5, 50.0, -2.8, 20.8)
+    # v57: molduras de neon discretas na parede leste (só nos trechos sem escada), para não deixar o espaço vazio
+    xw = 49.64
+    for k, zc in enumerate((-21.6, -17.2, -12.8, -8.4, 25.6, 30.0, 34.4)):
+        c = ('cyan', 'mag')[k % 2]; y0, y1 = DK + 1.6, DK + 3.6; w = 1.6
+        N(xw, xw + .05, y0, y0 + .05, zc - w, zc + w, c); N(xw, xw + .05, y1 - .05, y1, zc - w, zc + w, c)
+        N(xw, xw + .05, y0, y1, zc - w, zc - w + .05, c); N(xw, xw + .05, y0, y1, zc + w - .05, zc + w, c)
+        N(xw, xw + .04, DK + 2.55, DK + 2.6, zc - w + .45, zc + w - .45, 'mag' if c == 'cyan' else 'cyan')
 
 
 # ---------------------------------------------------------------- entrada
