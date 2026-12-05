@@ -9,7 +9,7 @@ def noise(S, sig, seed):
     r = np.random.RandomState(seed); n = gaussian_filter(r.randn(S, S).astype(np.float32), sig, mode='wrap')
     return (n - n.mean()) / (n.std() + 1e-6)
 GAIN = .46                                                                  # nível geral do veludo (1,0 = vivo demais para o clube escuro)
-COL = {'plum': (.56 * GAIN, .13 * GAIN, .46 * GAIN), 'teal': (.06 * GAIN, .46 * GAIN, .54 * GAIN)}
+COL = {'plum': (.17 * GAIN, .17 * GAIN, .19 * GAIN), 'teal': (.21 * GAIN, .21 * GAIN, .23 * GAIN)}   # v62: TODOS os sofás pretos (plum e teal), sem ciano/magenta/cinza
 def tufted(name, base, S=256):
     y, x = np.mgrid[0:S, 0:S].astype(np.float32) + .5
     a = (x + y) / S; b = (x - y) / S                                    # linhas de dobra a 45 graus; botões nas interseções

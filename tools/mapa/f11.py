@@ -97,11 +97,18 @@ def hightable(x, z, col='cyan', y=DK, h=1.08, n=3, r=.5):
         ang = a * 2 * math.pi / n + .5; stool(x + (r + .5) * math.cos(ang), z + (r + .5) * math.sin(ang), y, .72, col)
 
 
-def rug(x0, x1, z0, z1, y=DK, tex='carpet', trim='gold'):
+def rug(x0, x1, z0, z1, y=DK, tex='carpet', trim='neon_path'):   # v62: friso do tapete vira LED (mesmo lote/anim do caminho: troca de cor no shader)
     fl(x0, x1, y, y + .035, z0, z1, tex, s=2.5, sub=8)
     e = .08
     for (a, b, c, d) in ((x0, x1, z0, z0 + e), (x0, x1, z1 - e, z1), (x0, x0 + e, z0 + e, z1 - e), (x1 - e, x1, z0 + e, z1 - e)):
         fl(a, b, y + .035, y + .042, c, d, trim, s=1)
+    # v62: halo de luz em volta dos frisos, igual ao do caminho (ilumina um pouco o chão/carpet em volta)
+    import gen as _g
+    HW = .95; hy = y + .05
+    _g.quad('+halo_path', (x0, hy, z0 + e / 2 - HW / 2), (x1 - x0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (x0, hy, z1 - e / 2 - HW / 2), (x1 - x0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (x0 + e / 2 - HW / 2, hy, z0 + e), (0, 0, (z1 - e) - (z0 + e)), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (x1 - e / 2 - HW / 2, hy, z0 + e), (0, 0, (z1 - e) - (z0 + e)), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
 
 
 def coffee(x0, x1, z0, z1, col='mag', y=DK, h=.42):
