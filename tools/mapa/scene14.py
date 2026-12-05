@@ -261,7 +261,6 @@ def _bw(axis, w, u0, u1, y, seed=0):
         F(u0 + .25, u1 - .25, y + ty, y + ty + .045, .04, .4, 'rstage')
         Nn(u0 + .25, u1 - .25, y + ty - .03, y + ty, .34, .4, 'cyan' if k % 2 == 0 else 'mag')
         DR.shelf_row(axis, w, u0 + .3, u1 - .3, y + ty + .045, .22, seed, k)          # v54: garrafas de verdade, variadas
-    DR.cabinet_top(axis, w, u0, u1, y + 1.07, seed)
     F(u0, u1, y + 4.6, y + 4.86, 0, .6, 'rfascia', 'gold', 2)
     Nn(u0, u1, y + 4.54, y + 4.59, .5, .58, 'mag')
 
@@ -304,8 +303,6 @@ def bar_north():
     counter(CEX[0], CEX[1], CNZ[0], ZB1, 'mag', '-x', y)
     for j in range(13): stool(43.1 - j * 1.5, CNZ[1] + 1.0, y, .72, 'mag' if j % 2 == 0 else 'cyan')
     for j in range(9): stool(CEX[0] - 1.0, -36.0 - j * 1.5, y, .72, 'cyan' if j % 2 == 0 else 'mag')
-    DR.counter_top('z', CNZ[1], 23.0, CEX[1], y + 1.15, [43.1 - j * 1.5 for j in range(13)], 3, CNZ[0], avoid=(27.0, 35.0, 43.0))
-    DR.counter_top('x', CEX[0], CNZ[0], ZB1, y + 1.15, [-36.0 - j * 1.5 for j in range(9)], 4, CEX[1], avoid=(-48.0, -40.0))
     # --- cobertura suspensa (veio do bar antigo): estrutura de aço, taças penduradas, chopeiras, luminárias
     zb, zf = CNZ[0] - 1.5, CNZ[1] + .5
     for z in (zb, zf): beam((23.2, y + 4.1, z), (CEX[1] - .2, y + 4.1, z), .05, 'rpipe')
@@ -329,11 +326,9 @@ def bar_north():
     chandelier(35.0, -45.0, y + 8.0, 2.0, 'mag', y + 14.0)
     # --- mesas e cadeiras no meio, de frente para os balcões
     for i, xx in enumerate((25.6, 29.6, 33.6, 37.6, 41.6)):
-        for j, zz in enumerate((-47.5, -43.5, -39.5)): mesa(xx, zz, ('mag', 'cyan')[(i + j) % 2], y)
-    # v54: sofás encostados na parede dos banheiros (oeste do bar) e na linha sul, para encher o espaço
-    for k, zz in enumerate((-50.0, -45.5, -41.0)): sofa2(22.4, 24.4, zz - 1.5, zz + 1.5, ('mag', 'cyan')[k % 2], 'w', y); reg('sofa-w%d' % k, 22.4, 24.4, zz - 1.5, zz + 1.5)
-    for k, xx in enumerate((32.8, 36.8, 40.8)): sofa2(xx - 1.4, xx + 1.4, -36.4, -34.4, ('cyan', 'mag')[k % 2], 's', y); reg('sofa-s%d' % k, xx - 1.4, xx + 1.4, -36.4, -34.4)
-    for xx in (25.6, 29.6, 33.6, 37.6, 41.6): reg('mesas%.0f' % xx, xx - 1.0, xx + 1.0, -48.5, -38.5)
+        for j, zz in enumerate((-47.5, -43.5)): mesa(xx, zz, ('mag', 'cyan')[(i + j) % 2], y)
+    for i, xx in enumerate((33.6, 37.6, 41.6)):                     # v55: preenche o sul do bar, longe do caminho
+        for j, zz in enumerate((-39.5, -35.7)): mesa(xx, zz, ('cyan', 'mag')[(i + j) % 2], y)
     for (xx, zz, c) in ((28.0, WN + 3.0, CY), (38.0, WN + 3.0, MG), (46.0, -48.0, CY), (46.0, -40.0, MG), (33.0, -44.0, PU), (41.0, -44.0, PU)): light(xx, y + 3.8, zz, c, 1.1, 12)
     reg('bar-N', XB0, WE - .5, WN, CNZ[1] + .1); reg('bar-L', CEX[0] - .1, WE - .5, WN, ZB1)
 
@@ -591,10 +586,10 @@ def check():
         for b in foot[i + 1:]:
             if a[1] < b[2] - 1e-6 or b[1] < a[2] - 1e-6 or a[3] < b[4] - 1e-6 or b[3] < a[4] - 1e-6: continue
             prob.append('SOBREPOE: %s %s  x  %s %s' % (a[0], a[1:], b[0], b[1:]))
-    m = .3
+    m = .8
     for a in foot:
         for r in NET:
-            if a[1] + m > r[0] and r[1] + m > a[2] and a[3] + m > r[2] and r[3] + m > a[4]: prob.append('NO CAMINHO: %s %s  x  caminho %s' % (a[0], a[1:], r))
+            if a[2] + m > r[0] and r[1] + m > a[1] and a[4] + m > r[2] and r[3] + m > a[3]: prob.append('NO CAMINHO: %s %s  x  caminho %s' % (a[0], a[1:], r))
     for b in gen.BLK:
         if b['y0'] > DK + 2.0 or b['h'] < DK + .3: continue
         x0, x1, z0, z1 = b['x'] - b['w'] / 2, b['x'] + b['w'] / 2, b['z'] - b['d'] / 2, b['z'] + b['d'] / 2
