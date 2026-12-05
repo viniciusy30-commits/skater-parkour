@@ -108,6 +108,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("beam") -> 6      // feixe do moving head (gira em torno do pivô)
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
                 name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader; ver PISTA_CONTINUA)
+                name.substringBefore('@') in setOf("chair_bistro", "stool_bar", "mesa_bistro") -> 16   // mobília preta: só o neon troca de cor (igual aos LEDs)
                 name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
                 add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
@@ -367,6 +368,9 @@ void main(){
   col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
+ if(uAnim==16&&max(c.r,max(c.g,c.b))>.6){
+  float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
+  o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
   o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}

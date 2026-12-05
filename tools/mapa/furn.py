@@ -238,14 +238,14 @@ BUILD = {'chair_bistro': chair, 'stool_bar': stool, 'mesa_bistro': table}
 SUF = ['', '_l1', '_l2', '_l3']
 
 COL = {  # (cor do estofado, cor do neon) de cada variante
-    'c': ((.030, .135, .165), (.25, 1.0, 1.0)),
-    'm': ((.205, .040, .170), (1.0, .25, .85)),
+    'c': ((.014, .015, .020), (1.0, 1.0, 1.0)),
+    'm': ((.052, .010, .042), (1.0, .25, .85)),
 }
 
 
 def atlas(var):
     vel, neon = COL[var]
-    tile = {'steel': (.105, .115, .135), 'brass': (.30, .22, .095), 'velvet': vel, 'neon': neon, 'top': (.022, .026, .034), 'rubber': (.04, .04, .045)}
+    tile = {'steel': (.030, .032, .040), 'brass': (.115, .085, .042), 'velvet': vel, 'neon': neon, 'top': (.006, .007, .010), 'rubber': (.025, .025, .028)}   # preto fosco, latão queimado, só o neon acende
     a = np.zeros((4, 4, 3))
     for k, (c, r) in MAT.items():
         a[r, c] = tile[k]; a[3 - r, c] = tile[k]                       # linhas espelhadas: vale com o v invertido ou não
@@ -265,7 +265,6 @@ def main(out_geo, out_tex):
                   'prof', round(P[:, 2].max() - P[:, 2].min(), 3))
     for fam in LV:
         atlas('c').save(os.path.join(out_tex, 't_%s.png' % fam), optimize=True)
-        atlas('m').save(os.path.join(out_tex, 't_%s_m.png' % fam), optimize=True)
 
 
 if __name__ == '__main__':

@@ -94,7 +94,7 @@ CH_SCALE = 1.0                                   # v44: modelo próprio (furn.py
 def chair2(x, z, tx, tz, col='mag', y=DK):
     """cadeira de bistrô: modelo do Tripo (2,2 mil triângulos), virada para (tx, tz)"""
     dx, dz = tx - x, tz - z; L = math.hypot(dx, dz) or 1.0; dx /= L; dz /= L          # frente do modelo = +z
-    nm = 'chair_bistro_m' if col == 'mag' else 'chair_bistro'
+    nm = 'chair_bistro'
     verts, idx = gen.B(nm); base = len(verts)
     gen.GLOW[nm] = .5
     P = _CH['P'] * CH_SCALE; N = _CH['N']; UV = _CH['UV']
@@ -121,7 +121,7 @@ def _put(nm, M, sc, x, z, y):
 
 def stool_glb(x, z, y=DK, h=.72, col='mag'):
     """banco do bar: modelo do Tripo (substitui o banco de cilindros)"""
-    _put('stool_bar_m' if col == 'mag' else 'stool_bar', _STOOL, STOOL_SC, x, z, y)
+    _put('stool_bar', _STOOL, STOOL_SC, x, z, y)
 
 
 for _m in list(sys.modules.values()):          # todos os módulos de cena chamam stool(): troca em todos
@@ -145,7 +145,7 @@ def chair2_old(x, z, tx, tz, col='mag', y=DK):
 
 def mesa(x, z, col='mag', y=DK, r=.62, h=.74):
     """mesa de bistrô: modelo do Tripo (tampo com fio de luz, coluna e base) e 4 cadeiras"""
-    _put('mesa_bistro_m' if col == 'mag' else 'mesa_bistro', _MESA, MESA_SC, x, z, y)
+    _put('mesa_bistro', _MESA, MESA_SC, x, z, y)
     rr = .40; hh = .77                              # tampo de 0,80 m a 0,76 m do chão
     solid(x - rr, x + rr, y, y + hh, z - rr, z + rr)
     d = .58                                         # centro do assento a 0,58 m do centro da mesa: a frente do assento entra sob o tampo
