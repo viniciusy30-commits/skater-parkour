@@ -15,7 +15,8 @@ import java.nio.ByteOrder
  */
 class DiscoMesh(am: AssetManager, path: String) {
     private class Batch(val vao: Int, val vbo: Int, val vbo2: Int, val ebo: Int, val tex: Int, val n: Int, val glow: Float, val add: Boolean, val anim: Int) {
-        // blocos espaciais (tabela CHNK no fim do arquivo): [início, quantidade] de índices e esfera [cx, cy, cz, raio]; raio < 0 = sempre desenha
+        // blocos espaciais (tabela CHN2 no fim do arquivo): [início, quantidade] de índices, esfera [cx, cy, cz, raio] (raio < 0 = sempre desenha)
+        // e faixa de distância [mín, máx) em metros (níveis de detalhe das cadeiras: lotes "chair_bistro@1..@3")
         var chI: IntArray? = null
         var chF: FloatArray? = null
     }
@@ -73,16 +74,16 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name.startsWith("screen") || name.startsWith("holo") -> 3
                 else -> 0
             }
-            batches.add(Batch(vao[0], vbo, vbo2, ebo, loadTex(am, "g/t_$name.png"), ni, glow, add, anim))
+            batches.add(Batch(vao[0], vbo, vbo2, ebo, loadTex(am, "g/t_${name.substringBefore('@')}.png"), ni, glow, add, anim))
         }
-        if (bin.b.remaining() >= 8 && String(bin.bytes(4)) == "CHNK") {
+        if (bin.b.remaining() >= 8 && String(bin.bytes(4)) == "CHN2") {
             val nbt = bin.i()
             for (k in 0 until nbt) {
                 val nc = bin.i()
-                val ci = IntArray(nc * 2); val cf = FloatArray(nc * 4)
+                val ci = IntArray(nc * 2); val cf = FloatArray(nc * 6)
                 for (c in 0 until nc) {
                     ci[c * 2] = bin.i(); ci[c * 2 + 1] = bin.i()
-                    cf[c * 4] = bin.f(); cf[c * 4 + 1] = bin.f(); cf[c * 4 + 2] = bin.f(); cf[c * 4 + 3] = bin.f()
+                    for (q in 0 until 6) cf[c * 6 + q] = bin.f()
                 }
                 if (k < batches.size) { batches[k].chI = ci; batches[k].chF = cf }
             }
@@ -135,10 +136,16 @@ class DiscoMesh(am: AssetManager, path: String) {
             // só desenha os blocos que aparecem na tela; blocos vizinhos visíveis viram uma chamada só
             var rs = -1; var re = 0
             for (c in 0 until ci.size / 2) {
-                val r = cf[c * 4 + 3]
+                val r = cf[c * 6 + 3]
                 var vis = true
-                if (r >= 0f) {
-                    val cx = cf[c * 4]; val cy = cf[c * 4 + 1]; val cz = cf[c * 4 + 2]
+                val d0 = cf[c * 6 + 4]; val d1 = cf[c * 6 + 5]
+                if (d1 < 1e29f || d0 > 0f) {                 // nível de detalhe: só o bloco da faixa de distância certa
+                    val ddx = cf[c * 6] - ex; val ddy = cf[c * 6 + 1] - ey; val ddz = cf[c * 6 + 2] - ez
+                    val d2 = ddx * ddx + ddy * ddy + ddz * ddz
+                    if (d2 < d0 * d0 || d2 >= d1 * d1) vis = false
+                }
+                if (vis && r >= 0f) {
+                    val cx = cf[c * 6]; val cy = cf[c * 6 + 1]; val cz = cf[c * 6 + 2]
                     for (q in 0 until 6) {
                         val o = q * 4
                         if (planes[o] * cx + planes[o + 1] * cy + planes[o + 2] * cz + planes[o + 3] < -r) { vis = false; break }
