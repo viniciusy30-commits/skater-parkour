@@ -1,3 +1,6 @@
+# v64 (sobre a v61): lustre novo simétrico com globos quentes; mesa de centro redonda refeita; canto do sofá
+#  em U fechado em L; colunas de booths alinhadas na mesma lista de z e banquetas no mesmo ritmo, sem a
+#  mesinha espremida entre os pares (nem no térreo nem no mezanino)
 # v61 (sobre a v60): SEM PLANTAS e TODOS OS SOFÁS REFEITOS
 #  - plantas dos vãos, vasos atrás das banquetas e plantinhas das mesinhas: removidas
 #  - sofá novo (biblioteca abaixo): pés de latão, caixa escura com friso dourado, almofadas de assento com borda,
@@ -169,6 +172,14 @@ def usofa(F, W, df, db, col, Dback=1.0, Dwing=.95, bh=.86, pillows=True):
     seg(F, -W, W, db - Dback, db, col, '+d', arms=(False, False), bh=bh, pillows=pillows)
     seg(F, W - Dwing, W, df, db - Dback, col, '+l', arms=(True, False), bh=bh, pillows=False)
     seg(F, -W, -W + Dwing, df, db - Dback, col, '-l', arms=(True, False), bh=bh, pillows=False)
+    # v64: prolonga o encosto das laterais até o encosto do fundo, fechando o canto em L (sem o vão aberto)
+    pl = pln(col); tf = tuf(col); SY = .31; BKt = .22; H = bh - SY - BKt / 2
+    for s in (1, -1):
+        l0 = (W - BKt) if s > 0 else -W
+        fc = '-1' if s > 0 else '+1'
+        pb(F, (l0, SY, db - Dback), (BKt, 0, 0), (0, H, 0), (0, 0, Dback), {'*': pl, fc: tf}, ts=.40)
+        lc = (W - BKt / 2) if s > 0 else (-W + BKt / 2)
+        cyl(F, (lc, SY + H, db - Dback), (lc, SY + H, db), BKt / 2 + .004, pl, 8, ts=.6, caps=('a', 'b'))
 
 
 def sofa2(x0, x1, z0, z1, col, back='n', y=DK, solid_=True, pill=True, arms=True, leg='gold'):
@@ -203,6 +214,54 @@ def table_side(x, z, y, col):
     cylv(x, z, y + .30, y + .34, .23, nc, 14, s=1)
     DR.tumbler(x - .1, y + .425, z + .04, 'amber'); DR.martini(x + .1, y + .425, z - .05, 'pink')
     solid(x - .27, x + .27, y, y + .43, z - .27, z + .27)
+
+
+def table_round(x, z, y, tr, col):
+    """v64: mesa de centro redonda refeita — base pesada em dois níveis com friso dourado, coluna com colar,
+    anel de LED sob o tampo, tampo de pedra grosso com aro dourado e platô central com balde de gelo e copos"""
+    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan')
+    cylv(x, z, y, y + .05, tr * .78, 'rfascia', 18, s=1)
+    cylv(x, z, y + .05, y + .075, tr * .8, 'gold', 18, s=1)
+    cylv(x, z, y + .075, y + .3, tr * .3, 'rfascia', 14, s=1)
+    cylv(x, z, y + .18, y + .21, tr * .36, 'gold', 14, s=1)
+    cylv(x, z, y + .28, y + .315, tr * .92, nc, 18, s=1)
+    cylv(x, z, y + .315, y + .40, tr, 'rstage', 18, s=1)
+    cylv(x, z, y + .40, y + .425, tr + .012, 'gold', 18, s=1)
+    disc(x, z, y + .425, tr, 'rstage', 18)
+    cylv(x, z, y + .425, y + .46, tr * .42, 'rmetal', 14, s=1)
+    cylv(x, z, y + .46, y + .475, tr * .44, 'gold', 14, s=1)
+    disc(x, z, y + .475, tr * .42, 'rmetal', 14)
+    DR.ice_bucket(x, y + .475, z)
+    DR.tumbler(x - tr * .62, y + .425, z + tr * .3, 'amber'); DR.tumbler(x + tr * .55, y + .425, z - tr * .42, 'amber')
+    DR.martini(x + tr * .3, y + .425, z + tr * .58, 'pink')
+    solid(x - tr, x + tr, y, y + .48, z - tr, z + tr)
+
+
+def chandelier(x, z, y, r=2.0, col='mag', y_top=None):
+    """v64: lustre novo — haste central, dois anéis concêntricos escuros com friso dourado e faixa de neon,
+    globos quentes pendurados TODOS na mesma altura (8 no anel maior, 6 no menor) e um globo central"""
+    c1 = 'neon_' + ('mag' if col == 'mag' else 'cyan')
+    top = y_top if y_top is not None else y + 2.0
+    tube(x, z, y + .05, top, .035, 'rpipe', 8)
+    cylv(x, z, top - .18, top - .1, .09, 'gold', 10, s=1)
+    cylv(x, z, y + .02, y + .16, .11, 'gold', 10, s=1)
+    for (rr, yy, ng) in ((r, y, 8), (r * .55, y + .52, 6)):
+        ring(x, z, yy, rr, 'rmetal', 36, .075)
+        ring(x, z, yy - .055, rr, 'gold', 36, .028)
+        ring(x, z, yy + .055, rr, c1, 36, .02)
+        for k in range(ng):
+            t = 2 * math.pi * k / ng + (0 if ng == 8 else math.pi / 6)
+            gx, gz = x + rr * math.cos(t), z + rr * math.sin(t)
+            tube(gx, gz, yy - .3, yy - .05, .012, 'rpipe', 4)
+            cylv(gx, gz, yy - .44, yy - .32, .085, 'neon_warm', 10, s=1)
+            cylv(gx, gz, yy - .32, yy - .29, .09, 'gold', 10, s=1)
+        for k in range(4):
+            t = 2 * math.pi * k / 4 + (0 if ng == 8 else math.pi / 4)
+            beam((x, yy + .05, z), (x + rr * math.cos(t), yy + .05, z + rr * math.sin(t)), .022, 'gold')
+    tube(x, z, y - .62, y + .02, .014, 'rpipe', 4)
+    cylv(x, z, y - .8, y - .64, .11, 'neon_warm', 12, s=1)
+    cylv(x, z, y - .64, y - .6, .115, 'gold', 12, s=1)
+    light(x, y - 1.1, z, (1.0, .82, .58), 1.35, 14)
 
 
 def banquette(cx, cz, y, col, L=2.5):
@@ -288,6 +347,8 @@ for _m in (S14, S13, S12, S11, S11b, F11):
 for _m in (S14,):
     _m.booth = booth; _m.lounge_pod = lounge_pod; _m.banquette = banquette; _m.table_side = table_side; _m.pouf = pouf
     _m.planta = noop; _m.mini_planta = noop
+for _m in (S14, S13, S12, S11, S11b, F11):
+    if hasattr(_m, 'chandelier'): setattr(_m, 'chandelier', chandelier)   # v64: lustre novo em todo o clube
 globals().update(booth=booth, lounge_pod=lounge_pod, banquette=banquette, table_side=table_side, pouf=pouf, planta=noop, mini_planta=noop)
 
 
@@ -301,20 +362,28 @@ def _patch(fn, pairs):
 
 
 # andar de baixo (lado leste): espaçamento regular, tapetes centralizados, sem plantas
+# v64: as DUAS colunas de booths usam a MESMA lista de z (fileiras alinhadas, passo regular de 5,8 m,
+# com um vão maior só na travessia do caminho) e as banquetas da pista seguem o mesmo ritmo, sem a mesinha espremida
 _patch(S14.ground_east, [
-    ('inner = (-19.7, -13.9, -8.1, -2.3, 7.4, 13.3, 22.7, 28.6)', 'inner = (-19.7, -13.9, -8.1, -2.3, 7.4, 13.2, 22.7, 28.5)'),
-    ('outer = (-20.2, -14.4, -9.1, 0.15, 5.95, 11.75, 17.55, 23.35, 29.15)', 'outer = (-20.2, -14.4, -8.6, 0.15, 5.95, 11.75, 17.55, 23.35, 29.15)'),
-    ("rug(XC - 1.2, XC + 1.2, z - .35, z1 + .35, y, 'carpet')", "rug(XC - .98, XC + .98, z - .5, z1 + .5, y, 'carpet')"),
-    ('banquette(XC - .375, z + q * 3.1 + 1.25, y, col)', 'banquette(XC, z + q * 3.1 + 1.25, y, col)'),
-    ("reg('banq%d' % k, XC - 1.2, XC + 1.2, z - .35, z1 + .35)", "reg('banq%d' % k, XC - .98, XC + .98, z - .5, z1 + .5)"),
+    ('inner = (-19.7, -13.9, -8.1, -2.3, 7.4, 13.3, 22.7, 28.6)', 'inner = (-20.2, -14.4, -8.6, 8.8, 14.6, 20.4, 26.2)'),
+    ('outer = (-20.2, -14.4, -9.1, 0.15, 5.95, 11.75, 17.55, 23.35, 29.15)', 'outer = (-20.2, -14.4, -8.6, 8.8, 14.6, 20.4, 26.2)'),
+    ('ST_IN = (0, 1, 2, 1, 2, 0, 1, 2)', 'ST_IN = (0, 1, 2, 0, 1, 2, 0, 1)'),
+    ("k = 0; z = -21.6\n    while z + 2.5 <= 31.0:", "for k, (zc, n2) in enumerate(((-20.2, 2), (-14.4, 1), (-8.6, 2), (8.8, 2), (14.6, 1), (20.4, 2), (26.2, 1))):\n        z, z1 = zc - 2.8, zc + 2.8"),
+    ('if z + 5.6 > 0.0 and z < 5.8: z = 5.8; continue', 'pass'),
+    ('n2 = 2 if z + 5.6 <= 31.2 else 1', 'pass'),
+    ('z1 = z + (5.6 if n2 == 2 else 2.5)', 'pass'),
+    ("rug(XC - 1.2, XC + 1.2, z - .35, z1 + .35, y, 'carpet')", "rug(XC - .98, XC + .98, (z - .5) if n2 == 2 else (zc - 1.75), (z1 + .5) if n2 == 2 else (zc + 1.75), y, 'carpet')"),
+    ('banquette(XC - .375, z + q * 3.1 + 1.25, y, col)', 'banquette(XC, (zc + q * 3.1 - 1.55) if n2 == 2 else zc, y, col)'),
+    ('if n2 == 2: table_side(XC, z + 2.8, y, col)', 'pass'),
+    ("reg('banq%d' % k, XC - 1.2, XC + 1.2, z - .35, z1 + .35)", "reg('banq%d' % k, XC - .98, XC + .98, (z - .5) if n2 == 2 else (zc - 1.75), (z1 + .5) if n2 == 2 else (zc + 1.75))"),
     ('planta(30.95, (z + z1) / 2, y, kind=(0, 2, 1)[k % 3], r=.22, h=.34, seed=k)    # vaso atrás do conjunto, centralizado', 'pass'),
+    ('z += 5.6 + 1.7', 'pass'),
 ])
 # mezanino: os dois sofás junto da parede do bar viram 2 sofás por lado, com uma mesinha no meio (simétrico)
 _patch(S14.mezz_props4, [
     ("    for (x0, x1) in ((-21.5, -14.5), (14.5, 21.5)): sofa2(x0, x1, 38.6, 40.8, 'cyan', 's', y)\n",
      "    for sg in (-1, 1):\n"
-     "        for (a, b) in ((14.5, 17.7), (18.3, 21.5)): sofa2(sg * a if sg > 0 else -b, sg * b if sg > 0 else -a, 39.8, 40.85, 'cyan', 's', y)\n"
-     "        table_side(sg * 18.0, 40.2, y, 'cyan')\n"),
+     "        for (a, b) in ((14.5, 17.7), (18.3, 21.5)): sofa2(sg * a if sg > 0 else -b, sg * b if sg > 0 else -a, 39.8, 40.85, 'cyan', 's', y)\n"),
 ])
 # entrada: bancos dos monumentos de LED viram sofás
 _patch(S14.foyer3, [
