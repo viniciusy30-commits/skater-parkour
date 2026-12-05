@@ -6,7 +6,7 @@
 #  - caminho (sem luz): entrada -> corredor da frente -> meio de cada lado -> pista, escadas do palco, camarote e banheiros
 #  - bar do início do lado direito removido (e o lounge do lado esquerdo): na frente agora só mesas e cadeiras
 #  - mesas e cadeiras novas, bares dos fundos (um de cada lado) refeitos, tudo simétrico e conferido por código
-import sys, math, random, inspect
+import sys, os, math, random, inspect
 import numpy as np
 from scene13 import *
 import scene13 as S13
@@ -87,7 +87,24 @@ def vring(x, y, z, r, tex='neon_cyan', n=28, th=.07):
         beam((x + r * math.cos(a0), y + r * math.sin(a0), z), (x + r * math.cos(a1), y + r * math.sin(a1), z), th, tex)
 
 
+_CH = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chair_bistro.npz'))
+CH_SCALE = .92                                   # modelo do Tripo (1,0 m) -> cadeira de ~0,92 m
+
+
 def chair2(x, z, tx, tz, col='mag', y=DK):
+    """cadeira de bistrô: modelo do Tripo (2,2 mil triângulos), virada para (tx, tz)"""
+    dx, dz = tx - x, tz - z; L = math.hypot(dx, dz) or 1.0; dx /= L; dz /= L          # frente do modelo = +z
+    nm = 'chair_bistro_m' if col == 'mag' else 'chair_bistro'
+    verts, idx = gen.B(nm); base = len(verts)
+    gen.GLOW[nm] = .5
+    P = _CH['P'] * CH_SCALE; N = _CH['N']; UV = _CH['UV']
+    for i in range(len(P)):
+        px, py, pz = P[i]; nx, ny, nz = N[i]
+        verts.append([x + px * dz + pz * dx, y + py, z - px * dx + pz * dz, nx * dz + nz * dx, ny, -nx * dx + nz * dz, float(UV[i][0]), float(UV[i][1])])
+    idx += [base + int(k) for k in _CH['I'].ravel()]
+
+
+def chair2_old(x, z, tx, tz, col='mag', y=DK):
     """cadeira estofada: pés de aço, assento, encosto com almofada e fio de luz no topo"""
     f = dirf(x, z, tx, tz); back = FACE_BACK[f]
     Bf, L, D = frame(x - .26, x + .26, z - .26, z + .26, back)
