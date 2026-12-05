@@ -298,15 +298,25 @@ def bar_east():
 def _patch_steps():
     src = inspect.getsource(S5.flight)
     assert src.count("'neon_cyan',sol=False)") == 2
-    src = src.replace("'neon_cyan',sol=False)", "('neon_path','neon_path_m')[i%2],sol=False)")
+    src = src.replace("'neon_cyan',sol=False)", "'neon_path',sol=False)")
     exec(compile(src, 'flight_led', 'exec'), S5.__dict__)
     src = inspect.getsource(S5.stairs_side)
     assert src.count("'neon_cyan',sol=False)") == 1
-    src = src.replace("'neon_cyan',sol=False)", "('neon_path','neon_path_m')[i%2],sol=False)")
+    src = src.replace("'neon_cyan',sol=False)", "'neon_path',sol=False)")
     exec(compile(src, 'stairs_side_led', 'exec'), S5.__dict__)
 
 
 _patch_steps()
+
+
+def _patch_fence():
+    src = inspect.getsource(S5.fence)
+    assert src.count("'neon_cyan'") == 2
+    src = src.replace("'neon_cyan'", "'neon_path'")
+    exec(compile(src, 'fence_led', 'exec'), S5.__dict__)
+
+
+_patch_fence()
 
 # ---------------------------------------------------------------- caminho de pedra (sem luz, só um pouco acima do piso)
 def build_net():
@@ -360,7 +370,7 @@ def _boundary():
 
 
 def draw_net():
-    """caminho de pedra + neon contínuo no contorno, em pedaços de ~1,2 m alternando ciano / magenta (v41)"""
+    """caminho de pedra + neon contínuo no contorno, cor animada no shader (v41)"""
     h = .075; w = .12; HW = .95; hy = DK + h + .012; y0 = DK + .02; y1 = DK + h + .05
     for (x0, x1, z0, z1) in NET:
         box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
@@ -375,13 +385,13 @@ def draw_net():
     for (a, b, z) in hs:
         if b - a < .02: continue
         for (p0, p1, c) in pieces(a, b):
-            fl(p0, p1, y0, y1, z - w / 2, z + w / 2, ('neon_path', 'neon_path_m')[c], s=2)
-            gen.quad(('+halo_path', '+halo_path_m')[c], (p0, hy, z - HW / 2), (p1 - p0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+            fl(p0, p1, y0, y1, z - w / 2, z + w / 2, 'neon_path', s=2)
+            gen.quad('+halo_path', (p0, hy, z - HW / 2), (p1 - p0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
     for (xx, a, b) in vs:
         if b - a < .02: continue
         for (p0, p1, c) in pieces(a, b):
-            fl(xx - w / 2, xx + w / 2, y0, y1, p0, p1, ('neon_path', 'neon_path_m')[c], s=2)
-            gen.quad(('+halo_path', '+halo_path_m')[c], (xx - HW / 2, hy, p0), (0, 0, p1 - p0), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+            fl(xx - w / 2, xx + w / 2, y0, y1, p0, p1, 'neon_path', s=2)
+            gen.quad('+halo_path', (xx - HW / 2, hy, p0), (0, 0, p1 - p0), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
     print('contorno do caminho: %d horizontais, %d verticais' % (len(hs), len(vs)))
 
 
@@ -551,6 +561,46 @@ def club_pass():
     gen.LIGHTS[:] = out
 
 
+# ---------------------------------------------------------------- v43: sem piscina; o mezanino recua e termina antes da pista (z = ZF)
+ZF = 19.0
+
+
+def mezz4():
+    for (a, b, c, d) in ((-24.0, 24.0, ZF, 42.0), (24.0, 50.0, ZF, 42.0), (-50.0, -24.0, ZF, 42.0)):
+        box(a, b, CLs, UYc, c, d, 'rmetal', top='rdeck', s=5)
+        box(a, b, UYc, UYc + .03, c, d, 'carpet', top='carpet', s=5, sol=False, sub=8)
+    for s in (-1, 1):
+        S5.flight('z', -2.75, 1, 29, .75, 11.0 / 29, DK, s * 48.2, 3.0, (True, True))        # escada que sobe ao mezanino
+    gl_rail(-24.0, ZF + .1, 24.0, ZF + .1, UYc)                                              # guarda-corpo na nova borda da frente
+    for s in (-1, 1):                                                                        # colunas sob as lajes
+        for xx in (26.5, 33.0, 39.5): col_round(s * xx, 19.6, DK, CLs, .5, ('cyan', 'mag')[int(xx * 2) % 2])
+    N(-24, 24, CLs + .1, CLs + .22, ZH1 - .07, ZH1, 'cyan')
+    N(-24, 24, CLs + .1, CLs + .22, ZF - .02, ZF + .05, 'cyan')
+
+
+def mezz_props4():
+    """como mezz_props3, sem a piscina e sem o que ficava nas alas que saíram"""
+    for s in (-1, 1):
+        for i, zz in enumerate((21.4, 24.0)):
+            lounger2(s * 17.2, zz, ('cyan', 'mag')[i % 2]); lounger2(s * 20.2, zz, ('mag', 'cyan')[i % 2])
+        palm(s * 15.9, 20.9, UYc, 3.0)
+        for k, zz in enumerate((24.5, 33.5)):
+            cabana2(s * 30.0, zz, ('cyan', 'mag')[(k + (s > 0)) % 2], -s); cabana2(s * 43.0, zz, ('cyan', 'mag')[(k + 1 + (s > 0)) % 2], -s)
+        for (x, z) in ((s * 36.5, 21.0), (s * 36.5, 29.0), (s * 36.5, 38.0)): shrub(x, z, UYc)
+        hightable(s * 36.5, 29.0, 'cyan', UYc, 1.0, 2, .5)
+        fire_bowl(s * 36.5, 34.0, UYc, 'mag')
+    bar_counter(-12, 12, 38.4, 39.6, UYc, 'mag', 'x')
+    backbar(-11.6, 11.6, 41.3, '-z', UYc, 'cyan', 3)
+    for xx in np.arange(-10.5, 11, 1.5): stool(xx, 37.3, UYc, .72, 'mag')
+    for xx in (-8.0, 0.0, 8.0): pendant(xx, 38.4, UYc + 4.6, UYc + 3.4, 'mag')
+    for (x, z, col) in ((-8, 29, 'mag'), (8, 29, 'cyan'), (0, 26, 'mag'), (-15, 27, 'cyan'), (15, 27, 'mag')): bistro(x, z, col, UYc)
+    for (x0, x1) in ((-21.5, -14.5), (14.5, 21.5)): sofa2(x0, x1, 38.6, 40.8, 'cyan', 's', UYc)
+    for xx in (-19.5, 19.5): palm(xx, 36.2, UYc, 3.0)
+    chandelier(0.0, 30.0, UYc + 8.5, 2.6, 'mag')
+    for (x, z, c) in ((-30, 24, CY), (30, 24, MG), (-43, 34, MG), (43, 34, CY), (-30, 36, CY), (30, 36, MG), (-18, 30, MG), (18, 30, CY), (0, 24, PU)):
+        light(x, UYc + 3.5, z, c, 1.0, 13)
+
+
 def build():
     S5.AMB = np.array((.145, .14, .155))                       # ambiente neutro (antes azulado/roxo)
     for k in list(gen.BAT): del gen.BAT[k]
@@ -562,7 +612,7 @@ def build():
     box(-64, 84, 0, DK, -64, -46, 'rmetal', top='rdeck', s=4)
     S10.floor(XH0, XH1, ZH0, ZH1, 'marble', h=.03, s=6)
     dance3(); [S5.fence(s * 19.2, 17.8, s * 19.2, 18.4) for s in (-1, 1)]; S5.stage_body(); S5.stairs_side(-1); S5.stairs_side(1); S5.side_rails(); S5.rig()
-    shell3(); mezz3(); pool3(); mezz_props3()
+    shell3(); mezz4(); mezz_props4()
     mirror_copy(walls_east)
     mirror_copy(gallery_east2)
     mirror_copy(stairs_gate)

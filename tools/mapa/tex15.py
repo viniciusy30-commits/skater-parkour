@@ -15,11 +15,3 @@ h = np.zeros((S, S, 3), np.float32)
 h[:, :, 0] = prof[:, None] * .10; h[:, :, 1] = prof[:, None] * .62; h[:, :, 2] = prof[:, None] * .78
 save('halo_path', h)
 print('ok')
-
-
-a = np.zeros((S, S, 3), np.float32) + np.array([.95, .15, .80], np.float32)
-save('neon_path_m', a)
-hm = np.zeros((S, S, 3), np.float32)
-hm[:, :, 0] = prof[:, None] * .62; hm[:, :, 1] = prof[:, None] * .10; hm[:, :, 2] = prof[:, None] * .52
-save('halo_path_m', hm)
-print('ok magenta')
