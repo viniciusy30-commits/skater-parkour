@@ -33,5 +33,11 @@ good &= (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T = 
 s = np.sort(T, 1); _, u = np.unique(s, axis=0, return_index=True); T = T[np.sort(u)]
 used = np.unique(T); m = -np.ones(K, int); m[used] = np.arange(len(used))
 Pk = X[cell_of][used]
+Tm = m[T]; Pq = Pk
+g_ = np.cross(Pq[Tm[:, 1]] - Pq[Tm[:, 0]], Pq[Tm[:, 2]] - Pq[Tm[:, 0]]); nv = Nn[used][Tm].sum(1)
+bad = (g_ * nv).sum(1) < 0; Tm[bad] = Tm[bad][:, [0, 2, 1]]           # corrige triângulos virados do avesso
+# remove triângulos mínimos (área ~0)
+ar_ = np.linalg.norm(np.cross(Pq[Tm[:, 1]] - Pq[Tm[:, 0]], Pq[Tm[:, 2]] - Pq[Tm[:, 0]]), axis=1); Tm = Tm[ar_ > 1e-7]
+print('virados corrigidos', bad.sum())
 print('G', G, 'verts', len(used), 'tris', len(T))
-np.savez('chair_bistro.npz', P=Pk.astype(np.float32), N=Nn[used].astype(np.float32), UV=U[used].astype(np.float32), I=m[T].astype(np.int32))
+np.savez('chair_bistro.npz', P=Pk.astype(np.float32), N=Nn[used].astype(np.float32), UV=U[used].astype(np.float32), I=Tm.astype(np.int32))
