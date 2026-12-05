@@ -23,6 +23,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var city = emptyList<CityMesh>(); private var cityFor = -1; private var cityBuilt = -1
     private var neon: DiscoMesh? = null; private var neonFail = false
     private val rip = FloatArray(16)
+    private val shBuf = FloatArray(16); private val haBuf = FloatArray(32); private val hbBuf = FloatArray(32)
+    // medidor de desempenho (menu > Medidor): quadro, tempo de CPU da lógica e do envio de desenho, triângulos
+    private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
     private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
@@ -260,8 +263,20 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 onResize?.invoke((baseW * resScale[resIdx]).toInt(), (baseH * resScale[resIdx]).toInt())
             }
         }
+        val t1 = System.nanoTime()
         if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
+        val t2 = System.nanoTime()
         draw(g)
+        if (hud.showPerf) {
+            val t3 = System.nanoTime()
+            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2
+            if (pfAcc >= 0.5f) {
+                val n = pfN.coerceAtLeast(1)
+                hud.perf = String.format("%.0f fps · quadro %.1f ms (pior %.0f) · lógica %.1f ms · desenho(CPU) %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
+                hud.perf2 = String.format("imagem %d%% · %d mil triângulos do mapa", Math.round(resScale[resIdx] * 100f), (neon?.trisDrawn ?: 0) / 1000)
+                pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
+            }
+        }
     }
 
     private var frameDt = 0.016f
@@ -296,7 +311,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUseProgram(floorP.id)
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
         glUniform3f(floorP.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(floorP.u("uA"), g.bodyX, g.bodyZ); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
-        val sh = FloatArray(16); var ns = 0
+        val sh = shBuf; java.util.Arrays.fill(sh, 0f); var ns = 0
         for (e in g.active) { if (ns >= 8) break; sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++ }
         glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
@@ -320,7 +335,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val nh = if (pk) min(8, hl.size) else 0
         glUniform1i(floorP.u("uNH"), nh)
         if (nh > 0) {
-            val ha = FloatArray(32); val hb = FloatArray(32)
+            val ha = haBuf; val hb = hbBuf; java.util.Arrays.fill(ha, 0f); java.util.Arrays.fill(hb, 0f)
             for (i in 0 until nh) { val h = hl[i]; ha[i * 4] = h.x; ha[i * 4 + 1] = h.z; ha[i * 4 + 2] = h.rx; ha[i * 4 + 3] = h.rz; hb[i * 4] = h.h }
             glUniform4fv(floorP.u("uHA"), 8, ha, 0); glUniform4fv(floorP.u("uHB"), 8, hb, 0)
         }

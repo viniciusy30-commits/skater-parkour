@@ -31,6 +31,7 @@ class HudState {
     @Volatile var loading = true; @Volatile var loadMsg = "Carregando…"
     @Volatile var paused = false; @Volatile var title = ""; @Volatile var skinName = ""
     @Volatile var grade = ""
+    @Volatile var showPerf = false; @Volatile var perf = ""; @Volatile var perf2 = ""
     @Volatile var viewer = false; @Volatile var training = false
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
@@ -157,6 +158,10 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             return
         }
         if (hud.editing && !hud.paused) return
+        if (hud.showPerf && !hud.paused) {
+            tp.textAlign = Paint.Align.LEFT; tp.textSize = 2.3f * u; tp.color = 0xff7dffb0.toInt()
+            c.drawText(hud.perf, 4 * u, 13.5f * u, tp); c.drawText(hud.perf2, 4 * u, 16.5f * u, tp); tp.textAlign = Paint.Align.CENTER; tp.color = Color.WHITE
+        }
         if (hud.viewer) { drawViewer(c, w, h, u); if (hud.paused) drawMenu(c, w, h, u); return }
         // clarão de impacto
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
@@ -270,7 +275,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
         val items = listOf("Continuar" to "resume", "PISTA DE PARKOUR" to "parkour", "NIGHT CITY" to "city", "TELHADOS DA NIGHT CITY" to "roofs", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
-            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Verificar atualização" to "update")
+            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2
             val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.17f + row * 9.4f * u, w / 2 - 2 * u + col * 64 * u, h * 0.17f + row * 9.4f * u + 8.2f * u)

@@ -14,12 +14,14 @@ import java.nio.ByteOrder
  * As texturas ficam em assets/g/t_<nome>.png. É só desenho: a colisão vem das caixas do nível.
  */
 class DiscoMesh(am: AssetManager, path: String) {
-    private class Batch(val vao: Int, val vbo: Int, val ebo: Int, val tex: Int, val n: Int, val glow: Float, val add: Boolean, val anim: Int) {
+    private class Batch(val vao: Int, val vbo: Int, val vbo2: Int, val ebo: Int, val tex: Int, val n: Int, val glow: Float, val add: Boolean, val anim: Int) {
         // blocos espaciais (tabela CHNK no fim do arquivo): [início, quantidade] de índices e esfera [cx, cy, cz, raio]; raio < 0 = sempre desenha
         var chI: IntArray? = null
         var chF: FloatArray? = null
     }
     private val planes = FloatArray(24)
+    /** triângulos enviados à GPU no último quadro (para o medidor de desempenho) */
+    @JvmField var trisDrawn = 0
 
     private val batches = ArrayList<Batch>()
     private val prog = Gl.Prog(VS, FS)
@@ -39,11 +41,20 @@ class DiscoMesh(am: AssetManager, path: String) {
             val vf = bin.floats(nv * 11)
             val ib = bin.ints(ni)
             val vao = IntArray(1); glGenVertexArrays(1, vao, 0); glBindVertexArray(vao[0])
-            val vbo = Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(vf), vf.size * 4)
-            glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 44, 0)
-            glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, false, 44, 12)
-            glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, false, 44, 24)
-            glEnableVertexAttribArray(3); glVertexAttribPointer(3, 3, GL_FLOAT, false, 44, 32)
+            // a posição fica num buffer só dela: a GPU de celular (que divide a tela em blocos) lê só isso para decidir
+            // onde cada triângulo cai, e lê o resto (normal, uv, luz) só para o que de fato aparece
+            val pos = FloatArray(nv * 3); val rest = FloatArray(nv * 8)
+            for (v in 0 until nv) {
+                val s0 = v * 11
+                pos[v * 3] = vf[s0]; pos[v * 3 + 1] = vf[s0 + 1]; pos[v * 3 + 2] = vf[s0 + 2]
+                System.arraycopy(vf, s0 + 3, rest, v * 8, 8)
+            }
+            val vbo = Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(pos), pos.size * 4)
+            glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 12, 0)
+            val vbo2 = Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(rest), rest.size * 4)
+            glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, false, 32, 0)
+            glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, false, 32, 12)
+            glEnableVertexAttribArray(3); glVertexAttribPointer(3, 3, GL_FLOAT, false, 32, 20)
             val ibuf = ByteBuffer.allocateDirect(ni * 4).order(ByteOrder.nativeOrder())
             ibuf.asIntBuffer().put(ib); ibuf.position(0)
             val ebo = Gl.buffer(GL_ELEMENT_ARRAY_BUFFER, ibuf, ni * 4)
@@ -62,7 +73,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name.startsWith("screen") || name.startsWith("holo") -> 3
                 else -> 0
             }
-            batches.add(Batch(vao[0], vbo, ebo, loadTex(am, "g/t_$name.png"), ni, glow, add, anim))
+            batches.add(Batch(vao[0], vbo, vbo2, ebo, loadTex(am, "g/t_$name.png"), ni, glow, add, anim))
         }
         if (bin.b.remaining() >= 8 && String(bin.bytes(4)) == "CHNK") {
             val nbt = bin.i()
@@ -109,6 +120,7 @@ class DiscoMesh(am: AssetManager, path: String) {
             planes[q * 4] = pa; planes[q * 4 + 1] = pb; planes[q * 4 + 2] = pc; planes[q * 4 + 3] = pd
         }
         var blend = false
+        var tris = 0
         val inRoom = ex > 39.5f && ex < 77.5f && ey > 11.5f && ey < 16.4f && ez > -19.8f && ez < 19.8f     // dentro da sala sob a piscina
         for (b in batches) {
             if (inRoom && (b.anim == 5 || b.anim == 6)) continue       // as luzes do palco não aparecem lá dentro
@@ -119,7 +131,7 @@ class DiscoMesh(am: AssetManager, path: String) {
             glUniform1i(prog.u("uAnim"), b.anim)
             glBindVertexArray(b.vao)
             val ci = b.chI; val cf = b.chF
-            if (ci == null || cf == null) { glDrawElements(GL_TRIANGLES, b.n, GL_UNSIGNED_INT, 0); continue }
+            if (ci == null || cf == null) { glDrawElements(GL_TRIANGLES, b.n, GL_UNSIGNED_INT, 0); tris += b.n / 3; continue }
             // só desenha os blocos que aparecem na tela; blocos vizinhos visíveis viram uma chamada só
             var rs = -1; var re = 0
             for (c in 0 until ci.size / 2) {
@@ -134,6 +146,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 }
                 if (vis) {
                     val a0 = ci[c * 2]; val n0 = ci[c * 2 + 1]
+                    tris += n0 / 3
                     if (rs >= 0 && a0 == re) re += n0
                     else {
                         if (rs >= 0) glDrawElements(GL_TRIANGLES, re - rs, GL_UNSIGNED_INT, rs * 4)
@@ -143,6 +156,7 @@ class DiscoMesh(am: AssetManager, path: String) {
             }
             if (rs >= 0) glDrawElements(GL_TRIANGLES, re - rs, GL_UNSIGNED_INT, rs * 4)
         }
+        trisDrawn = tris
         if (blend) { glDisable(GL_BLEND); glDepthMask(true) }
         glBindVertexArray(0)
     }
@@ -150,7 +164,7 @@ class DiscoMesh(am: AssetManager, path: String) {
     fun release() {
         for (b in batches) {
             glDeleteVertexArrays(1, intArrayOf(b.vao), 0)
-            glDeleteBuffers(2, intArrayOf(b.vbo, b.ebo), 0)
+            glDeleteBuffers(3, intArrayOf(b.vbo, b.vbo2, b.ebo), 0)
             glDeleteTextures(1, intArrayOf(b.tex), 0)
         }
         batches.clear()
@@ -394,16 +408,20 @@ void main(){
  col*=1.+.15*uBeat*gl;
  col+=em;
  {
-  vec3 vd2=normalize(uEye-w);
+  vec3 vd2=vd0;
   float fres=pow(1.-clamp(dot(nn,vd2),0.,1.),3.);
   col+=pal3(w.x*.02+w.y*.03-uTime*.1)*fres*.16*(.6+.6*uBeat);
-  float up=ss(.7,.95,nn.y);
-  vec3 rf=reflect(-vd2,nn);
-  float graze=pow(1.-clamp(vd2.y,0.,1.),2.);
-  float pat2=pow(max(0.,sin(rf.x*6.+uTime*.7)*sin(rf.z*5.-uTime*.5)),2.);
-  col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.22*(.7+.5*uBeat)*((uAnim==7)?1.:0.);
-  float hzf=exp(-max(w.y-12.,0.)*.10)*ss(8.,110.,dist);
-  col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.03+.06*uBeat);
+  if(uAnim==7){
+   float up=ss(.7,.95,nn.y);
+   vec3 rf=reflect(-vd2,nn);
+   float graze=pow(1.-clamp(vd2.y,0.,1.),2.);
+   float pat2=pow(max(0.,sin(rf.x*6.+uTime*.7)*sin(rf.z*5.-uTime*.5)),2.);
+   col+=pal3(rf.x*.35+rf.z*.25+uTime*.05)*(.25+.75*pat2)*up*graze*.22*(.7+.5*uBeat);
+  }
+  if(dist>8.){
+   float hzf=exp(-max(w.y-12.,0.)*.10)*ss(8.,110.,dist);
+   col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.03+.06*uBeat);
+  }
  }
  col=mix(col,fc,fog);
  o=vec4(grade(col),1.);}"""
