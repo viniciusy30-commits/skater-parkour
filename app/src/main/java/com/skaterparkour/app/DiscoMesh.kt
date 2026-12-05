@@ -108,7 +108,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("beam") -> 6      // feixe do moving head (gira em torno do pivô)
                 name.startsWith("mh") -> 5               // cabeça/lente do moving head
                 name == "led_floor" -> 1                 // pista de dança animada (desenhada no shader; ver PISTA_CONTINUA)
-                name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
+                name == "neon_path" || name == "neon_path_m" -> 14                // tira de neon do caminho (bem clara)
                 add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes

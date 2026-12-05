@@ -293,6 +293,21 @@ def bar_east():
     reg('bar', 30.6, 49.4, -34.25, -26.9)
 
 
+
+# ---------------------------------------------------------------- v41: LED de cada degrau alternando ciano / magenta (como a bancada do bar)
+def _patch_steps():
+    src = inspect.getsource(S5.flight)
+    assert src.count("'neon_cyan',sol=False)") == 2
+    src = src.replace("'neon_cyan',sol=False)", "('neon_path','neon_path_m')[i%2],sol=False)")
+    exec(compile(src, 'flight_led', 'exec'), S5.__dict__)
+    src = inspect.getsource(S5.stairs_side)
+    assert src.count("'neon_cyan',sol=False)") == 1
+    src = src.replace("'neon_cyan',sol=False)", "('neon_path','neon_path_m')[i%2],sol=False)")
+    exec(compile(src, 'stairs_side_led', 'exec'), S5.__dict__)
+
+
+_patch_steps()
+
 # ---------------------------------------------------------------- caminho de pedra (sem luz, só um pouco acima do piso)
 def build_net():
     net(-3.2, 3.2, 35.1, 54.6)                       # da rua até a passagem de frente
@@ -345,19 +360,28 @@ def _boundary():
 
 
 def draw_net():
-    """caminho de pedra + neon contínuo no contorno (v40: tira centrada na borda, esticada meia largura nas pontas = cantos sempre fechados)"""
+    """caminho de pedra + neon contínuo no contorno, em pedaços de ~1,2 m alternando ciano / magenta (v41)"""
     h = .075; w = .12; HW = .95; hy = DK + h + .012; y0 = DK + .02; y1 = DK + h + .05
     for (x0, x1, z0, z1) in NET:
         box(x0, x1, DK, DK + h, z0, z1, 'trilha', top='trilha', s=3, sol=False, sub=8)
+
     hs, vs = _boundary()
+    cnt = [0]
+    def pieces(a, b):
+        a -= w / 2; b += w / 2; n = max(1, int(round((b - a) / 1.2)))
+        for k in range(n):
+            yield a + (b - a) * k / n, a + (b - a) * (k + 1) / n, cnt[0] % 2
+            cnt[0] += 1
     for (a, b, z) in hs:
         if b - a < .02: continue
-        fl(a - w / 2, b + w / 2, y0, y1, z - w / 2, z + w / 2, 'neon_path', s=2)
-        gen.quad('+halo_path', (a - w / 2, hy, z - HW / 2), (b - a + w, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
-    for (x, a, b) in vs:
+        for (p0, p1, c) in pieces(a, b):
+            fl(p0, p1, y0, y1, z - w / 2, z + w / 2, ('neon_path', 'neon_path_m')[c], s=2)
+            gen.quad(('+halo_path', '+halo_path_m')[c], (p0, hy, z - HW / 2), (p1 - p0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    for (xx, a, b) in vs:
         if b - a < .02: continue
-        fl(x - w / 2, x + w / 2, y0, y1, a - w / 2, b + w / 2, 'neon_path', s=2)
-        gen.quad('+halo_path', (x - HW / 2, hy, a - w / 2), (0, 0, b - a + w), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+        for (p0, p1, c) in pieces(a, b):
+            fl(xx - w / 2, xx + w / 2, y0, y1, p0, p1, ('neon_path', 'neon_path_m')[c], s=2)
+            gen.quad(('+halo_path', '+halo_path_m')[c], (xx - HW / 2, hy, p0), (0, 0, p1 - p0), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
     print('contorno do caminho: %d horizontais, %d verticais' % (len(hs), len(vs)))
 
 
@@ -537,7 +561,7 @@ def build():
     box(-30, 84, 0, DK, 34, 62, 'rmetal', top='rdeck', s=4)
     box(-64, 84, 0, DK, -64, -46, 'rmetal', top='rdeck', s=4)
     S10.floor(XH0, XH1, ZH0, ZH1, 'marble', h=.03, s=6)
-    dance3(); S5.stage_body(); S5.stairs_side(-1); S5.stairs_side(1); S5.side_rails(); S5.rig()
+    dance3(); [S5.fence(s * 19.2, 17.8, s * 19.2, 18.4) for s in (-1, 1)]; S5.stage_body(); S5.stairs_side(-1); S5.stairs_side(1); S5.side_rails(); S5.rig()
     shell3(); mezz3(); pool3(); mezz_props3()
     mirror_copy(walls_east)
     mirror_copy(gallery_east2)
