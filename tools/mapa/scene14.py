@@ -504,23 +504,26 @@ def _cush3(B, l0, l1, d0, d1, y, vt, axis):
         B(ll[0] + .025, ll[1] - .025, y + .47, y + .53, dd[0] + .025, dd[1] - .025, vt, top=vt)   # topo abaulado
 
 
+_BH = [1.0]                                 # altura do encosto (booths usam encosto mais baixo para não tapar a vista da pista)
+
+
 def _back3(B, l0, l1, d0, d1, y, vt, axis):
     """encosto capitonê: miolo escuro com painéis de veludo separados por frisos, rolo no topo e vivo dourado"""
     L = (l1 - l0) if axis == 'l' else (d1 - d0); n = max(1, int(round(L / .3))); w = L / n
-    if axis == 'l': B(l0, l1, y + .5, y + 1.0, d0 + .03, d1 - .03, 'rfascia')
-    else: B(l0 + .03, l1 - .03, y + .5, y + 1.0, d0, d1, 'rfascia')
+    if axis == 'l': B(l0, l1, y + .5, y + _BH[0], d0 + .03, d1 - .03, 'rfascia')
+    else: B(l0 + .03, l1 - .03, y + .5, y + _BH[0], d0, d1, 'rfascia')
     for i in range(n):
         a, b = i * w + .008, (i + 1) * w - .008
-        if axis == 'l': B(l0 + a, l0 + b, y + .53, y + 1.0, d0, d1, vt, top=vt)
-        else: B(l0, l1, y + .53, y + 1.0, d0 + a, d0 + b, vt, top=vt)
+        if axis == 'l': B(l0 + a, l0 + b, y + .53, y + _BH[0], d0, d1, vt, top=vt)
+        else: B(l0, l1, y + .53, y + _BH[0], d0 + a, d0 + b, vt, top=vt)
     if axis == 'l':
-        B(l0, l1, y + 1.0, y + 1.07, d0 - .012, d1 + .012, vt, top=vt)
-        B(l0 + .02, l1 - .02, y + 1.07, y + 1.11, d0 + .02, d1 - .02, vt, top=vt)
-        B(l0, l1, y + 1.0, y + 1.016, d0 - .02, d1 + .02, 'gold')
+        B(l0, l1, y + _BH[0], y + _BH[0] + .07, d0 - .012, d1 + .012, vt, top=vt)
+        B(l0 + .02, l1 - .02, y + _BH[0] + .07, y + _BH[0] + .11, d0 + .02, d1 - .02, vt, top=vt)
+        B(l0, l1, y + _BH[0], y + _BH[0] + .016, d0 - .02, d1 + .02, 'gold')
     else:
-        B(l0 - .012, l1 + .012, y + 1.0, y + 1.07, d0, d1, vt, top=vt)
-        B(l0 + .02, l1 - .02, y + 1.07, y + 1.11, d0 + .02, d1 - .02, vt, top=vt)
-        B(l0 - .02, l1 + .02, y + 1.0, y + 1.016, d0, d1, 'gold')
+        B(l0 - .012, l1 + .012, y + _BH[0], y + _BH[0] + .07, d0, d1, vt, top=vt)
+        B(l0 + .02, l1 - .02, y + _BH[0] + .07, y + _BH[0] + .11, d0 + .02, d1 - .02, vt, top=vt)
+        B(l0 - .02, l1 + .02, y + _BH[0], y + _BH[0] + .016, d0, d1, 'gold')
 
 
 def _arm3(B, a, b, d0, d1, y, vt):
@@ -566,33 +569,65 @@ def table_round(x, z, y, tr, col):
     solid(x - tr, x + tr, y, y + .42, z - tr, z + tr)
 
 
-def booth(cx, cz, col, y0, face='-x', track=True, hw=HW):
-    """booth em U de uma peça só (encostos contínuos, cantos fechados) sobre plataforma baixa, com mesa redonda folgada no meio"""
+def pouf(x, z, y, col, r=.27, h=.4):
+    """pufe redondo (assento tubular de veludo com friso dourado)"""
+    vt = vtex(col)
+    cylv(x, z, y, y + .05, r - .03, 'rfascia', 12, s=1); cylv(x, z, y + .05, y + h, r, vt, 12, s=1)
+    cylv(x, z, y + h - .04, y + h - .02, r + .008, 'gold', 12, s=1); disc(x, z, y + h, r, vt, 12)
+    solid(x - r, x + r, y, y + h, z - r, z + r)
+
+
+def booth(cx, cz, col, y0, face='-x', track=True, hw=HW, style=0, lift=0.0):
+    """v59: booth em U baixo (encosto de ~0,86 m). style 0: mesa redonda de pedra; 1: mesa retangular em dois niveis; 2: mesa redonda + 2 pufes.
+    lift>0: plataforma elevada (+lift) com degrau na frente, para enxergar a pista por cima da fileira da frente"""
+    _BH[0] = .86
     B, Nn, S, mp = _W(face, cx, cz)
-    px0, px1, pz0, pz1 = _fr(face, cx, cz, -1.9, 2.45, -hw, hw)
+    px0, px1, pz0, pz1 = _fr(face, cx, cz, -1.35, 2.6, -hw, hw)
+    nc = 'cyan' if col == 'mag' else 'mag'
+    ytop = y0
+    if lift:
+        box(px0, px1, y0, y0 + lift, pz0, pz1, 'rfascia', top='rmetal', s=2)                       # base da plataforma alta
+        box(px0 - .6, px0, y0, y0 + lift, pz0, pz1, 'rfascia', top='rmetal', s=2)                   # degrau
+        N(px0 - .62, px0 - .6, y0 + .07, y0 + .1, pz0 + .2, pz1 - .2, nc)                          # LED do degrau
+        y0 = y0 + lift
     box(px0, px1, y0, y0 + .22, pz0, pz1, 'rfascia', top='rmetal', s=2)
     rug(px0 + .12, px1 - .12, pz0 + .12, pz1 - .12, y0 + .22, 'carpet')
-    y = y0 + .26; vt = vtex(col); alt = vtex('cyan' if vt == 'velvet' else 'mag'); nc = 'cyan' if col == 'mag' else 'mag'
+    y = y0 + .26; vt = vtex(col); alt = vtex('cyan' if vt == 'velvet' else 'mag')
     W = hw - .3; sw = .9
+    if not lift: Nn(-hw + .1, hw - .1, y0 + .05, y0 + .08, -1.38, -1.35, nc)                       # LED fraco na base da plataforma
     for (l0, l1, d0, d1) in ((-W, W, 1.35, 2.25), (W - sw, W, -1.0, 1.35), (-W, -(W - sw), -1.0, 1.35)): _base3(B, S, l0, l1, d0, d1, y)
     _cush3(B, -(W - BK), W - BK, 1.35, 2.25 - BK, y, vt, 'l')
     _cush3(B, W - sw, W - BK, -.8, 1.35, y, vt, 'd'); _cush3(B, -(W - BK), -(W - sw), -.8, 1.35, y, vt, 'd')
     _back3(B, -(W - BK), W - BK, 2.25 - BK, 2.25, y, vt, 'l')
     _back3(B, W - BK, W, -1.0, 2.25, y, vt, 'd'); _back3(B, -W, -(W - BK), -1.0, 2.25, y, vt, 'd')
     for (a, b) in ((W - sw, W - BK), (-(W - BK), -(W - sw))): B(a, b, y + .36, y + .72, -1.0, -.8, vt, top=vt); B(a, b, y + .72, y + .74, -1.0, -.8, 'gold')   # fim arredondado do braço
-    # frisos dourados e luz fraca por baixo, só nas faces voltadas ao centro
     B(W - sw - .012, W - sw, y + .335, y + .36, -.98, 1.35, 'gold'); B(-(W - sw), -(W - sw) + .012, y + .335, y + .36, -.98, 1.35, 'gold')
     B(-(W - sw), W - sw, y + .335, y + .36, 1.35 - .012, 1.35, 'gold')
     Nn(W - sw + .02, W - sw + .05, y + .06, y + .09, -.9, 1.3, nc); Nn(-(W - sw) - .05, -(W - sw) - .02, y + .06, y + .09, -.9, 1.3, nc)
     Nn(-(W - sw) + .05, W - sw - .05, y + .06, y + .09, 1.37, 1.40, nc)
-    # almofadas soltas (cor oposta) junto ao encosto
-    for (a, b) in ((W - BK - .13, W - BK),): B(a, b, y + .53, y + .93, .35, .75, alt, top=alt)
-    B(-(W - BK), -(W - BK) + .13, y + .53, y + .93, .35, .75, alt, top=alt)
-    for ll in (-(W * .55), W * .55 - .4): B(ll, ll + .4, y + .53, y + .93, 2.25 - BK - .13, 2.25 - BK, alt, top=alt)
+    ph = _BH[0] - .07
+    B(W - BK - .13, W - BK, y + .53, y + ph, .35, .75, alt, top=alt)
+    B(-(W - BK), -(W - BK) + .13, y + .53, y + ph, .35, .75, alt, top=alt)
+    for ll in (-(W * .55), W * .55 - .4): B(ll, ll + .4, y + .53, y + ph, 2.25 - BK - .13, 2.25 - BK, alt, top=alt)
     gap = 2 * (W - sw)
-    x0, x1, z0, z1 = mp(0, 0, .35, .35)
-    table_round(x0, z0, y, min(.5, gap / 2 - .3), col)
-    if track: reg('booth', px0, px1, pz0, pz1)
+    if style == 1:                                           # mesa retangular em dois niveis (tampo de pedra, aco, LED por baixo)
+        for lx in (-.62, .62):
+            for dz in (.08, .66): B(lx - .035, lx + .035, y, y + .34, dz - .035, dz + .035, 'rmetal')
+        B(-.55, .55, y + .06, y + .3, .12, .62, 'rfascia')
+        Nn(-.5, .5, y + .27, y + .30, .1, .12, nc); Nn(-.5, .5, y + .27, y + .30, .62, .64, nc)
+        B(-.7, .7, y + .34, y + .4, .02, .72, 'rstage', top='rstage'); B(-.71, .71, y + .395, y + .415, .01, .73, 'gold')
+        B(-.34, .34, y + .415, y + .47, .2, .54, 'rstage', top='rstage'); B(-.35, .35, y + .465, y + .48, .19, .55, 'gold')
+        S(-.7, .7, y, y + .47, .02, .72)
+        p = mp(-.46, -.46, .37, .37); DR.ice_bucket(p[0], y + .415, p[2])
+        for (l, d, k) in ((.5, .2, 'amber'), (.52, .5, 'amber')): p = mp(l, l, d, d); DR.tumbler(p[0], y + .425, p[2], k)
+        p = mp(.0, .0, .37, .37); DR.martini(p[0], y + .48, p[2], 'pink')
+    else:
+        x0, x1, z0, z1 = mp(0, 0, .35, .35)
+        table_round(x0, z0, y, min(.5, gap / 2 - .3), col)
+        if style == 2:
+            for lx in (-.62, .62): p = mp(lx, lx, -.55, -.55); pouf(p[0], p[2], y, 'cyan' if col == 'mag' else 'mag')
+    _BH[0] = 1.0
+    if track: reg('booth', px0 - (.6 if lift else 0), px1, pz0, pz1)
 
 
 def lounge_pod(cx, cz, col, y, face, span=3.4):
@@ -607,6 +642,73 @@ def lounge_pod(cx, cz, col, y, face, span=3.4):
     reg('pod', cx - span, cx + span, cz - span * .9, cz + span * .9)
 
 
+def folha(x, y, z, ang, L, up, w, tex):
+    """folha arqueada de 3 segmentos, afinando na ponta"""
+    ca, sa = math.cos(ang), math.sin(ang); pts = []
+    for sx in (0, .34, .68, 1.0):
+        h = L * sx; v = L * (up * sx - .55 * sx * sx)
+        pts.append((x + h * ca, y + max(v, -.12), z + h * sa))
+    for i, wd in enumerate((w, w * .9, w * .68)): beam(pts[i], pts[i + 1], wd, tex, th2=.008)
+
+
+def vaso(x, z, y, r, h):
+    cylv(x, z, y, y + .04, r - .04, 'rfascia', 12, s=1); cylv(x, z, y + .04, y + h, r, 'rfascia', 12, s=1)
+    cylv(x, z, y + h * .55, y + h * .55 + .02, r + .004, 'gold', 12, s=1)
+    cylv(x, z, y + h - .04, y + h, r + .018, 'gold', 12, s=1); cylv(x, z, y + h, y + h + .02, r - .025, 'rstage', 12, s=1)
+
+
+def planta(x, z, y, kind=0, r=.24, h=.36, seed=0, solido=True):
+    """planta em vaso baixo (preto com friso dourado). kind 0: leque arqueado; 1: folhas altas (espada-de-sao-jorge); 2: moita redonda. Altura total ~0,8-1,0 m"""
+    vaso(x, z, y, r, h); yt = y + h + .02
+    tx = ('leaf_b', 'leaf_c')
+    if kind == 0:                                              # leque arqueado, folhas largas
+        for k in range(13):
+            t = seed + k * 2.4; L = .5 + .1 * (k % 3)
+            folha(x + .03 * math.cos(t), yt, z + .03 * math.sin(t), t, L, .85 + .15 * (k % 3), .12, tx[k % 2])
+    elif kind == 1:                                            # folhas altas e largas, quase retas
+        for k in range(8):
+            t = seed + k * 2.4; L = .5 + .09 * (k % 4); rr = .04 + .02 * (k % 3)
+            folha(x + rr * math.cos(t), yt, z + rr * math.sin(t), t, L, 2.1 + .2 * (k % 2), .1, tx[(k + 1) % 2])
+    else:                                                      # moita redonda e cheia
+        for k in range(22):
+            t = seed + k * 2.4; L = .3 + .07 * (k % 3); rr = .03 + .03 * (k % 4)
+            folha(x + rr * math.cos(t), yt, z + rr * math.sin(t), t, L, 1.05 + .3 * (k % 3), .095, tx[k % 2])
+    if solido: solid(x - r, x + r, y, y + h, z - r, z + r)
+
+
+def mini_planta(x, z, y, seed=0):
+    """plantinha de mesa: vasinho dourado com roseta de folhas"""
+    cylv(x, z, y, y + .07, .06, 'gold', 10, s=1)
+    for k in range(7):
+        t = seed + k * 2.4; folha(x, y + .07, z, t, .15 + .02 * (k % 3), 1.1, .042, ('leaf_b', 'leaf_c')[k % 2])
+
+
+def banquette(cx, cz, y, col, L=2.5):
+    """banqueta baixa virada para a pista (0,78 m): base, almofadas, encosto baixo com friso dourado e LED fraco"""
+    B, Nn, S, mp = _W('-x', cx, cz); vt = vtex(col); nc = 'cyan' if col == 'mag' else 'mag'
+    h = L / 2; d1 = .75
+    B(-h + .05, h - .05, y, y + .1, .05, d1 - .05, 'rfascia')
+    B(-h, h, y + .1, y + .34, 0, d1, 'rmetal', top='rmetal', s=2)
+    n = max(1, int(round(L / .85))); w = (L - .04) / n
+    for i in range(n):
+        a = -h + .02 + i * w
+        B(a + .006, a + w - .006, y + .34, y + .46, 0, d1 - .2, vt, top=vt)
+    B(-h, h, y + .34, y + .76, d1 - .2, d1, vt, top=vt)
+    B(-h - .01, h + .01, y + .76, y + .78, d1 - .21, d1 + .01, vt, top=vt); B(-h, h, y + .78, y + .795, d1 - .2, d1, 'gold')
+    B(-h + .02, h - .02, y + .335, y + .35, -.012, 0, 'gold')
+    Nn(-h + .12, h - .12, y + .05, y + .08, .02, .05, nc)
+    S(-h, h, y, y + .78, 0, d1)
+
+
+def table_side(x, z, y, col):
+    """mesinha redonda baixa entre duas banquetas"""
+    nc = 'neon_' + ('mag' if col == 'mag' else 'cyan')
+    cylv(x, z, y, y + .05, .16, 'rfascia', 12, s=1); cylv(x, z, y + .05, y + .36, .04, 'rmetal', 8, s=1)
+    cylv(x, z, y + .36, y + .42, .27, 'rstage', 14, s=1); cylv(x, z, y + .415, y + .43, .275, 'gold', 14, s=1); disc(x, z, y + .42, .27, 'rstage', 14)
+    DR.tumbler(x - .12, y + .425, z + .04, 'amber'); mini_planta(x + .1, z - .05, y + .43, seed=x + z)
+    solid(x - .27, x + .27, y, y + .43, z - .27, z + .27)
+
+
 def ground_east():
     """v51: sem plantas, sem mesas e sem balcão de apoio: só sofás (booths em U voltados para a pista/palco em duas colunas)"""
     y = Y0
@@ -615,8 +717,9 @@ def ground_east():
     cc = ('mag', 'cyan')
     inner = (-19.7, -13.9, -8.1, -2.3, 7.4, 13.3, 22.7, 28.6)
     outer = (-20.2, -14.4, -9.1, 0.15, 5.95, 11.75, 17.55, 23.35, 29.15)
-    for i, z in enumerate(inner): booth(IX, z, cc[i % 2], y, '-x')
-    for i, z in enumerate(outer): booth(OX, z, cc[(i + 1) % 2], y, '-x')
+    ST_IN = (0, 1, 2, 1, 2, 0, 1, 2); ST_OUT = (1, 2, 0, 2, 0, 1, 0, 1, 2)
+    for i, z in enumerate(inner): booth(IX, z, cc[i % 2], y, '-x', style=ST_IN[i])
+    for i, z in enumerate(outer): booth(OX, z, cc[(i + 1) % 2], y, '-x', style=ST_OUT[i], lift=.22)
     # entrada do clube: sofás pequenos virados para a pista (no lugar das mesas)
     for i, xx in enumerate((29.0, 33.2)): booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)
     for i, xx in enumerate((42.4, 46.4)): booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)
@@ -627,6 +730,33 @@ def ground_east():
     for (x, z, c) in ((31.0, 4.0, PU), (31.0, 17.8, MG), (41.0, 17.8, CY), (38.0, -3.0, PU), (46.0, 4.0, PU), (31.0, -14.2, CY), (45.0, -14.2, MG), (31.0, 38.2, MG), (44.2, 38.2, CY)):
         light(x, DK + 4.6, z, c, 1.0, 12)
     reg('escada', 46.5, 50.0, -2.8, 20.8)
+    # v59: nada alto entre os sofás e a pista. Luminárias quentes sobre as mesas (onde não há lustre)
+    for i, z in enumerate(inner):
+        if i % 2: pendant(IX + .3, z, CLs, y + 3.0, cc[i % 2]); light(IX + .3, y + 2.7, z, (1.0, .8, .55), .9, 5.5)
+    for i, z in enumerate(outer):
+        if i % 2 == 0: pendant(OX + .3, z, CLs, y + 3.0, cc[(i + 1) % 2]); light(OX + .3, y + 2.7, z, (1.0, .8, .55), .9, 5.5)
+    # banquetas baixas (0,78 m) ao longo da pista, em pares com mesinha no meio e vãos de passagem
+    k = 0; z = -21.6
+    while z + 2.5 <= 31.0:
+        if z + 5.6 > 0.0 and z < 5.8: z = 5.8; continue
+        n2 = 2 if z + 5.6 <= 31.2 else 1
+        col = ('cyan', 'mag')[k % 2]; k += 1
+        z1 = z + (5.6 if n2 == 2 else 2.5)
+        XC = 28.9                                                                 # centro do tapete; a banqueta (0,75 m) fica exatamente no meio dele
+        rug(XC - 1.2, XC + 1.2, z - .35, z1 + .35, y, 'carpet')
+        for q in range(n2): banquette(XC - .375, z + q * 3.1 + 1.25, y, col)
+        if n2 == 2: table_side(XC, z + 2.8, y, col)
+        planta(30.95, (z + z1) / 2, y, kind=(0, 2, 1)[k % 3], r=.22, h=.34, seed=k)    # vaso atrás do conjunto, centralizado
+        reg('banq%d' % k, XC - 1.2, XC + 1.2, z - .35, z1 + .35)
+        z += 5.6 + 1.7
+    # plantas baixas nos vãos entre os booths (não passam de ~1 m)
+    for X, zs, off in ((IX, inner, (-.9, 1.9)), (OX, outer, (-.7, 2.0))):
+        for i2, (z1_, z2_) in enumerate(zip(zs, zs[1:])):
+            if (z2_ - z1_) - 2 * HW > 1.2: continue
+            zm = (z1_ + z2_) / 2; yb = y
+            planta(X + off[0], zm, yb, kind=(2, 0, 1)[i2 % 3], r=.17, h=.3, seed=i2 + X)
+            planta(X + off[1], zm, yb, kind=(1, 2, 0)[i2 % 3], r=.17, h=.3, seed=i2 + 3)
+            if X == OX: planta(40.75, zm, y, kind=(0, 1, 2)[i2 % 3], r=.22, h=.34, seed=i2)
     # v57: molduras de neon discretas na parede leste (só nos trechos sem escada), para não deixar o espaço vazio
     xw = 49.64
     for k, zc in enumerate((-21.6, -17.2, -12.8, -8.4, 25.6, 30.0, 34.4)):
@@ -818,7 +948,7 @@ def build():
     S10.facade(); S10.props_out()
     S10.ball(0.0, DK + 19.0, -2.0)
     light(0, 40, 0, (.5, .5, .8), .2, 90)
-    S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6
+    S5.GLOW['rstage'] = .6; S5.GLOW['rfascia'] = .6; S5.GLOW['leaf_b'] = .18; S5.GLOW['leaf_c'] = .18
     gen.LIGHTS[:] = [(l[0], l[1], l[2], l[3], l[4] * .55, l[5]) for l in gen.LIGHTS]
     club_pass()
     # path_lights()   # v40: sem luz extra no caminho (andar de baixo escuro)
