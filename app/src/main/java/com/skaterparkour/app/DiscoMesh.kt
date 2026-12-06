@@ -38,6 +38,23 @@ class DiscoMesh(am: AssetManager, path: String) {
     private class Walker { var lx = 0f; var lz = 0f; var acc = 0f; var has = false; var air = false; var left = false; var dn = -10f }
     private val walkers = HashMap<Int, Walker>()
     private fun nowT(): Float = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
+
+    // réplica exata do pal3 do shader (paleta de 4 cores), pra mandar a cor pronta por uniform
+    private val palBuf = FloatArray(3)
+    private val PALA = floatArrayOf(1f, .10f, .75f); private val PALB = floatArrayOf(.50f, .18f, 1f)
+    private val PALC = floatArrayOf(.08f, .90f, 1f); private val PALD = floatArrayOf(.20f, .45f, 1f)
+    private fun pal3cpu(x: Float): FloatArray {
+        var v = (x - Math.floor(x.toDouble()).toFloat()) * 4f
+        val c1: FloatArray; val c2: FloatArray; val f: Float
+        when {
+            v < 1f -> { c1 = PALA; c2 = PALB; f = v }
+            v < 2f -> { c1 = PALB; c2 = PALC; f = v - 1f }
+            v < 3f -> { c1 = PALC; c2 = PALD; f = v - 2f }
+            else -> { c1 = PALD; c2 = PALA; f = v - 3f }
+        }
+        for (i in 0..2) palBuf[i] = c1[i] + (c2[i] - c1[i]) * f
+        return palBuf
+    }
     private fun addStep(x: Float, z: Float, type: Int) {
         val i = stHead; stHead = (stHead + 1) % NSTEP
         st[i * 4] = x; st[i * 4 + 1] = z; st[i * 4 + 2] = nowT(); st[i * 4 + 3] = (stCol % 6) + type * 10f
@@ -183,7 +200,11 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniformMatrix4fv(prog.u("uVP"), 1, false, vp, 0)
         glUniform3f(prog.u("uEye"), ex, ey, ez)
         glUniform1f(prog.u("uBeat"), beat)
-        glUniform1f(prog.u("uTime"), ((System.nanoTime() - t0) / 1e9).toFloat() % 600f)
+        val tm = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
+        glUniform1f(prog.u("uTime"), tm)
+        // a cor neon do instante (pal3) é igual pra tela toda: calcula 1x aqui em vez de por pixel no FS
+        val pu1 = pal3cpu(tm * .12f); glUniform3f(prog.u("uPal"), pu1[0], pu1[1], pu1[2])
+        val pu2 = pal3cpu(tm * .1f); glUniform3f(prog.u("uPalB"), pu2[0], pu2[1], pu2[2])
         glUniform1i(prog.u("uTex"), 0)
         if (pathTex == 0) pathTex = loadPathTex()
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, pathTex); glUniform1i(prog.u("uPath"), 1)
@@ -352,7 +373,7 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   kk=vec3(jid,ph,N.x);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
-        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
+        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];uniform vec3 uPal,uPalB;out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -440,8 +461,9 @@ vec3 pathLight(vec3 p,float lum){
  vec2 q=(p.xz+60.)/120.;
  if(p.y>16.||q.x<0.||q.x>1.||q.y<0.||q.y>1.) return vec3(0.);
  float d=textureLod(uPath,q,0.).r*8.;
+ if(d>8.)return vec3(0.);
  float att=exp(-d*.85)*exp(-max(p.y-12.,0.)*.55)*(1.-ss(5.,8.,d));
- return pal3(uTime*.12)*att*(.05+2.2*lum);}
+ return uPal*att*(.05+2.2*lum);}
 // v75: soma de 4 ondas da água original da piscina do jogo (mesma da Gfx.WATER_FS)
 vec2 wgw(vec2 p,float t){
  vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98),d4=vec2(-.9,-.4);
@@ -454,7 +476,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
-  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
+  if(uAnim==15){float lm=dot(c,vec3(.3,.59,.11));if(lm<.004)discard;float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(uPal*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==20){
    vec2 cc=t*2.-1.;vec3 col=vec3(0.);
    if(k.x>1.5&&k.x<2.5){
@@ -498,6 +520,7 @@ void main(){
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
+  if(dot(c,vec3(.3,.59,.11))<.004)discard;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
    if(uAnim==18){
     vec2 p=w.xz;float tm=uTime;
@@ -532,7 +555,7 @@ void main(){
   vec2 p=w.xz;
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
   vec3 base=mix(vec3(.042,.042,.050),vec3(.090,.088,.100),n1);
-  base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
+  base*=dist<38.?.86+.28*vn(p*7.)*vn(p*19.+4.):.93;
   vec2 q=max(abs(p-vec2(0.,3.))-vec2(18.,14.),0.);float dd=length(q);
   vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
   float dm=min(dd,ds);
@@ -556,10 +579,10 @@ void main(){
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==16&&max(c.r,max(c.g,c.b))>.6){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(uPal*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(uPal*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==21){
   // bola de balada: espelhinhos com difusa suave + dois especulares fortes que cintilam (a normal gira no VS)
   vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);
@@ -568,7 +591,7 @@ void main(){
   float sp1=pow(max(dot(reflect(-L1,Nn),Vv),0.),70.)*2.6;
   float sp2=pow(max(dot(reflect(-L2,Nn),Vv),0.),90.)*2.0;
   float tw=.55+.45*sin(uTime*6.+(Nn.x*31.+Nn.y*47.+Nn.z*59.));
-  vec3 col=c*dif+(sp1+sp2)*tw+pal3(uTime*.1)*c*.22;
+  vec3 col=c*dif+(sp1+sp2)*tw+uPalB*c*.22;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==22){
   // espelho do banheiro: reflete o ambiente (céu escuro + faixas de neon, como a água da piscina) e o brilho das luzes
