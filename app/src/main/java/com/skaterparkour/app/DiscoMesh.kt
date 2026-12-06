@@ -374,7 +374,7 @@ void main(){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==19){
-   float h=1.-t.y;float uu=t.x*2.-1;
+   float h=1.-t.y;float uu=t.x*2.-1.;
    float wd=.10+.62*h*h;float body=1.-ss(wd*.55,wd,abs(uu));
    float st=vn(vec2(uu*7.+w.x*2.3+w.z*1.7,h*6.-uTime*3.4))*.65+vn(vec2(uu*15.+w.z*3.,h*12.-uTime*5.5))*.35;
    float dr=ss(.42,.78,st);
