@@ -1,4 +1,4 @@
-# v72 (sobre a v68): SEM pilares, SEM escultura e SEM nevoa — em cada faixa da entrada, um TANQUE RETANGULAR de agua (lote 'agua', shader uAnim 18)
+# v75: tanque ate a curva do caminho, cerca baixa e fina, jatos de gotas animadas, agua original. v72 (sobre a v68): SEM pilares, SEM escultura e SEM nevoa — em cada faixa da entrada, um TANQUE RETANGULAR de agua (lote 'agua', shader uAnim 18)
 #  ao longo da parede, com chao sobrando em volta, mureta de LED, CERCA com corrimao de neon e JATOS de agua neon (lote '+jato', uAnim 19). TANQUE = False volta aos pilares
 # v68 (sobre a v67): o jardim de flores foi rejeitado pelo José ("tá horrível") — no lugar, fileira de pilares
 #  altos de LED (neon_path) com esferas brilhantes (scene14 colonnade) nas mesmas faixas da entrada
@@ -435,8 +435,8 @@ BEDS = []
 _in_zone_v68 = S14._in_zone
 S14._in_zone = lambda x, z: _in_zone_v68(x, z) or any(a <= x <= b and c <= z <= d for (a, b, c, d) in BEDS)   # neon do tanque fica aceso
 S14.colonnade_v68 = S14.colonnade
-PX0, PX1, PZ0, PZ1 = 10.8, 25.9, 36.6, 40.0     # tanque (|x|, z): vai ate o FIM da parede (ponta); sobra ~1,2 m de chao do lado do caminho, ~1,4 m na frente e ~1,9 m ate a parede
-JC = (PX0 + PX1) / 2; JZ = (PZ0 + PZ1) / 2; JP = 2.5        # centro dos jatos (|x|), z, passo
+PX0, PX1, PZ0, PZ1 = 10.8, 34.9, 36.6, 40.0     # v75: tanque (|x|, z) vai ate um pouco antes da curva do caminho (que comeca em |x| = 36,4); sobra ~1,5 m de chao ate a curva
+JC = (PX0 + PX1) / 2; JZ = (PZ0 + PZ1) / 2; JP = 2.4        # centro dos jatos (|x|), z, passo
 WL = DK + .27                                    # nivel da agua
 
 
@@ -464,30 +464,35 @@ def tanque(x0, x1, z0, z1, col):
         fl(a, b, DK + .02, DK + .08, c, d, 'neon_path', s=1)
     # agua (shader proprio; textura so serve de reserva) — um pouco abaixo da borda
     gen.quad('agua', (xa + T, WL, PZ0 + T), (xb - xa - 2 * T, 0, 0), (0, 0, PZ1 - PZ0 - 2 * T), (0, 1, 0), fit=True, sub=20.0)
-    # jatos: bocal metalico + 2 laminas cruzadas (o desenho e o movimento ficam no shader)
-    for k in range(6):
-        jx = sg * (JC + (k - 2.5) * JP); hj = 2.5 if k % 2 == 0 else 1.7; ww = .62
-        cylv(jx, JZ, WL, WL + .1, .2, 'rmetal', 12, s=1); cylv(jx, JZ, WL + .1, WL + .13, .13, acc if k % 2 == 0 else acc2, 12, s=1)
-        gen.quad('+jato', (jx - ww, WL + .1, JZ), (2 * ww, 0, 0), (0, hj, 0), (0, 0, -1), fit=True, sub=8.0)
-        gen.quad('+jato', (jx, WL + .1, JZ - ww), (0, 0, 2 * ww), (0, hj, 0), (1, 0, 0), fit=True, sub=8.0)
-        light(jx, WL + 1.3, JZ, CY if (k + (sg > 0)) % 2 == 0 else MG, .5, 5)
-        if k % 2 == 0: light(jx, WL + .8, JZ, (1.0, .8, .6), .22, 3)
-    # cerca: postes sobre a mureta (a cada ~1,7 m), 2 travessas metalicas e corrimao de LED; capa dourada nos postes
-    yb = DK + Hc; yh = yb + 1.12
+    # jatos (v75): bocal metalico + gotas de verdade (cada quad e uma gota; a parabola e calculada no shader, uAnim 19)
+    NJ = 10; NP = 120
+    for k in range(NJ):
+        jx = sg * (JC + (k - (NJ - 1) / 2) * JP)
+        cylv(jx, JZ, WL, WL + .07, .16, 'rmetal', 12, s=1); cylv(jx, JZ, WL + .07, WL + .10, .10, acc if k % 2 == 0 else acc2, 12, s=1)
+        rs = np.random.RandomState(1000 + k + (50 if sg > 0 else 0))
+        verts, idx = gen.B('+jato')
+        for q in range(NP):
+            sa, sb, sc = rs.rand(), rs.rand(), rs.rand()
+            if q < NP // 3: sa = (q + .5) / (NP // 3) * .999                 # o primeiro terco forma o fio central, em fases regulares
+            b0 = len(verts)
+            for (cu, cv) in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                verts.append([jx, WL + .1, JZ, sa, sb, sc, cu, cv, float(k + (NJ if sg > 0 else 0)), 0., 0.])
+            idx += [b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2]
+        light(jx, WL + 1.2, JZ, CY if (k + (sg > 0)) % 2 == 0 else MG, .45, 4.5)
+    # cerca (v75): baixa e fina — postes finos a cada ~2,4 m, uma barra metalica e um fio de LED no alto
+    yb = DK + Hc; yh = yb + .55
     def poste(px, pz):
-        fl(px - .045, px + .045, yb, yh, pz - .045, pz + .045, 'rmetal', s=1)
-        fl(px - .075, px + .075, yh, yh + .07, pz - .075, pz + .075, 'rmetal', 'gold', s=1)
-        fl(px - .02, px + .02, yh + .07, yh + .11, pz - .02, pz + .02, 'neon_warm', s=1)
+        fl(px - .02, px + .02, yb, yh, pz - .02, pz + .02, 'rmetal', s=1)
+        fl(px - .035, px + .035, yh, yh + .03, pz - .035, pz + .035, 'neon_warm', s=1)
     fx0, fx1, fz0, fz1 = xa + .11, xb - .11, PZ0 + .11, PZ1 - .11
-    nx = int(round((fx1 - fx0) / 1.7)); nz = 2
+    nx = int(round((fx1 - fx0) / 2.4)); nz = 1
     xs = [fx0 + i * (fx1 - fx0) / nx for i in range(nx + 1)]; zs = [fz0 + i * (fz1 - fz0) / nz for i in range(nz + 1)]
     pts = [(x, fz0) for x in xs] + [(x, fz1) for x in xs] + [(fx0, z) for z in zs[1:-1]] + [(fx1, z) for z in zs[1:-1]]
     for (px, pz) in pts: poste(px, pz)
     for (a, b) in (((fx0, fz0), (fx1, fz0)), ((fx0, fz1), (fx1, fz1)), ((fx0, fz0), (fx0, fz1)), ((fx1, fz0), (fx1, fz1))):
-        beam((a[0], yb + .42, a[1]), (b[0], yb + .42, b[1]), .035, 'rmetal')
-        beam((a[0], yb + .78, a[1]), (b[0], yb + .78, b[1]), .035, 'rmetal')
-        beam((a[0], yh + .0, a[1]), (b[0], yh + .0, b[1]), .06, 'neon_path')
-    solid(xa, xb, DK, DK + 1.7, PZ0, PZ1)                      # ninguem cai nem entra no tanque
+        beam((a[0], yb + .26, a[1]), (b[0], yb + .26, b[1]), .012, 'rmetal')
+        beam((a[0], yh, a[1]), (b[0], yh, b[1]), .02, 'neon_path')
+    solid(xa, xb, DK, DK + 1.2, PZ0, PZ1)                      # ninguem cai nem entra no tanque
 
 
 if TANQUE: S14.colonnade = tanque

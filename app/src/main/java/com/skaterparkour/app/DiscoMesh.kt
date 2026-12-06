@@ -259,7 +259,7 @@ class DiscoMesh(am: AssetManager, path: String) {
         const val PISTA_CONTINUA = true
         const val NSTEP = 16
         const val STRIDE = 0.85f      // metros entre uma pisada e a próxima
-        const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform int uAnim;out vec3 w,n,k;out vec2 t;
+        const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform vec3 uEye;uniform int uAnim;out vec3 w,n,k;out vec2 t;
 vec3 mh(vec3 r,float pan,float tilt){float cp=cos(pan),sp=sin(pan),ct=cos(tilt),st=sin(tilt);
  r=vec3(cp*r.x+sp*r.z,r.y,-sp*r.x+cp*r.z);return vec3(r.x,ct*r.y-st*r.z,st*r.y+ct*r.z);}
 void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
@@ -272,6 +272,24 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
  if(uAnim==12){
   float ph=K.x*.37+K.z*.53;
   p.x=P.x+sin(uTime*(.45+.2*fract(ph))+ph)*7.;p.z=P.z+cos(uTime*(.38+.2*fract(ph*1.3))+ph*1.7)*6.;kk=vec3(.6);
+ }
+ if(uAnim==19){
+  // v75: gotas de verdade — cada quad é uma gota que sobe e cai numa parábola (N = sementes, K.x = número do jato)
+  float jid=K.x;
+  float hm=(1.7+.9*fract(jid*.37))*(.88+.12*sin(uTime*1.3+jid*1.9));
+  float vy=sqrt(2.*9.8*hm)*(.9+.2*N.y);
+  float per=2.*vy/9.8*(.92+.16*N.z);
+  float ph=fract(uTime/per+N.x);
+  float tt=ph*per;
+  float ang=N.y*43.7+jid*2.1;float sp=(.12+.55*N.z*N.z)*(.6+.8*N.x);
+  vec3 vel=vec3(cos(ang)*sp,vy-9.8*tt,sin(ang)*sp);
+  vec3 pos=P+vec3(cos(ang)*sp*tt,vy*tt-4.9*tt*tt,sin(ang)*sp*tt);
+  vec3 tv=normalize(uEye-pos);vec3 sd=normalize(vel);
+  vec3 sdr=normalize(cross(sd,tv)+vec3(1e-5));
+  float ln=.05+.016*length(vel);float wd=.028+.02*N.z;
+  vec2 cc=T*2.-1.;
+  p=pos+sdr*cc.x*wd+sd*cc.y*ln;
+  kk=vec3(jid,ph,N.x);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
         const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
@@ -364,6 +382,10 @@ vec3 pathLight(vec3 p,float lum){
  float d=textureLod(uPath,q,0.).r*8.;
  float att=exp(-d*.85)*exp(-max(p.y-12.,0.)*.55)*(1.-ss(5.,8.,d));
  return pal3(uTime*.12)*att*(.05+2.2*lum);}
+// v75: soma de 4 ondas da água original da piscina do jogo (mesma da Gfx.WATER_FS)
+vec2 wgw(vec2 p,float t){
+ vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98),d4=vec2(-.9,-.4);
+ return d1*cos(dot(p,d1)*2.1+t*1.3)*.042+d2*cos(dot(p,d2)*3.4-t*1.7)*.04+d3*cos(dot(p,d3)*6.3+t*2.4)*.038+d4*cos(dot(p,d4)*11.+t*3.1)*.033;}
 void main(){
  vec3 c=texture(uTex,t).rgb;
  vec3 em=vec3(0.);
@@ -374,34 +396,44 @@ void main(){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==19){
-   float h=1.-t.y;float uu=t.x*2.-1.;
-   float wd=.10+.62*h*h;float body=1.-ss(wd*.55,wd,abs(uu));
-   float st=vn(vec2(uu*7.+w.x*2.3+w.z*1.7,h*6.-uTime*3.4))*.65+vn(vec2(uu*15.+w.z*3.,h*12.-uTime*5.5))*.35;
-   float dr=ss(.42,.78,st);
-   float spray=ss(.55,1.,h)*ss(1.,.62,abs(uu))*step(.74,vn(vec2(uu*21.+uTime*.5,h*17.-uTime*4.)))*.9;
-   float al=(body*(.35+.75*dr)+spray)*ss(0.,.05,h)*(1.-ss(.88,1.,h)*.7);
-   float jid=floor((abs(w.x)-18.35+3.75)/2.5);
-   vec3 jc=mix(pal3(uTime*.14+jid*.17+h*.35),vec3(1.),.18+.45*body*(1.-h));
-   al*=ss(.4,2.5,dist)*(.85+.5*uBeat);
-   o=vec4(jc*al*.9*(1.-fog),1.);return;}
+   vec2 cc=t*2.-1.;float rr=length(cc);
+   float soft=1.-ss(.25,1.,rr);
+   float life=k.y;
+   float fade=ss(0.,.05,life)*(1.-ss(.80,1.,life));
+   vec3 jc=mix(pal3(uTime*.14+k.x*.17+life*.35),vec3(1.),.30+.5*(1.-life)*soft);
+   o=vec4(jc*soft*soft*fade*1.15*(.85+.5*uBeat)*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
    if(uAnim==18){
     vec2 p=w.xz;float tm=uTime;
-    float a=vn(p*1.15+vec2(tm*.22,tm*.16)),b=vn(p*2.1-vec2(tm*.18,-tm*.27)+5.);
-    float h=a*.55+b*.45;
-    float ln=1.-smoothstep(0.,.06,abs(h-.5));
-    float ln2=1.-smoothstep(0.,.05,abs(vn(p*3.3+vec2(-tm*.3,tm*.2))-.5));
-    vec3 nc=pal3(tm*.10+p.x*.03);
-    vec3 col=mix(vec3(.01,.035,.10),vec3(.03,.012,.12),h)+nc*(ln*.75+ln2*.30)*.9;
-    float u=abs(w.x)-18.35;float cc=2.5*(floor(u/2.5)+.5);
+    vec2 g=wgw(p*1.25,tm)*1.5;
+    float ring=0.;
+    float u=abs(w.x)-22.85;float cc=2.4*(floor(u/2.4)+.5);
     float dd=length(vec2(u-cc,w.z-38.3));
     float rg=sin(dd*10.-tm*5.)*exp(-dd*1.1)*.5+.5*exp(-dd*3.);
-    col+=pal3(tm*.15+cc*.1)*max(rg,0.)*.7*(.8+.4*uBeat);
-    float ex=min(min(t.x,1.-t.x)*14.66,min(t.y,1.-t.y)*2.96);
-    col+=nc*exp(-ex*5.)*.55;
+    g+=normalize(vec2(u-cc,w.z-38.3)+vec2(1e-4))*rg*.06;
+    vec3 nrm=normalize(vec3(-g.x,1.,-g.y));vec3 v=normalize(w-uEye);
+    float fres=.03+.97*pow(1.-clamp(dot(-v,nrm),0.,1.),5.);
+    vec3 r=reflect(v,nrm);r.y=abs(r.y);
+    vec3 sky=mix(vec3(.34,.15,.07),vec3(.02,.04,.062),smoothstep(.02,.4,r.y));
+    float az=atan(r.z,r.x);float kx=az*14.+vn(p*7.+tm*.5)*.55;float sps=smoothstep(.66,.9,vn(vec2(kx,0.)));
+    vec3 scn=mix(vec3(.1,.85,1.),vec3(1.,.12,.14),step(.5,hash21(vec2(floor(kx*.5),3.))));
+    vec3 refl=sky*1.3+scn*sps*(.8+.25*uBeat)*(1.-smoothstep(.25,.8,r.y));
+    // fundo raso com cáusticas, como a piscina do jogo
+    float c1=abs(sin(p.x*1.9+tm*.33+sin(p.y*1.3+tm*.6)*1.5)),c2=abs(sin(p.y*2.7-tm*.27+sin(p.x*1.1-tm*.5)*1.6));
+    float ca=pow(max(1.-c1,0.),6.)*.7+pow(max(1.-c2,0.),6.)*.7;
+    vec3 body=mix(vec3(.05,.55,.68),vec3(.01,.1,.3),.35)+vec3(.45,.95,1.)*ca*.30;
+    vec3 L=normalize(vec3(-.35,.55,.6));float spec=pow(max(dot(reflect(v,nrm),L),0.),150.);
+    vec3 col=mix(body,refl,fres)+spec*vec3(1.,.82,.6)*1.2;
+    // veias de neon suaves por cima (mesmo estilo da água neon do jogo)
+    float f1=vn(p*.5+g*2.4+vec2(tm*.05,-tm*.035));float f2=vn(p*1.1-vec2(tm*.045,tm*.06)+f1*1.8);
+    float v1=1.-abs(f1*2.-1.);float v2=1.-abs(f2*2.-1.);
+    col+=pal3(tm*.10+p.x*.03)*(pow(v1,10.)*.5+pow(v2,13.)*.35)*(.7+.35*uBeat)*(1.-.4*fres);
+    col+=pal3(tm*.15+cc*.1)*max(rg,0.)*.35*(.8+.4*uBeat);
+    float ex=min(min(t.x,1.-t.x)*23.66,min(t.y,1.-t.y)*2.96);
+    col+=pal3(tm*.10+p.x*.03)*exp(-ex*5.)*.45;
     o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==13){
   vec2 p=w.xz;
