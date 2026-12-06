@@ -728,13 +728,13 @@ def ground_east():
     for i, z in enumerate(outer):
         if i % 2 == 1: chandelier(OX + .05, z, CLs - 1.3, 1.5, cc[(i + 1) % 2], CLs)
     for (x, z, c) in ((31.0, 4.0, PU), (31.0, 17.8, MG), (41.0, 17.8, CY), (38.0, -3.0, PU), (46.0, 4.0, PU), (31.0, -14.2, CY), (45.0, -14.2, MG), (31.0, 38.2, MG), (44.2, 38.2, CY)):
-        light(x, DK + 4.6, z, c, 1.0, 12)
+        light(x, DK + 4.6, z, c, 0.5, 10)   # v65: lounge mais escuro (não roubar atenção da pista/palco)
     reg('escada', 46.5, 50.0, -2.8, 20.8)
     # v59: nada alto entre os sofás e a pista. Luminárias quentes sobre as mesas (onde não há lustre)
     for i, z in enumerate(inner):
-        if i % 2: pendant(IX + .3, z, CLs, y + 3.0, cc[i % 2]); light(IX + .3, y + 2.7, z, (1.0, .8, .55), .9, 5.5)
+        if i % 2: pendant(IX + .3, z, CLs, y + 3.0, cc[i % 2]); light(IX + .3, y + 2.7, z, (1.0, .8, .55), .45, 5)   # v65: pendente do lounge mais fraco
     for i, z in enumerate(outer):
-        if i % 2 == 0: pendant(OX + .3, z, CLs, y + 3.0, cc[(i + 1) % 2]); light(OX + .3, y + 2.7, z, (1.0, .8, .55), .9, 5.5)
+        if i % 2 == 0: pendant(OX + .3, z, CLs, y + 3.0, cc[(i + 1) % 2]); light(OX + .3, y + 2.7, z, (1.0, .8, .55), .45, 5)   # v65: idem
     # banquetas baixas (0,78 m) ao longo da pista, em pares com mesinha no meio e vãos de passagem
     k = 0; z = -21.6
     while z + 2.5 <= 31.0:

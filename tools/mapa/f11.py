@@ -104,7 +104,7 @@ def rug(x0, x1, z0, z1, y=DK, tex='carpet', trim='neon_path'):   # v62: friso do
         fl(a, b, y + .035, y + .042, c, d, trim, s=1)
     # v62: halo de luz em volta dos frisos, igual ao do caminho (ilumina um pouco o chão/carpet em volta)
     import gen as _g
-    HW = .95; hy = y + .05
+    HW = .45; hy = y + .05   # v65: halo dos tapetes mais estreito (lounge escurecido; o do caminho segue .95 em scene14)
     _g.quad('+halo_path', (x0, hy, z0 + e / 2 - HW / 2), (x1 - x0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
     _g.quad('+halo_path', (x0, hy, z1 - e / 2 - HW / 2), (x1 - x0, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
     _g.quad('+halo_path', (x0 + e / 2 - HW / 2, hy, z0 + e), (0, 0, (z1 - e) - (z0 + e)), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)

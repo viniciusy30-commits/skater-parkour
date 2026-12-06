@@ -1,3 +1,5 @@
+# v65 (sobre a v64): lustres REMOVIDOS de todo o clube (chandelier virou no-op) e área dos sofás escurecida
+#  (pendentes e luzes coloridas do lounge mais fracas em scene14, halo dos tapetes mais estreito em f11.rug)
 # v64 (sobre a v61): lustre novo simétrico com globos quentes; mesa de centro redonda refeita; canto do sofá
 #  em U fechado em L; colunas de booths alinhadas na mesma lista de z e banquetas no mesmo ritmo, sem a
 #  mesinha espremida entre os pares (nem no térreo nem no mezanino)
@@ -238,30 +240,9 @@ def table_round(x, z, y, tr, col):
 
 
 def chandelier(x, z, y, r=2.0, col='mag', y_top=None):
-    """v64: lustre novo — haste central, dois anéis concêntricos escuros com friso dourado e faixa de neon,
-    globos quentes pendurados TODOS na mesma altura (8 no anel maior, 6 no menor) e um globo central"""
-    c1 = 'neon_' + ('mag' if col == 'mag' else 'cyan')
-    top = y_top if y_top is not None else y + 2.0
-    tube(x, z, y + .05, top, .035, 'rpipe', 8)
-    cylv(x, z, top - .18, top - .1, .09, 'gold', 10, s=1)
-    cylv(x, z, y + .02, y + .16, .11, 'gold', 10, s=1)
-    for (rr, yy, ng) in ((r, y, 8), (r * .55, y + .52, 6)):
-        ring(x, z, yy, rr, 'rmetal', 36, .075)
-        ring(x, z, yy - .055, rr, 'gold', 36, .028)
-        ring(x, z, yy + .055, rr, c1, 36, .02)
-        for k in range(ng):
-            t = 2 * math.pi * k / ng + (0 if ng == 8 else math.pi / 6)
-            gx, gz = x + rr * math.cos(t), z + rr * math.sin(t)
-            tube(gx, gz, yy - .3, yy - .05, .012, 'rpipe', 4)
-            cylv(gx, gz, yy - .44, yy - .32, .085, 'neon_warm', 10, s=1)
-            cylv(gx, gz, yy - .32, yy - .29, .09, 'gold', 10, s=1)
-        for k in range(4):
-            t = 2 * math.pi * k / 4 + (0 if ng == 8 else math.pi / 4)
-            beam((x, yy + .05, z), (x + rr * math.cos(t), yy + .05, z + rr * math.sin(t)), .022, 'gold')
-    tube(x, z, y - .62, y + .02, .014, 'rpipe', 4)
-    cylv(x, z, y - .8, y - .64, .11, 'neon_warm', 12, s=1)
-    cylv(x, z, y - .64, y - .6, .115, 'gold', 12, s=1)
-    light(x, y - 1.1, z, (1.0, .82, .58), 1.35, 14)
+    """v65: SEM lustres — José mandou tirar todos (achou os modelos horríveis). Função vazia de propósito:
+    o setattr no fim deste arquivo espalha este no-op para todos os módulos, então nenhuma chamada desenha nada."""
+    pass
 
 
 def banquette(cx, cz, y, col, L=2.5):
@@ -348,7 +329,7 @@ for _m in (S14,):
     _m.booth = booth; _m.lounge_pod = lounge_pod; _m.banquette = banquette; _m.table_side = table_side; _m.pouf = pouf
     _m.planta = noop; _m.mini_planta = noop
 for _m in (S14, S13, S12, S11, S11b, F11):
-    if hasattr(_m, 'chandelier'): setattr(_m, 'chandelier', chandelier)   # v64: lustre novo em todo o clube
+    if hasattr(_m, 'chandelier'): setattr(_m, 'chandelier', chandelier)   # v65: espalha o no-op (sem lustres)
 globals().update(booth=booth, lounge_pod=lounge_pod, banquette=banquette, table_side=table_side, pouf=pouf, planta=noop, mini_planta=noop)
 
 
@@ -378,6 +359,9 @@ _patch(S14.ground_east, [
     ("reg('banq%d' % k, XC - 1.2, XC + 1.2, z - .35, z1 + .35)", "reg('banq%d' % k, XC - .98, XC + .98, (z - .5) if n2 == 2 else (zc - 1.75), (z1 + .5) if n2 == 2 else (zc + 1.75))"),
     ('planta(30.95, (z + z1) / 2, y, kind=(0, 2, 1)[k % 3], r=.22, h=.34, seed=k)    # vaso atrás do conjunto, centralizado', 'pass'),
     ('z += 5.6 + 1.7', 'pass'),
+    # v65: sem lustres, TODOS os booths ganham o pendente simples sobre a mesa (uniforme, sem xadrez de teto)
+    ('if i % 2: pendant(IX + .3', 'pendant(IX + .3'),
+    ('if i % 2 == 0: pendant(OX + .3', 'pendant(OX + .3'),
 ])
 # mezanino: os dois sofás junto da parede do bar viram 2 sofás por lado, com uma mesinha no meio (simétrico)
 _patch(S14.mezz_props4, [
