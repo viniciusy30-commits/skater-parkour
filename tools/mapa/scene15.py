@@ -294,8 +294,7 @@ def booth(cx, cz, col, y0, face='-x', track=True, hw=HW, style=0, lift=0.0):
     else:
         x0, x1, z0, z1 = mp(0, 0, .35, .35)
         table_round(x0, z0, y, min(.5, gap / 2 - .3), col)
-        if style == 2:
-            for lx in (-.62, .62): p = mp(lx, lx, -.55, -.55); pouf(p[0], p[2], y, nc)
+        # v77: sem puffs dentro dos booths (atrapalhavam a passagem)
     if track: reg('booth', px0 - (.6 if lift else 0), px1, pz0, pz1)
 
 
@@ -410,9 +409,18 @@ _patch(S14.ground_east, [
     # v65: sem lustres, TODOS os booths ganham o pendente simples sobre a mesa (uniforme, sem xadrez de teto)
     ('if i % 2: pendant(IX + .3', 'pendant(IX + .3'),
     ('if i % 2 == 0: pendant(OX + .3', 'pendant(OX + .3'),
+    # v77: José mandou tirar as lâmpadas de cima dos sofás — sai o pendente E a luz dele dos booths
+    ('pendant(IX + .3, z, CLs, y + 3.0, cc[i % 2]); light(IX + .3, y + 2.7, z, (1.0, .8, .55), .45, 5)', 'pass'),
+    ('pendant(OX + .3, z, CLs, y + 3.0, cc[(i + 1) % 2]); light(OX + .3, y + 2.7, z, (1.0, .8, .55), .45, 5)', 'pass'),
     # v67/v68: os booths pequenos da entrada saem e a faixa vira a fileira de pilares de neon com esferas
     ("for i, xx in enumerate((29.0, 33.2)): booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)", "colonnade(26.9, 35.3, 36.1, 41.5, 'cyan')"),
     ("for i, xx in enumerate((42.4, 46.4)): booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)", "colonnade(42.3, 47.1, 36.1, 41.5, 'mag')"),
+])
+# v77: lâmpadas do bar — o "foco" era um quadrado de neon_warm vazando pra fora da luminária redonda;
+# vira um disco REDONDO embutido na boca dela + luz quente mais forte e mais baixa (ilumina o balcão de verdade)
+_patch(S14.pendant_down, [
+    ('light(x, y + 2.8, z, (1.0, .8, .55), 1.0, 6.0)', 'light(x, y + 2.5, z, (1.0, .82, .58), 1.8, 9.0)'),
+    ("fl(x - .26, x + .26, y + 3.265, y + 3.295, z - .26, z + .26, 'neon_warm', s=1)", "cylv(x, z, y + 3.22, y + 3.30, .27, 'neon_warm', 20, s=1)"),
 ])
 # mezanino: os dois sofás junto da parede do bar viram 2 sofás por lado, com uma mesinha no meio (simétrico)
 _patch(S14.mezz_props4, [
@@ -605,10 +613,39 @@ def aquario(sg, cx_=None, cz_=None):
     solid(cx - AR - .55, cx + AR + .55, DK, y1 + .7, cz - AR - .55, cz + AR + .55)
 
 
+def aquario_espelhado():
+    """v77: o aquário do OESTE vira o espelho EXATO do leste. O defeito: aquario() sorteava a decoração
+    com semente diferente por lado (91 + 3 se sg>0), então os dois tinham rochas/corais diferentes.
+    Aqui o gêmeo é construído na posição virtual (+AX, AZ) com a MESMA semente do leste e tudo
+    (geometria, luzes, sólido, BEDS) é espelhado em x -> 0 para (-AX, AZ). Sem troca de cores:
+    espelho de verdade, igualzinho ao da direita, só invertido."""
+    snap = {k: (len(v[0]), len(v[1])) for k, v in gen.BAT.items()}
+    nb, nl, nd = len(gen.BLK), len(gen.LIGHTS), len(BEDS)
+    aquario(1, AX, AZ)
+    for k in list(gen.BAT.keys()):
+        verts, idx = gen.BAT[k]; v0, i0 = snap.get(k, (0, 0))
+        if len(verts) <= v0: continue
+        newv, newi = verts[v0:], idx[i0:]
+        del verts[v0:]; del idx[i0:]
+        base = len(verts)
+        for p in newv:
+            q = list(p); q[0] = -q[0]; q[3] = -q[3]
+            verts.append(q)
+        for t in range(0, len(newi), 3):
+            idx += [newi[t] - v0 + base, newi[t + 2] - v0 + base, newi[t + 1] - v0 + base]
+    novos = gen.BLK[nb:]; del gen.BLK[nb:]
+    for b in novos:
+        c = dict(b); c['x'] = -c['x']; gen.BLK.append(c)
+    novas = gen.LIGHTS[nl:]; del gen.LIGHTS[nl:]
+    for l in novas: gen.LIGHTS.append((-l[0], l[1], l[2], l[3], l[4], l[5]))
+    beds = BEDS[nd:]; del BEDS[nd:]
+    for (a, b, c, d) in beds: BEDS.append((-b, -a, c, d))
+
+
 def foyer3_aq():
     _foyer3_old()
     if AQUARIO:
-        if MOVER_AQUARIO: aquario(-1); aquario(1, 16.5, 26.3)   # v78: area livre do leste; v79: +2.5m leste; v80: pro circulo verde do print (perto do corredor, sem invadir o caminho)
+        if MOVER_AQUARIO: aquario_espelhado(); aquario(1, 16.5, 26.3)   # v77: oeste = espelho exato do leste (aquario_espelhado)
         else:
             for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq
@@ -646,5 +683,112 @@ S10.ball = _ball_disco
 def stair_wall_ext():
     for s in (-1, 1):
         a, b = sorted((s * 46.6, s * 46.95))
-        box(a, b, DK, CLs, 19.0, 42.0, 'rmetal', top='rmetal', s=3)
+        box(a, b, DK, CLs, 19.0, 42.0, 'rmetal', top='rmetal', s=2)   # v77: s=2 = mesma escala de painel da parede da escada (s=3 deixava os painéis maiores)
         solid(a, b, DK, CLs, 19.0, 42.0)
+
+
+# ---------------------------------------------------------------- v77: banheiros refeitos
+# Interior organizado: cabines em fileira com PORTA QUE ABRE (uAnim 23 no DiscoMesh: a porta gira no
+# pivô K quando o jogador chega perto, via uEye no VS), pias com ESPELHO de verdade (uAnim 22: reflexo
+# do ambiente e do neon), luz branca de verdade (painéis 'luzwc' uAnim 24 + luzes brancas) e PORTA DE
+# NEON que abre na entrada dos dois banheiros (lote 'portan', mesmo uAnim 23).
+# O sentido de abertura vai codificado no UV: u em [0,1] = sentido +, u em [2,3] = sentido -.
+
+def _porta(lote, pivo, sgn, monta):
+    verts, idx = gen.B(lote); v0 = len(verts)
+    S10.pivoted(lote, pivo, monta)
+    nv = verts[v0:]
+    if not nv: return
+    us = [q[6] for q in nv]; vs = [q[7] for q in nv]
+    u0, u1, w0, w1 = min(us), max(us), min(vs), max(vs)
+    off = 0.0 if sgn > 0 else 2.0
+    for q in nv:
+        q[6] = off + .03 + .94 * ((q[6] - u0) / (u1 - u0) if u1 > u0 else .5)
+        q[7] = .03 + .94 * ((q[7] - w0) / (w1 - w0) if w1 > w0 else .5)
+
+
+def _wc_sala(sg):
+    X = lambda u: sg * (7.4 + u)          # u = distância da parede do hall (0..14,2)
+    def BX(a, b, y0, y1, z0, z1, tex, **kw):
+        return box(min(X(a), X(b)), max(X(a), X(b)), y0, y1, z0, z1, tex, **kw)
+    acc = 'cyan' if sg > 0 else 'mag'
+    S10.floor(min(X(0), X(14.2)), max(X(0), X(14.2)), -55.94, -40.4, 'tile', h=.04, s=3)
+    # teto: painéis de luz branca + luz branca de verdade
+    for u in (2.6, 7.1, 11.6):
+        for z in (-44.5, -51.5):
+            BX(u - .9, u + .9, HC - .09, HC - .02, z - .35, z + .35, 'luzwc', s=1, sol=False)
+            light(X(u), HC - .55, z, (1.0, 1.0, 1.0), 1.05, 10.5)
+    # cabines na parede do fundo (z -55,94..-54,04): 6 cabines de 1,38 m
+    zf = -54.04
+    for i in range(7):
+        u = .7 + i * 1.38
+        BX(u - .03, u + .03, DK, DK + 2.25, -55.94, zf, 'rfascia', s=1.5)
+    BX(.67, 9.01, DK + 2.12, HC, zf - .04, zf + .02, 'tile', s=2)
+    for i in range(6):
+        ua, ub = .7 + i * 1.38, .7 + (i + 1) * 1.38
+        cx = X((ua + ub) / 2)
+        BX(ua + .22, ub - .22, DK + .52, DK + .98, -55.92, -55.66, 'rmetal', s=1, sol=False)   # caixa de descarga
+        cylv(cx, -55.42, DK + .02, DK + .38, .20, 'tile', 14, s=1)                            # bacia
+        cylv(cx, -55.42, DK + .38, DK + .44, .25, 'rfascia', 14, s=1)                         # assento
+        BX(ua + .06, ua + .3, DK + .95, DK + 1.2, -55.5, -55.44, 'rmetal', s=1, sol=False)     # porta-papel
+        solid(min(X(ua + .1), X(ub - .1)), max(X(ua + .1), X(ub - .1)), DK, DK + .5, -55.94, -55.2)
+        hx = X(ua + .03)
+        def _mk(hx=hx, sg=sg):
+            a, b = sorted((hx, hx + sg * 1.26))
+            box(a, b, DK + .12, DK + 2.1, zf - .025, zf + .025, 'porta', s=1, sol=False)
+        _porta('porta', (hx, DK, zf), sg, _mk)                                                # abre pra dentro da cabine
+    # pias na parede da frente (z=-40,4): bancada, cubas, torneiras e espelhos
+    BX(1.0, 9.5, DK, DK + .82, -40.98, -40.4, 'rfascia', s=2)
+    BX(.9, 9.6, DK + .82, DK + .94, -41.04, -40.34, 'rfascia', top='rstage', s=2)
+    for i in range(5):
+        u = 1.85 + i * 1.7; cx = X(u)
+        cylv(cx, -40.69, DK + .90, DK + .97, .21, 'tile', 14, s=1)
+        tube(cx, -40.44, DK + .94, DK + 1.22, .022, 'gold', 6)
+        BX(u - .54, u + .54, DK + 1.44, DK + 2.84, -40.41, -40.355, 'gold', s=1, sol=False)    # moldura
+        BX(u - .48, u + .48, DK + 1.5, DK + 2.78, -40.40, -40.325, 'espelho', s=1, sol=False)  # espelho
+        BX(u - .45, u + .45, DK + 2.92, DK + 3.0, -40.44, -40.33, 'luzwc', s=1, sol=False)     # luz branca sobre o espelho
+    # parede externa: mictórios (masculino) / penteadeira com espelhos (feminino)
+    if sg > 0:
+        for i in range(4):
+            z = -53.4 + i * 1.55
+            box(21.14, 21.58, DK + .48, DK + 1.28, z - .27, z + .27, 'tile', s=1, sol=False)
+            box(21.22, 21.56, DK + .58, DK + 1.1, z - .18, z + .18, 'rpipe', s=1, sol=False)
+            cylv(21.36, z, DK + 1.28, DK + 1.42, .05, 'rmetal', 8, s=1)
+            if i < 3: box(20.98, 21.58, DK + .35, DK + 1.7, z + .755, z + .795, 'rfascia', s=1)
+        solid(21.05, 21.62, DK, DK + 1.35, -54.0, -48.2)
+        box(21.5, 21.6, DK + 1.9, DK + 1.98, -54.2, -48.0, 'luzwc', s=1, sol=False)
+    else:
+        box(-21.58, -20.92, DK, DK + .82, -47.6, -44.2, 'rfascia', s=2)
+        box(-21.64, -20.86, DK + .82, DK + .92, -47.7, -44.1, 'rfascia', top='rstage', s=2)
+        for z in (-46.9, -45.9, -44.9):
+            box(-21.60, -21.545, DK + 1.35, DK + 2.6, z - .46, z + .46, 'gold', s=1, sol=False)
+            box(-21.545, -21.47, DK + 1.4, DK + 2.55, z - .42, z + .42, 'espelho', s=1, sol=False)
+            box(-21.62, -21.5, DK + 2.68, DK + 2.76, z - .4, z + .4, 'luzwc', s=1, sol=False)
+            cylv(-20.55, z, DK, DK + .5, .26, 'velvet', 12, s=1); cylv(-20.55, z, DK, DK + .08, .05, 'gold', 6, s=1)
+        solid(-21.62, -20.9, DK, DK + .92, -47.7, -44.1)
+    BX(10.6, 13.4, DK + .05, DK + .5, -42.6, -42.0, 'velvet', s=1)                            # banco
+    # porta de entrada: moldura e placa (lado do hall)
+    a, b = sorted((sg * 6.9, sg * 7.0))
+    for zz in (-47.7, -44.3): N(a, b, DK, DK + 3.22, zz - .05, zz + .05, acc)
+    N(a, b, DK + 3.14, DK + 3.22, -47.7, -44.3, acc)
+    pic('sign_wm' if sg > 0 else 'sign_wf', sg * 6.9, DK + 4.3, -46.0, 2.6, 1.3, '-x' if sg > 0 else '+x', th=.1)
+    light(sg * 6.0, DK + 3.4, -46.0, CY if sg > 0 else MG, 1.1, 9)
+    # porta de NEON que abre (dois painéis, dobradiças nas bordas do vão, abrem pra dentro da sala)
+    xw = sg * 7.0
+    def _mkA(xw=xw):
+        box(min(xw - .035, xw + .035), max(xw - .035, xw + .035), DK + .03, DK + 3.05, -47.58, -46.02, 'portan', s=1, sol=False)
+    _porta('portan', (xw, DK, -47.58), sg, _mkA)
+    def _mkB(xw=xw):
+        box(min(xw - .035, xw + .035), max(xw - .035, xw + .035), DK + .03, DK + 3.05, -45.98, -44.42, 'portan', s=1, sol=False)
+    _porta('portan', (xw, DK, -44.42), -sg, _mkB)
+
+
+def wc_novo():
+    _wc_sala(1); _wc_sala(-1)
+    gen.GLOW['portan'] = 1.0; gen.GLOW['luzwc'] = 1.0   # depois de criar os lotes (criar o lote zera o GLOW dele)
+
+
+_patch(S14.build, [
+    ('wc_shell3(); mirror_copy(wc_room_e); wc_male_extra(); wc_female_extra(); wc_hall()', 'wc_shell3(); wc_hall(); wc_novo()'),
+])
+S14.wc_novo = wc_novo

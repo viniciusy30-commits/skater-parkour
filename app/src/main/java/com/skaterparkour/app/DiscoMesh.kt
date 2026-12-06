@@ -117,6 +117,9 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("peixe") -> 20   // peixes e águas-vivas do aquário (v75b)
                 name == "agua" -> 18                    // água do tanque da entrada: ondas, linhas de neon e anéis dos jatos (v72)
                 name == "bola" -> 21                    // bola de balada sobre a pista: gira em torno do pivô (K) e faísca
+                name == "espelho" -> 22                 // espelho do banheiro: reflexo do ambiente e do neon
+                name == "porta" || name == "portan" -> 23   // portas que abrem quando o jogador chega perto (pivô K; sentido no UV)
+                name == "luzwc" -> 24                   // painel de luz branca do banheiro (sempre aceso)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
@@ -320,6 +323,14 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
  if(uAnim==21){
   // bola de balada: gira sem parar em torno do pivô K (centro da bola); a normal gira junto p/ os brilhos varrerem
   float a=uTime*.5;
+  p=K+mh(P-K,a,0.);nn=mh(N,a,0.);
+ }
+ if(uAnim==23){
+  // porta que abre sozinha: gira na dobradiça (pivô K) conforme a distância do jogador (uEye);
+  // o sentido de abertura vem no UV (T.x > 1.5 = sentido contrário)
+  float d=distance(uEye.xz,K.xz);
+  float op=1.-smoothstep(1.15,2.1,d);
+  float a=op*1.75*(T.x>1.5?-1.:1.);
   p=K+mh(P-K,a,0.);nn=mh(N,a,0.);
  }
  if(uAnim==19){
@@ -559,6 +570,26 @@ void main(){
   float tw=.55+.45*sin(uTime*6.+(Nn.x*31.+Nn.y*47.+Nn.z*59.));
   vec3 col=c*dif+(sp1+sp2)*tw+pal3(uTime*.1)*c*.22;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
+ if(uAnim==22){
+  // espelho do banheiro: reflete o ambiente (céu escuro + faixas de neon, como a água da piscina) e o brilho das luzes
+  vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);vec3 R=reflect(-Vv,Nn);R.y=abs(R.y)*.55+.3;
+  float az=atan(R.z,R.x);
+  vec3 env=mix(vec3(.04,.05,.08),vec3(.14,.17,.24),R.y);
+  env+=pal3(az*1.4+2.)*pow(max(0.,sin(az*6.+R.y*8.)),5.)*.55;
+  float fres=pow(1.-max(dot(Nn,Vv),0.),2.);
+  float sp=pow(max(dot(R,normalize(vec3(.25,.85,.45))),0.),140.)*2.4;
+  vec3 col=c*.3+env*(.30+.70*fres)+sp;
+  o=vec4(grade(mix(col,fc,fog*.55)),1.);return;}
+ if(uAnim==23){
+  // porta (cabine = fosca, uGlow 0; entrada neon = brilha, uGlow 1)
+  vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);
+  float dif=.42+.58*max(dot(Nn,normalize(vec3(.3,.8,.4))),0.);
+  float sp=pow(max(dot(reflect(-normalize(vec3(.3,.8,.4)),Nn),Vv),0.),40.)*.5;
+  vec3 col=c*dif+sp+uGlow*c*(.85+.25*uBeat);
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
+ if(uAnim==24){
+  // painel de luz branca do banheiro: sempre aceso
+  o=vec4(grade(mix(c*(1.2+.08*uBeat),fc,fog*.6)),1.);return;}
  if(uAnim==1&&uPista==1){
   // pista contínua escura: placas de 1 m apagadas; a placa sob o pé acende (borda, brilho interno, centro quente) e apaga devagar
   vec2 p=w.xz;float tm=uTime;
