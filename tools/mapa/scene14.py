@@ -768,38 +768,44 @@ def ground_east():
 
 # ---------------------------------------------------------------- entrada
 def divider():
-    """v66: parede-vitrine da entrada toda em neon — moldura de LED animado nas duas faces, barras de
-    equalizador, colunas de luzinhas e dois emblemas-anel detalhados (anéis concêntricos, raios e miolo).
-    O caminho dá a volta pelos lados."""
+    """v67: mural synthwave da entrada — sol listrado em degradê (quente em cima, magenta embaixo) com anel
+    de LED animado, ondas de neon embaixo, estrelinhas e moldura de LED trocando de cor; face interna
+    mantém o grafite e ganha ondas e a mesma moldura"""
     x0, x1, z0, z1 = -8.5, 8.5, 30.0, 30.6
     box(x0, x1, DK, DK + 5.6, z0, z1, 'wall_slat', top='rmetal', s=3)
     fl(x0 - .3, x1 + .3, DK, DK + .55, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
     fl(x0 - .3, x1 + .3, DK + 5.6, DK + 5.84, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
     for (za, zb) in ((z1, z1 + .05), (z0 - .05, z0)): fl(x0 + .5, x1 - .5, DK + 1.1, DK + 4.7, za, zb, 'wall_mirror', s=2)
-    cy = DK + 2.9
-    for (za, zb) in ((z1 + .02, z1 + .13), (z0 - .13, z0 - .02)):      # as duas faces ganham o mesmo tratamento
-        fl(x0 + .15, x1 - .15, DK + 5.32, DK + 5.46, za, zb, 'neon_path', s=1)          # moldura de LED animado
+    for (za, zb) in ((z1 + .02, z1 + .13), (z0 - .13, z0 - .02)):      # moldura de LED animado nas duas faces
+        fl(x0 + .15, x1 - .15, DK + 5.32, DK + 5.46, za, zb, 'neon_path', s=1)
         fl(x0 + .15, x1 - .15, DK + .14, DK + .28, za, zb, 'neon_path', s=1)
         for xx in (x0 + .15, x1 - .29): fl(xx, xx + .14, DK + .14, DK + 5.46, za, zb, 'neon_path', s=1)
-        for xx, c in ((x0 + .62, 'cyan'), (x1 - .62, 'mag')):                          # colunas de luzinhas
-            for k in range(5):
-                yy = DK + .95 + k * .95
-                fl(xx - .09, xx + .09, yy, yy + .3, za, zb, 'neon_' + c, s=1)
-        hs = (.45, .85, 1.25, .7, 1.5, .7, 1.25, .85, .45)                             # equalizador no topo
-        for k, h in enumerate(hs):
-            xx = -1.8 + k * .45; c = 'cyan' if k % 2 == 0 else 'mag'
-            fl(xx, xx + .24, DK + 4.78, DK + 4.78 + h * .42, za, zb, 'neon_' + c, s=1)
-    for xx, c1, c2 in ((-4.6, 'neon_cyan', 'neon_mag'), (4.6, 'neon_mag', 'neon_cyan')):   # emblemas da face da entrada
-        zz = z1 + .13
-        vring(xx, cy, zz, 1.95, 'neon_path', 40, .08); vring(xx, cy, zz, 1.52, c1, 36, .07)
-        vring(xx, cy, zz, 1.08, c2, 30, .06); vring(xx, cy, zz, .64, 'gold', 24, .05); vring(xx, cy, zz, .3, c1, 18, .09)
-        for k in range(12):
-            a_ = k * math.pi / 6
-            beam((xx + .68 * math.cos(a_), cy + .68 * math.sin(a_), zz), (xx + 1.46 * math.cos(a_), cy + 1.46 * math.sin(a_), zz), .032, c2)
-        fl(xx - .13, xx + .13, cy - .13, cy + .13, zz - .03, zz + .03, c2, s=1)
-        light(xx, cy, z1 + 1.3, CY if c1 == 'neon_cyan' else MG, .8, 7)
+    zz = z1 + .13; cy = DK + 3.2; R = 1.8
+    vring(0, cy, zz, R + .14, 'neon_path', 44, .05)                    # anel animado em volta do sol
+    y = cy + R - .12; g = .05                                          # sol listrado (as fendas crescem pra baixo)
+    while y > cy - R + .05:
+        t = .2 if y > cy - .2 else .15
+        w = math.sqrt(max(R * R - (y - t / 2 - cy) ** 2, .01))
+        fl(-w, w, y - t, y, zz - .04, zz + .04, 'neon_warm' if y > cy + .55 else 'neon_mag', s=1)
+        y -= t + g; g += .028
+    for k, (yb, c, amp) in enumerate(((DK + .52, 'neon_cyan', .1), (DK + .84, 'neon_mag', .13), (DK + 1.16, 'neon_warm', .09))):   # ondas do mar neon
+        for i in range(28):
+            xa = -8.2 + i * .586; xb = xa + .586
+            beam((xa, yb + amp * math.sin(xa * 1.15 + k * 2.1), zz), (xb, yb + amp * math.sin(xb * 1.15 + k * 2.1), zz), .045, c)
+    import random as _r; rnd = _r.Random(7)                            # estrelinhas no céu do mural
+    for k in range(18):
+        xx = rnd.uniform(-8.1, 8.1); yy = rnd.uniform(DK + 4.35, DK + 5.2)
+        if abs(xx) < 2.3 and yy < cy + R + .3: continue
+        s = .05 + rnd.random() * .06
+        fl(xx - s, xx + s, yy - s, yy + s, zz - .03, zz + .03, 'neon_' + ('cyan' if k % 2 else 'warm'), s=1)
+    fl(x0 + .15, x1 - .15, DK + 1.34, DK + 1.4, zz - .04, zz + .04, 'neon_path', s=1)   # linha do horizonte
+    for k, (yb, c) in enumerate(((DK + .52, 'neon_mag'), (DK + .84, 'neon_cyan'))):     # ondas também na face interna
+        for i in range(28):
+            xa = -8.2 + i * .586; xb = xa + .586
+            beam((xa, yb + .1 * math.sin(xa * 1.15 + k * 2.1), z0 - .13), (xb, yb + .1 * math.sin(xb * 1.15 + k * 2.1), z0 - .13), .045, c)
     art('graffiti', -4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z'); art('graffiti2', 4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z')
     light(0, DK + 4.5, 32.6, MG, 1.3, 12); light(-5, DK + 4.5, 27.0, CY, 1.0, 10); light(5, DK + 4.5, 27.0, MG, 1.0, 10)
+    light(0, cy, z1 + 1.6, (1.0, .55, .75), .9, 9)
 
 
 def fountain(x, z):
@@ -815,47 +821,43 @@ def fountain(x, z):
     light(x, DK + 2.4, z, CY, 1.1, 10)
 
 
-def monument2(mx, mz, col):
-    """v66: escultura da entrada — plataforma alongada (ocupa também a faixa dos sofás removidos) com borda
-    de LED animado e halo no chão, totem com orbe de neon em degraus, anéis orbitais grandes e pilares de neon"""
-    nt = 'neon_' + col; nt2 = 'neon_' + ('mag' if col == 'cyan' else 'cyan'); cc = CY if col == 'cyan' else MG
-    box(mx - 2.7, mx + 2.7, DK, DK + .18, mz - 2.1, mz + 4.1, 'rmetal', top='rstage', s=2)
-    box(mx - 2.3, mx + 2.3, DK + .18, DK + .34, mz - 1.7, mz + 3.7, 'rfascia', top='rmetal', s=2)
-    e = .09; y = DK + .345                                                              # borda de LED animado da plataforma
-    for (a, b, c, d) in ((mx - 2.3, mx + 2.3, mz - 1.7, mz - 1.7 + e), (mx - 2.3, mx + 2.3, mz + 3.7 - e, mz + 3.7),
-                         (mx - 2.3, mx - 2.3 + e, mz - 1.7 + e, mz + 3.7 - e), (mx + 2.3 - e, mx + 2.3, mz - 1.7 + e, mz + 3.7 - e)):
-        fl(a, b, y, y + .03, c, d, 'neon_path', s=1)
-    import gen as _g                                                                    # halo de luz no chão em volta
-    HW = .8; hy = DK + .05
-    _g.quad('+halo_path', (mx - 2.7, hy, mz - 2.1 - HW / 2 + .05), (5.4, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
-    _g.quad('+halo_path', (mx - 2.7, hy, mz + 4.1 - HW / 2 - .05), (5.4, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
-    _g.quad('+halo_path', (mx - 2.7 - HW / 2 + .05, hy, mz - 2.1), (0, 0, 6.2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
-    _g.quad('+halo_path', (mx + 2.7 - HW / 2 - .05, hy, mz - 2.1), (0, 0, 6.2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
-    cz = mz + 1.0                                                                       # totem central
-    cylv(mx, cz, DK + .34, DK + .95, .55, 'rfascia', 18, s=1); cylv(mx, cz, DK + .9, DK + .97, .62, 'gold', 18, s=1)
-    tube(mx, cz, DK + .95, DK + 3.3, .07, 'rpipe', 10)
-    cylv(mx, cz, DK + 1.6, DK + 1.68, .16, 'gold', 12, s=1); cylv(mx, cz, DK + 2.9, DK + 2.98, .16, 'gold', 12, s=1)
-    cy = DK + 2.3; R = .62                                                              # orbe de neon (esfera em degraus)
-    for i in range(7):
-        a0 = -math.pi / 2 + math.pi * i / 7; a1 = -math.pi / 2 + math.pi * (i + 1) / 7
-        rr = R * math.cos((a0 + a1) / 2)
-        cylv(mx, cz, cy + R * math.sin(a0), cy + R * math.sin(a1), max(rr, .05), nt, 20, s=1)
-    ring(mx, cz, cy, R + .12, 'gold', 28, .03)
-    vring(mx, cy, cz, 1.55, nt, 36, .07)                                                # anéis orbitais
-    for k in range(28):
-        a0 = 2 * math.pi * k / 28; a1 = 2 * math.pi * (k + 1) / 28
-        beam((mx, cy + 1.55 * math.sin(a0), cz + 1.55 * math.cos(a0)), (mx, cy + 1.55 * math.sin(a1), cz + 1.55 * math.cos(a1)), .07, nt2)
-    ring(mx, cz, cy, 1.85, 'neon_path', 40, .06)
-    for s2 in (-1, 1):                                                                  # satélites nos braços dourados
-        beam((mx, cy + .2, cz), (mx + s2 * 1.5, cy + .75, cz + .3), .035, 'gold')
-        cylv(mx + s2 * 1.5, cz + .3, cy + .62, cy + .9, .13, nt2, 12, s=1)
-    for s2 in (-1, 1):                                                                  # pilares de neon nos cantos de trás
-        px = mx + s2 * 2.0; pz = mz + 3.3
-        cylv(px, pz, DK + .34, DK + .42, .2, 'rfascia', 12, s=1)
-        tube(px, pz, DK + .42, DK + 2.5, .05, 'neon_path', 8)
-        cylv(px, pz, DK + 2.5, DK + 2.72, .11, nt, 12, s=1)
-    light(mx, cy + .4, cz, cc, 1.5, 11)
-    solid(mx - 2.7, mx + 2.7, DK, DK + .5, mz - 2.1, mz + 4.1)
+def neon_flower(x, z, y, h, col, big=False):
+    """flor de neon: caule fino escuro, 6 pétalas brilhantes em volta do miolo quente"""
+    nt = 'neon_' + col
+    tube(x, z, y, y + h, .018, 'rpipe', 5)
+    cy = y + h; r = .17 if big else .11
+    for k in range(6):
+        a = k * math.pi / 3 + .3
+        cylv(x + r * math.cos(a), z + r * math.sin(a), cy - .016, cy + .016, r * .62, nt, 8, s=1)
+    cylv(x, z, cy - .032, cy + .032, r * .42, 'neon_warm', 8, s=1)
+
+
+def garden(x0, x1, z0, z1, col):
+    """v67: canteiro de flores de neon — plantadeira baixa escura com borda de LED animado, flores de neon
+    em alturas e cores variadas, tufos de luz e pontos de luz suaves ao longo do canteiro"""
+    box(x0, x1, DK, DK + .3, z0, z1, 'rmetal', top='velvet', s=2)
+    e = .07; y = DK + .3
+    for (a, b, c, d) in ((x0, x1, z0, z0 + e), (x0, x1, z1 - e, z1), (x0, x0 + e, z0 + e, z1 - e), (x1 - e, x1, z0 + e, z1 - e)):
+        fl(a, b, y, y + .025, c, d, 'neon_path', s=1)
+    import random
+    rnd = random.Random(int(abs(x0) * 10 + z0))
+    cols = (col, 'mag' if col == 'cyan' else 'cyan', 'warm')
+    x = x0 + .5
+    while x < x1 - .4:
+        z = z0 + .45 + rnd.random() * (z1 - z0 - .9)
+        neon_flower(x, z, DK + .3, .35 + rnd.random() * .35, cols[rnd.randrange(3)], big=rnd.random() < .18)
+        x += .45 + rnd.random() * .3
+    x = x0 + .35
+    while x < x1 - .3:
+        z = z0 + .3 + rnd.random() * (z1 - z0 - .6)
+        for k in range(3):
+            tube(x + (rnd.random() - .5) * .12, z + (rnd.random() - .5) * .12, DK + .3, DK + .48 + rnd.random() * .15, .012, 'neon_' + cols[rnd.randrange(2)], 4)
+        x += .5 + rnd.random() * .4
+    n = max(1, int((x1 - x0) / 5.5))
+    for i in range(n):
+        lx = x0 + (i + .5) * (x1 - x0) / n
+        light(lx, DK + 1.1, (z0 + z1) / 2, CY if (i % 2 == 0) == (col == 'cyan') else MG, .45, 5.5)
+    solid(x0, x1, DK, DK + .32, z0, z1)
 
 
 def foyer3():
@@ -863,12 +865,11 @@ def foyer3():
     for (r, c) in ((5.0, 'neon_cyan'), (3.0, 'neon_mag'), (1.4, 'neon_cyan')): ring(0, 30, CLs - 1.4, r, c, 32, .1)
     for a in range(6): tube(4.5 * math.cos(a * 1.047), 30 + 4.5 * math.sin(a * 1.047), CLs - 1.4, CLs, .04, 'rpipe', 6)
     light(0, CLs - 2.5, 30, MG, 2.0, 18)
-    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # v66: esculturas neon (sem os sofás atrás)
-        monument2(12.5 * s, 37.5, col)
+    garden(-25.6, -9.6, 35.2, 41.6, 'cyan'); garden(9.6, 25.6, 35.2, 41.6, 'mag')   # v67: jardim de flores neon ocupando a faixa das esculturas e dos sofás
     divider(); fountain(0.0, 26.0)
     for s in (-1, 1): pass
     lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')
-    booth_entry(19.8, 37.6, 'mag', DK + .05, '-z'); booth_entry(-19.8, 37.6, 'cyan', DK + .05, '-z')   # v66: modelo novo da entrada
+    # v67: os booths da entrada saíram — o jardim cobre a faixa toda até a fachada
     for (x, c) in ((-8, MG), (8, MG), (0, CY)): light(x, DK + 6, 24, c, 1.3, 14)
     light(0, DK + 6, 38, CY, 1.5, 14)
     # praça de fora
