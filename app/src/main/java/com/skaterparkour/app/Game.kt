@@ -658,7 +658,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (introT >= 0f && b != Btn.PAUSA) { if (introT > 1f && b == Btn.PULAR) introT = 99f; return }
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
+        if (fly && (b == Btn.PULAR || b == Btn.AGACHAR)) return   // voando, PULAR/AGACHAR são o sobe/desce do voo
         when (b) {
+            Btn.VOAR -> if (mode == 3) toggleFly()
             Btn.ANTERIOR -> if (mode == 3) goSpot(if (course.map >= 1) max(0, course.spot - 1) else course.spot - 1)
             Btn.PROXIMA -> if (mode == 3) { if (course.map < 1 || course.spot + 1 <= course.reached) goSpot(course.spot + 1) else say("AINDA TRANCADO", Color.rgb(255, 61, 240)) }
             Btn.SOCO, Btn.CHUTE -> {
@@ -1089,6 +1091,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // =====================================================================
     // PULO, QUEDA E PARKOUR
     private var airKind = "Stand"; private var airDir = "F"; private var airPhase = 0; private var vy = 0f; private var peakY = 0f
+    private var fly = false; private var flyVy = 0f   // voo livre (botão VOAR): sem colisão nem gravidade
     private var landT = 0f; private var landLen = 0f; private var landRoot = false; private var takeoffT = 0f
     private var leftFoot = false; private var vaultTurn = false
     private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
@@ -1205,6 +1208,39 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val n = "GS_Jump_F_Off_${airKind}_${foot()}"
         P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = P.f.y
         if (gs.containsKey(n)) playGs(n, 0.12f, at = 0.62f) else playGs("GS_Jump_Loop_Fall", 0.2f, loop = true)
+    }
+
+    /** botão VOAR: liga/desliga o voo livre. Ao desligar no alto, cai e pousa no chão do andar em que estiver. */
+    private fun toggleFly() {
+        val f = P.f
+        fly = !fly
+        if (fly) {
+            P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; flyVy = 0f
+            if (gs.containsKey("GS_Jump_Loop_Fall")) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
+            say("VOO ATIVADO", Color.rgb(45, 226, 255))
+        } else {
+            say("VOO DESATIVADO", Color.rgb(45, 226, 255))
+            val g = Arena.ground(f.x, f.z, f.y)
+            if (f.y > g + 0.25f) startFall() else { f.y = g; P.st = St.LOCO; svx = 0f; svz = 0f; P.spd = 0f }
+        }
+    }
+
+    /** voo livre: analógico anda (atravessa paredes e chão, sem gravidade); segurando PULAR sobe, AGACHAR desce */
+    private fun vooTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
+        val a = P; val f = a.f
+        val target = if (moving) 6.5f * m else 0f
+        val wx = if (moving) sin(moveYaw) * target else 0f
+        val wz = if (moving) cos(moveYaw) * target else 0f
+        val e = exp(-6f * dt)
+        svx = wx + (svx - wx) * e; svz = wz + (svz - wz) * e
+        f.x += svx * dt; f.z += svz * dt
+        a.spd = hypot(svx, svz)
+        if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 6f)
+        val up = if (input.held[Btn.PULAR.ordinal]) 1f else 0f
+        val dn = if (input.held[Btn.AGACHAR.ordinal]) 1f else 0f
+        flyVy = M.lerp(flyVy, (up - dn) * 5f, min(1f, dt * 8f))
+        f.y = M.clamp(f.y + flyVy * dt, -2f, 80f)
+        peakY = max(peakY, f.y)
     }
 
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
@@ -4976,6 +5012,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!moving) wasStill = a.spd < 0.5f else if (wasStill) { wasStill = false; moveSince = t }
         val moveYaw = stickYaw()
         val crouch = input.held[Btn.AGACHAR.ordinal]
+        if (fly) { vooTick(dt, moving, moveYaw, m); return }
         if (a.st == St.LUNGE) { lungeTick(dt); return }
         if (a.st == St.WALLRUN) { wallRunTick(dt, moveYaw, moving); return }
         // PULAR apertado um pouco antes da parede começar
