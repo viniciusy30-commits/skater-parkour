@@ -113,7 +113,8 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name.substringBefore('@') in setOf("chair_bistro", "stool_bar", "mesa_bistro") -> 16   // mobília preta: só o neon troca de cor (igual aos LEDs)
                 name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
                 add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
-                add && name.startsWith("fumaca") -> 17  // névoa de gelo seco que sai dos furinhos da parede da entrada (v71)
+                add && name.startsWith("jato") -> 19    // jatos de água neon do tanque da entrada (v72)
+                name == "agua" -> 18                    // água do tanque da entrada: ondas, linhas de neon e anéis dos jatos (v72)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
@@ -372,22 +373,36 @@ void main(){
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
-  if(uAnim==17){
-   float ax=abs(w.x);float dv=mod(ax-10.1,2.5)-1.25;float vent=exp(-dv*dv*1.2);
-   float hh=max(w.y-12.,0.);float zz=max(41.5-w.z,0.);
-   float nz=vn(vec2(w.x*.55+uTime*.06,w.y*.8-uTime*.24+w.z*.7))*.6+vn(vec2(w.x*1.5-uTime*.09,w.z*1.3+w.y*1.8-uTime*.33))*.4;
-   nz=ss(.28,.82,nz);
-   float edge=ss(0.,.06,t.x)*ss(1.,.94,t.x);
-   float dn;
-   if(abs(n.y)>.5){dn=(.30+.70*vent)*ss(3.9,.2,zz)*exp(-hh*1.1)*nz*edge;}
-   else{dn=(.25+.75*vent)*exp(-hh*.60)*ss(0.,.08,hh)*nz*edge;}
-   dn*=ss(.4,2.6,dist)*(1.+.25*uBeat);
-   vec3 mc=mix(vec3(.52,.68,.88),pal3(uTime*.12),.30)*dn*.30;
-   o=vec4(mc*(1.-fog),1.);return;}
+  if(uAnim==19){
+   float h=1.-t.y;float uu=t.x*2.-1;
+   float wd=.10+.62*h*h;float body=1.-ss(wd*.55,wd,abs(uu));
+   float st=vn(vec2(uu*7.+w.x*2.3+w.z*1.7,h*6.-uTime*3.4))*.65+vn(vec2(uu*15.+w.z*3.,h*12.-uTime*5.5))*.35;
+   float dr=ss(.42,.78,st);
+   float spray=ss(.55,1.,h)*ss(1.,.62,abs(uu))*step(.74,vn(vec2(uu*21.+uTime*.5,h*17.-uTime*4.)))*.9;
+   float al=(body*(.35+.75*dr)+spray)*ss(0.,.05,h)*(1.-ss(.88,1.,h)*.7);
+   float jid=floor((abs(w.x)-18.35+3.75)/2.5);
+   vec3 jc=mix(pal3(uTime*.14+jid*.17+h*.35),vec3(1.),.18+.45*body*(1.-h));
+   al*=ss(.4,2.5,dist)*(.85+.5*uBeat);
+   o=vec4(jc*al*.9*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
+   if(uAnim==18){
+    vec2 p=w.xz;float tm=uTime;
+    float a=vn(p*1.15+vec2(tm*.22,tm*.16)),b=vn(p*2.1-vec2(tm*.18,-tm*.27)+5.);
+    float h=a*.55+b*.45;
+    float ln=1.-smoothstep(0.,.06,abs(h-.5));
+    float ln2=1.-smoothstep(0.,.05,abs(vn(p*3.3+vec2(-tm*.3,tm*.2))-.5));
+    vec3 nc=pal3(tm*.10+p.x*.03);
+    vec3 col=mix(vec3(.01,.035,.10),vec3(.03,.012,.12),h)+nc*(ln*.75+ln2*.30)*.9;
+    float u=abs(w.x)-18.35;float cc=2.5*(floor(u/2.5)+.5);
+    float dd=length(vec2(u-cc,w.z-38.3));
+    float rg=sin(dd*10.-tm*5.)*exp(-dd*1.1)*.5+.5*exp(-dd*3.);
+    col+=pal3(tm*.15+cc*.1)*max(rg,0.)*.7*(.8+.4*uBeat);
+    float ex=min(min(t.x,1.-t.x)*14.66,min(t.y,1.-t.y)*2.96);
+    col+=nc*exp(-ex*5.)*.55;
+    o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==13){
   vec2 p=w.xz;
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
