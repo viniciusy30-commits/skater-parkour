@@ -113,6 +113,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name.substringBefore('@') in setOf("chair_bistro", "stool_bar", "mesa_bistro") -> 16   // mobília preta: só o neon troca de cor (igual aos LEDs)
                 name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
                 add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
+                add && name.startsWith("fumaca") -> 17  // névoa de gelo seco que sai dos furinhos da parede da entrada (v71)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
@@ -371,6 +372,18 @@ void main(){
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
+  if(uAnim==17){
+   float ax=abs(w.x);float dv=mod(ax-10.1,2.5)-1.25;float vent=exp(-dv*dv*1.2);
+   float hh=max(w.y-12.,0.);float zz=max(41.5-w.z,0.);
+   float nz=vn(vec2(w.x*.55+uTime*.06,w.y*.8-uTime*.24+w.z*.7))*.6+vn(vec2(w.x*1.5-uTime*.09,w.z*1.3+w.y*1.8-uTime*.33))*.4;
+   nz=ss(.28,.82,nz);
+   float edge=ss(0.,.06,t.x)*ss(1.,.94,t.x);
+   float dn;
+   if(abs(n.y)>.5){dn=(.30+.70*vent)*ss(3.9,.2,zz)*exp(-hh*1.1)*nz*edge;}
+   else{dn=(.25+.75*vent)*exp(-hh*.60)*ss(0.,.08,hh)*nz*edge;}
+   dn*=ss(.4,2.6,dist)*(1.+.25*uBeat);
+   vec3 mc=mix(vec3(.52,.68,.88),pal3(uTime*.12),.30)*dn*.30;
+   o=vec4(mc*(1.-fog),1.);return;}
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;

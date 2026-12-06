@@ -1,3 +1,5 @@
+# v71 (sobre a v68): SEM pilares e SEM orbe simples — escultura-skate de neon (deck em pe com aneis, helice de orbes e pedestal) de cada lado
+#  + painel de FURINHOS na parede da entrada que solta NEVOA (lote aditivo '+fumaca', shader uAnim 17 em DiscoMesh.kt). ESCULTURA = False volta aos pilares
 # v68 (sobre a v67): o jardim de flores foi rejeitado pelo José ("tá horrível") — no lugar, fileira de pilares
 #  altos de LED (neon_path) com esferas brilhantes (scene14 colonnade) nas mesmas faixas da entrada
 # v67 (sobre a v66): mural da divisória vira synthwave (sol listrado + ondas + estrelas, em scene14 divider) e
@@ -425,3 +427,114 @@ def build():
     entrance_facade()   # v66: neon em volta da porta principal (fachada de vidro da entrada)
 
 check = S14.check
+
+
+# ---------------------------------------------------------------- v71: escultura-skate + painel de nevoa na parede da entrada
+ESCULTURA = True
+BEDS = []
+_in_zone_v68 = S14._in_zone
+S14._in_zone = lambda x, z: _in_zone_v68(x, z) or any(a <= x <= b and c <= z <= d for (a, b, c, d) in BEDS)   # neon da escultura fica aceso
+S14.colonnade_v68 = S14.colonnade
+ZP = 41.5            # frente do painel de nevoa (parede de vidro em z=42)
+
+
+def vring_z(x, y, z, r, tex, n=44, th=.05):
+    """anel vertical no plano y-z"""
+    for i in range(n):
+        a0 = 2 * math.pi * i / n; a1 = 2 * math.pi * (i + 1) / n
+        beam((x, y + r * math.sin(a0), z + r * math.cos(a0)), (x, y + r * math.sin(a1), z + r * math.cos(a1)), th, tex)
+
+
+def _orb(cx, cy, cz, k, tex):
+    """esfera de pixel (discos empilhados, igual as esferas dos pilares), centrada em cy"""
+    prof = (.17, .31, .40, .43, .40, .31, .17); h = .14 * k; y = cy - h * len(prof) / 2
+    for i, r in enumerate(prof): cylv(cx, cz, y + i * h, y + (i + 1) * h, r * k, tex, 14, s=1)
+
+
+def vent_bank(sg, x0, x1):
+    """painel baixo na parede com grupos de furinhos (3x3) cercados de LED; a nevoa sai deles (lote '+fumaca')"""
+    xa, xb = x0 + .5, x1 - .5
+    box(xa, xb, DK, DK + 1.15, ZP, 41.86, 'rfascia', top='rmetal', s=2, sol=False)
+    fl(xa - .06, xb + .06, DK + 1.15, DK + 1.22, ZP - .04, 41.86, 'rmetal', 'gold', s=1)
+    fl(xa, xb, DK + .02, DK + .08, ZP - .03, ZP, 'neon_path', s=1)
+    fl(xa, xb, DK + 1.04, DK + 1.1, ZP - .03, ZP, 'neon_path', s=1)
+    for k in range(6):
+        gx = sg * (11.35 + 2.5 * k); rim = 'neon_cyan' if (k % 2 == 0) == (sg < 0) else 'neon_mag'
+        for hy in (DK + .3, DK + .58, DK + .86):
+            for hx in (gx - .3, gx, gx + .3):
+                fl(hx - .1, hx + .1, hy - .1, hy + .1, ZP - .02, ZP, rim, s=1)                 # aro de LED
+                fl(hx - .065, hx + .065, hy - .065, hy + .065, ZP - .035, ZP - .02, 'gl_black', s=1)   # furinho escuro
+        light(gx, DK + .6, ZP - .8, (.55, .8, 1.0), .22, 4)
+    # nevoa: 3 laminas rasteiras (saem da parede ate a escultura) + 1 cortina na parede; o desenho e o movimento ficam no shader
+    for yy in (.10, .32, .58):
+        gen.quad('+fumaca', (xa, DK + yy, ZP - .03), (xb - xa, 0, 0), (0, 0, -3.9), (0, 1, 0), fit=True, sub=8.0)
+    gen.quad('+fumaca', (xa, DK + .15, ZP - .05), (xb - xa, 0, 0), (0, 3.4, 0), (0, 0, -1), fit=True, sub=8.0)
+
+
+def escultura(x0, x1, z0, z1, col):
+    """v71: deck de skate de neon EM PE (capsula de LED, grip com chevrons, trucks e rodas) sobre pedestal baixo,
+    cercado por 2 aneis e uma helice de orbes; mais o painel de furinhos com nevoa na parede."""
+    if x1 - x0 < 10: return                                   # so o par do foyer; as faixas da ala de baixo ficam livres
+    sg = -1 if x1 <= 0 else 1
+    cx = (x0 + x1) / 2; cz = 38.2
+    BEDS.append((cx - 2.6, cx + 2.6, cz - 2.6, cz + 2.6)); BEDS.append((-cx - 2.6, -cx + 2.6, cz - 2.6, cz + 2.6))
+    vent_bank(sg, x0, x1)
+    acc = 'neon_cyan' if col == 'cyan' else 'neon_mag'; acc2 = 'neon_mag' if col == 'cyan' else 'neon_cyan'
+    # pedestal em 2 degraus com LED animado
+    box(cx - 1.05, cx + 1.05, DK, DK + .26, cz - 1.05, cz + 1.05, 'rfascia', top='rmetal', s=1, sol=False)
+    box(cx - .72, cx + .72, DK + .26, DK + .5, cz - .72, cz + .72, 'rmetal', top='rmetal', s=1, sol=False)
+    e = .06
+    for (yy, h) in ((DK + .26, 1.05), (DK + .5, .72)):
+        for (a, b, c, d) in ((cx - h, cx + h, cz - h, cz - h + e), (cx - h, cx + h, cz + h - e, cz + h),
+                             (cx - h, cx - h + e, cz - h + e, cz + h - e), (cx + h - e, cx + h, cz - h + e, cz + h - e)):
+            fl(a, b, yy, yy + .025, c, d, 'neon_path', s=1)
+    ring(cx, cz, DK + .05, 1.6, acc, 52, .035); ring(cx, cz, DK + .05, 1.85, 'neon_path', 56, .03)
+    # pilar de LED ate o deck + colarinho dourado
+    yb = DK + 1.0; H = 3.1; W = .86; yc = yb + H / 2
+    fl(cx - .1, cx + .1, DK + .5, yb, cz - .1, cz + .1, 'neon_path', s=1)
+    fl(cx - .22, cx + .22, DK + 1.0 - .12, DK + 1.0, cz - .12, cz + .12, 'rmetal', 'gold', s=1)
+    # deck: capsula em pixel (retangulo + degraus nas pontas), face para o jogador (-z)
+    r = W / 2; yl = yb + r; yt = yb + H - r; zf = cz - .05
+    fl(cx - r, cx + r, yl, yt, cz - .05, cz + .05, 'rfascia', 'rmetal', s=1)
+    for sy in (-1, 1):
+        y0 = yl if sy < 0 else yt
+        for i in range(5):
+            dy = (i + .5) * r / 5; hw = math.sqrt(max(r * r - dy * dy, 0))
+            ya, yb2 = (y0 - (i + 1) * r / 5, y0 - i * r / 5) if sy < 0 else (y0 + i * r / 5, y0 + (i + 1) * r / 5)
+            fl(cx - hw, cx + hw, ya, yb2, cz - .05, cz + .05, 'rfascia', 'rmetal', s=1)
+    # contorno de LED (cor do lado) + contorno interno animado
+    def outline(rr, tex, th, zz):
+        n = 10
+        for sy in (-1, 1):
+            yy0 = yl if sy < 0 else yt
+            for i in range(n):
+                a0 = math.pi * i / n; a1 = math.pi * (i + 1) / n
+                p0 = (cx + rr * math.cos(a0), yy0 + sy * rr * math.sin(a0), zz); p1 = (cx + rr * math.cos(a1), yy0 + sy * rr * math.sin(a1), zz)
+                beam(p0, p1, th, tex)
+        beam((cx - rr, yl, zz), (cx - rr, yt, zz), th, tex); beam((cx + rr, yl, zz), (cx + rr, yt, zz), th, tex)
+    outline(r, acc, .07, zf - .02); outline(r - .12, 'neon_path', .035, zf - .03)
+    # grip: chevrons alternando as cores + linha central
+    for k in range(6):
+        yy = yl + .1 + k * (yt - yl - .1) / 5.0; tx = acc2 if k % 2 == 0 else acc
+        beam((cx - .26, yy + .16, zf - .03), (cx, yy, zf - .03), .05, tx); beam((cx + .26, yy + .16, zf - .03), (cx, yy, zf - .03), .05, tx)
+    # trucks (parafusos dourados) e rodas de pixel saindo pelas laterais
+    for yy in (yb + .58, yb + H - .58):
+        fl(cx - .3, cx + .3, yy - .035, yy + .035, zf - .06, zf - .02, 'rmetal', 'gold', s=1)
+        for sx in (-1, 1):
+            xw = cx + sx * (r + .02)
+            fl(min(xw, xw + sx * .16), max(xw, xw + sx * .16), yy - .17, yy + .17, cz - .13, cz + .13, 'neon_warm', s=1)
+            for bz in (-1, 1): fl(cx + sx * .24 - .03, cx + sx * .24 + .03, yy - .1, yy + .1, zf - .06, zf - .02, 'gold', s=1)
+    # aneis: vertical grande (plano do deck), horizontal no meio e pequeno em cima
+    vring(cx, yc, cz + .02, 1.78, acc2, 60, .045)
+    ring(cx, cz, yc, 1.05, acc, 44, .04)
+    ring(cx, cz, yb + H + .35, .5, 'neon_path', 28, .03); _orb(cx, yb + H + .35, cz, .45, 'neon_warm')
+    # helice de orbes subindo em volta do deck
+    for i in range(14):
+        a = i * 0.9; hh = yb - .15 + i * (H + .3) / 13.0; rr = 1.15 + .12 * math.sin(i * 1.3)
+        _orb(cx + rr * math.cos(a), hh, cz + rr * math.sin(a), .2 + .03 * (i % 3), (acc, acc2, 'neon_warm')[i % 3])
+    light(cx, yc, cz - 1.2, CY if col == 'cyan' else MG, .9, 9)
+    light(cx, yc + .6, cz + .8, (1.0, .8, .55), .5, 8)
+    solid(cx - 1.05, cx + 1.05, DK, DK + .5, cz - 1.05, cz + 1.05)
+
+
+if ESCULTURA: S14.colonnade = escultura
