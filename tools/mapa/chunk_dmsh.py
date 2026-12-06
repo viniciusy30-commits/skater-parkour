@@ -18,7 +18,7 @@ def main(path):
         V = np.frombuffer(f, '<f4', nv * 11, o2).reshape(nv, 11); o2 += nv * 44
         I = np.frombuffer(f, '<i4', ni, o2).reshape(-1, 3); o2 += ni * 4
         n0 = name[1:] if name.startswith('+') else name
-        anim = (name.startswith('+') and (n0.startswith('pool') or n0.startswith('beam') or n0.startswith('jato'))) or n0.startswith('mh')
+        anim = (name.startswith('+') and (n0.startswith('pool') or n0.startswith('beam') or n0.startswith('jato') or n0.startswith('peixe'))) or n0.startswith('mh')
         fm = family(name)
         if fm:
             T = FAM_TRIS[fm[0]][fm[1]]; dmin, dmax = FAMILIES[fm[0]]['ranges'][fm[1]]

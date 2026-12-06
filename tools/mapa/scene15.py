@@ -496,3 +496,115 @@ def tanque(x0, x1, z0, z1, col):
 
 
 if TANQUE: S14.colonnade = tanque
+
+
+# ---------------------------------------------------------------- v77: AQUARIO gigante e detalhado no lugar do lounge ao lado do tanque
+AQUARIO = True
+AX, AZ, AR, AH = 24.3, 27.45, 2.9, 4.6         # centro (|x|, z) = meio da area livre (x 12,2..36,4; z 23..31,9), raio interno, altura do vidro
+_lounge_old = S14.lounge_pod
+def _lounge_sem_aquario(cx, cz, *a, **k):
+    if AQUARIO and abs(abs(cx) - 19.8) < .01 and abs(cz - 26.6) < .01: return
+    return _lounge_old(cx, cz, *a, **k)
+S14.lounge_pod = _lounge_sem_aquario
+_foyer3_old = S14.foyer3
+
+
+def _anel(cx, cz, y, r, tex, th, n=40):
+    for i in range(n):
+        a0 = i * 6.2832 / n; a1 = (i + 1) * 6.2832 / n
+        beam((cx + math.cos(a0) * r, y, cz + math.sin(a0) * r), (cx + math.cos(a1) * r, y, cz + math.sin(a1) * r), th, tex)
+
+
+def aquario(sg):
+    cx = sg * AX; cz = AZ; c1 = 'neon_cyan' if sg < 0 else 'neon_mag'; c2 = 'neon_mag' if sg < 0 else 'neon_cyan'
+    y0 = DK + .55; y1 = y0 + AH
+    BEDS.append((cx - AR - 1.7, cx + AR + 1.7, cz - AR - 1.7, cz + AR + 1.7))
+    # base em degraus com LED, colunas de luz no pedestal
+    cylv(cx, cz, DK, DK + .03, AR + 1.3, c1, 44, s=1)
+    cylv(cx, cz, DK + .03, DK + .16, AR + 1.15, 'rmetal', 44, s=1)
+    cylv(cx, cz, DK + .16, DK + .21, AR + 1.0, c2, 44, s=1)
+    cylv(cx, cz, DK + .21, DK + .36, AR + .85, 'rmetal', 44, s=1)
+    cylv(cx, cz, DK + .36, y0 - .08, AR + .6, 'rfascia', 44, s=1)
+    cylv(cx, cz, y0 - .08, y0, AR + .66, 'neon_path', 44, s=1)
+    for i in range(32):
+        a = i * 6.2832 / 32; rr = AR + .61
+        beam((cx + math.cos(a) * rr, DK + .42, cz + math.sin(a) * rr), (cx + math.cos(a) * rr, y0 - .16, cz + math.sin(a) * rr), .028, c1 if i % 2 == 0 else c2)
+    # fundo: areia, anel de LED embutido, rochas e monte central
+    cylv(cx, cz, y0, y0 + .14, AR, 'rdeck', 36, s=1)
+    cylv(cx, cz, y0 + .14, y0 + .155, AR - .22, c1, 36, s=1)
+    cylv(cx, cz, y0 + .155, y0 + .17, AR - .36, 'rdeck', 36, s=1)
+    rs = np.random.RandomState(91 + (3 if sg > 0 else 0))
+    cylv(cx, cz, y0 + .17, y0 + .55, .95, 'rmetal', 14, s=1); cylv(cx, cz, y0 + .55, y0 + .95, .62, 'rmetal', 12, s=1); cylv(cx, cz, y0 + .95, y0 + 1.25, .34, 'rmetal', 10, s=1)
+    for i in range(10):
+        a = rs.rand() * 6.283; r = 1.2 + rs.rand() * (AR - 1.5); rr = .16 + rs.rand() * .32
+        cylv(cx + math.cos(a) * r, cz + math.sin(a) * r, y0 + .17, y0 + .17 + rr * (.9 + rs.rand()), rr, 'rmetal', 8, s=1)
+    cols = ('neon_cyan', 'neon_mag', 'neon_warm')
+    # corais: tronco, ramos e pontas luminosas
+    for k in range(9):
+        a = k * 6.2832 / 9 + rs.rand() * .3; r = 1.6 + rs.rand() * (AR - 2.1); bx, bz = cx + math.cos(a) * r, cz + math.sin(a) * r
+        cc_ = cols[k % 3]; h = 1.0 + rs.rand() * 1.3
+        tx, tz = bx + (rs.rand() - .5) * .4, bz + (rs.rand() - .5) * .4
+        beam((bx, y0 + .17, bz), (tx, y0 + .17 + h, tz), .05, cc_)
+        cylv(tx, tz, y0 + .17 + h, y0 + .17 + h + .1, .07, 'neon_warm', 8, s=1)
+        for j in range(3):
+            f = .35 + j * .22; ox, oz = bx + (tx - bx) * f, bz + (tz - bz) * f; oy = y0 + .17 + h * f
+            ang = rs.rand() * 6.283; L = .35 + rs.rand() * .4
+            ex, ez, ey = ox + math.cos(ang) * L, oz + math.sin(ang) * L, oy + .3 + rs.rand() * .3
+            beam((ox, oy, oz), (ex, ey, ez), .032, cc_)
+            cylv(ex, ez, ey, ey + .08, .055, cols[(k + j + 1) % 3], 8, s=1)
+    # algas: hastes em zigue-zague
+    for k in range(18):
+        a = rs.rand() * 6.283; r = .9 + rs.rand() * (AR - 1.3); px, pz = cx + math.cos(a) * r, cz + math.sin(a) * r
+        py = y0 + .17; col_ = 'neon_cyan' if k % 2 == 0 else 'neon_mag'
+        for j in range(4):
+            nx_, nz_ = px + (rs.rand() - .5) * .22, pz + (rs.rand() - .5) * .22
+            beam((px, py, pz), (nx_, py + .32, nz_), .022, col_); px, pz, py = nx_, nz_, py + .32
+    # arco de neon por onde os peixes passam
+    vring(cx, y0 + 1.9, cz, 1.15, c2, 32, .05); vring(cx, y0 + 1.9, cz, .95, c1, 28, .035)
+    # colunas e aneis do vidro
+    for i in range(8):
+        a = i * 6.2832 / 8; rr = AR + .07
+        beam((cx + math.cos(a) * rr, y0, cz + math.sin(a) * rr), (cx + math.cos(a) * rr, y1, cz + math.sin(a) * rr), .09, 'rmetal')
+        rr2 = AR - .02
+        beam((cx + math.cos(a) * rr2, y0 + .1, cz + math.sin(a) * rr2), (cx + math.cos(a) * rr2, y1 - .1, cz + math.sin(a) * rr2), .035, c1 if i % 2 == 0 else c2)
+    for fy in (.33, .66): _anel(cx, cz, y0 + AH * fy, AR + .05, 'rmetal', .05); _anel(cx, cz, y0 + AH * fy, AR + .0, c1 if fy < .5 else c2, .02)
+    # tampa em duas camadas com anel de LED
+    cylv(cx, cz, y1, y1 + .24, AR + .4, 'rmetal', 44, s=1)
+    cylv(cx, cz, y1 - .03, y1, AR + .44, c1, 44, s=1)
+    cylv(cx, cz, y1 + .24, y1 + .3, AR + .12, c2, 44, s=1)
+    cylv(cx, cz, y1 + .3, y1 + .62, AR - .5, 'rfascia', 36, s=1)
+    cylv(cx, cz, y1 + .62, y1 + .68, AR - .7, c1, 36, s=1)
+    for k in range(6):
+        a = k * 1.0472; cylv(cx + math.cos(a) * (AR - .1), cz + math.sin(a) * (AR - .1), y1 + .24, y1 + .5, .1, 'rmetal', 8, s=1)
+    # vidro: casca aditiva azulada (duas faces)
+    N = 32
+    for i in range(N):
+        a0 = i * 6.2832 / N; a1 = (i + 1) * 6.2832 / N
+        p0 = (cx + math.cos(a0) * AR, y0, cz + math.sin(a0) * AR); p1 = (cx + math.cos(a1) * AR, y0, cz + math.sin(a1) * AR)
+        nm = (math.cos((a0 + a1) / 2), 0, math.sin((a0 + a1) / 2))
+        eu = (p1[0] - p0[0], 0, p1[2] - p0[2])
+        gen.quad('+vidroaq', p0, eu, (0, AH, 0), nm, fit=True, sub=8.0)
+        gen.quad('+vidroaq', p0, eu, (0, AH, 0), (-nm[0], 0, -nm[2]), fit=True, sub=8.0)
+    # bichos: cada quad e um peixe/agua-viva/bolha; o nado e calculado no shader (uAnim 20). K = (tipo, numero, grupo)
+    verts, idx = gen.B('+peixe')
+    def bicho(kind, fid, grp):
+        b0 = len(verts); sa, sb, sc = rs.rand(), rs.rand(), rs.rand()
+        for (cu, cv) in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            verts.append([cx, y0, cz, sa, sb, sc, cu, cv, float(kind), float(fid), float(grp)])
+        idx.extend([b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2])
+    off = 0 if sg < 0 else 40
+    n = 0
+    for g in range(8):
+        for f in range(12): bicho(0, n, g + off); n += 1       # 8 cardumes de 12 peixes neon
+    for f in range(4): bicho(3, n, 20 + f + off); n += 1       # 4 peixes grandes
+    for f in range(10): bicho(1, n, f + off); n += 1           # aguas-vivas
+    for f in range(80): bicho(2, n, f + off); n += 1           # bolhas
+    light(cx, y0 + 2.3, cz, CY if sg < 0 else MG, 1.5, 11); light(cx, y0 + .5, cz, MG if sg < 0 else CY, 1.0, 7); light(cx, y1 + .9, cz, CY if sg < 0 else MG, .6, 6)
+    solid(cx - AR - .55, cx + AR + .55, DK, y1 + .7, cz - AR - .55, cz + AR + .55)
+
+
+def foyer3_aq():
+    _foyer3_old()
+    if AQUARIO:
+        for sg in (-1, 1): aquario(sg)
+S14.foyer3 = foyer3_aq

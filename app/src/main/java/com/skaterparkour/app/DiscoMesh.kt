@@ -114,6 +114,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 name == "neon_path" -> 14                // tira de neon do caminho (bem clara)
                 add && name.startsWith("halo") -> 15     // halo de luz do caminho (soma no chão)
                 add && name.startsWith("jato") -> 19    // jatos de água neon do tanque da entrada (v72)
+                add && name.startsWith("peixe") -> 20   // peixes e águas-vivas do aquário (v75b)
                 name == "agua" -> 18                    // água do tanque da entrada: ondas, linhas de neon e anéis dos jatos (v72)
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
@@ -262,6 +263,7 @@ class DiscoMesh(am: AssetManager, path: String) {
         const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform vec3 uEye;uniform int uAnim;out vec3 w,n,k;out vec2 t;
 vec3 mh(vec3 r,float pan,float tilt){float cp=cos(pan),sp=sin(pan),ct=cos(tilt),st=sin(tilt);
  r=vec3(cp*r.x+sp*r.z,r.y,-sp*r.x+cp*r.z);return vec3(r.x,ct*r.y-st*r.z,st*r.y+ct*r.z);}
+float h1(float x){return fract(sin(x*12.9898+1.7)*43758.5453);}
 void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
  if(uAnim==5||uAnim==6){
   float ph=K.x*.61+K.z*.37;
@@ -272,6 +274,47 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
  if(uAnim==12){
   float ph=K.x*.37+K.z*.53;
   p.x=P.x+sin(uTime*(.45+.2*fract(ph))+ph)*7.;p.z=P.z+cos(uTime*(.38+.2*fract(ph*1.3))+ph*1.7)*6.;kk=vec3(.6);
+ }
+ if(uAnim==20){
+  // v77: bichos do aquário — N = sementes, K = (tipo: 0 peixe, 1 água-viva, 2 bolha, 3 peixe grande; número; grupo), P = centro da base
+  float kind=K.x;float fid=K.y;float grp=K.z;
+  vec2 cc=T*2.-1.;vec3 tv;vec3 sd;vec3 upv;vec3 pos;
+  vec3 kv=vec3(kind,grp*.173+N.y*.2,fid);
+  if(kind<.5||kind>2.5){
+   bool big=kind>2.5;
+   float g1=h1(grp*3.1+kind),g2=h1(grp*5.7+kind),g3=h1(grp*7.3+kind),g4=h1(grp*11.9+kind);
+   float dirn=g3>.5?1.:-1.;
+   float rad=(big?.9+1.2*g1:.5+1.75*g1)+(N.y-.5)*(big?.1:.55);
+   rad*=1.+.12*sin(uTime*.3+g2*20.);
+   float wv=(big?.12+.12*g2:.22+.32*g2)*dirn;
+   float a=uTime*wv+g3*6.283+(N.x-.5)*(big?0.:.9);
+   float yy=(big?.9+2.6*g4:.5+3.3*g4)+(N.z-.5)*(big?0.:.8)+.22*sin(uTime*1.1+fid*1.7);
+   pos=P+vec3(cos(a)*rad,yy,sin(a)*rad);
+   vec3 tg=vec3(-sin(a),0.,cos(a))*dirn;
+   tv=normalize(uEye-pos);
+   sd=normalize(tg-tv*dot(tg,tv)+vec3(1e-4));upv=normalize(cross(sd,tv));
+   float sz=big?(.62+.15*N.x):(.15+.13*N.y);
+   p=pos+sd*cc.x*sz*1.5+upv*cc.y*sz*.75;
+  }else if(kind<1.5){
+   float rad=.3+1.3*N.y;float a=uTime*.12*(N.z>.5?1.:-1.)+N.z*43.;
+   float yy=.7+2.8*(.5+.5*sin(uTime*.22+N.x*30.));
+   pos=P+vec3(cos(a)*rad,yy,sin(a)*rad);
+   tv=normalize(uEye-pos);
+   sd=normalize(cross(vec3(0.,1.,0.),tv)+vec3(1e-4));
+   float pl=1.+.14*sin(uTime*2.6+N.z*30.);
+   float sz=.34+.2*N.x;
+   p=pos+sd*cc.x*sz*pl*.9+vec3(0.,1.,0.)*cc.y*sz*1.1;
+  }else{
+   float rr=2.3*sqrt(N.x);float ba=N.y*6.283;float sp=.22+.3*N.z;
+   float ph=fract(uTime*sp+N.x*7.);
+   pos=P+vec3(cos(ba)*rr+sin(uTime*2.+N.y*30.)*.07,.1+ph*4.4,sin(ba)*rr);
+   tv=normalize(uEye-pos);
+   sd=normalize(cross(vec3(0.,1.,0.),tv)+vec3(1e-4));
+   float sz=.035+.05*N.y;
+   p=pos+sd*cc.x*sz+vec3(0.,1.,0.)*cc.y*sz;
+   kv=vec3(kind,ph,N.x);
+  }
+  kk=kv;
  }
  if(uAnim==19){
   // v75: gotas de verdade — cada quad é uma gota que sobe e cai numa parábola (N = sementes, K.x = número do jato)
@@ -395,6 +438,39 @@ void main(){
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
+  if(uAnim==20){
+   vec2 cc=t*2.-1.;vec3 col=vec3(0.);
+   if(k.x>1.5&&k.x<2.5){
+    float r=length(cc);float ring=ss(.62,.9,r)*(1.-ss(.9,1.,r));float hl=1.-ss(.0,.28,length(cc-vec2(-.35,.35)));
+    float fa=ss(0.,.05,k.y)*(1.-ss(.85,1.,k.y));
+    col=(vec3(.5,.9,1.)*ring*.9+vec3(1.)*hl*.9+vec3(.1,.3,.4)*(1.-ss(.0,.9,r))*.15)*fa;
+   }else if(k.x>.5&&k.x<1.5){
+    float bell=(1.-ss(.80,1.,length(vec2(cc.x/.75,(cc.y-.35)/.55))))*step(-.12,cc.y);
+    float tn=abs(fract(cc.x*3.+sin(cc.y*8.-uTime*3.+k.z)*.3)-.5);
+    float tent=(1.-ss(.05,.14,tn))*step(cc.y,-.1)*(1.-ss(-.95,-.1,cc.y))*step(-.95,cc.y)*step(abs(cc.x),.8);
+    vec3 jc=mix(pal3(k.y*.9+k.z*.21+uTime*.05),vec3(1.),.25);
+    col=jc*(bell*(.5+.6*ss(-.1,.9,cc.y))+tent*.55)*1.2;
+   }else{
+    bool big=k.x>2.5;
+    float wig=sin(uTime*(big?5.:9.)+k.z*5.)*.14*max(-cc.x,0.);
+    float d=length(vec2((cc.x-.2)/.68,cc.y/.34));
+    float body=1.-ss(.82,1.,d);
+    float rim=ss(.55,.95,d)*body;
+    float st=.5+.5*sin(cc.x*17.+k.z*2.);
+    vec3 c1=pal3(k.y);vec3 c2=pal3(k.y+.38);
+    vec3 bc=mix(c1,c2,clamp(cc.y*1.4+.5,0.,1.))*(.55+.45*ss(.3,.7,st));
+    float fh=.28+.40*max(1.-abs(cc.x-.05)*2.8,0.);
+    float dors=(1.-ss(fh-.05,fh,cc.y))*ss(.2,.26,cc.y)*step(abs(cc.x-.05),.36);
+    float fh2=.26+.22*max(1.-abs(cc.x+.05)*3.,0.);
+    float vent=(1.-ss(fh2-.05,fh2,-cc.y))*ss(.2,.26,-cc.y)*step(abs(cc.x+.05),.3);
+    float spr=.10+max(-cc.x-.42,0.)*(big?1.1:.9);
+    float tl=step(-1.,cc.x)*step(cc.x,-.40)*(1.-ss(spr-.06,spr,abs(cc.y-wig)));
+    tl*=1.-.7*exp(-pow((cc.y-wig)*7.,2.))*ss(-.78,-.52,cc.x);
+    float eye=1.-ss(.0,.08,length(cc-vec2(.62,.10)));
+    float halo=exp(-max(d-1.,0.)*4.)*(1.-body);
+    col=bc*body*1.1+c1*rim*1.3+vec3(1.)*rim*.25+c2*(dors*.8+vent*.6+tl*.9)+vec3(1.)*eye*1.6+c1*halo*.25;
+   }
+   o=vec4(col*(1.-fog)*(.9+.3*uBeat),1.);return;}
   if(uAnim==19){
    vec2 cc=t*2.-1.;float rr=length(cc);
    float soft=1.-ss(.25,1.,rr);
