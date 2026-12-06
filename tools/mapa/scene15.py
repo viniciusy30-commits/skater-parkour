@@ -500,12 +500,18 @@ if TANQUE: S14.colonnade = tanque
 
 # ---------------------------------------------------------------- v77: AQUARIO gigante e detalhado no lugar do lounge ao lado do tanque
 AQUARIO = True
+MOVER_AQUARIO = True   # v78: tudo como esta; so o aquario do lado leste muda de lugar, pro ponto marcado pelo Jose no meio do salao
 AX, AZ, AR, AH = 24.3, 27.45, 2.9, 4.6         # centro (|x|, z) = meio da area livre (x 12,2..36,4; z 23..31,9), raio interno, altura do vidro
 _lounge_old = S14.lounge_pod
 def _lounge_sem_aquario(cx, cz, *a, **k):
     if AQUARIO and abs(abs(cx) - 19.8) < .01 and abs(cz - 26.6) < .01: return
     return _lounge_old(cx, cz, *a, **k)
 S14.lounge_pod = _lounge_sem_aquario
+_fountain_old = S14.fountain
+def _fountain_lugar_do_aquario(x, z, *a, **k):
+    if MOVER_AQUARIO and abs(x) < .01 and abs(z - 26.0) < .01: return   # v78: a fonte sai porque o aquario movido ocupa o meio do salao
+    return _fountain_old(x, z, *a, **k)
+S14.fountain = _fountain_lugar_do_aquario
 _foyer3_old = S14.foyer3
 
 
@@ -515,8 +521,8 @@ def _anel(cx, cz, y, r, tex, th, n=40):
         beam((cx + math.cos(a0) * r, y, cz + math.sin(a0) * r), (cx + math.cos(a1) * r, y, cz + math.sin(a1) * r), th, tex)
 
 
-def aquario(sg):
-    cx = sg * AX; cz = AZ; c1 = 'neon_cyan' if sg < 0 else 'neon_mag'; c2 = 'neon_mag' if sg < 0 else 'neon_cyan'
+def aquario(sg, cx_=None, cz_=None):
+    cx = sg * AX if cx_ is None else cx_; cz = AZ if cz_ is None else cz_; c1 = 'neon_cyan' if sg < 0 else 'neon_mag'; c2 = 'neon_mag' if sg < 0 else 'neon_cyan'
     y0 = DK + .55; y1 = y0 + AH
     BEDS.append((cx - AR - 1.7, cx + AR + 1.7, cz - AR - 1.7, cz + AR + 1.7))
     # base em degraus com LED, colunas de luz no pedestal
@@ -606,5 +612,7 @@ def aquario(sg):
 def foyer3_aq():
     _foyer3_old()
     if AQUARIO:
-        for sg in (-1, 1): aquario(sg)
+        if MOVER_AQUARIO: aquario(-1); aquario(1, 0.0, 26.45)   # v78: o do leste vai pro meio do salao (ponto marcado, no lugar da fonte); o do oeste fica
+        else:
+            for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq

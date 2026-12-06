@@ -97,7 +97,7 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
  vec3 L=mix(vec3(.22,.17,.36),vec3(.62,.6,.82),n.y*.5+.5);L+=vec3(1.,.96,.92)*max(dot(n,normalize(vec3(.4,.8,.5))),0.)*.75;
  L+=vec3(.6,.65,.9)*max(dot(n,normalize(vec3(-.5,.3,-.7))),0.)*.45;vec3 c=a*L*(uRobot>.5?.82:1.7);
  float f=pow(1.-clamp(dot(n,v),0.,1.),2.6);vec3 rim=mix(vec3(1.,.16,.85),vec3(.1,.8,1.),smoothstep(-.5,.5,n.x));if(uRobot>.5)rim=uGlow;
- c+=rim*f*(uRobot>.5?.55:1.25)*(1.+uBeat*.4);
+ c+=rim*f*(uRobot>.5?.55:0.)*(1.+uBeat*.4);
  if(uRobot>.5){float m=smoothstep(.12,.4,t.g-t.r)*smoothstep(.45,.75,t.b);c=mix(c,uGlow*(1.3+uBeat*.5)*uPower,m);c=mix(c,c*.25,1.-min(uPower,1.));c+=uGlow*f*max(uPower-1.,0.)*1.5;}
  c+=vec3(1.)*uFlash;
  if(uHolo.x>=0.){float rel=(vW.y-uHolo.y)/2.1;float k=smoothstep(uHolo.x-.05,uHolo.x,rel);vec3 hc=vec3(.1,.85,1.)*(.2+f*2.2)*(.75+.25*sin(vW.y*60.));if(k>.5&&fract(vW.y*34.)<.5)discard;c=mix(c,hc,k);c+=vec3(.3,1.,1.)*exp(-abs(rel-uHolo.x)*45.)*1.8;}
