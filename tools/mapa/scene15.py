@@ -607,7 +607,7 @@ def aquario(sg, cx_=None, cz_=None):
 def foyer3_aq():
     _foyer3_old()
     if AQUARIO:
-        if MOVER_AQUARIO: aquario(-1); aquario(1, 19.5, 27.45)   # v78: o do leste vai pra area livre do leste; v79: +2.5m pra leste (estava colado no canto do corredor)
+        if MOVER_AQUARIO: aquario(-1); aquario(1, 16.5, 26.3)   # v78: area livre do leste; v79: +2.5m leste; v80: pro circulo verde do print (perto do corredor, sem invadir o caminho)
         else:
             for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq
