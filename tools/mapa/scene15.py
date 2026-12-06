@@ -613,15 +613,16 @@ def aquario(sg, cx_=None, cz_=None):
     solid(cx - AR - .55, cx + AR + .55, DK, y1 + .7, cz - AR - .55, cz + AR + .55)
 
 
-def aquario_espelhado():
-    """v77: o aquário do OESTE vira o espelho EXATO do leste. O defeito: aquario() sorteava a decoração
-    com semente diferente por lado (91 + 3 se sg>0), então os dois tinham rochas/corais diferentes.
-    Aqui o gêmeo é construído na posição virtual (+AX, AZ) com a MESMA semente do leste e tudo
-    (geometria, luzes, sólido, BEDS) é espelhado em x -> 0 para (-AX, AZ). Sem troca de cores:
+def aquario_espelhado(cx, cz):
+    """v77/v78: o aquário do OESTE vira o espelho EXATO do leste — decoração E posição.
+    O defeito: aquario() sorteava a decoração com semente diferente por lado (91 + 3 se sg>0),
+    então os dois tinham rochas/corais diferentes; e o do oeste ficava noutra posição.
+    Aqui o gêmeo é construído na posição do leste (cx, cz) com a MESMA semente e tudo
+    (geometria, luzes, sólido, BEDS) é espelhado em x -> 0 para (-cx, cz). Sem troca de cores:
     espelho de verdade, igualzinho ao da direita, só invertido."""
     snap = {k: (len(v[0]), len(v[1])) for k, v in gen.BAT.items()}
     nb, nl, nd = len(gen.BLK), len(gen.LIGHTS), len(BEDS)
-    aquario(1, AX, AZ)
+    aquario(1, cx, cz)
     for k in list(gen.BAT.keys()):
         verts, idx = gen.BAT[k]; v0, i0 = snap.get(k, (0, 0))
         if len(verts) <= v0: continue
@@ -645,7 +646,7 @@ def aquario_espelhado():
 def foyer3_aq():
     _foyer3_old()
     if AQUARIO:
-        if MOVER_AQUARIO: aquario_espelhado(); aquario(1, 16.5, 26.3)   # v77: oeste = espelho exato do leste (aquario_espelhado)
+        if MOVER_AQUARIO: aquario_espelhado(16.5, 26.3); aquario(1, 16.5, 26.3)   # v78: oeste = espelho exato do leste, decoração E posição (-16.5, 26.3)
         else:
             for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq
