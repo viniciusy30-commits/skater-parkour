@@ -1091,7 +1091,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // =====================================================================
     // PULO, QUEDA E PARKOUR
     private var airKind = "Stand"; private var airDir = "F"; private var airPhase = 0; private var vy = 0f; private var peakY = 0f
-    private var fly = false; private var flyVy = 0f   // voo livre (botão VOAR): sem colisão nem gravidade
+    private var fly = false; private var vooVy = 0f   // voo livre (botão VOAR): sem colisão nem gravidade
     private var landT = 0f; private var landLen = 0f; private var landRoot = false; private var takeoffT = 0f
     private var leftFoot = false; private var vaultTurn = false
     private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
@@ -1215,7 +1215,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val f = P.f
         fly = !fly
         if (fly) {
-            P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; flyVy = 0f
+            P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; vooVy = 0f
             if (gs.containsKey("GS_Jump_Loop_Fall")) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
             say("VOO ATIVADO", Color.rgb(45, 226, 255))
         } else {
@@ -1238,8 +1238,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 6f)
         val up = if (input.held[Btn.PULAR.ordinal]) 1f else 0f
         val dn = if (input.held[Btn.AGACHAR.ordinal]) 1f else 0f
-        flyVy = M.lerp(flyVy, (up - dn) * 5f, min(1f, dt * 8f))
-        f.y = M.clamp(f.y + flyVy * dt, -2f, 80f)
+        vooVy = M.lerp(vooVy, (up - dn) * 5f, min(1f, dt * 8f))
+        f.y = M.clamp(f.y + vooVy * dt, -2f, 80f)
         peakY = max(peakY, f.y)
     }
 
