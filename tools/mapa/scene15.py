@@ -425,6 +425,7 @@ _patch(S14.mezz_props4, [
 def build():
     S14.build()
     entrance_facade()   # v66: neon em volta da porta principal (fachada de vidro da entrada)
+    stair_wall_ext()    # v76: parede da escadaria prolongada ate a fachada sul
 
 check = S14.check
 
@@ -611,3 +612,39 @@ def foyer3_aq():
         else:
             for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq
+
+
+# ---------------------------------------------------------------- v76: aneis do teto pulsando + bola de balada + parede da escadaria
+# aneis do teto da pista (shell3 do S14): neon estatico -> neon_path (pulsa com a batida, igual ao caminho)
+_patch(S14.shell3, [
+    ("((0, 3, 9, 'neon_cyan'), (0, 3, 14, 'neon_mag'), (0, 3, 19, 'neon_cyan'))",
+     "((0, 3, 9, 'neon_path'), (0, 3, 14, 'neon_path'), (0, 3, 19, 'neon_path'))"),
+])
+
+# bola pendurada sobre a pista: vira bola de balada — textura de espelhinhos (lote 'bola', uAnim 21 no
+# DiscoMesh: gira em torno do pivo = centro da bola e faisca no fragment shader)
+def _ball_disco(x, y, z, r=1.8):
+    def _mk():
+        nl, ns = 12, 22
+        for i in range(nl):
+            a0 = -math.pi / 2 + math.pi * i / nl; a1 = -math.pi / 2 + math.pi * (i + 1) / nl
+            ya, yb = y + r * math.sin(a0), y + r * math.sin(a1); ra, rb = r * math.cos(a0), r * math.cos(a1)
+            for j in range(ns):
+                t0 = 2 * math.pi * j / ns; t1 = 2 * math.pi * (j + 1) / ns
+                p00 = S10.V((x + ra * math.cos(t0), ya, z + ra * math.sin(t0))); p10 = S10.V((x + ra * math.cos(t1), ya, z + ra * math.sin(t1)))
+                p01 = S10.V((x + rb * math.cos(t0), yb, z + rb * math.sin(t0)))
+                cc = (p00 + p10 + p01) / 3 - S10.V((x, y, z)); nn = cc / (np.linalg.norm(cc) + 1e-9)
+                S10.quad('bola', p00, p10 - p00, p01 - p00, nn, su=1, sv=1, ax=(0, 1), sub=9)
+    S10.pivoted('bola', (x, y, z), _mk)
+    gen.GLOW['bola'] = 1.0
+    S10.tube(x, z, y + r, S10.RT, .04, 'rpipe', 6)
+    S10.light(x, y - 1.5, z, (1., .95, 1.), 1.8, 22)
+S10.ball = _ball_disco
+
+# parede da escadaria: prolonga a parede lateral da escada (x = ±46,7) do fim do lance (z = 19)
+# ate a fachada sul (z = 42), na altura do teto do andar de baixo (CLs), dos dois lados (simetria)
+def stair_wall_ext():
+    for s in (-1, 1):
+        a, b = sorted((s * 46.6, s * 46.95))
+        box(a, b, DK, CLs, 19.0, 42.0, 'rmetal', top='rmetal', s=3)
+        solid(a, b, DK, CLs, 19.0, 42.0)

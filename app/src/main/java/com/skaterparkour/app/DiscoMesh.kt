@@ -116,6 +116,7 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("jato") -> 19    // jatos de água neon do tanque da entrada (v72)
                 add && name.startsWith("peixe") -> 20   // peixes e águas-vivas do aquário (v75b)
                 name == "agua" -> 18                    // água do tanque da entrada: ondas, linhas de neon e anéis dos jatos (v72)
+                name == "bola" -> 21                    // bola de balada sobre a pista: gira em torno do pivô (K) e faísca
                 name == "rdeck" -> 13                    // chão contínuo, desenhado no shader
                 name == "rstage" -> 7                    // piso do palco com juntas pulsantes
                 name == "screen_rmain" -> 8              // telão principal animado (NIGHT CITY)
@@ -315,6 +316,11 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
    kv=vec3(kind,ph,N.x);
   }
   kk=kv;
+ }
+ if(uAnim==21){
+  // bola de balada: gira sem parar em torno do pivô K (centro da bola); a normal gira junto p/ os brilhos varrerem
+  float a=uTime*.5;
+  p=K+mh(P-K,a,0.);nn=mh(N,a,0.);
  }
  if(uAnim==19){
   // v75: gotas de verdade — cada quad é uma gota que sobe e cai numa parábola (N = sementes, K.x = número do jato)
@@ -543,6 +549,16 @@ void main(){
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
   o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
+ if(uAnim==21){
+  // bola de balada: espelhinhos com difusa suave + dois especulares fortes que cintilam (a normal gira no VS)
+  vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);
+  vec3 L1=normalize(vec3(.4,.8,.35));vec3 L2=normalize(vec3(-.55,.5,-.45));
+  float dif=.40+.60*max(dot(Nn,L1),0.);
+  float sp1=pow(max(dot(reflect(-L1,Nn),Vv),0.),70.)*2.6;
+  float sp2=pow(max(dot(reflect(-L2,Nn),Vv),0.),90.)*2.0;
+  float tw=.55+.45*sin(uTime*6.+(Nn.x*31.+Nn.y*47.+Nn.z*59.));
+  vec3 col=c*dif+(sp1+sp2)*tw+pal3(uTime*.1)*c*.22;
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==1&&uPista==1){
   // pista contínua escura: placas de 1 m apagadas; a placa sob o pé acende (borda, brilho interno, centro quente) e apaga devagar
   vec2 p=w.xz;float tm=uTime;
