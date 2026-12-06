@@ -35,7 +35,7 @@ class DiscoMesh(am: AssetManager, path: String) {
     private val st = FloatArray(NSTEP * 4).also { for (i in 0 until NSTEP) it[i * 4 + 2] = -100f }
     private var stHead = 0
     private var stCol = 0
-    private class Walker { var lx = 0f; var lz = 0f; var acc = 0f; var has = false; var air = false; var left = false; var dn = -10f }
+    private class Walker { var px = 0f; var py = 0f; var pz = 0f; var seen = 0L; var lx = 0f; var lz = 0f; var acc = 0f; var has = false; var air = false; var left = false; var dn = -10f }
     private val walkers = HashMap<Int, Walker>()
     private fun nowT(): Float = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
 
@@ -68,6 +68,7 @@ class DiscoMesh(am: AssetManager, path: String) {
      */
     fun feet(id: Int, x: Float, y: Float, z: Float, dancing: Boolean) {
         val w = walkers.getOrPut(id) { Walker() }
+        w.px = x; w.py = y; w.pz = z; w.seen = System.nanoTime()
         val inXZ = x > -18.4f && x < 18.4f && z > -11.4f && z < 17.4f
         if (!inXZ || y < 11.8f || y > 16f) { w.has = false; w.air = false; return }
         if (y >= 12.62f) { w.air = true; w.has = false; return }                 // no ar (o piso fica em y = 12,3)
@@ -134,6 +135,9 @@ class DiscoMesh(am: AssetManager, path: String) {
                 add && name.startsWith("peixe") -> 20   // peixes e águas-vivas do aquário (v75b)
                 name == "agua" -> 18                    // água do tanque da entrada: ondas, linhas de neon e anéis dos jatos (v72)
                 name == "bola" -> 21                    // bola de balada sobre a pista: gira em torno do pivô (K) e faísca
+                name == "wc_door" -> 26                  // folhas das portas do banheiro: giram na dobradiça, com mola (uDoor)
+                name.startsWith("wc_") -> 25             // banheiro: luz branca, sem neon
+                add && name == "scul" -> 27              // escultura do hall: brilho extra
                 name == "espelho" -> 22                 // espelho do banheiro: reflexo do ambiente e do neon
                 name == "porta" || name == "portan" -> 23   // portas que abrem quando o jogador chega perto (pivô K; sentido no UV)
                 name == "luzwc" -> 24                   // painel de luz branca do banheiro (sempre aceso)
@@ -195,11 +199,119 @@ class DiscoMesh(am: AssetManager, path: String) {
         return t[0]
     }
 
-    fun draw(vp: FloatArray, ex: Float, ey: Float, ez: Float, beat: Float) {
+    // ---------- portas do banheiro: folhas duplas com mola amortecida (id 0 = leste, 1 = oeste) ----------
+    private val doorA = FloatArray(2); private val doorV = FloatArray(2); private var doorT = 0L
+    private fun stepDoors() {
+        val now = System.nanoTime()
+        var dt = if (doorT == 0L) 0f else ((now - doorT) / 1e9).toFloat()
+        doorT = now
+        if (dt > .05f) dt = .05f
+        for (d in 0..1) {
+            val xc = if (d == 0) 7.2f else -7.2f
+            var target = 0f
+            for (w in walkers.values) {
+                if (now - w.seen > 250_000_000L) continue
+                if (w.py < 11.5f || w.py > 16.8f || w.pz < -47.9f || w.pz > -44.1f) continue
+                val dx = w.px - xc; val ad = Math.abs(dx)
+                if (ad > 1.5f) continue
+                val push = if (dx < 0f) 1f else -1f                       // quem está do lado -x empurra a porta para +x
+                val a = push * DOOR_OPEN * Math.min(1f, (1.5f - ad) * 1.1f)
+                if (Math.abs(a) > Math.abs(target)) target = a
+            }
+            var rem = dt
+            while (rem > 0f) {
+                val h = Math.min(rem, .008f); rem -= h
+                val acc = 42f * (target - doorA[d]) - 5.5f * doorV[d]
+                doorV[d] += acc * h; doorA[d] += doorV[d] * h
+            }
+            if (doorA[d] > 1.9f) { doorA[d] = 1.9f; doorV[d] = 0f }
+            if (doorA[d] < -1.9f) { doorA[d] = -1.9f; doorV[d] = 0f }
+        }
+    }
+
+    // ---------- reflexo do espelho: FBO com a sala vista por uma câmera refletida no plano z = MIR_Z ----------
+    private var refFbo = 0; private var refTex = 0; private var refDepth = 0; private var refW = 0; private var refH = 0
+    private val tmpI = IntArray(4); private val doorBuf = FloatArray(2)
+    private val mirM = FloatArray(16); private val vpM = FloatArray(16)
+    private val identM = FloatArray(16).also { it[0] = 1f; it[5] = 1f; it[10] = 1f; it[15] = 1f }
+    private fun freeRef() {
+        if (refFbo != 0) glDeleteFramebuffers(1, intArrayOf(refFbo), 0)
+        if (refTex != 0) glDeleteTextures(1, intArrayOf(refTex), 0)
+        if (refDepth != 0) glDeleteRenderbuffers(1, intArrayOf(refDepth), 0)
+        refFbo = 0; refTex = 0; refDepth = 0; refW = 0; refH = 0
+    }
+    private fun ensureRef(w: Int, h: Int): Boolean {
+        if (refFbo != 0 && refW == w && refH == h) return true
+        freeRef()
+        val a = IntArray(1)
+        glActiveTexture(GL_TEXTURE2)
+        glGenTextures(1, a, 0); refTex = a[0]
+        glBindTexture(GL_TEXTURE_2D, refTex)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        glBindTexture(GL_TEXTURE_2D, 0)
+        glActiveTexture(GL_TEXTURE0)
+        glGenRenderbuffers(1, a, 0); refDepth = a[0]
+        glBindRenderbuffer(GL_RENDERBUFFER, refDepth)
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h)
+        glGenFramebuffers(1, a, 0); refFbo = a[0]
+        glBindFramebuffer(GL_FRAMEBUFFER, refFbo)
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, refTex, 0)
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, refDepth)
+        val ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
+        if (!ok) { freeRef(); return false }
+        refW = w; refH = h
+        return true
+    }
+    /** desenha a sala refletida no FBO; devolve false se não deu (aí o espelho usa o reflexo falso de antes) */
+    private fun renderMirror(vp: FloatArray, ex: Float, ey: Float, ez: Float, beat: Float): Boolean {
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, tmpI, 0); val prevFbo = tmpI[0]
+        glGetIntegerv(GL_VIEWPORT, tmpI, 0); val vx = tmpI[0]; val vy = tmpI[1]; val vw = tmpI[2]; val vh = tmpI[3]
+        val rw = Math.max(64, vw / 2); val rh = Math.max(64, vh / 2)
+        val ok = ensureRef(rw, rh)
+        if (!ok) { glBindFramebuffer(GL_FRAMEBUFFER, prevFbo); glViewport(vx, vy, vw, vh); return false }
+        glBindFramebuffer(GL_FRAMEBUFFER, refFbo); glViewport(0, 0, rw, rh)
+        glClearColor(.02f, .022f, .035f, 1f); glDepthMask(true); glDisable(GL_BLEND); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        java.util.Arrays.fill(mirM, 0f); mirM[0] = 1f; mirM[5] = 1f; mirM[10] = -1f; mirM[14] = 2f * MIR_Z; mirM[15] = 1f
+        M.mul(vp, mirM, vpM)
         glUseProgram(prog.id)
+        glUniformMatrix4fv(prog.u("uMir"), 1, false, mirM, 0)
+        glUniform4f(prog.u("uClip"), 0f, 0f, -1f, MIR_Z)        // joga fora o que está atrás do espelho (z > MIR_Z)
+        glUniform1f(prog.u("uRefl"), 1f); glUniform1f(prog.u("uHasRef"), 0f)
+        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0)
+        drawPass(vpM, vp, ex, ey, 2f * MIR_Z - ez, ez, beat, true)
+        glBindFramebuffer(GL_FRAMEBUFFER, prevFbo); glViewport(vx, vy, vw, vh)
+        glUniformMatrix4fv(prog.u("uMir"), 1, false, identM, 0)
+        glUniform1f(prog.u("uRefl"), 0f)
+        return true
+    }
+
+    fun draw(vp: FloatArray, ex: Float, ey: Float, ez: Float, beat: Float) {
+        stepDoors()
+        glUseProgram(prog.id)
+        val inWc = Math.abs(ex) > 7.3f && Math.abs(ex) < 21.8f && ez > -55.5f && ez < MIR_Z - .15f && ey > 11.6f && ey < 17.2f
+        var hasRef = false
+        if (inWc) hasRef = try { renderMirror(vp, ex, ey, ez, beat) } catch (_: Throwable) { false }
+        glUseProgram(prog.id)
+        glUniformMatrix4fv(prog.u("uMir"), 1, false, identM, 0)
+        glUniform4f(prog.u("uClip"), 0f, 0f, 0f, 1f); glUniform1f(prog.u("uRefl"), 0f)
+        glUniform1f(prog.u("uHasRef"), if (hasRef) 1f else 0f)
+        if (hasRef) {
+            glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, refTex); glUniform1i(prog.u("uRef"), 2); glActiveTexture(GL_TEXTURE0)
+            glGetIntegerv(GL_VIEWPORT, tmpI, 0); glUniform2f(prog.u("uRes"), tmpI[2].toFloat(), tmpI[3].toFloat())
+        }
+        drawPass(vp, vp, ex, ey, ez, ez, beat, false)
+    }
+
+    /** um passe de desenho. vpCull = matriz usada para escolher os blocos visíveis; eye* = olho (no passe refletido, o olho refletido) */
+    private fun drawPass(vpCull: FloatArray, vp: FloatArray, ex: Float, ey: Float, ez: Float, realEz: Float, beat: Float, mirror: Boolean) {
         glUniformMatrix4fv(prog.u("uVP"), 1, false, vp, 0)
         glUniform3f(prog.u("uEye"), ex, ey, ez)
         glUniform1f(prog.u("uBeat"), beat)
+        doorBuf[0] = doorA[0]; doorBuf[1] = doorA[1]; glUniform1fv(prog.u("uDoor"), 2, doorBuf, 0)
         val tm = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
         glUniform1f(prog.u("uTime"), tm)
         // a cor neon do instante (pal3) é igual pra tela toda: calcula 1x aqui em vez de por pixel no FS
@@ -212,9 +324,10 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniform1i(prog.u("uPista"), if (PISTA_CONTINUA) 1 else 0)
         glActiveTexture(GL_TEXTURE0)
         // planos do frustum (esq, dir, baixo, cima, perto, longe) a partir da matriz view*projeção (coluna por coluna)
+        val vq = vpCull
         for (q in 0 until 6) {
             val row = q / 2; val sg = if (q % 2 == 0) 1f else -1f
-            var pa = vp[3] + sg * vp[row]; var pb = vp[7] + sg * vp[4 + row]; var pc = vp[11] + sg * vp[8 + row]; var pd = vp[15] + sg * vp[12 + row]
+            var pa = vq[3] + sg * vq[row]; var pb = vq[7] + sg * vq[4 + row]; var pc = vq[11] + sg * vq[8 + row]; var pd = vq[15] + sg * vq[12 + row]
             val l = Math.sqrt((pa * pa + pb * pb + pc * pc).toDouble()).toFloat().coerceAtLeast(1e-6f)
             pa /= l; pb /= l; pc /= l; pd /= l
             planes[q * 4] = pa; planes[q * 4 + 1] = pb; planes[q * 4 + 2] = pc; planes[q * 4 + 3] = pd
@@ -224,6 +337,7 @@ class DiscoMesh(am: AssetManager, path: String) {
         val inRoom = ex > 39.5f && ex < 77.5f && ey > 11.5f && ey < 16.4f && ez > -19.8f && ez < 19.8f     // dentro da sala sob a piscina
         for (b in batches) {
             if (inRoom && (b.anim == 5 || b.anim == 6)) continue       // as luzes do palco não aparecem lá dentro
+            if (mirror && b.anim == 22) continue                       // o próprio espelho não aparece no reflexo
             if (b.add && !blend) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false); blend = true }
             glBindTexture(GL_TEXTURE_2D, b.tex)
             glUniform1f(prog.u("uGlow"), b.glow)
@@ -262,12 +376,13 @@ class DiscoMesh(am: AssetManager, path: String) {
             }
             if (rs >= 0) glDrawElements(GL_TRIANGLES, re - rs, GL_UNSIGNED_INT, rs * 4)
         }
-        trisDrawn = tris
+        if (!mirror) trisDrawn = tris
         if (blend) { glDisable(GL_BLEND); glDepthMask(true) }
         glBindVertexArray(0)
     }
 
     fun release() {
+        freeRef()
         if (pathTex != 0) { glDeleteTextures(1, intArrayOf(pathTex), 0); pathTex = 0 }
         for (b in batches) {
             glDeleteVertexArrays(1, intArrayOf(b.vao), 0)
@@ -284,8 +399,10 @@ class DiscoMesh(am: AssetManager, path: String) {
          */
         const val PISTA_CONTINUA = true
         const val NSTEP = 16
+        const val DOOR_OPEN = 1.6f      // abertura máxima das portas do banheiro (rad)
+        const val MIR_Z = -40.42f       // plano dos espelhos dos banheiros
         const val STRIDE = 0.85f      // metros entre uma pisada e a próxima
-        const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform vec3 uEye;uniform int uAnim;out vec3 w,n,k;out vec2 t;
+        const val VS = """layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 T;layout(location=3)in vec3 K;uniform mat4 uVP;uniform float uTime;uniform vec3 uEye;uniform int uAnim;uniform mat4 uMir;uniform float uDoor[2];out vec3 w,n,k;out vec2 t;
 vec3 mh(vec3 r,float pan,float tilt){float cp=cos(pan),sp=sin(pan),ct=cos(tilt),st=sin(tilt);
  r=vec3(cp*r.x+sp*r.z,r.y,-sp*r.x+cp*r.z);return vec3(r.x,ct*r.y-st*r.z,st*r.y+ct*r.z);}
 float h1(float x){return fract(sin(x*12.9898+1.7)*43758.5453);}
@@ -346,6 +463,11 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   float a=uTime*.5;
   p=K+mh(P-K,a,0.);nn=mh(N,a,0.);
  }
+ if(uAnim==26){
+  // folha da porta do banheiro: K = (x do pivô, número da porta, z do pivô); o ângulo vem da mola calculada no app (uDoor)
+  float a=uDoor[int(K.y+.5)]*(T.x>1.5?-1.:1.);
+  vec3 pv=vec3(K.x,P.y,K.z);p=pv+mh(P-pv,a,0.);nn=mh(N,a,0.);
+ }
  if(uAnim==23){
   // porta que abre sozinha: gira na dobradiça (pivô K) conforme a distância do jogador (uEye);
   // o sentido de abertura vem no UV (T.x > 1.5 = sentido contrário)
@@ -372,8 +494,8 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   p=pos+sdr*cc.x*wd+sd*cc.y*ln;
   kk=vec3(jid,ph,N.x);
  }
- w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
-        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];uniform vec3 uPal,uPalB;out vec4 o;
+ w=p;n=nn;t=T;k=kk;gl_Position=uVP*(uMir*vec4(p,1.));}"""
+        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];uniform vec3 uPal,uPalB;uniform vec4 uClip;uniform float uRefl,uHasRef;uniform sampler2D uRef;uniform vec2 uRes;out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -468,12 +590,15 @@ vec2 wgw(vec2 p,float t){
  vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98),d4=vec2(-.9,-.4);
  return d1*cos(dot(p,d1)*2.1+t*1.3)*.042+d2*cos(dot(p,d2)*3.4-t*1.7)*.04+d3*cos(dot(p,d3)*6.3+t*2.4)*.038+d4*cos(dot(p,d4)*11.+t*3.1)*.033;}
 void main(){
+ if(uRefl>.5&&dot(w,uClip.xyz)+uClip.w<0.) discard;
  vec3 c=texture(uTex,t).rgb;
  vec3 em=vec3(0.);
+ float hM=step(abs(w.x),7.)*step(-56.,w.z)*step(w.z,-40.)*step(w.y,17.7)*step(11.5,w.y);
  float dist=length(uEye-w);
  float fog=ss(90.,300.,dist)*.7;
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
+  if(uAnim==27){float dd=length(w.xz-vec2(0.,-49.5));float fl=(w.y<12.3)?exp(-dd*.45)*.6:.55;float pp=.60+.30*uBeat+.12*sin(uTime*1.9+w.y*1.7);o=vec4(mix(uPal,vec3(1.),.3)*pp*fl*(1.-fog),1.);return;}
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
   if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(uPal*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==20){
@@ -574,6 +699,7 @@ void main(){
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
   col+=sc*exp(-dm*.55)*(.07+.05*uBeat);
   col+=pathLight(w,dot(base,vec3(.3,.59,.11)));
+  col=col*(1.+hM*1.7)+vec3(.02,.03,.05)*hM;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==16&&max(c.r,max(c.g,c.b))>.6){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
@@ -590,6 +716,23 @@ void main(){
   float sp2=pow(max(dot(reflect(-L2,Nn),Vv),0.),90.)*2.0;
   float tw=.55+.45*sin(uTime*6.+(Nn.x*31.+Nn.y*47.+Nn.z*59.));
   vec3 col=c*dif+(sp1+sp2)*tw+uPalB*c*.22;
+  o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
+ if(uAnim==22&&uHasRef>.5){
+  // espelho de verdade: a sala foi desenhada por uma câmera refletida (passe anterior) e a imagem entra aqui pela posição na tela
+  vec3 rc=texture(uRef,gl_FragCoord.xy/uRes).rgb;
+  float dg=(t.x*1.3+t.y*.8);float shn=smoothstep(.0,.03,.5+.5*sin(dg*14.-uTime*.5)-.97)*.5;
+  float ed=min(min(t.x,1.-t.x)*8.,min(t.y,1.-t.y)*4.);
+  vec3 col=rc*.94+vec3(.012,.018,.026)+vec3(.55,.62,.7)*(.06*shn+.07*(1.-smoothstep(0.,.25,ed)));
+  o=vec4(col,1.);return;}
+ if(uAnim==25||uAnim==26){
+  // banheiro: luz branca de verdade (nada de neon), porcelana e metal com brilho
+  vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);vec3 L=normalize(vec3(.2,.95,.25));
+  float dif=.74+.26*max(dot(Nn,L),0.)+.10*Nn.y;
+  vec3 cc=(uAnim==26)?c*1.15:c*k;
+  vec3 col=cc*dif;
+  vec3 H=normalize(L+Vv);
+  col+=vec3(pow(max(dot(Nn,H),0.),48.)*uGlow*.55+pow(1.-max(dot(Nn,Vv),0.),3.)*uGlow*.10);
+  col*=1.12;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==22){
   // espelho do banheiro: reflete o ambiente (céu escuro + faixas de neon, como a água da piscina) e o brilho das luzes
@@ -778,6 +921,7 @@ void main(){
    col+=pal3(w.x*.01+w.z*.008+uTime*.05)*hzf*(.012+.03*uBeat);
   }
  }
+ col*=1.+hM*.4;
  col=mix(col,fc,fog);
  o=vec4(grade(col),1.);}"""
     }
