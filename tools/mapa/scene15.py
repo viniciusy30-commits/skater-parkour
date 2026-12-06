@@ -500,18 +500,13 @@ if TANQUE: S14.colonnade = tanque
 
 # ---------------------------------------------------------------- v77: AQUARIO gigante e detalhado no lugar do lounge ao lado do tanque
 AQUARIO = True
-MOVER_AQUARIO = True   # v78: tudo como esta; so o aquario do lado leste muda de lugar, pro ponto marcado pelo Jose no meio do salao
+MOVER_AQUARIO = True   # v78: tudo como esta; so o aquario do lado leste muda de lugar, pro ponto onde o Jose pos o personagem (area livre do leste, perto do corredor)
 AX, AZ, AR, AH = 24.3, 27.45, 2.9, 4.6         # centro (|x|, z) = meio da area livre (x 12,2..36,4; z 23..31,9), raio interno, altura do vidro
 _lounge_old = S14.lounge_pod
 def _lounge_sem_aquario(cx, cz, *a, **k):
     if AQUARIO and abs(abs(cx) - 19.8) < .01 and abs(cz - 26.6) < .01: return
     return _lounge_old(cx, cz, *a, **k)
 S14.lounge_pod = _lounge_sem_aquario
-_fountain_old = S14.fountain
-def _fountain_lugar_do_aquario(x, z, *a, **k):
-    if MOVER_AQUARIO and abs(x) < .01 and abs(z - 26.0) < .01: return   # v78: a fonte sai porque o aquario movido ocupa o meio do salao
-    return _fountain_old(x, z, *a, **k)
-S14.fountain = _fountain_lugar_do_aquario
 _foyer3_old = S14.foyer3
 
 
@@ -612,7 +607,7 @@ def aquario(sg, cx_=None, cz_=None):
 def foyer3_aq():
     _foyer3_old()
     if AQUARIO:
-        if MOVER_AQUARIO: aquario(-1); aquario(1, 0.0, 26.45)   # v78: o do leste vai pro meio do salao (ponto marcado, no lugar da fonte); o do oeste fica
+        if MOVER_AQUARIO: aquario(-1); aquario(1, 17.0, 27.45)   # v78: o do leste vai pro ponto do personagem no print (area livre do leste); fonte e oeste ficam
         else:
             for sg in (-1, 1): aquario(sg)
 S14.foyer3 = foyer3_aq
