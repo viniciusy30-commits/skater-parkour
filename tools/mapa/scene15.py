@@ -1,3 +1,5 @@
+# v68 (sobre a v67): o jardim de flores foi rejeitado pelo José ("tá horrível") — no lugar, fileira de pilares
+#  altos de LED (neon_path) com esferas brilhantes (scene14 colonnade) nas mesmas faixas da entrada
 # v67 (sobre a v66): mural da divisória vira synthwave (sol listrado + ondas + estrelas, em scene14 divider) e
 #  a entrada vira um jardim de flores neon na faixa toda (scene14 garden/neon_flower): saem as esculturas
 #  (monument2 aposentado), os booths do foyer e os booths pequenos do ground_east (viram canteiros)
@@ -406,9 +408,9 @@ _patch(S14.ground_east, [
     # v65: sem lustres, TODOS os booths ganham o pendente simples sobre a mesa (uniforme, sem xadrez de teto)
     ('if i % 2: pendant(IX + .3', 'pendant(IX + .3'),
     ('if i % 2 == 0: pendant(OX + .3', 'pendant(OX + .3'),
-    # v67: os booths pequenos da entrada saem e viram canteiros do jardim de neon (a faixa vai até o fim)
-    ("for i, xx in enumerate((29.0, 33.2)): booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)", "garden(26.9, 35.3, 36.1, 41.5, 'cyan')"),
-    ("for i, xx in enumerate((42.4, 46.4)): booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)", "garden(42.3, 47.1, 36.1, 41.5, 'mag')"),
+    # v67/v68: os booths pequenos da entrada saem e a faixa vira a fileira de pilares de neon com esferas
+    ("for i, xx in enumerate((29.0, 33.2)): booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)", "colonnade(26.9, 35.3, 36.1, 41.5, 'cyan')"),
+    ("for i, xx in enumerate((42.4, 46.4)): booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)", "colonnade(42.3, 47.1, 36.1, 41.5, 'mag')"),
 ])
 # mezanino: os dois sofás junto da parede do bar viram 2 sofás por lado, com uma mesinha no meio (simétrico)
 _patch(S14.mezz_props4, [

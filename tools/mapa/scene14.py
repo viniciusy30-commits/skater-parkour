@@ -821,42 +821,29 @@ def fountain(x, z):
     light(x, DK + 2.4, z, CY, 1.1, 10)
 
 
-def neon_flower(x, z, y, h, col, big=False):
-    """flor de neon: caule fino escuro, 6 pétalas brilhantes em volta do miolo quente"""
-    nt = 'neon_' + col
-    tube(x, z, y, y + h, .018, 'rpipe', 5)
-    cy = y + h; r = .17 if big else .11
-    for k in range(6):
-        a = k * math.pi / 3 + .3
-        cylv(x + r * math.cos(a), z + r * math.sin(a), cy - .016, cy + .016, r * .62, nt, 8, s=1)
-    cylv(x, z, cy - .032, cy + .032, r * .42, 'neon_warm', 8, s=1)
-
-
-def garden(x0, x1, z0, z1, col):
-    """v67: canteiro de flores de neon — plantadeira baixa escura com borda de LED animado, flores de neon
-    em alturas e cores variadas, tufos de luz e pontos de luz suaves ao longo do canteiro"""
+def colonnade(x0, x1, z0, z1, col):
+    """v68: fileira de pilares de neon com esferas — base baixa escura com borda de LED animado e, ao longo
+    dela, pilares altos de LED que troca de cor com esfera brilhante em cima (cor do lado, alternando quente)"""
     box(x0, x1, DK, DK + .3, z0, z1, 'rmetal', top='velvet', s=2)
     e = .07; y = DK + .3
     for (a, b, c, d) in ((x0, x1, z0, z0 + e), (x0, x1, z1 - e, z1), (x0, x0 + e, z0 + e, z1 - e), (x1 - e, x1, z0 + e, z1 - e)):
         fl(a, b, y, y + .025, c, d, 'neon_path', s=1)
-    import random
-    rnd = random.Random(int(abs(x0) * 10 + z0))
-    cols = (col, 'mag' if col == 'cyan' else 'cyan', 'warm')
-    x = x0 + .5
-    while x < x1 - .4:
-        z = z0 + .45 + rnd.random() * (z1 - z0 - .9)
-        neon_flower(x, z, DK + .3, .35 + rnd.random() * .35, cols[rnd.randrange(3)], big=rnd.random() < .18)
-        x += .45 + rnd.random() * .3
-    x = x0 + .35
-    while x < x1 - .3:
-        z = z0 + .3 + rnd.random() * (z1 - z0 - .6)
-        for k in range(3):
-            tube(x + (rnd.random() - .5) * .12, z + (rnd.random() - .5) * .12, DK + .3, DK + .48 + rnd.random() * .15, .012, 'neon_' + cols[rnd.randrange(2)], 4)
-        x += .5 + rnd.random() * .4
-    n = max(1, int((x1 - x0) / 5.5))
+    cz = (z0 + z1) / 2
+    n = max(2, int((x1 - x0) / 2.7))
     for i in range(n):
-        lx = x0 + (i + .5) * (x1 - x0) / n
-        light(lx, DK + 1.1, (z0 + z1) / 2, CY if (i % 2 == 0) == (col == 'cyan') else MG, .45, 5.5)
+        cx = x0 + (i + .5) * (x1 - x0) / n
+        box(cx - .46, cx + .46, DK + .3, DK + .5, cz - .46, cz + .46, 'rfascia', top='rmetal', s=1)
+        fl(cx - .46, cx + .46, DK + .48, DK + .52, cz - .46, cz - .39, 'neon_path', s=1)
+        fl(cx - .46, cx + .46, DK + .48, DK + .52, cz + .39, cz + .46, 'neon_path', s=1)
+        fl(cx - .17, cx + .17, DK + .5, DK + 3.0, cz - .17, cz + .17, 'neon_path', s=1)
+        fl(cx - .25, cx + .25, DK + 3.0, DK + 3.13, cz - .25, cz + .25, 'rmetal', 'gold', s=1)
+        sc = col if i % 2 == 0 else 'warm'
+        for (dy, rr) in ((0, .17), (.13, .31), (.27, .4), (.41, .43), (.55, .4), (.69, .31), (.82, .17)):
+            cylv(cx, cz, DK + 3.13 + dy, DK + 3.13 + dy + .14, rr, 'neon_' + sc, 14, s=1)
+        ring(cx, cz, DK + 3.55, .55, 'neon_path', 26, .035)
+        cylv(cx, cz, DK + 3.95, DK + 4.06, .05, 'gold', 8, s=1)
+        if i % 2 == 0: light(cx, DK + 3.6, cz, CY if sc == 'cyan' else (MG if sc == 'mag' else (1.0, .8, .5)), .55, 6.5)
+        solid(cx - .2, cx + .2, DK, DK + 3.1, cz - .2, cz + .2)
     solid(x0, x1, DK, DK + .32, z0, z1)
 
 
@@ -865,11 +852,11 @@ def foyer3():
     for (r, c) in ((5.0, 'neon_cyan'), (3.0, 'neon_mag'), (1.4, 'neon_cyan')): ring(0, 30, CLs - 1.4, r, c, 32, .1)
     for a in range(6): tube(4.5 * math.cos(a * 1.047), 30 + 4.5 * math.sin(a * 1.047), CLs - 1.4, CLs, .04, 'rpipe', 6)
     light(0, CLs - 2.5, 30, MG, 2.0, 18)
-    garden(-25.6, -9.6, 35.2, 41.6, 'cyan'); garden(9.6, 25.6, 35.2, 41.6, 'mag')   # v67: jardim de flores neon ocupando a faixa das esculturas e dos sofás
+    colonnade(-25.6, -9.6, 35.2, 41.6, 'cyan'); colonnade(9.6, 25.6, 35.2, 41.6, 'mag')   # v68: fileira de pilares de neon com esferas na faixa da entrada
     divider(); fountain(0.0, 26.0)
     for s in (-1, 1): pass
     lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')
-    # v67: os booths da entrada saíram — o jardim cobre a faixa toda até a fachada
+    # v67/v68: os booths da entrada saíram — a fileira de pilares cobre a faixa toda até a fachada
     for (x, c) in ((-8, MG), (8, MG), (0, CY)): light(x, DK + 6, 24, c, 1.3, 14)
     light(0, DK + 6, 38, CY, 1.5, 14)
     # praça de fora
