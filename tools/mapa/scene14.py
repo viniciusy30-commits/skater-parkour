@@ -768,25 +768,37 @@ def ground_east():
 
 # ---------------------------------------------------------------- entrada
 def divider():
-    """parede-vitrine em frente à porta: ninguém vê a pista da entrada; o caminho dá a volta pelos lados"""
+    """v66: parede-vitrine da entrada toda em neon — moldura de LED animado nas duas faces, barras de
+    equalizador, colunas de luzinhas e dois emblemas-anel detalhados (anéis concêntricos, raios e miolo).
+    O caminho dá a volta pelos lados."""
     x0, x1, z0, z1 = -8.5, 8.5, 30.0, 30.6
     box(x0, x1, DK, DK + 5.6, z0, z1, 'wall_slat', top='rmetal', s=3)
     fl(x0 - .3, x1 + .3, DK, DK + .55, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
     fl(x0 - .3, x1 + .3, DK + 5.6, DK + 5.84, z0 - .2, z1 + .2, 'rfascia', 'rmetal', s=2)
     for (za, zb) in ((z1, z1 + .05), (z0 - .05, z0)): fl(x0 + .5, x1 - .5, DK + 1.1, DK + 4.7, za, zb, 'wall_mirror', s=2)
-    for k, xx in enumerate((x0 + .35, x1 - .35)):
-        for (za, zb) in ((z1 + .05, z1 + .1), (z0 - .1, z0 - .05)): N(xx - .05, xx + .05, DK + .7, DK + 5.4, za, zb, ('cyan', 'mag')[k])
-    for (za, zb) in ((z1 + .05, z1 + .1), (z0 - .1, z0 - .05)):
-        N(x0 + .35, x1 - .35, DK + .72, DK + .78, za, zb, 'cyan'); N(x0 + .35, x1 - .35, DK + 5.18, DK + 5.24, za, zb, 'mag')
-        for xx in (-1.6, 1.6): N(xx - .03, xx + .03, DK + 1.1, DK + 4.7, za, zb, 'cyan' if xx < 0 else 'mag')
-    for xx, c1, c2 in ((-4.6, 'neon_cyan', 'neon_mag'), (4.6, 'neon_mag', 'neon_cyan')):
+    cy = DK + 2.9
+    for (za, zb) in ((z1 + .02, z1 + .13), (z0 - .13, z0 - .02)):      # as duas faces ganham o mesmo tratamento
+        fl(x0 + .15, x1 - .15, DK + 5.32, DK + 5.46, za, zb, 'neon_path', s=1)          # moldura de LED animado
+        fl(x0 + .15, x1 - .15, DK + .14, DK + .28, za, zb, 'neon_path', s=1)
+        for xx in (x0 + .15, x1 - .29): fl(xx, xx + .14, DK + .14, DK + 5.46, za, zb, 'neon_path', s=1)
+        for xx, c in ((x0 + .62, 'cyan'), (x1 - .62, 'mag')):                          # colunas de luzinhas
+            for k in range(5):
+                yy = DK + .95 + k * .95
+                fl(xx - .09, xx + .09, yy, yy + .3, za, zb, 'neon_' + c, s=1)
+        hs = (.45, .85, 1.25, .7, 1.5, .7, 1.25, .85, .45)                             # equalizador no topo
+        for k, h in enumerate(hs):
+            xx = -1.8 + k * .45; c = 'cyan' if k % 2 == 0 else 'mag'
+            fl(xx, xx + .24, DK + 4.78, DK + 4.78 + h * .42, za, zb, 'neon_' + c, s=1)
+    for xx, c1, c2 in ((-4.6, 'neon_cyan', 'neon_mag'), (4.6, 'neon_mag', 'neon_cyan')):   # emblemas da face da entrada
         zz = z1 + .13
-        vring(xx, DK + 2.9, zz, 1.7, c1, 32, .06); vring(xx, DK + 2.9, zz, 1.15, c2, 28, .05); vring(xx, DK + 2.9, zz, .6, c1, 20, .045)
-        for k in range(8):
-            a_ = k * math.pi / 4 + math.pi / 8
-            beam((xx + .7 * math.cos(a_), DK + 2.9 + .7 * math.sin(a_), zz), (xx + 1.1 * math.cos(a_), DK + 2.9 + 1.1 * math.sin(a_), zz), .035, c2)
+        vring(xx, cy, zz, 1.95, 'neon_path', 40, .08); vring(xx, cy, zz, 1.52, c1, 36, .07)
+        vring(xx, cy, zz, 1.08, c2, 30, .06); vring(xx, cy, zz, .64, 'gold', 24, .05); vring(xx, cy, zz, .3, c1, 18, .09)
+        for k in range(12):
+            a_ = k * math.pi / 6
+            beam((xx + .68 * math.cos(a_), cy + .68 * math.sin(a_), zz), (xx + 1.46 * math.cos(a_), cy + 1.46 * math.sin(a_), zz), .032, c2)
+        fl(xx - .13, xx + .13, cy - .13, cy + .13, zz - .03, zz + .03, c2, s=1)
+        light(xx, cy, z1 + 1.3, CY if c1 == 'neon_cyan' else MG, .8, 7)
     art('graffiti', -4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z'); art('graffiti2', 4.6, DK + 2.9, z0 - .12, 4.4, 3.0, '-z')
-    for xx in (-6.9, 6.9, 0.0): sconce(xx, DK + 4.9, z1 + .1, '+z', 'mag' if xx >= 0 else 'cyan') if False else None
     light(0, DK + 4.5, 32.6, MG, 1.3, 12); light(-5, DK + 4.5, 27.0, CY, 1.0, 10); light(5, DK + 4.5, 27.0, MG, 1.0, 10)
 
 
@@ -803,31 +815,60 @@ def fountain(x, z):
     light(x, DK + 2.4, z, CY, 1.1, 10)
 
 
+def monument2(mx, mz, col):
+    """v66: escultura da entrada — plataforma alongada (ocupa também a faixa dos sofás removidos) com borda
+    de LED animado e halo no chão, totem com orbe de neon em degraus, anéis orbitais grandes e pilares de neon"""
+    nt = 'neon_' + col; nt2 = 'neon_' + ('mag' if col == 'cyan' else 'cyan'); cc = CY if col == 'cyan' else MG
+    box(mx - 2.7, mx + 2.7, DK, DK + .18, mz - 2.1, mz + 4.1, 'rmetal', top='rstage', s=2)
+    box(mx - 2.3, mx + 2.3, DK + .18, DK + .34, mz - 1.7, mz + 3.7, 'rfascia', top='rmetal', s=2)
+    e = .09; y = DK + .345                                                              # borda de LED animado da plataforma
+    for (a, b, c, d) in ((mx - 2.3, mx + 2.3, mz - 1.7, mz - 1.7 + e), (mx - 2.3, mx + 2.3, mz + 3.7 - e, mz + 3.7),
+                         (mx - 2.3, mx - 2.3 + e, mz - 1.7 + e, mz + 3.7 - e), (mx + 2.3 - e, mx + 2.3, mz - 1.7 + e, mz + 3.7 - e)):
+        fl(a, b, y, y + .03, c, d, 'neon_path', s=1)
+    import gen as _g                                                                    # halo de luz no chão em volta
+    HW = .8; hy = DK + .05
+    _g.quad('+halo_path', (mx - 2.7, hy, mz - 2.1 - HW / 2 + .05), (5.4, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (mx - 2.7, hy, mz + 4.1 - HW / 2 - .05), (5.4, 0, 0), (0, 0, HW), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (mx - 2.7 - HW / 2 + .05, hy, mz - 2.1), (0, 0, 6.2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+    _g.quad('+halo_path', (mx + 2.7 - HW / 2 - .05, hy, mz - 2.1), (0, 0, 6.2), (HW, 0, 0), (0, 1, 0), fit=True, sub=4.0)
+    cz = mz + 1.0                                                                       # totem central
+    cylv(mx, cz, DK + .34, DK + .95, .55, 'rfascia', 18, s=1); cylv(mx, cz, DK + .9, DK + .97, .62, 'gold', 18, s=1)
+    tube(mx, cz, DK + .95, DK + 3.3, .07, 'rpipe', 10)
+    cylv(mx, cz, DK + 1.6, DK + 1.68, .16, 'gold', 12, s=1); cylv(mx, cz, DK + 2.9, DK + 2.98, .16, 'gold', 12, s=1)
+    cy = DK + 2.3; R = .62                                                              # orbe de neon (esfera em degraus)
+    for i in range(7):
+        a0 = -math.pi / 2 + math.pi * i / 7; a1 = -math.pi / 2 + math.pi * (i + 1) / 7
+        rr = R * math.cos((a0 + a1) / 2)
+        cylv(mx, cz, cy + R * math.sin(a0), cy + R * math.sin(a1), max(rr, .05), nt, 20, s=1)
+    ring(mx, cz, cy, R + .12, 'gold', 28, .03)
+    vring(mx, cy, cz, 1.55, nt, 36, .07)                                                # anéis orbitais
+    for k in range(28):
+        a0 = 2 * math.pi * k / 28; a1 = 2 * math.pi * (k + 1) / 28
+        beam((mx, cy + 1.55 * math.sin(a0), cz + 1.55 * math.cos(a0)), (mx, cy + 1.55 * math.sin(a1), cz + 1.55 * math.cos(a1)), .07, nt2)
+    ring(mx, cz, cy, 1.85, 'neon_path', 40, .06)
+    for s2 in (-1, 1):                                                                  # satélites nos braços dourados
+        beam((mx, cy + .2, cz), (mx + s2 * 1.5, cy + .75, cz + .3), .035, 'gold')
+        cylv(mx + s2 * 1.5, cz + .3, cy + .62, cy + .9, .13, nt2, 12, s=1)
+    for s2 in (-1, 1):                                                                  # pilares de neon nos cantos de trás
+        px = mx + s2 * 2.0; pz = mz + 3.3
+        cylv(px, pz, DK + .34, DK + .42, .2, 'rfascia', 12, s=1)
+        tube(px, pz, DK + .42, DK + 2.5, .05, 'neon_path', 8)
+        cylv(px, pz, DK + 2.5, DK + 2.72, .11, nt, 12, s=1)
+    light(mx, cy + .4, cz, cc, 1.5, 11)
+    solid(mx - 2.7, mx + 2.7, DK, DK + .5, mz - 2.1, mz + 4.1)
+
+
 def foyer3():
     S10.floor(-26.0, 26.0, 19.0, ZH1, 'marble', h=.05, s=6)
     for (r, c) in ((5.0, 'neon_cyan'), (3.0, 'neon_mag'), (1.4, 'neon_cyan')): ring(0, 30, CLs - 1.4, r, c, 32, .1)
     for a in range(6): tube(4.5 * math.cos(a * 1.047), 30 + 4.5 * math.sin(a * 1.047), CLs - 1.4, CLs, .04, 'rpipe', 6)
     light(0, CLs - 2.5, 30, MG, 2.0, 18)
-    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # monumentos de LED nos cantos da entrada
-        mx, mz = 12.5 * s, 37.5; nt = 'neon_' + ('cyan' if col == 'cyan' else 'mag'); nt2 = 'neon_mag' if col == 'cyan' else 'neon_cyan'
-        cylv(mx, mz, DK, DK + .5, 1.9, 'rstage', 24, s=2); cylv(mx, mz, DK + .46, DK + .56, 2.0, 'rfascia', 24, s=1)
-        ring(mx, mz, DK + .6, 1.6, nt, 28, .04)
-        cylv(mx, mz, DK + .5, DK + 1.1, .42, 'rfascia', 12, s=1); cylv(mx, mz, DK + 1.1, DK + 1.16, .6, 'rmetal', 12, s=1)
-        vring(mx, DK + 2.5, mz, 1.0, nt, 32, .06); vring(mx, DK + 2.5, mz, .7, nt2, 24, .05)
-        for k in range(24):                                                         # anel no plano z-y
-            a0 = 2 * math.pi * k / 24; a1 = 2 * math.pi * (k + 1) / 24
-            beam((mx, DK + 2.5 + math.sin(a0), mz + math.cos(a0)), (mx, DK + 2.5 + math.sin(a1), mz + math.cos(a1)), .05, nt2)
-        tube(mx, mz, DK + 1.16, DK + 1.9, .05, 'rpipe', 8)
-        solid(mx - 2.0, mx + 2.0, DK, DK + .6, mz - 2.0, mz + 2.0)
-        bx0, bx1 = mx - 3.0, mx + 3.0                                               # banco de veludo com LED embaixo
-        box(bx0, bx1, DK, DK + .4, 40.3, 41.5, 'rmetal', top='rmetal', s=2); fl(bx0 - .05, bx1 + .05, DK + .4, DK + .56, 40.3, 41.5, vtex(col), s=1)
-        fl(bx0 - .05, bx1 + .05, DK + .56, DK + 1.0, 41.3, 41.5, vtex(col), s=1)
-        N(bx0, bx1, DK + .08, DK + .13, 40.25, 40.3, col)
-        light(mx, DK + 2.5, mz, CY if col == 'cyan' else MG, 1.2, 9)
+    for s, col in ((-1, 'cyan'), (1, 'mag')):                                       # v66: esculturas neon (sem os sofás atrás)
+        monument2(12.5 * s, 37.5, col)
     divider(); fountain(0.0, 26.0)
     for s in (-1, 1): pass
     lounge_pod(19.8, 26.6, 'cyan', DK + .05, '-x'); lounge_pod(-19.8, 26.6, 'mag', DK + .05, '+x')
-    booth(19.8, 37.6, 'mag', DK + .05, '-z', track=False, hw=1.8); booth(-19.8, 37.6, 'cyan', DK + .05, '-z', track=False, hw=1.8)
+    booth_entry(19.8, 37.6, 'mag', DK + .05, '-z'); booth_entry(-19.8, 37.6, 'cyan', DK + .05, '-z')   # v66: modelo novo da entrada
     for (x, c) in ((-8, MG), (8, MG), (0, CY)): light(x, DK + 6, 24, c, 1.3, 14)
     light(0, DK + 6, 38, CY, 1.5, 14)
     # praça de fora

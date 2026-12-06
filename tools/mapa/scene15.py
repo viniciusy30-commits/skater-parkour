@@ -1,3 +1,6 @@
+# v66 (sobre a v65): entrada refeita — muro/divisória e fachada da porta em neon detalhado (scene14 divider +
+#  entrance_facade), esculturas novas grandes ocupando a faixa dos sofás removidos (scene14 monument2) e
+#  booths da entrada com modelo novo sem U apertado (booth_entry, no foyer e no ground_east)
 # v65 (sobre a v64): lustres REMOVIDOS de todo o clube (chandelier virou no-op) e área dos sofás escurecida
 #  (pendentes e luzes coloridas do lounge mais fracas em scene14, halo dos tapetes mais estreito em f11.rug)
 # v64 (sobre a v61): lustre novo simétrico com globos quentes; mesa de centro redonda refeita; canto do sofá
@@ -289,6 +292,43 @@ def booth(cx, cz, col, y0, face='-x', track=True, hw=HW, style=0, lift=0.0):
     if track: reg('booth', px0 - (.6 if lift else 0), px1, pz0, pz1)
 
 
+# ---------------------------------------------------------------- booth da entrada (v66)
+def booth_entry(cx, cz, col, y0, face='-z'):
+    """v66: booth da entrada SEM as laterais do U apertando a mesa — sofá comprido no fundo, duas poltronas
+    viradas para a mesa redonda e respiro de verdade (mais de 0,4 m) entre assentos e mesa"""
+    B, Nn, S, mp = S14._W(face, cx, cz)
+    px0, px1, pz0, pz1 = S14._fr(face, cx, cz, -1.35, 2.6, -1.8, 1.8)
+    nc = 'cyan' if col == 'mag' else 'mag'
+    box(px0, px1, y0, y0 + .22, pz0, pz1, 'rfascia', top='rmetal', s=2)
+    rug(px0 + .12, px1 - .12, pz0 + .12, pz1 - .12, y0 + .22, 'carpet')
+    y = y0 + .26
+    Nn(-1.7, 1.7, y0 + .05, y0 + .08, -1.38, -1.35, nc)
+    F = frame_for(face, cx, cz, y)
+    seg(F, -1.5, 1.5, 1.5, 2.5, col, '+d', arms=(True, True), bh=.9)          # sofá comprido no fundo
+    T = F.P(0, 0, .5)
+    table_round(T[0], T[2], y, .55, col)                                       # mesa redonda com folga
+    for s in (-1, 1):                                                          # poltronas viradas para a mesa
+        C = F.P(s * .98, 0, -.62)
+        f = np.array((T[0] - C[0], T[2] - C[2])); f /= np.linalg.norm(f)
+        G = Fr(C[0] + f[0] * .5, C[2] + f[1] * .5, (-f[1], f[0]), (-f[0], -f[1]), y)
+        seg(G, -.58, .58, 0, 1.0, nc, '+d', arms=(True, True), bh=.86, pillows=False)
+    reg('booth', px0, px1, pz0, pz1)
+
+
+def entrance_facade():
+    """v66: neon na fachada de vidro da entrada (parede z=42, porta x -5..5): pilares e letreiro de LED
+    animado em volta da porta, para a entrada ter a cara do clube já do lado de dentro"""
+    zf = 41.86
+    for s in (-1, 1):
+        fl(s * 5.7 - .09, s * 5.7 + .09, DK + .2, DK + 7.6, zf - .04, zf + .04, 'neon_path', s=1)
+        light(s * 5.7, DK + 4.0, 41.2, CY if s < 0 else MG, .7, 8)
+    fl(-6.2, 6.2, DK + 7.72, DK + 7.88, zf - .04, zf + .04, 'neon_path', s=1)
+    fl(-6.2, 6.2, DK + 7.34, DK + 7.46, zf - .04, zf + .04, 'neon_mag', s=1)
+    for k in range(9):
+        xx = -4.0 + k * 1.0
+        fl(xx - .11, xx + .11, DK + 6.9, DK + 7.12, zf - .04, zf + .04, 'neon_' + ('cyan' if k % 2 == 0 else 'mag'), s=1)
+
+
 # ---------------------------------------------------------------- lounge: sofá + 2 poltronas viradas um pouco para a mesa
 def lounge_pod(cx, cz, col, y, face, span=3.4, hs=1.65, lamps=False, trk=True):
     """tapete e conjunto centralizados em (cx, cz): sofá no fundo, duas poltronas viradas um pouco para a mesa redonda"""
@@ -327,6 +367,7 @@ for _m in (S14, S13, S12, S11, S11b, F11):
     if hasattr(_m, 'pod'): _m.pod = pod_vip
 for _m in (S14,):
     _m.booth = booth; _m.lounge_pod = lounge_pod; _m.banquette = banquette; _m.table_side = table_side; _m.pouf = pouf
+    _m.booth_entry = booth_entry   # v66
     _m.planta = noop; _m.mini_planta = noop
 for _m in (S14, S13, S12, S11, S11b, F11):
     if hasattr(_m, 'chandelier'): setattr(_m, 'chandelier', chandelier)   # v65: espalha o no-op (sem lustres)
@@ -362,6 +403,9 @@ _patch(S14.ground_east, [
     # v65: sem lustres, TODOS os booths ganham o pendente simples sobre a mesa (uniforme, sem xadrez de teto)
     ('if i % 2: pendant(IX + .3', 'pendant(IX + .3'),
     ('if i % 2 == 0: pendant(OX + .3', 'pendant(OX + .3'),
+    # v66: booths pequenos da entrada (virados para a pista) trocam o U apertado pelo modelo novo com poltronas
+    ("booth(xx, 38.4, cc[i % 2], y, '-z', hw=1.8)", "booth_entry(xx, 38.4, cc[i % 2], y, '-z')"),
+    ("booth(xx, 38.4, cc[(i + 1) % 2], y, '-z', hw=1.8)", "booth_entry(xx, 38.4, cc[(i + 1) % 2], y, '-z')"),
 ])
 # mezanino: os dois sofás junto da parede do bar viram 2 sofás por lado, com uma mesinha no meio (simétrico)
 _patch(S14.mezz_props4, [
@@ -369,14 +413,10 @@ _patch(S14.mezz_props4, [
      "    for sg in (-1, 1):\n"
      "        for (a, b) in ((14.5, 17.7), (18.3, 21.5)): sofa2(sg * a if sg > 0 else -b, sg * b if sg > 0 else -a, 39.8, 40.85, 'cyan', 's', y)\n"),
 ])
-# entrada: bancos dos monumentos de LED viram sofás
-_patch(S14.foyer3, [
-    ("        bx0, bx1 = mx - 3.0, mx + 3.0                                               # banco de veludo com LED embaixo\n"
-     "        box(bx0, bx1, DK, DK + .4, 40.3, 41.5, 'rmetal', top='rmetal', s=2); fl(bx0 - .05, bx1 + .05, DK + .4, DK + .56, 40.3, 41.5, vtex(col), s=1)\n"
-     "        fl(bx0 - .05, bx1 + .05, DK + .56, DK + 1.0, 41.3, 41.5, vtex(col), s=1)\n"
-     "        N(bx0, bx1, DK + .08, DK + .13, 40.25, 40.3, col)\n",
-     "        for (a_, b_) in ((mx - 3.0, mx - .15), (mx + .15, mx + 3.0)): sofa2(a_, b_, 40.3, 41.4, col, 's', DK)\n"),
-])
+# v66: os sofás atrás das esculturas da entrada saíram (a escultura nova ocupa a faixa toda — monument2 em scene14)
 
-build = S14.build
+def build():
+    S14.build()
+    entrance_facade()   # v66: neon em volta da porta principal (fachada de vidro da entrada)
+
 check = S14.check
