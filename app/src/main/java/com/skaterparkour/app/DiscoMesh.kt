@@ -461,7 +461,6 @@ vec3 pathLight(vec3 p,float lum){
  vec2 q=(p.xz+60.)/120.;
  if(p.y>16.||q.x<0.||q.x>1.||q.y<0.||q.y>1.) return vec3(0.);
  float d=textureLod(uPath,q,0.).r*8.;
- if(d>8.)return vec3(0.);
  float att=exp(-d*.85)*exp(-max(p.y-12.,0.)*.55)*(1.-ss(5.,8.,d));
  return uPal*att*(.05+2.2*lum);}
 // v75: soma de 4 ondas da água original da piscina do jogo (mesma da Gfx.WATER_FS)
@@ -476,7 +475,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
-  if(uAnim==15){float lm=dot(c,vec3(.3,.59,.11));if(lm<.004)discard;float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;o=vec4(uPal*lm*1.25*hp*.4*(1.-fog),1.);return;}
+  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(uPal*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==20){
    vec2 cc=t*2.-1.;vec3 col=vec3(0.);
    if(k.x>1.5&&k.x<2.5){
@@ -520,7 +519,6 @@ void main(){
   float pu=.30+.30*(.5+.5*sin(uTime*1.7+w.x*.4+w.z*.3));
   vec3 tint=vec3(.8+.2*sin(uTime*.9+w.x*.2),.8+.2*sin(uTime*1.1+1.),.8+.2*sin(uTime*.7+2.));
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
-  if(dot(c,vec3(.3,.59,.11))<.004)discard;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
    if(uAnim==18){
     vec2 p=w.xz;float tm=uTime;
@@ -555,7 +553,7 @@ void main(){
   vec2 p=w.xz;
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
   vec3 base=mix(vec3(.042,.042,.050),vec3(.090,.088,.100),n1);
-  base*=dist<38.?.86+.28*vn(p*7.)*vn(p*19.+4.):.93;
+  base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
   vec2 q=max(abs(p-vec2(0.,3.))-vec2(18.,14.),0.);float dd=length(q);
   vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
   float dm=min(dd,ds);
