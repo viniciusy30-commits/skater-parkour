@@ -211,6 +211,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
                 val sl = ArrayList<Skin>(); sl.add(Skin("Tidal Ink", mp))
                 try { sl.add(Skin("Clássica", ModelData(am.readAll("g/player_classic.mdl")))) } catch (_: Throwable) {}
+                try { sl.add(Skin("Midnight Rebel", ModelData(am.readAll("g/player_rebel.mdl")))) } catch (_: Throwable) {}
                 skins = sl
                 data = Triple(mp, ap, me to ae)
                 hud.loadMsg = "Preparando a arena…"
