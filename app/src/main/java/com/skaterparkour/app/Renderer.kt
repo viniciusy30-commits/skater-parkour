@@ -223,7 +223,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     /** resolução dinâmica: se o quadro demora de forma contínua, a imagem é desenhada em menos pixels (só desce) */
     var onResize: ((Int, Int) -> Unit)? = null
     private var baseW = 0; private var baseH = 0; private var resIdx = 0; private var slowT = 0f; private var warm = 0
-    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f, 0.5f)
+    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f, 0.5f, 0.4f)
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
@@ -257,9 +257,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (g == null) return
         pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
-        if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 240) {
+        if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 60) {
             if (frameDt > 0.0185f) slowT += dt else slowT = 0f
-            if (slowT > 1.5f) {
+            if (slowT > 0.8f) {
                 resIdx++; slowT = 0f; warm = 0; frameDt = 0.0167f
                 onResize?.invoke((baseW * resScale[resIdx]).toInt(), (baseH * resScale[resIdx]).toInt())
             }
