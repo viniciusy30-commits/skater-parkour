@@ -18,10 +18,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** escolhe a configuração com antialiasing (4x, depois 2x); sem suporte, cai para a comum */
+/** modo 60 fps: sem antialiasing (MSAA 0) para aliviar a GPU */
 private class MsaaChooser : GLSurfaceView.EGLConfigChooser {
     override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
-        for (samples in intArrayOf(4, 2, 0)) {
+        for (samples in intArrayOf(0)) {
             val a = ArrayList<Int>()
             a.addAll(listOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 4))
             if (samples > 0) a.addAll(listOf(EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, samples))

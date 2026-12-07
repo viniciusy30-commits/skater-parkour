@@ -223,7 +223,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     /** resolução dinâmica: se o quadro demora de forma contínua, a imagem é desenhada em menos pixels (só desce) */
     var onResize: ((Int, Int) -> Unit)? = null
     private var baseW = 0; private var baseH = 0; private var resIdx = 0; private var slowT = 0f; private var warm = 0
-    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f)
+    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f, 0.5f)
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)

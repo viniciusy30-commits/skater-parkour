@@ -465,8 +465,8 @@ vec3 pathLight(highp vec3 p,float lum){
  return uPal*att*(.05+2.2*lum);}
 // v75: soma de 4 ondas da água original da piscina do jogo (mesma da Gfx.WATER_FS)
 vec2 wgw(highp vec2 p,highp float t){
- vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98),d4=vec2(-.9,-.4);
- return d1*cos(dot(p,d1)*2.1+t*1.3)*.042+d2*cos(dot(p,d2)*3.4-t*1.7)*.04+d3*cos(dot(p,d3)*6.3+t*2.4)*.038+d4*cos(dot(p,d4)*11.+t*3.1)*.033;}
+ vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98);
+ return d1*cos(dot(p,d1)*2.1+t*1.3)*.042+d2*cos(dot(p,d2)*3.4-t*1.7)*.04+d3*cos(dot(p,d3)*6.3+t*2.4)*.038;}
 void main(){
  vec3 c=texture(uTex,t).rgb;
  vec3 em=vec3(0.);
@@ -542,18 +542,18 @@ void main(){
     vec3 L=normalize(vec3(-.35,.55,.6));float spec=pow(max(dot(reflect(v,nrm),L),0.),150.);
     vec3 col=mix(body,refl,fres)+spec*vec3(1.,.82,.6)*1.2;
     // veias de neon suaves por cima (mesmo estilo da água neon do jogo)
-    float f1=vn(p*.5+g*2.4+vec2(tm*.05,-tm*.035));float f2=vn(p*1.1-vec2(tm*.045,tm*.06)+f1*1.8);
-    float v1=1.-abs(f1*2.-1.);float v2=1.-abs(f2*2.-1.);
-    col+=pal3(tm*.10+p.x*.03)*(pow(v1,10.)*.5+pow(v2,13.)*.35)*(.7+.35*uBeat)*(1.-.4*fres);
+    float f1=vn(p*.5+g*2.4+vec2(tm*.05,-tm*.035));
+    float v1=1.-abs(f1*2.-1.);
+    col+=pal3(tm*.10+p.x*.03)*pow(v1,10.)*.5*(.7+.35*uBeat)*(1.-.4*fres);
     col+=pal3(tm*.15+cc*.1)*max(rg,0.)*.35*(.8+.4*uBeat);
     float ex=min(min(t.x,1.-t.x)*23.66,min(t.y,1.-t.y)*2.96);
     col+=pal3(tm*.10+p.x*.03)*exp(-ex*5.)*.45;
     o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==13){
   highp vec2 p=w.xz;
-  float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
+  float n1=vn(p*.35)*.65+vn(p*.9+7.)*.35;
   vec3 base=mix(vec3(.042,.042,.050),vec3(.090,.088,.100),n1);
-  base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
+  base*=.86+.28*vn(p*7.);
   vec2 q=max(abs(p-vec2(0.,3.))-vec2(18.,14.),0.);float dd=length(q);
   vec2 q2=max(abs(p-vec2(0.,-24.5))-vec2(21.,10.),0.);float ds=length(q2);
   float dm=min(dd,ds);
@@ -566,11 +566,9 @@ void main(){
   float graze=pow(1.-clamp(vd.y,0.,1.),3.);
   float fr=fract(dm*.2);float dl=min(fr,1.-fr)/.2;
   float ln=exp(-dl*dl/.012)*exp(-dm*.045)*step(.5,dm);
-  float cs=vn(p*.45+vec2(uTime*.3,-uTime*.2))*vn(p*.8-vec2(uTime*.25,uTime*.15));
-  vec3 col=base;
+    vec3 col=base;
   col+=sc*spill*(.22+.15*uBeat);
-  col+=pal3(p.x*.03+uTime*.08)*cs*cs*.20*(.25+.75*spill);
-  col+=sc*graze*(.05+.08*vn(p*.15+uTime*.1))*(.4+spill);
+    col+=sc*graze*.05*(.4+spill);
   col+=vec3(.5,.6,1.)*hash21(floor(p*45.))*.008;
   col+=sc*exp(-dm*.55)*(.07+.05*uBeat);
   col+=pathLight(w,dot(base,vec3(.3,.59,.11)));
@@ -665,9 +663,8 @@ void main(){
   highp float tm=uTime;
   float w1=.5+.5*sin(ring*.85-tm*2.4);
   float w2=.5+.5*sin(rad*.9-tm*1.9+sin(atan(cI.y,cI.x)*3.+tm*.6)*1.2);
-  float w3=(.5+.5*sin((cI.x+cI.y)*.55+tm*1.7))*(.5+.5*sin((cI.x-cI.y)*.45-tm*1.3));
-  float mA=.5+.5*sin(tm*.35);float mB=.5+.5*sin(tm*.23+2.);
-  float pat=mix(mix(w1,w2,mA),w3,mB*.7);
+    float mA=.5+.5*sin(tm*.35);
+  float pat=mix(w1,w2,mA);
   float blink=ss(.93,.995,.5+.5*sin(tm*2.3+h*40.));
   float hue=ring*.06-tm*.16+pat*.40+h*.03;
   vec3 base=pal3(hue);
@@ -689,9 +686,7 @@ void main(){
   col=mix(col,vec3(.008,.008,.025),seam*.94);
   float cen=1.-ss(1.5,2.6,ring);
   col+=cen*pal3(tm*.2+h*.3)*(.25+.35*sin(tm*3.+h*6.))*(1.-seam);
-  float ro=(1.-ss(0.,.5,abs(ring-8.)))*(1.-seam);
-  col+=ro*vec3(.9,.95,1.)*.35*(.5+.5*sin(tm*2.+rad*.5));
-  vec3 vd=normalize(uEye-w);
+    vec3 vd=normalize(uEye-w);
   float fr=pow(1.-clamp(vd.y,0.,1.),3.);
   col+=vec3(.55,.40,.95)*fr*.25;
   col+=vec3(.25,.35,.45)*pow(max(0.,sin(w.x*.30+w.z*.20-tm*.8)),24.)*.35;
