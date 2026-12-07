@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             "skin" -> renderer.action("skin")
             "perf" -> hud.showPerf = !hud.showPerf
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
-            "fight", "train", "train2", "viewer", "parkour", "city", "roofs", "neon" -> { renderer.action(a); setPaused(false) }
+            "fight", "train", "train2", "viewer", "parkour", "city", "roofs", "neon", "hemlock" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
         }
     }
