@@ -38,6 +38,23 @@ class DiscoMesh(am: AssetManager, path: String) {
     private class Walker { var lx = 0f; var lz = 0f; var acc = 0f; var has = false; var air = false; var left = false; var dn = -10f }
     private val walkers = HashMap<Int, Walker>()
     private fun nowT(): Float = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
+
+    // réplica exata do pal3 do shader (paleta de 4 cores), pra mandar a cor pronta por uniform
+    private val palBuf = FloatArray(3)
+    private val PALA = floatArrayOf(1f, .10f, .75f); private val PALB = floatArrayOf(.50f, .18f, 1f)
+    private val PALC = floatArrayOf(.08f, .90f, 1f); private val PALD = floatArrayOf(.20f, .45f, 1f)
+    private fun pal3cpu(x: Float): FloatArray {
+        var v = (x - Math.floor(x.toDouble()).toFloat()) * 4f
+        val c1: FloatArray; val c2: FloatArray; val f: Float
+        when {
+            v < 1f -> { c1 = PALA; c2 = PALB; f = v }
+            v < 2f -> { c1 = PALB; c2 = PALC; f = v - 1f }
+            v < 3f -> { c1 = PALC; c2 = PALD; f = v - 2f }
+            else -> { c1 = PALD; c2 = PALA; f = v - 3f }
+        }
+        for (i in 0..2) palBuf[i] = c1[i] + (c2[i] - c1[i]) * f
+        return palBuf
+    }
     private fun addStep(x: Float, z: Float, type: Int) {
         val i = stHead; stHead = (stHead + 1) % NSTEP
         st[i * 4] = x; st[i * 4 + 1] = z; st[i * 4 + 2] = nowT(); st[i * 4 + 3] = (stCol % 6) + type * 10f
@@ -183,7 +200,11 @@ class DiscoMesh(am: AssetManager, path: String) {
         glUniformMatrix4fv(prog.u("uVP"), 1, false, vp, 0)
         glUniform3f(prog.u("uEye"), ex, ey, ez)
         glUniform1f(prog.u("uBeat"), beat)
-        glUniform1f(prog.u("uTime"), ((System.nanoTime() - t0) / 1e9).toFloat() % 600f)
+        val tm = ((System.nanoTime() - t0) / 1e9).toFloat() % 600f
+        glUniform1f(prog.u("uTime"), tm)
+        // a cor neon do instante (pal3) é igual pra tela toda: calcula 1x aqui em vez de por pixel no FS
+        val pu1 = pal3cpu(tm * .12f); glUniform3f(prog.u("uPal"), pu1[0], pu1[1], pu1[2])
+        val pu2 = pal3cpu(tm * .1f); glUniform3f(prog.u("uPalB"), pu2[0], pu2[1], pu2[2])
         glUniform1i(prog.u("uTex"), 0)
         if (pathTex == 0) pathTex = loadPathTex()
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, pathTex); glUniform1i(prog.u("uPath"), 1)
@@ -352,10 +373,10 @@ void main(){vec3 p=P;vec3 nn=N;vec3 kk=K;
   kk=vec3(jid,ph,N.x);
  }
  w=p;n=nn;t=T;k=kk;gl_Position=uVP*vec4(p,1.);}"""
-        const val FS = """in vec3 w,n,k;in vec2 t;uniform sampler2D uTex,uPath;uniform vec3 uEye;uniform float uBeat,uGlow,uAdd,uTime;uniform int uAnim,uPista;uniform vec4 uSt[16];out vec4 o;
+        const val FS = """precision mediump float;in highp vec3 w;in vec3 n;in highp vec3 k;in vec2 t;uniform sampler2D uTex,uPath;uniform highp vec3 uEye;uniform float uBeat,uGlow,uAdd;uniform highp float uTime;uniform int uAnim,uPista;uniform highp vec4 uSt[16];uniform vec3 uPal,uPalB;out vec4 o;
 float ss(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
-float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+float hash21(highp vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(highp vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),mix(hash21(i+vec2(0.,1.)),hash21(i+vec2(1.,1.)),f.x),f.y);}
 vec3 pal3(float x){x=fract(x)*4.;vec3 a=vec3(1.,.10,.75),b=vec3(.50,.18,1.),c=vec3(.08,.90,1.),d=vec3(.20,.45,1.);
  return x<1.?mix(a,b,x):(x<2.?mix(b,c,x-1.):(x<3.?mix(c,d,x-2.):mix(d,a,x-3.)));}
@@ -399,7 +420,7 @@ vec3 scrMain(vec3 c,vec2 t,float tm,float bt){
  bc*=.65+.55*ss(0.,hh,p.y);
  col=mix(col,bc*1.25,inb);
  float tx=c.r;float gw=c.g;
- float sw=exp(-pow((p.x-fract(tm*.22)*1.7+.35)*7.,2.));
+ float sx=(p.x-fract(tm*.22)*1.7+.35)*7.;float sw=exp(-sx*sx);
  vec3 tc=mix(vec3(1.),pal3(p.x*.9+tm*.15),.55)+sw*1.2;
  float flick=.92+.08*sin(tm*23.)*step(.97,fract(tm*.4));
  col+=pal3(p.x*.9+tm*.15)*gw*(.55+.25*sin(tm*2.)+.3*bt);
@@ -424,7 +445,7 @@ vec3 scrSide(vec3 c,vec2 t,float tm,float bt,vec3 c1,vec3 c2){
  float alt=step(.5,fract(bi*.5+floor(tm*1.6)*.5));
  vec3 bc=mix(c1,c2,alt)*(.7+.5*ss(0.,hh,p.y));
  col=mix(col,bc*1.3,inb);
- float sw=exp(-pow((p.y-fract(tm*.3)*1.5+.25)*9.,2.));
+ float sy=(p.y-fract(tm*.3)*1.5+.25)*9.;float sw=exp(-sy*sy);
  col+=c1*c.b*(.45+.35*pu);
  col=mix(col,vec3(1.)+sw,c.r);
  col=mix(col,mix(c2,vec3(1.),.35)*(1.+.4*pu),c.g);
@@ -436,14 +457,14 @@ vec3 stepCol(float i){i=mod(i,6.);
  return i<1.?vec3(.08,.90,1.):(i<2.?vec3(1.,.10,.75):(i<3.?vec3(.55,.22,1.):(i<4.?vec3(1.,.78,.12):(i<5.?vec3(.15,1.,.45):vec3(1.,.35,.15)))));}
 float ln1(float d,float wd,float aa){return 1.-smoothstep(wd-aa,wd+aa,d);}
 // luz suave ao redor do caminho, na cor que o neon estiver agora (só perto do chão do térreo; uPath = distância ao caminho / 8 m)
-vec3 pathLight(vec3 p,float lum){
+vec3 pathLight(highp vec3 p,float lum){
  vec2 q=(p.xz+60.)/120.;
  if(p.y>16.||q.x<0.||q.x>1.||q.y<0.||q.y>1.) return vec3(0.);
  float d=textureLod(uPath,q,0.).r*8.;
  float att=exp(-d*.85)*exp(-max(p.y-12.,0.)*.55)*(1.-ss(5.,8.,d));
- return pal3(uTime*.12)*att*(.05+2.2*lum);}
+ return uPal*att*(.05+2.2*lum);}
 // v75: soma de 4 ondas da água original da piscina do jogo (mesma da Gfx.WATER_FS)
-vec2 wgw(vec2 p,float t){
+vec2 wgw(highp vec2 p,highp float t){
  vec2 d1=vec2(.8,.6),d2=vec2(-.5,.86),d3=vec2(.2,-.98),d4=vec2(-.9,-.4);
  return d1*cos(dot(p,d1)*2.1+t*1.3)*.042+d2*cos(dot(p,d2)*3.4-t*1.7)*.04+d3*cos(dot(p,d3)*6.3+t*2.4)*.038+d4*cos(dot(p,d4)*11.+t*3.1)*.033;}
 void main(){
@@ -454,7 +475,7 @@ void main(){
  vec3 fc=vec3(.035,.032,.045);
  if(uAdd>.5){
   if(uAnim==12){o=vec4(c*(.75+.8*uBeat+.25*sin(uTime*5.+w.x*.7)),1.);return;}
-  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(pal3(uTime*.12)*lm*1.25*hp*.4*(1.-fog),1.);return;}
+  if(uAnim==15){float hp=.88+.14*sin(uTime*1.4+w.x*.3+w.z*.25)+.30*uBeat;float lm=dot(c,vec3(.3,.59,.11));o=vec4(uPal*lm*1.25*hp*.4*(1.-fog),1.);return;}
   if(uAnim==20){
    vec2 cc=t*2.-1.;vec3 col=vec3(0.);
    if(k.x>1.5&&k.x<2.5){
@@ -482,7 +503,7 @@ void main(){
     float vent=(1.-ss(fh2-.05,fh2,-cc.y))*ss(.2,.26,-cc.y)*step(abs(cc.x+.05),.3);
     float spr=.10+max(-cc.x-.42,0.)*(big?1.1:.9);
     float tl=step(-1.,cc.x)*step(cc.x,-.40)*(1.-ss(spr-.06,spr,abs(cc.y-wig)));
-    tl*=1.-.7*exp(-pow((cc.y-wig)*7.,2.))*ss(-.78,-.52,cc.x);
+    float cy=(cc.y-wig)*7.;tl*=1.-.7*exp(-cy*cy)*ss(-.78,-.52,cc.x);
     float eye=1.-ss(.0,.08,length(cc-vec2(.62,.10)));
     float halo=exp(-max(d-1.,0.)*4.)*(1.-body);
     col=bc*body*1.1+c1*rim*1.3+vec3(1.)*rim*.25+c2*(dors*.8+vent*.6+tl*.9)+vec3(1.)*eye*1.6+c1*halo*.25;
@@ -500,7 +521,7 @@ void main(){
   float boost=(uAnim==6)?1.6*(.85+.25*sin(t.y*24.-uTime*5.+w.x)):1.;
   o=vec4(c*tint*pu*boost*(.8+.3*uBeat)*(1.-fog),1.);return;}
    if(uAnim==18){
-    vec2 p=w.xz;float tm=uTime;
+    highp vec2 p=w.xz;highp float tm=uTime;
     vec2 g=wgw(p*1.25,tm)*1.5;
     float ring=0.;
     float u=abs(w.x)-22.85;float cc=2.4*(floor(u/2.4)+.5);
@@ -529,7 +550,7 @@ void main(){
     col+=pal3(tm*.10+p.x*.03)*exp(-ex*5.)*.45;
     o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==13){
-  vec2 p=w.xz;
+  highp vec2 p=w.xz;
   float n1=vn(p*.35)*.6+vn(p*.9+7.)*.3+vn(p*2.7+3.)*.1;
   vec3 base=mix(vec3(.042,.042,.050),vec3(.090,.088,.100),n1);
   base*=.86+.28*vn(p*7.)*vn(p*19.+4.);
@@ -556,10 +577,10 @@ void main(){
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==16&&max(c.r,max(c.g,c.b))>.6){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(uPal*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==14){
   float pp=1.+.12*sin(uTime*2.1+w.x*.5+w.z*.5)+.30*uBeat;
-  o=vec4(grade(mix(pal3(uTime*.12)*1.35*pp,fc,fog*.6)),1.);return;}
+  o=vec4(grade(mix(uPal*1.35*pp,fc,fog*.6)),1.);return;}
  if(uAnim==21){
   // bola de balada: espelhinhos com difusa suave + dois especulares fortes que cintilam (a normal gira no VS)
   vec3 Nn=normalize(n);vec3 Vv=normalize(uEye-w);
@@ -568,7 +589,7 @@ void main(){
   float sp1=pow(max(dot(reflect(-L1,Nn),Vv),0.),70.)*2.6;
   float sp2=pow(max(dot(reflect(-L2,Nn),Vv),0.),90.)*2.0;
   float tw=.55+.45*sin(uTime*6.+(Nn.x*31.+Nn.y*47.+Nn.z*59.));
-  vec3 col=c*dif+(sp1+sp2)*tw+pal3(uTime*.1)*c*.22;
+  vec3 col=c*dif+(sp1+sp2)*tw+uPalB*c*.22;
   o=vec4(grade(mix(col,fc,fog*.6)),1.);return;}
  if(uAnim==22){
   // espelho do banheiro: reflete o ambiente (céu escuro + faixas de neon, como a água da piscina) e o brilho das luzes
@@ -592,7 +613,7 @@ void main(){
   o=vec4(grade(mix(c*(1.2+.08*uBeat),fc,fog*.6)),1.);return;}
  if(uAnim==1&&uPista==1){
   // pista contínua escura: placas de 1 m apagadas; a placa sob o pé acende (borda, brilho interno, centro quente) e apaga devagar
-  vec2 p=w.xz;float tm=uTime;
+  highp vec2 p=w.xz;highp float tm=uTime;
   vec2 id=floor(p);vec2 f=fract(p);
   vec2 d=abs(f-.5)*2.;float edge=max(d.x,d.y);
   float aa=max(fwidth(p.x),fwidth(p.y));
@@ -641,7 +662,7 @@ void main(){
   float ring=max(abs(cI.x),abs(cI.y));
   float rad=length(cI);
   float h=hash21(id);
-  float tm=uTime;
+  highp float tm=uTime;
   float w1=.5+.5*sin(ring*.85-tm*2.4);
   float w2=.5+.5*sin(rad*.9-tm*1.9+sin(atan(cI.y,cI.x)*3.+tm*.6)*1.2);
   float w3=(.5+.5*sin((cI.x+cI.y)*.55+tm*1.7))*(.5+.5*sin((cI.x-cI.y)*.45-tm*1.3));
@@ -697,7 +718,7 @@ void main(){
   em=lc*(ring*(.35+1.1*pz)+cap*(.25+.9*pz)+border*(.30+.7*pz))+mix(vec3(.1,.95,1.),vec3(1.,.2,.85),q.y)*meter*1.2;
  }
  if(uAnim==7){
-  vec2 g=w.xz/2.;vec2 id=floor(g);vec2 f=fract(g);float h=hash21(id);
+  highp vec2 g=w.xz/2.;vec2 id=floor(g);vec2 f=fract(g);float h=hash21(id);
   float wave=.5+.5*sin(w.z*.35-uTime*2.4+abs(w.x)*.12);
   vec3 base=pal3(id.x*.045+id.y*.035-uTime*.12);
   float e=max(abs(f.x-.5),abs(f.y-.5))*2.;
@@ -717,8 +738,8 @@ void main(){
  vec3 vd0=normalize(uEye-w);
  if(uAnim==0||uAnim==7){
   float lum=dot(c,vec3(.3,.59,.11));vec3 dpx=dFdx(w),dpy=dFdy(w);float dlx=dFdx(lum),dly=dFdy(lum);
-  vec3 r1=cross(dpy,nn),r2=cross(nn,dpx);float det=dot(dpx,r1);
-  if(abs(det)>1e-9){vec3 g=sign(det)*(dlx*r1+dly*r2);nn=normalize(abs(det)*nn-.22*g);}
+  vec3 r1=cross(dpy,nn),r2=cross(nn,dpx);highp float det=dot(dpx,r1);
+  if(abs(det)>1e-9){highp vec3 g=sign(det)*(dlx*r1+dly*r2);nn=normalize(abs(det)*nn-.22*g);}
  }
  vec3 l=normalize(vec3(.35,.72,-.6));
  float sun=max(dot(nn,l),0.);
