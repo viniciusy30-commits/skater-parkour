@@ -29,6 +29,7 @@ class DiscoMesh(am: AssetManager, path: String) {
     private val t0 = System.nanoTime()
     private val am0 = am
     private var pathTex = 0
+    private val noPath = path.contains("hemlock")   // o brilho do caminho é só do Neon City
 
     // ---------- luzes de passo da pista contínua (v38) ----------
     // anel de até 16 pisadas: (x, z, instante, cor + 10*tipo); tipo 0 = passo, 1 = aterrissagem (onda maior)
@@ -181,6 +182,7 @@ class DiscoMesh(am: AssetManager, path: String) {
         val t = IntArray(1); glGenTextures(1, t, 0)
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, t[0])
         try {
+            if (noPath) throw java.io.FileNotFoundException()
             val bmp = am0.open("g/t_path_df.png").use { BitmapFactory.decodeStream(it) }
             GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0); bmp.recycle()
         } catch (e: Exception) {
