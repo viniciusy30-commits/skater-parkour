@@ -71,10 +71,12 @@ object Arena {
 
     /** morros do mapa em uso (a cidade tem ladeiras) */
     @Volatile var hills: List<Hill> = emptyList()
-    fun terrain(x: Float, z: Float): Float { var t = 0f; for (h in hills) t += h.at(x, z); return t }
+    /** na casa flutuante o chão tem camadas (varanda, escada, jardim) */
+    @Volatile var naCasa = false
+    fun terrain(x: Float, z: Float): Float { if (naCasa) return Casa.altura(x, z); var t = 0f; for (h in hills) t += h.at(x, z); return t }
 
     fun ground(x: Float, z: Float, y: Float): Float {
-        var g = if (hills.isEmpty()) 0f else terrain(x, z)
+        var g = if (hills.isEmpty() && !naCasa) 0f else terrain(x, z)
         for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(z)
         for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
         for (r in ramps) if (x >= r.x0 && x <= r.x1 && z > r.z0 && z < r.end && r.surface(z) <= y + 0.3f) g = max(g, r.surface(z))

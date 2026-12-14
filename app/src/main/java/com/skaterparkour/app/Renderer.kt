@@ -285,7 +285,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var salaGfx: SalaGfx? = null
     private fun desenharSala(g: Game, s: SalaJogo) {
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
-        val gfx = salaGfx ?: SalaGfx().also { salaGfx = it }
+        val gfx = salaGfx ?: SalaGfx(ctx).also { salaGfx = it }
         gfx.draw(s, VP, g.cam)
         glUseProgram(skinP.id)
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)

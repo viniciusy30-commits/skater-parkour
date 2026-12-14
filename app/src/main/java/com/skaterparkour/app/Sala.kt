@@ -146,6 +146,12 @@ class SalaJogo(private val g: Game) {
     }
     fun modo() { Partida.contraPc = !Partida.contraPc; geracao++; pensando = false }
 
+    @Volatile var canteiro = -1
+    fun plantar(t: Int) { Horta.plantar(canteiro, t) }
+    fun colher() { Horta.colher(canteiro) }
+    /** ponto que a câmera precisa enxergar: as paredes na frente dele abrem um buraco */
+    fun foco(o: FloatArray): Boolean { o[0] = g.P.f.x; o[1] = g.P.f.y + 1f; o[2] = g.P.f.z; return fase == Fase.ANDANDO && velhaK <= 0f }
+
     // ---------- jogo da velha: a câmera sobe e você anda de verdade até o quadrado ----------
     @Volatile var velha = false
     @Volatile var pertoVelha = false
@@ -264,8 +270,8 @@ class SalaJogo(private val g: Game) {
                 // não atravessa a mesa nem as cadeiras, e não some no vazio
                 val ex = f.x / 0.75f; val ez = f.z / 1.15f; val d = hypot(ex, ez)
                 if (d < 1f && d > 0.001f && f.y < 0.7f) { f.x /= d; f.z /= d }
-                val r = hypot(f.x, f.z)
-                if (r > 14f) { f.x *= 14f / r; f.z *= 14f / r }
+                Casa.prender(f)
+                canteiro = if (velha) -1 else Horta.perto(f.x, f.z)
                 perto = !velha && r < 2.2f
                 pertoVelha = !velha && velhaK <= 0f && hypot(f.x - VX, f.z - VZ) < 3.6f
                 status = ""
@@ -371,7 +377,10 @@ class SalaJogo(private val g: Game) {
 }
 
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
-class SalaGfx {
+class SalaGfx(ctx: Context) {
+    private val casa = CasaMalhas(ctx)
+    private val foco = FloatArray(3)
+    private val t0 = System.nanoTime()
     private var prog = 0
     private var fixa: FloatBuffer? = null; private var nFixa = 0
     private var movel: FloatBuffer? = null; private var nMovel = 0
@@ -383,20 +392,22 @@ class SalaGfx {
         prog = glCreateProgram()
         glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
             "void main(){P=p+desl;N=n;C=c;gl_Position=m*vec4(P,1.);}"))
-        glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "precision mediump float;varying vec3 P,N;varying vec4 C;uniform vec3 olho;void main(){" +
+        glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra;" +
+            "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
+            "void main(){if(corta>0.5&&P.y>0.35){vec3 d=alvo-olho;float t=dot(P-olho,d)/dot(d,d);if(t>0.&&t<0.93&&length(P-olho-d*t)<1.5)discard;}" +
             "vec3 n=normalize(N);if(dot(n,olho-P)<0.)n=-n;" +
-            "vec3 luz=vec3(.72,.72,.76)+vec3(.30)*max(dot(n,normalize(vec3(.35,1.,.25))),0.);" +
+            "vec3 luz=vec3(.56,.54,.70)+vec3(.40,.37,.34)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
+            "luz+=vec3(.62,.40,.16)*(luzinha(vec3(1.9,1.7,6.6))+luzinha(vec3(-9.3,1.2,7.3))+luzinha(vec3(5.,1.7,-5.))+luzinha(vec3(13.3,-.5,3.4))+luzinha(vec3(-1.,3.2,0.)));" +
             "vec3 cor=mix(C.rgb*luz,C.rgb,C.a);" +
-            "if(P.y<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
-            "gl_FragColor=vec4(mix(cor,vec3(1.),smoothstep(5.,28.,length(P-olho))),1.);}"))
+            "if(sombra>0.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "gl_FragColor=vec4(cor,1.);}"))
         glLinkProgram(prog)
     }
 
     private fun montar(j: SalaJogo) {
         val m = Malha()
         val ouro = 0xD9B46A; val madeira = 0x6B4230
-        for (i in -10 until 10) for (k in -10 until 10)
-            m.caixa(i * 4f + 2f, -0.1f, k * 4f + 2f, 4f, 0.2f, 4f, 0xF4F4F6, 1f)
         m.torno(0f, 0f, 0f, floatArrayOf(0.3f, 0f, 0.28f, 0.05f, 0.07f, 0.12f, 0.06f, 0.62f, 0.24f, 0.68f), 1f, madeira)
         m.caixa(0f, TAMPO - 0.04f, 0f, 0.94f, 0.06f, 0.78f, madeira)
         m.caixa(0f, TAMPO - 0.008f, 0f, CASA * 8 + 0.04f, 0.008f, CASA * 8 + 0.04f, ouro, 0.25f)
@@ -422,7 +433,7 @@ class SalaGfx {
         for (c in 0..8) {
             val cx = VX + ((c % 3) - 1) * VC; val cz = VZ + ((c / 3) - 1) * VC
             val cor = if (c in j.linhaVelha) 0x8FE3B5 else if (c == j.celula) 0x9FDFFF else 0xE3DCF4
-            m.caixa(cx, 0.006f, cz, VC - 0.06f, 0.012f, VC - 0.06f, cor)
+            m.caixa(cx, 0.006f, cz, VC - 0.06f, 0.012f, VC - 0.06f, cor, 0.15f)
             when (j.tab[c]) {
                 1 -> for (a in floatArrayOf(0.785f, -0.785f)) m.caixaRot(cx, 0.04f, cz, VC * 0.72f, 0.05f, 0.14f, a, 0xE8457B)
                 -1 -> m.torno(cx, 0.012f, cz, floatArrayOf(0.34f, 0f, 0.34f, 0.05f, 0.23f, 0.05f, 0.23f, 0f), 1f, 0x2D9CDB, 0f, 28)
@@ -467,6 +478,42 @@ class SalaGfx {
         for (nome in listOf("p", "n", "c")) glDisableVertexAttribArray(glGetAttribLocation(prog, nome))
     }
 
+    private fun uni(nome: String) = glGetUniformLocation(prog, nome)
+
+    private fun camada(i: Int, x: Float = 0f, y: Float = 0f, z: Float = 0f) {
+        if (casa.n[i] == 0) return
+        glUniform3f(uni("desl"), x, y, z)
+        glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[i])
+        val p = glGetAttribLocation(prog, "p"); val n = glGetAttribLocation(prog, "n"); val c = glGetAttribLocation(prog, "c")
+        glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
+        glVertexAttribPointer(n, 3, GL_FLOAT, false, 40, 12)
+        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+        glDrawArrays(GL_TRIANGLES, 0, casa.n[i])
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
+    private fun somar(liga: Boolean) {
+        if (liga) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false) } else { glDisable(GL_BLEND); glDepthMask(true) }
+    }
+
+    /** céu preso à câmera: estrelas, nebulosas, galáxia, planetas e três cometas que vão e voltam */
+    private fun ceu(cam: FloatArray) {
+        glDisable(GL_DEPTH_TEST)
+        camada(CasaMalhas.CEU, cam[0], cam[1], cam[2])
+        somar(true)
+        camada(CasaMalhas.CEU_BRILHO, cam[0], cam[1], cam[2])
+        val t = ((System.nanoTime() - t0) / 1_000_000_000.0).toFloat()
+        // x, y, z de partida, intervalo (s), atraso (s)
+        for (k in arrayOf(floatArrayOf(-55f, 30f, -52f, 11f, 0f), floatArrayOf(-48f, 18f, -58f, 17f, 6f), floatArrayOf(-40f, 26f, 50f, 23f, 3f))) {
+            val d = ((t + k[4]) % k[3]) * 16f
+            if (d < 110f) camada(CasaMalhas.COMETA, cam[0] + k[0] + d * 0.963f, cam[1] + k[1] - d * 0.27f, cam[2] + k[2])
+        }
+        somar(false)
+        glEnable(GL_DEPTH_TEST)
+    }
+
     fun draw(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         Matrix.invertM(j.invVP, 0, vp, 0)
         val l = j.lanceAtual
@@ -480,13 +527,27 @@ class SalaGfx {
                 movel = m.buffer(); nMovel = m.n / 10
             }
         }
-        glClearColor(1f, 1f, 1f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        glClearColor(0.022f, 0.016f, 0.06f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
         glUseProgram(prog)
         glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, vp, 0)
         glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
+        val corta = if (j.foco(foco)) 1f else 0f
+        glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
+        glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f)
+        ceu(cam)
+        camada(CasaMalhas.MUNDO)
+        for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], -1.2f, Horta.z[i]) }
+        // paredes: só a face de dentro, e abrem onde esconderiam o personagem
+        glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW)
+        glUniform1f(uni("corta"), corta)
+        camada(CasaMalhas.PAREDES)
+        glUniform1f(uni("corta"), 0f); glDisable(GL_CULL_FACE)
+        glUniform1f(uni("sombra"), 1f)
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
+        glUniform1f(uni("sombra"), 0f)
+        somar(true); camada(CasaMalhas.BRILHO); somar(false)
     }
 }
 
@@ -494,11 +555,13 @@ class SalaGfx {
 class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud: View) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var botoes = emptyList<String>()
+    init { Horta.abrir(c) }
 
     private fun rect(b: String, i: Int, n: Int): FloatArray = when {
         b == "Marcar" -> floatArrayOf(width * 0.38f, height * 0.78f, width * 0.62f, height * 0.95f)
         b == "Reiniciar" -> floatArrayOf(width * 0.20f, height * 0.03f, width * 0.37f, height * 0.13f)
         b == "Sair" -> floatArrayOf(width * 0.63f, height * 0.03f, width * 0.80f, height * 0.13f)
+        b.startsWith("Plantar") -> floatArrayOf(width * (0.24f + 0.18f * i), height * 0.04f, width * (0.40f + 0.18f * i), height * 0.15f)
         n == 1 -> floatArrayOf(width * 0.37f, height * 0.04f, width * 0.63f, height * 0.15f)
         else -> floatArrayOf(width * 0.015f, height * (0.2f + 0.18f * i), width * 0.2f, height * (0.34f + 0.18f * i))
     }
@@ -510,7 +573,7 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); else -> j.modo() } }
                 return true
             }
         }
@@ -529,6 +592,8 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             j.velha -> listOf("Marcar", "Reiniciar", "Sair")
             j.fase == SalaJogo.Fase.ANDANDO && j.perto -> listOf("Jogar xadrez")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoVelha -> listOf("Jogo da velha")
+            j.fase == SalaJogo.Fase.ANDANDO && j.canteiro >= 0 -> when (Horta.fase(j.canteiro)) {
+                -1 -> Horta.NOMES.map { "Plantar $it" }; 1 -> listOf("Colher"); else -> emptyList() }
             else -> emptyList()
         }
         p.textAlign = Paint.Align.CENTER; p.textSize = height * 0.045f
@@ -537,7 +602,13 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             p.color = 0xDD3B2D6B.toInt(); c.drawRoundRect(r[0], r[1], r[2], r[3], 30f, 30f, p)
             p.color = -1; c.drawText(botoes[i], (r[0] + r[2]) / 2, (r[1] + r[3]) / 2 + p.textSize / 3, p)
         }
-        if (j != null && (j.sentado || j.velhaK > 0f)) { p.color = 0xFF3B2D6B.toInt(); p.textSize = height * (if (j.velha) 0.045f else 0.06f); c.drawText(j.status, width / 2f, height * 0.09f, p) }
+        if (j != null && (j.sentado || j.velhaK > 0f)) { p.color = -1; p.textSize = height * (if (j.velha) 0.045f else 0.06f); c.drawText(j.status, width / 2f, height * 0.09f, p) }
+        val q = j?.canteiro ?: -1
+        if (j != null && j.fase == SalaJogo.Fase.ANDANDO && q >= 0) {
+            val fz = Horta.fase(q)
+            val s = if (fz == 0) "${Horta.NOMES[Horta.tipo[q]]} crescendo: ${Horta.falta(q)} s" else if (fz == 1) "${Horta.NOMES[Horta.tipo[q]]} no ponto!  ·  colhidos: ${Horta.colhidos}" else "Canteiro vazio  ·  colhidos: ${Horta.colhidos}"
+            p.color = -1; p.textSize = height * 0.042f; c.drawText(s, width / 2f, height * 0.21f, p)
+        }
         postInvalidateDelayed(50)
     }
 }

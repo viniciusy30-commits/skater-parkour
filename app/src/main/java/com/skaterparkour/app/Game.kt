@@ -194,8 +194,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** sala branca: mapa vazio, mesmo personagem e controles */
     @Volatile var sala: SalaJogo? = null
     fun openSala() {
-        openCustom(LLevel().also { it.name = "Sala Branca"; it.border = false })
-        P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
+        openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
+        P.f.x = 0f; P.f.y = 0f; P.f.z = 6.5f; P.f.yaw = PI.toFloat(); camYaw = 0f
         sala = SalaJogo(this)
     }
     fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
@@ -397,7 +397,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun startWave(resetPlayer: Boolean) {
-        if (resetPlayer) { sala = null; if (::P.isInitialized) { P.f.ajuste = null; P.f.lockXZ = false } }
+        if (resetPlayer) { sala = null; Arena.naCasa = false; if (::P.isInitialized) { P.f.ajuste = null; P.f.lockXZ = false } }
         if (resetPlayer) resetLoco()
         if (resetPlayer) {
             P.invulnFrom = 0f; P.invulnTo = 0f
@@ -452,6 +452,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (t < slowUntil) slow = M.lerp(slow, 0.35f, min(1f, dtReal * 14f)) else slow = M.lerp(slow, 1f, min(1f, dtReal * 5f))
         val dt = dtReal
         t += dt
+        Arena.naCasa = sala != null && mode == 3 && !viewer && !editing
         if (viewer) { viewerStep(dt); return }
         if (editing) { ed?.step(dt); return }
         Arena.refY = P.f.y
