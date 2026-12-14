@@ -191,7 +191,14 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** reinicia a partida a partir da onda 1 */
-    fun reset() { if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
+    /** sala branca: mapa vazio, mesmo personagem e controles */
+    @Volatile var sala: SalaJogo? = null
+    fun openSala() {
+        openCustom(LLevel().also { it.name = "Sala Branca"; it.border = false })
+        P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
+        sala = SalaJogo(this)
+    }
+    fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
     fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = 0; wave = 1; startWave(true) }
 
@@ -390,6 +397,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun startWave(resetPlayer: Boolean) {
+        if (resetPlayer) { sala = null; if (::P.isInitialized) { P.f.ajuste = null; P.f.lockXZ = false } }
         if (resetPlayer) resetLoco()
         if (resetPlayer) {
             P.invulnFrom = 0f; P.invulnTo = 0f
@@ -448,8 +456,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (editing) { ed?.step(dt); return }
         Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
-        processInput()
-        if (!party) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
+        val sl = sala
+        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else processInput()
+        if (!party && sl?.sentado != true) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
@@ -457,7 +466,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3) course.trackSpot(P.f.x, P.f.z)
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)
-        lookAtCamera(dt); leanTick(dt * slow)
+        sl?.tick(dt)
+        if (sl?.sentado != true) { lookAtCamera(dt); leanTick(dt * slow) }
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
@@ -470,6 +480,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (combo > 0 && t - comboT > 3.5f) combo = 0
         if (t < dashTrailUntil) trail()
         camera(dt)
+        sala?.camera(cam)
         markers()
         publish()
     }

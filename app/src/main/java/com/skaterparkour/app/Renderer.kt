@@ -103,6 +103,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile var error: String? = null
 
     fun action(a: String) { pendingAction = a }
+    val sala: SalaJogo? get() = game?.takeIf { it.mode == 3 && !it.viewer && !it.editing }?.sala
 
     override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
         skinP = Gl.Prog(Shaders.SKIN_VS, Shaders.SKIN_FS)
@@ -146,7 +147,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_FLOAT, false, 32, 28)
         glBindVertexArray(0)
         // recarrega GPU (o contexto pode ter sido recriado)
-        gP = null; gE = null
+        gP = null; gE = null; salaGfx = null
         if (data == null) startLoading()
     }
 
@@ -255,7 +256,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "hemlock" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/hemlock.json"), Charsets.UTF_8)))); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "sala" -> g.openSala(); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "hemlock" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/hemlock.json"), Charsets.UTF_8)))); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 60) {
             if (frameDt > 0.036f) slowT += dt else slowT = 0f
@@ -281,10 +282,33 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     }
 
     private var frameDt = 0.016f
+    private var salaGfx: SalaGfx? = null
+    private fun desenharSala(g: Game, s: SalaJogo) {
+        glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
+        val gfx = salaGfx ?: SalaGfx().also { salaGfx = it }
+        gfx.draw(s, VP, g.cam)
+        glUseProgram(skinP.id)
+        glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
+        glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
+        glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), 0f)
+        glUniform1f(skinP.u("uRobot"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f); glUniform1f(skinP.u("uPower"), 1f)
+        val gm = gP!!
+        // o adversário é uma figura branca, da cor do lugar
+        for ((f, branco) in listOfNotNull(g.P.f to 0f, s.adversario?.let { it to 0.75f })) {
+            glActiveTexture(GL_TEXTURE1); gm.uploadJoints(f.skel.jointMats)
+            glUniformMatrix4fv(skinP.u("uM"), 1, false, f.model, 0)
+            glUniform1f(skinP.u("uFlash"), branco)
+            glActiveTexture(GL_TEXTURE0)
+            for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
+        }
+        glBindVertexArray(0)
+    }
+
     private fun draw(g: Game) {
         val asp = w / h.toFloat()
         M.perspective(g.fov * PI.toFloat() / 180f, asp, 0.08f, 110f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
+        g.sala?.let { desenharSala(g, it); return }
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
         if (cityFor != g.courseVer) {

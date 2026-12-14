@@ -67,6 +67,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     private val hp0 = FloatArray(3); private val hp1 = FloatArray(3)
     private val restHips = floatArrayOf(md.restT[skel.hips * 3], md.restT[skel.hips * 3 + 1], md.restT[skel.hips * 3 + 2])
     val model = FloatArray(16)
+    /** pose por código aplicada por cima da animação (ex.: sentado à mesa) */
+    var ajuste: ((Skel) -> Unit)? = null
     private val hipsK = skel.anims.rnodes.indexOf(skel.hips)
 
     val done: Boolean get() { val c = clip ?: return true; return !loop && time >= c.dur - 1e-4f }
@@ -413,6 +415,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
                 skel.reach(md.node(side + "UpLeg"), md.node(side + "Leg"), md.node(side + "ToeBase"), c * dx - s * dz, perchY - y, s * dx + c * dz, perchW)
             }
         }
+        ajuste?.invoke(skel)
         skel.skin()
         val c = cos(yaw); val s = sin(yaw)
         val ca = cos(swTilt); val sa = sin(swTilt)
