@@ -272,6 +272,7 @@ class SalaJogo(private val g: Game) {
                 if (d < 1f && d > 0.001f && f.y < 0.7f) { f.x /= d; f.z /= d }
                 Casa.prender(f)
                 canteiro = if (velha) -1 else Horta.perto(f.x, f.z)
+                val r = hypot(f.x, f.z)
                 perto = !velha && r < 2.2f
                 pertoVelha = !velha && velhaK <= 0f && hypot(f.x - VX, f.z - VZ) < 3.6f
                 status = ""
