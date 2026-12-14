@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
             "custom" -> { renderer.action("custom"); setPaused(false) }
             "editor" -> { renderer.action("editor"); setPaused(false) }
             "skin" -> renderer.action("skin")
+            "sala" -> startActivity(android.content.Intent(this, SalaActivity::class.java))
             "perf" -> hud.showPerf = !hud.showPerf
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
             "fight", "train", "train2", "viewer", "parkour", "city", "roofs", "neon", "hemlock" -> { renderer.action(a); setPaused(false) }

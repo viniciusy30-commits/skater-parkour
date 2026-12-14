@@ -19,7 +19,6 @@ import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
-import kotlin.random.Random
 
 /** A partida é compartilhada: a mesa 3D mostra as peças do jogo em andamento. */
 object Partida { val g = XadrezMotor(); var contraPc = false }
@@ -42,7 +41,7 @@ class SalaActivity : Activity() {
         gl = GLSurfaceView(this)
         gl.setEGLContextClientVersion(2)
         gl.setRenderer(sala)
-        toque = SalaToque(this, sala)
+        toque = SalaToque(this, sala) { finish() }
         sala.sentou = { runOnUiThread { startActivity(Intent(this, XadrezActivity::class.java)) } }
         val root = FrameLayout(this)
         root.addView(gl)
@@ -55,7 +54,7 @@ class SalaActivity : Activity() {
 }
 
 /** Esquerda da tela: andar. Direita: olhar. Botão: sentar. */
-class SalaToque(c: Context, private val sala: SalaRenderer) : View(c) {
+class SalaToque(c: Context, private val sala: SalaRenderer, private val sair: () -> Unit) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var idAndar = -1; private var idOlhar = -1
     private var ox = 0f; private var oy = 0f; private var kx = 0f; private var ky = 0f
@@ -67,7 +66,8 @@ class SalaToque(c: Context, private val sala: SalaRenderer) : View(c) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val x = e.getX(i); val y = e.getY(i)
-                if (sala.perto && y > height * 0.74f && abs(x - width / 2f) < width * 0.16f) sala.sentar()
+                if (x < width * 0.24f && y < height * 0.17f) sair()
+                else if (sala.perto && y > height * 0.74f && abs(x - width / 2f) < width * 0.16f) sala.sentar()
                 else if (x < width / 2f) { idAndar = id; ox = x; oy = y; kx = x; ky = y }
                 else { idOlhar = id; lx = x; ly = y }
             }
@@ -94,6 +94,10 @@ class SalaToque(c: Context, private val sala: SalaRenderer) : View(c) {
     }
 
     override fun onDraw(c: Canvas) {
+        p.color = -0x22c5b39a
+        c.drawRoundRect(width * 0.02f, height * 0.04f, width * 0.22f, height * 0.14f, 40f, 40f, p)
+        p.color = -1; p.textAlign = Paint.Align.CENTER; p.textSize = height * 0.045f
+        c.drawText("Voltar ao jogo", width * 0.12f, height * 0.105f, p)
         if (idAndar >= 0) {
             p.color = 0x40303060; c.drawCircle(ox, oy, height * 0.14f, p)
             p.color = -0x5f000001; c.drawCircle(kx, ky, height * 0.06f, p)
@@ -166,9 +170,8 @@ class SalaRenderer : GLSurfaceView.Renderer {
     private var chamou = false
     private var prog = 0
     private var fixa: FloatBuffer? = null; private var nFixa = 0
-    private var orbes: FloatBuffer? = null; private var nOrbes = 0
     private val proj = FloatArray(16); private val vista = FloatArray(16); private val mvp = FloatArray(16)
-    private var t0 = 0L; private var antes = 0L
+    private var antes = 0L
 
     fun olhar(dx: Float, dy: Float) { yaw += dx * 2.6f; pitch = (pitch - dy * 2f).coerceIn(-1.1f, 1.0f) }
     fun sentar() { if (sentando < 0f) sentando = 0f }
@@ -176,46 +179,10 @@ class SalaRenderer : GLSurfaceView.Renderer {
 
     private fun montar() {
         val m = Malha()
-        val branco = 0xF2F0F6; val ouro = 0xD9B46A; val madeira = 0x6B4230
-        // piso em placas
-        for (i in -7 until 7) for (k in -7 until 7)
-            m.caixa(i + 0.5f, -0.1f, k + 0.5f, 0.985f, 0.2f, 0.985f, if ((i + k) and 1 == 0) 0xEEEBF3 else 0xDEDAE8)
-        // paredes com janelas altas para o céu
-        for (lado in 0..3) {
-            fun parede(u: Float, y: Float, larg: Float, alt: Float, c: Int, e: Float = 0f, fora: Float = 0f) {
-                val d = 7.1f - fora
-                when (lado) {
-                    0 -> m.caixa(u, y, -d, larg, alt, 0.2f, c, e)
-                    1 -> m.caixa(u, y, d, larg, alt, 0.2f, c, e)
-                    2 -> m.caixa(-d, y, u, 0.2f, alt, larg, c, e)
-                    else -> m.caixa(d, y, u, 0.2f, alt, larg, c, e)
-                }
-            }
-            parede(0f, 0.5f, 14f, 1f, branco); parede(0f, 5.4f, 14f, 1.2f, branco)
-            for (u in floatArrayOf(-6f, -2f, 2f, 6f)) {
-                parede(u, 2.9f, 2f, 3.8f, branco)
-                parede(u, 3f, 0.16f, 3.4f, ouro, 0.25f, 0.12f)
-            }
-            parede(0f, 1.02f, 13.8f, 0.07f, ouro, 0.35f, 0.14f)
-            parede(0f, 4.78f, 13.8f, 0.07f, 0xB9A4FF, 1f, 0.14f)
-        }
-        // teto com claraboia redonda
-        for (s in 0 until 48) {
-            val a = s * PI.toFloat() / 24; val b = (s + 1) * PI.toFloat() / 24
-            m.quad(floatArrayOf(3.6f * cos(a), 6f, 3.6f * sin(a), 10.5f * cos(a), 6f, 10.5f * sin(a),
-                10.5f * cos(b), 6f, 10.5f * sin(b), 3.6f * cos(b), 6f, 3.6f * sin(b)), 0xE6E3EE)
-        }
-        m.torno(0f, 5.9f, 0f, floatArrayOf(3.6f, 0f, 3.75f, 0.1f, 3.6f, 0.2f), 1f, ouro, 0.5f, 48)
-        // colunas com cristais
-        for (cx in floatArrayOf(-5.9f, 5.9f)) for (cz in floatArrayOf(-5.9f, 5.9f)) {
-            m.torno(cx, 0f, cz, floatArrayOf(0.55f, 0f, 0.55f, 0.25f, 0.34f, 0.4f, 0.28f, 5.4f, 0.55f, 5.75f, 0.55f, 6f), 1f, branco)
-            m.torno(cx, 1.5f, cz, floatArrayOf(0.36f, 0f, 0.36f, 0.09f), 1f, ouro, 0.4f)
-            m.torno(cx * 0.82f, 0f, cz * 0.82f, floatArrayOf(0.3f, 0f, 0.22f, 0.8f, 0.34f, 0.9f, 0f, 0.9f), 1f, ouro)
-            m.torno(cx * 0.82f, 1.05f, cz * 0.82f, floatArrayOf(0f, 0f, 0.18f, 0.3f, 0f, 0.75f), 1f, 0x8FD8FF, 0.9f, 6)
-        }
-        // tapete
-        m.torno(0f, 0.005f, 0f, floatArrayOf(2.7f, 0f, 2.45f, 0.004f), 1f, ouro, 0.2f, 48)
-        m.torno(0f, 0.008f, 0f, floatArrayOf(2.45f, 0f, 0f, 0.004f), 1f, 0x4A3A86, 0f, 48)
+        val ouro = 0xD9B46A; val madeira = 0x6B4230
+        // vazio branco: só um chão sem fim; a névoa do shader some com o horizonte
+        for (i in -10 until 10) for (k in -10 until 10)
+            m.caixa(i * 4f + 2f, -0.1f, k * 4f + 2f, 4f, 0.2f, 4f, 0xF4F4F6, 1f)
         // mesa
         m.torno(0f, 0f, 0f, floatArrayOf(0.42f, 0f, 0.4f, 0.05f, 0.1f, 0.12f, 0.08f, 0.68f, 0.3f, 0.74f), 1f, madeira)
         m.caixa(0f, 0.77f, 0f, 1.12f, 0.06f, 1.12f, madeira)
@@ -234,22 +201,7 @@ class SalaRenderer : GLSurfaceView.Renderer {
             m.bola(0f, 1.4f, s * 1.27f, 0.07f, ouro, 0.3f)
             for (x in floatArrayOf(-0.23f, 0.23f)) for (z in floatArrayOf(0.8f, 1.24f)) m.caixa(x, 0.21f, s * z, 0.06f, 0.42f, 0.06f, madeira)
         }
-        // estrelas lá fora
-        val r = Random(7)
-        repeat(700) {
-            val a = r.nextFloat() * 6.283f; val h = r.nextFloat() * 1.45f + 0.05f
-            val t = 0.05f + r.nextFloat() * r.nextFloat() * 0.13f
-            m.caixa(30f * cos(h) * cos(a), 1.6f + 30f * sin(h), 30f * cos(h) * sin(a), t, t, t,
-                if (r.nextInt(5) == 0) 0xFFD9A8 else 0xDDE6FF, 1f)
-        }
         fixa = m.buffer(); nFixa = m.n / 10
-        val o = Malha()
-        repeat(22) {
-            val a = it * 2.4f; val d = 2.4f + r.nextFloat() * 3.6f
-            o.bola(d * cos(a), 1.8f + r.nextFloat() * 2.8f, d * sin(a), 0.025f + r.nextFloat() * 0.05f,
-                intArrayOf(0xFFE9A8, 0xBBA8FF, 0x9FE8FF)[it % 3], 1f)
-        }
-        orbes = o.buffer(); nOrbes = o.n / 10
     }
 
     private fun peca(m: Malha, x: Float, y: Float, z: Float, t: Int, c: Int) {
@@ -278,14 +230,15 @@ class SalaRenderer : GLSurfaceView.Renderer {
         glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform float dy;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
             "void main(){P=p+vec3(0.,dy,0.);N=n;C=c;gl_Position=m*vec4(P,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "precision mediump float;varying vec3 P,N;varying vec4 C;uniform vec3 olho;void main(){" +
-            "vec3 n=normalize(N);if(dot(n,olho-P)<0.)n=-n;vec3 d=vec3(0.,3.4,0.)-P;float l=max(dot(n,normalize(d)),0.)/(1.+0.035*dot(d,d));" +
-            "vec3 luz=mix(vec3(.44,.40,.56),vec3(.60,.63,.76),n.y*.5+.5)+vec3(1.,.86,.66)*l*.6;" +
-            "float s=1.;if(P.y<.03&&abs(P.x)<7.)s=mix(.62,1.,smoothstep(.2,1.5,length(P.xz)));" +
-            "gl_FragColor=vec4(mix(C.rgb*luz*s,C.rgb,C.a),1.);}"))
+            "vec3 n=normalize(N);if(dot(n,olho-P)<0.)n=-n;" +
+            "vec3 luz=vec3(.72,.72,.76)+vec3(.30)*max(dot(n,normalize(vec3(.35,1.,.25))),0.);" +
+            "vec3 cor=mix(C.rgb*luz,C.rgb,C.a);" +
+            "if(P.y<.03)cor*=mix(.72,1.,smoothstep(.25,1.9,length(P.xz*vec2(1.,.7))));" +
+            "gl_FragColor=vec4(mix(cor,vec3(1.),smoothstep(4.,26.,length(P-olho))),1.);}"))
         glLinkProgram(prog)
         glEnable(GL_DEPTH_TEST)
-        glClearColor(0.035f, 0.03f, 0.12f, 1f)
-        t0 = System.nanoTime(); antes = t0
+        glClearColor(1f, 1f, 1f, 1f)
+        antes = System.nanoTime()
         montar()
     }
 
@@ -311,8 +264,8 @@ class SalaRenderer : GLSurfaceView.Renderer {
         var x = px; var y = 1.6f; var z = pz; var gy = yaw; var gp = pitch
         if (sentando < 0f) {
             val fx = sin(yaw); val fz = -cos(yaw)
-            var nx = (px + (-fx * andarZ - fz * andarX) * 2.8f * dt).coerceIn(-6.6f, 6.6f)
-            var nz = (pz + (-fz * andarZ + fx * andarX) * 2.8f * dt).coerceIn(-6.6f, 6.6f)
+            var nx = (px + (-fx * andarZ - fz * andarX) * 2.8f * dt).coerceIn(-12f, 12f)
+            var nz = (pz + (-fz * andarZ + fx * andarX) * 2.8f * dt).coerceIn(-12f, 12f)
             // não atravessa a mesa e as cadeiras
             val ex = nx / 0.95f; val ez = nz / 1.6f; val d = hypot(ex, ez)
             if (d < 1f && d > 0.001f) { nx /= d; nz /= d }
@@ -334,6 +287,5 @@ class SalaRenderer : GLSurfaceView.Renderer {
         glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, mvp, 0)
         glUniform3f(glGetUniformLocation(prog, "olho"), x, y, z)
         fixa?.let { desenhar(it, nFixa, 0f) }
-        orbes?.let { desenhar(it, nOrbes, sin((agora - t0) / 1e9f * 0.8f) * 0.14f) }
     }
 }
