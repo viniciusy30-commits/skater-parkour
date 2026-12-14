@@ -457,7 +457,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         val sl = sala
-        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else processInput()
+        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; processInput() }
         if (!party && sl?.sentado != true) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
@@ -467,7 +467,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)
         sl?.tick(dt)
-        if (sl?.sentado != true) { lookAtCamera(dt); leanTick(dt * slow) }
+        if (sl?.sentado != true) { if ((sl?.velhaK ?: 0f) <= 0f) lookAtCamera(dt); leanTick(dt * slow) }
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()

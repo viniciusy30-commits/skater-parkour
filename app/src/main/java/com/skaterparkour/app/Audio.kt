@@ -69,7 +69,7 @@ class Audio {
             while (true) { val s = queue.poll() ?: break; active.add(s) }
             for (i in 0 until block) {
                 val time = (sample + i) / SR.toDouble()
-                var v = if (enabled) music(time) * 0.55f else 0f
+                var v = 0f   // sem música: só os efeitos; o relógio do áudio continua correndo
                 val it = active.iterator()
                 while (it.hasNext()) { val s = it.next(); if (s.pos >= s.data.size) { it.remove(); continue }; v += s.data[s.pos++] * s.vol * 0.8f }
                 v = tanh(v * 1.1f)

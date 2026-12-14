@@ -18,6 +18,12 @@ object Partida { val g = XadrezMotor(); var contraPc = true }
 private const val CASA = 0.085f
 private const val TAMPO = 0.74f
 private const val CADEIRA = 0.68f
+// jogo da velha desenhado no chão da sala
+private const val VX = -5.5f
+private const val VZ = 0.5f
+private const val VC = 1.3f
+private val LINHAS = arrayOf(intArrayOf(0, 1, 2), intArrayOf(3, 4, 5), intArrayOf(6, 7, 8), intArrayOf(0, 3, 6), intArrayOf(1, 4, 7), intArrayOf(2, 5, 8), intArrayOf(0, 4, 8), intArrayOf(2, 4, 6))
+private fun vencedor(t: IntArray): IntArray? { for (l in LINHAS) if (t[l[0]] != 0 && t[l[0]] == t[l[1]] && t[l[1]] == t[l[2]]) return l; return null }
 
 private fun casaX(q: Int) = ((q and 7) - 3.5f) * CASA
 private fun casaZ(q: Int) = ((q shr 3) - 3.5f) * CASA
@@ -49,6 +55,17 @@ class Malha {
         quad(floatArrayOf(a0, b0, c0, a0, b0, c1, a0, b1, c1, a0, b1, c0), c, e)
         quad(floatArrayOf(a0, b1, c1, a1, b1, c1, a1, b1, c0, a0, b1, c0), c, e)
         quad(floatArrayOf(a0, b0, c0, a1, b0, c0, a1, b0, c1, a0, b0, c1), c, e)
+    }
+    /** caixa girada em torno do eixo vertical */
+    fun caixaRot(x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, ang: Float, c: Int, e: Float = 0f) {
+        val co = cos(ang); val si = sin(ang)
+        val hx = sx / 2; val hz = sz / 2; val y0 = y - sy / 2; val y1 = y + sy / 2
+        val ax = floatArrayOf(-hx, hx, hx, -hx); val az = floatArrayOf(-hz, -hz, hz, hz)
+        fun wx(i: Int) = x + ax[i] * co - az[i] * si
+        fun wz(i: Int) = z + ax[i] * si + az[i] * co
+        quad(floatArrayOf(wx(0), y1, wz(0), wx(1), y1, wz(1), wx(2), y1, wz(2), wx(3), y1, wz(3)), c, e)
+        for (i in 0..3) { val k = (i + 1) % 4
+            quad(floatArrayOf(wx(i), y0, wz(i), wx(k), y0, wz(k), wx(k), y1, wz(k), wx(i), y1, wz(i)), c, e) }
     }
     /** sólido de revolução: perfil em pares (raio, altura), de baixo para cima */
     fun torno(x: Float, y: Float, z: Float, p: FloatArray, esc: Float, c: Int, e: Float = 0f, seg: Int = 20) {
@@ -129,6 +146,74 @@ class SalaJogo(private val g: Game) {
     }
     fun modo() { Partida.contraPc = !Partida.contraPc; geracao++; pensando = false }
 
+    // ---------- jogo da velha: a câmera sobe e você anda de verdade até o quadrado ----------
+    @Volatile var velha = false
+    @Volatile var pertoVelha = false
+    @Volatile var velhaK = 0f
+    val tab = IntArray(9)            // 1 = você (X), -1 = computador (O)
+    @Volatile var fimVelha = 0       // 0 jogando, 1 você ganhou, -1 computador ganhou, 2 empate
+    @Volatile var linhaVelha = IntArray(0)
+    var celula = -1; private set
+    private var pcPensa = -1f
+    private var pcComeca = false
+
+    private fun celulaDe(x: Float, z: Float): Int {
+        val c = floor((x - VX) / VC + 1.5f).toInt(); val r = floor((z - VZ) / VC + 1.5f).toInt()
+        return if (c in 0..2 && r in 0..2) r * 3 + c else -1
+    }
+    fun entrarVelha() { if (fase != Fase.ANDANDO || !pertoVelha || velha) return; velha = true; novaVelha(false) }
+    fun sairVelha() { velha = false; celula = -1; versao++ }
+    fun novaVelha(alterna: Boolean = true) {
+        if (alterna) pcComeca = !pcComeca
+        tab.fill(0); fimVelha = 0; linhaVelha = IntArray(0); pcPensa = if (pcComeca) 0.7f else -1f; versao++
+    }
+    fun marcar() {
+        if (!velha || fimVelha != 0 || pcPensa >= 0f) return
+        val c = celula; if (c < 0 || tab[c] != 0) return
+        tab[c] = 1; avaliarVelha(); if (fimVelha == 0) pcPensa = 0.7f
+        versao++
+    }
+    private fun avaliarVelha() {
+        val l = vencedor(tab)
+        if (l != null) { linhaVelha = l; fimVelha = tab[l[0]] } else if (tab.all { it != 0 }) fimVelha = 2
+    }
+    private fun minimax(t: IntArray, vez: Int): Int {
+        val l = vencedor(t); if (l != null) return if (t[l[0]] == -1) 1 else -1
+        if (t.all { it != 0 }) return 0
+        var melhor = if (vez == -1) -2 else 2
+        for (i in 0..8) if (t[i] == 0) {
+            t[i] = vez; val s = minimax(t, -vez); t[i] = 0
+            melhor = if (vez == -1) max(melhor, s) else min(melhor, s)
+        }
+        return melhor
+    }
+    private fun jogaPc() {
+        val livres = (0..8).filter { tab[it] == 0 }; if (livres.isEmpty()) return
+        val escolha = when {
+            livres.size == 9 -> listOf(0, 2, 4, 6, 8).random()
+            kotlin.random.Random.nextFloat() < 0.2f -> livres.random()   // às vezes erra, para dar para ganhar
+            else -> {
+                val pont = livres.map { i -> tab[i] = -1; val s = minimax(tab, 1); tab[i] = 0; i to s }
+                val top = pont.maxOf { it.second }
+                pont.filter { it.second == top }.map { it.first }.random()
+            }
+        }
+        tab[escolha] = -1; avaliarVelha(); versao++
+    }
+    private fun velhaTick(dt: Float) {
+        val f = g.P.f
+        velhaK = if (velha) min(1f, velhaK + dt / 0.9f) else max(0f, velhaK - dt / 0.7f)
+        val nc = if (velha) celulaDe(f.x, f.z) else -1
+        if (nc != celula) { celula = nc; versao++ }
+        if (!velha) return
+        f.x = f.x.coerceIn(VX - 3.4f, VX + 3.4f); f.z = f.z.coerceIn(VZ - 3.2f, VZ + 3.2f)
+        if (pcPensa >= 0f) { pcPensa -= dt; if (pcPensa < 0f) { pcPensa = -1f; if (fimVelha == 0) jogaPc() } }
+        status = when {
+            fimVelha == 1 -> "Você ganhou!"; fimVelha == -1 -> "O computador ganhou"; fimVelha == 2 -> "Empate"
+            pcPensa >= 0f -> "Computador pensando…"; else -> "Sua vez (X)"
+        }
+    }
+
     /** toque em coordenadas normalizadas (-1..1): acha a casa no plano do tabuleiro */
     fun tocar(nx: Float, ny: Float) {
         if (fase != Fase.SENTADO || fila.isNotEmpty() || m.estado() != 0 || (Partida.contraPc && m.lado == -1)) return
@@ -181,7 +266,8 @@ class SalaJogo(private val g: Game) {
                 if (d < 1f && d > 0.001f && f.y < 0.7f) { f.x /= d; f.z /= d }
                 val r = hypot(f.x, f.z)
                 if (r > 14f) { f.x *= 14f / r; f.z *= 14f / r }
-                perto = r < 2.2f
+                perto = !velha && r < 2.2f
+                pertoVelha = !velha && velhaK <= 0f && hypot(f.x - VX, f.z - VZ) < 3.6f
                 status = ""
             }
             Fase.INDO -> {   // anda até a frente da cadeira, contornando a mesa
@@ -196,6 +282,7 @@ class SalaJogo(private val g: Game) {
             Fase.SENTADO -> jogo(dt)
             Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = 0.75f; f.z = 1.15f } }
         }
+        velhaTick(dt)
         if (sentado) { f.y = 0f; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = 0f; f.z = CADEIRA; f.yaw = PI.toFloat() } }
     }
 
@@ -266,7 +353,15 @@ class SalaJogo(private val g: Game) {
 
     /** câmera: a do jogo enquanto anda; sentado, sobe para ver o tabuleiro de cima */
     fun camera(cam: FloatArray) {
-        if (fase == Fase.ANDANDO) return
+        if (fase == Fase.ANDANDO) {
+            if (velhaK > 0f) {   // jogo da velha: a câmera afasta e sobe, olhando o tabuleiro de cima
+                if (velhaK >= 1f) g.camYaw = 0f else g.camYaw += M.angDiff(0f, g.camYaw) * 0.15f
+                val s = suave(velhaK)
+                val alvo = floatArrayOf(VX, 10.5f, VZ + 3.2f, VX, 0f, VZ)
+                for (i in 0..5) cam[i] += (alvo[i] - cam[i]) * s
+            }
+            return
+        }
         if (fase == Fase.INDO) { cam.copyInto(camDe); return }
         val s = suave(k)
         val cima = floatArrayOf(0f, 1.78f, 0.43f, 0f, TAMPO, 0.02f)
@@ -321,6 +416,21 @@ class SalaGfx {
             m.caixa(0f, 0.43f, z, 0.5f, 0.08f, 0.46f, 0x7B5FC0)
             m.caixa(0f, 0.82f, z + s * 0.24f, 0.5f, 0.74f, 0.06f, madeira)
             for (x in floatArrayOf(-0.21f, 0.21f)) for (d in floatArrayOf(-0.19f, 0.21f)) m.caixa(x, 0.2f, z + s * d, 0.05f, 0.4f, 0.05f, madeira)
+        }
+        // jogo da velha
+        val tinta = 0x3B2D6B
+        for (c in 0..8) {
+            val cx = VX + ((c % 3) - 1) * VC; val cz = VZ + ((c / 3) - 1) * VC
+            val cor = if (c in j.linhaVelha) 0x8FE3B5 else if (c == j.celula) 0x9FDFFF else 0xE3DCF4
+            m.caixa(cx, 0.006f, cz, VC - 0.06f, 0.012f, VC - 0.06f, cor)
+            when (j.tab[c]) {
+                1 -> for (a in floatArrayOf(0.785f, -0.785f)) m.caixaRot(cx, 0.04f, cz, VC * 0.72f, 0.05f, 0.14f, a, 0xE8457B)
+                -1 -> m.torno(cx, 0.012f, cz, floatArrayOf(0.34f, 0f, 0.34f, 0.05f, 0.23f, 0.05f, 0.23f, 0f), 1f, 0x2D9CDB, 0f, 28)
+            }
+        }
+        for (i in floatArrayOf(-0.5f, 0.5f)) {
+            m.caixa(VX, 0.018f, VZ + i * VC * 1f, VC * 3f + 0.08f, 0.03f, 0.07f, tinta)
+            m.caixa(VX + i * VC, 0.018f, VZ, 0.07f, 0.03f, VC * 3f + 0.08f, tinta)
         }
         fixa = m.buffer(); nFixa = m.n / 10
     }
@@ -385,18 +495,22 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var botoes = emptyList<String>()
 
-    private fun rect(i: Int, n: Int): FloatArray = if (n == 1)
-        floatArrayOf(width * 0.37f, height * 0.04f, width * 0.63f, height * 0.15f)
-    else floatArrayOf(width * 0.015f, height * (0.2f + 0.18f * i), width * 0.2f, height * (0.34f + 0.18f * i))
+    private fun rect(b: String, i: Int, n: Int): FloatArray = when {
+        b == "Marcar" -> floatArrayOf(width * 0.38f, height * 0.78f, width * 0.62f, height * 0.95f)
+        b == "Reiniciar" -> floatArrayOf(width * 0.20f, height * 0.03f, width * 0.37f, height * 0.13f)
+        b == "Sair" -> floatArrayOf(width * 0.63f, height * 0.03f, width * 0.80f, height * 0.13f)
+        n == 1 -> floatArrayOf(width * 0.37f, height * 0.04f, width * 0.63f, height * 0.15f)
+        else -> floatArrayOf(width * 0.015f, height * (0.2f + 0.18f * i), width * 0.2f, height * (0.34f + 0.18f * i))
+    }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val j = jogo() ?: return false
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return j.sentado || botoes.isNotEmpty()
         for (i in botoes.indices) {
-            val r = rect(i, botoes.size)
+            val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Novo jogo" -> j.novo(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); else -> j.modo() } }
                 return true
             }
         }
@@ -412,16 +526,18 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
         botoes = when {
             j == null -> emptyList()
             j.fase == SalaJogo.Fase.SENTADO -> listOf("Novo jogo", "Desfazer", if (Partida.contraPc) "Contra: PC" else "2 jogadores", "Levantar")
+            j.velha -> listOf("Marcar", "Reiniciar", "Sair")
             j.fase == SalaJogo.Fase.ANDANDO && j.perto -> listOf("Jogar xadrez")
+            j.fase == SalaJogo.Fase.ANDANDO && j.pertoVelha -> listOf("Jogo da velha")
             else -> emptyList()
         }
         p.textAlign = Paint.Align.CENTER; p.textSize = height * 0.045f
         for (i in botoes.indices) {
-            val r = rect(i, botoes.size)
+            val r = rect(botoes[i], i, botoes.size)
             p.color = 0xDD3B2D6B.toInt(); c.drawRoundRect(r[0], r[1], r[2], r[3], 30f, 30f, p)
             p.color = -1; c.drawText(botoes[i], (r[0] + r[2]) / 2, (r[1] + r[3]) / 2 + p.textSize / 3, p)
         }
-        if (j != null && j.sentado) { p.color = 0xFF3B2D6B.toInt(); p.textSize = height * 0.06f; c.drawText(j.status, width / 2f, height * 0.09f, p) }
+        if (j != null && (j.sentado || j.velhaK > 0f)) { p.color = 0xFF3B2D6B.toInt(); p.textSize = height * (if (j.velha) 0.045f else 0.06f); c.drawText(j.status, width / 2f, height * 0.09f, p) }
         postInvalidateDelayed(50)
     }
 }
