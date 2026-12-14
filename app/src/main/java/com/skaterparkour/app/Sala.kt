@@ -377,6 +377,13 @@ class SalaJogo(private val g: Game) {
     }
 }
 
+private val LUZES_GLSL: String = run {
+    val l = CasaDados.LUZ; val sb = StringBuilder("luz+=vec3(.62,.40,.16)*(")
+    var i = 0
+    while (i < l.size) { if (i > 0) sb.append('+'); sb.append(String.format(java.util.Locale.US, "luzinha(vec3(%.2f,%.2f,%.2f))", l[i], l[i + 1], l[i + 2])); i += 3 }
+    sb.append(");").toString()
+}
+
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
@@ -394,15 +401,15 @@ class SalaGfx(ctx: Context) {
         glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
             "void main(){P=p+desl;N=n;C=c;gl_Position=m*vec4(P,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra;" +
+            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
-            "void main(){if(corta>0.5&&P.y>0.35){vec3 d=alvo-olho;float t=dot(P-olho,d)/dot(d,d);if(t>0.&&t<0.93&&length(P-olho-d*t)<1.5)discard;}" +
+            "void main(){if(corta>0.5&&P.y>alvo.y-0.65){vec3 d=alvo-olho;float t=dot(P-olho,d)/dot(d,d);if(t>0.&&t<0.93&&length(P-olho-d*t)<1.5)discard;}" +
             "vec3 n=normalize(N);if(dot(n,olho-P)<0.)n=-n;" +
             "vec3 luz=vec3(.56,.54,.70)+vec3(.40,.37,.34)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
-            "luz+=vec3(.62,.40,.16)*(luzinha(vec3(1.9,1.7,6.6))+luzinha(vec3(-9.3,1.2,7.3))+luzinha(vec3(5.,1.7,-5.))+luzinha(vec3(13.3,-.5,3.4))+luzinha(vec3(-1.,3.2,0.)));" +
+            LUZES_GLSL +
             "vec3 cor=mix(C.rgb*luz,C.rgb,C.a);" +
             "if(sombra>0.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
-            "gl_FragColor=vec4(cor,1.);}"))
+            "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog)
     }
 
@@ -535,20 +542,25 @@ class SalaGfx(ctx: Context) {
         glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
         val corta = if (j.foco(foco)) 1f else 0f
         glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
-        glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f)
+        glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         ceu(cam)
         camada(CasaMalhas.MUNDO)
         for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], -1.2f, Horta.z[i]) }
-        // paredes: só a face de dentro, e abrem onde esconderiam o personagem
-        glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW)
+        // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
+        glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("corta"), corta)
         camada(CasaMalhas.PAREDES)
-        glUniform1f(uni("corta"), 0f); glDisable(GL_CULL_FACE)
+        camada(CasaMalhas.ANDAR2)
+        camada(CasaMalhas.MOVEIS2)
+        glUniform1f(uni("corta"), 0f)
+        // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
+        val tiraTelhado = Casa.noAndarDeCima(foco[0], foco[1] - 1f, foco[2]) && cam[1] > 5.2f
+        if (!tiraTelhado) camada(CasaMalhas.TELHADO)
         glUniform1f(uni("sombra"), 1f)
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
-        somar(true); camada(CasaMalhas.BRILHO); somar(false)
+        somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f); somar(false)
     }
 }
 

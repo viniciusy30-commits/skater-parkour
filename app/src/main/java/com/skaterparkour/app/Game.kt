@@ -195,7 +195,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     @Volatile var sala: SalaJogo? = null
     fun openSala() {
         openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
-        P.f.x = 0f; P.f.y = 0f; P.f.z = 6.5f; P.f.yaw = PI.toFloat(); camYaw = 0f
+        P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
         sala = SalaJogo(this)
     }
     fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }

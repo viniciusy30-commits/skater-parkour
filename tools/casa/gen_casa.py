@@ -43,6 +43,7 @@ class M:
 def mul(c,f): return (min(255,int((c>>16&255)*f))<<16)|(min(255,int((c>>8&255)*f))<<8)|min(255,int((c&255)*f))
 
 ceu, cbri, cometa, mundo, par, bri = M(), M(), M(), M(), M(), M()
+andar2, movel2, telhado, vidro = M(), M(), M(), M()
 
 # ================= CÉU (coordenadas relativas à câmera) =================
 def direcao():
@@ -244,178 +245,9 @@ def tufos(I,y,n,evitar):
         for j in range(3): mundo.torno(x+R.uniform(-.12,.12),y,z+R.uniform(-.12,.12),[(.028,0),(0,R.uniform(.09,.2))],0x3f8a44,0,3)
         if k%3==0: mundo.caixa(x,y+.11,z,.015,.22,.015,0x3f8a44); mundo.bola(x,y+.24,z,.055,R.choice([0xff90b0,0xffd860,0xffffff,0xb090ff]),.3,6,4)
 tufos(SUP,G,220,lambda x,z:-10.2<x<6.2 and -10.2<z<8.2)
-# alicerce de pedra da casa
-def alicerce(a,b):
-    a=np.array(a,float); b=np.array(b,float); L=np.linalg.norm(b-a); n=int(L/.62); d=(b-a)/n; ang=math.atan2(d[1],d[0])
-    for i in range(n):
-        p=a+d*(i+.5)
-        mundo.caixa(p[0],-.13,p[1],L/n-.05,.24,.3,R.choice([0xa8a0b0,0x948c9e,0xbab2c0]),ang=ang)
-for a,b in (((-10,8.1),(6,8.1)),((-10.1,-10),(-10.1,8)),((6.1,-6),(6.1,8)),((-10,-10.1),(6,-10.1))): alicerce(a,b)
-# ================= PISOS =================
-def assoalho(x0,x1,z0,z1,larg,cores):
-    z=z0; k=0
-    while z<z1-1e-3:
-        h=min(larg,z1-z); x=x0; comp=R.uniform(1.2,3.5)
-        while x<x1-1e-3:
-            c=min(comp,x1-x); mundo.quad((x+.012,0,z+h-.012),(x+c-.012,0,z+h-.012),(x+c-.012,0,z+.012),(x+.012,0,z+.012), R.choice(cores))
-            x+=c; comp=R.uniform(2,4)
-        z+=h
-    mundo.caixa((x0+x1)/2,-.14,(z0+z1)/2,x1-x0,.26,z1-z0,0x4a2c22)
-assoalho(-10,6,-6,8,.5,[0xb9804f,0xc28a57,0xae7647,0xb5804a])
-assoalho(-10,6,-10,-6,.4,[0x8a5a44,0x935f48,0x80523e])
-def tapete(x,z,sx,sz,c1,c2):
-    mundo.caixa(x,.004,z,sx,.008,sz,c1); mundo.caixa(x,.007,z,sx-.3,.008,sz-.3,c2); mundo.caixa(x,.01,z,sx-.7,.008,sz-.7,c1)
-tapete(3.1,4.5,3.8,3.6,0xc8567a,0xf0d8c0)
-tapete(0,0,3.0,3.4,0x3b4a8a,0x6a7ac0)
-tapete(-7.6,6.2,4.0,3.0,0x3a8a80,0xbfe0d0)
-
-# ================= PAREDES (só aparecem por dentro) =================
-def face(a,b,y0,y1,dentro,c,e=0):
-    a=np.array(a,float); b=np.array(b,float)
-    q=[(a[0],y0,a[1]),(b[0],y0,b[1]),(b[0],y1,b[1]),(a[0],y1,a[1])]
-    n=np.cross(np.subtract(q[1],q[0]),np.subtract(q[2],q[0]))
-    if n[0]*(dentro[0]-a[0])+n[2]*(dentro[1]-a[1])<0: q=[q[1],q[0],q[3],q[2]]
-    par.quad(*q,c,e)
-H=2.7
-def parede(p0,p1,vaos,cor,dentro):
-    """vaos: (início, fim, peitoril, verga) medidos ao longo da parede a partir de p0"""
-    p0=np.array(p0,float); p1=np.array(p1,float); L=np.linalg.norm(p1-p0); u=(p1-p0)/L
-    n=np.array((-u[1],u[0]));  n = n if n@(np.array(dentro)-p0)>0 else -n
-    P=lambda s,off=0: tuple(p0+u*s+n*off)
-    def faixa(s0,s1,y0,y1,c,off=0,e=0): face(P(s0,off),P(s1,off),y0,y1,dentro,c,e)
-    s=0
-    for a,b,y0,y1 in sorted(vaos):
-        faixa(s,a,0,H,cor)
-        if y0>0: faixa(a,b,0,y0,cor)
-        faixa(a,b,y1,H,cor)
-        for q0,q1,h0,h1 in ((a-.08,a+.02,y0,y1),(b-.02,b+.08,y0,y1),(a-.08,b+.08,y1,y1+.1)): faixa(q0,q1,h0,h1,0xfff2e0,.02)
-        if y0>0:
-            faixa(a-.1,b+.1,y0-.1,y0,0xfff2e0,.03); faixa((a+b)/2-.03,(a+b)/2+.03,y0,y1,0xfff2e0,.02); faixa(a,b,(y0+y1)/2-.025,(y0+y1)/2+.025,0xfff2e0,.02)
-            for q0,q1 in ((a-.3,a+.14),(b-.14,b+.3)): faixa(q0,q1,y0-.25,y1+.05,0xd0607a,.05)
-            faixa(a-.4,b+.4,y1+.1,y1+.17,0x6b4230,.06)
-        s=b
-    faixa(s,L,0,H,cor)
-    faixa(0,L,H,H+.14,0x7a4a38,.01)
-    # rodapé, interrompido nas portas
-    s=0
-    for a,b,y0,y1 in sorted(vaos):
-        if y0==0: faixa(s,a,0,.16,0x7a4a38,.015); s=b
-    faixa(s,L,0,.16,0x7a4a38,.015)
-CP=0xe8cdb8; CL=0xd9b8c4
-parede((-10,-6),(6,-6),[(1.2,3.8,.8,2.2),(8.7,11.3,0,2.25),(12.6,14.9,.8,2.2)],CP,(-2,1))
-parede((-10,-6),(-10,8),[(2.0,4.6,.8,2.2),(8.0,10.2,.8,2.2)],CL,(-2,1))
-parede((6,-6),(6,8),[(2.6,5.2,.8,2.2)],CL,(-2,1))
-parede((-10,8),(6,8),[(3,5.6,.8,2.2),(10.4,13,.8,2.2)],CP,(-2,1))
-# colunas dos cantos
-for x in (-10,6):
-    for z in (-6,8): mundo.caixa(x,.45,z,.3,.9,.3,0x7a4a38); mundo.bola(x,1.02,z,.17,0xffd890,1); bri.leque((x,1.02,z),(1,0,0),(0,1,0),.6,0x604018,0,12)
-# porta de vidro aberta para a varanda
-for x in (-1.3,1.3):
-    mundo.caixa(x,1.12,-6.55,.09,2.2,.1,0x8a4a3a); mundo.caixa(x,1.12,-7.4,.09,2.2,.1,0x8a4a3a)
-    for y in (.08,1.1,2.18): mundo.caixa(x,y,-6.98,.09,.14,.95,0x8a4a3a)
-def quadro(x,y,z,dentro,l,h,cores):  # na parede do fundo (z) 
-    par.quad((x-l/2-.07,y-h/2-.07,z+.02),(x+l/2+.07,y-h/2-.07,z+.02),(x+l/2+.07,y+h/2+.07,z+.02),(x-l/2-.07,y+h/2+.07,z+.02),0x5a3428)
-    for i,c in enumerate(cores):
-        y0=y-h/2+h*i/len(cores)
-        par.quad((x-l/2,y0,z+.03),(x+l/2,y0,z+.03),(x+l/2,y0+h/len(cores),z+.03),(x-l/2,y0+h/len(cores),z+.03),c)
-quadro(-4.9,1.6,-6,1,1.1,.8,[0x2a2050,0x5a3a80,0xd06a90,0xf0b070])
-quadro(2.2,1.7,-6,1,.7,.9,[0x1a3050,0x2a608a,0x70c0b0,0xf0e0b0])
-# placar do casal
-for i,(c) in enumerate((0x2b2440,)):
-    par.quad((-3.7,1.0,-5.97),(-2.0,1.0,-5.97),(-2.0,2.2,-5.97),(-3.7,2.2,-5.97),c)
-for x,c,n in ((-3.3,0xff7ab0,3),(-2.4,0x60d0ff,2)):
-    par.quad((x-.2,1.9,-5.95),(x+.2,1.9,-5.95),(x+.2,2.02,-5.95),(x-.2,2.02,-5.95),c,1)
-    for i in range(n): par.quad((x-.22+i*.17,1.25,-5.95),(x-.12+i*.17,1.25,-5.95),(x-.12+i*.17,1.7,-5.95),(x-.22+i*.17,1.7,-5.95),c,1)
-# pisca-pisca nas paredes
-def pisca(a,b):
-    for i in range(36):
-        t=i/35; x=a[0]+(b[0]-a[0])*t; z=a[1]+(b[1]-a[1])*t; y=2.55-.12*abs(math.sin(t*PI*6))
-        par.quad((x-.03,y-.03,z),(x+.03,y-.03,z),(x+.03,y+.03,z),(x-.03,y+.03,z),[0xffd070,0xff80a0,0x80d0ff][i%3],1) if a[1]==b[1] else par.quad((x,y-.03,z+.03),(x,y-.03,z-.03),(x,y+.03,z-.03),(x,y+.03,z+.03),[0xffd070,0xff80a0,0x80d0ff][i%3],1)
-pisca((-9.9,-5.94),(5.9,-5.94))
-
-# ================= MÓVEIS =================
-def pes(x,z,sx,sz,h,c=0x5a3428):
-    for i in (-1,1):
-        for k in (-1,1): mundo.caixa(x+i*(sx/2-.08),h/2,z+k*(sz/2-.08),.08,h,.08,c)
-# sofá (olha para +x, a TV)
-mundo.caixa(1.9,.27,4.5,1.0,.34,2.8,0x5a4aa0); mundo.caixa(1.52,.7,4.5,.28,.72,2.8,0x5a4aa0)
-for z in (3.0,6.0): mundo.caixa(1.9,.5,z,1.05,.5,.26,0x4a3c8c)
-for z in (3.85,5.15): mundo.caixa(2.02,.5,z,.76,.16,1.24,0x7262b8); mundo.caixa(1.72,.82,z,.2,.46,1.15,0x7262b8)
-mundo.caixa(1.86,.75,3.4,.16,.4,.42,0xf0b050,ang=.25); mundo.caixa(1.86,.75,5.6,.16,.4,.42,0xe86a8a,ang=-.25)
-def gato(x,y,z):
-    mundo.bola(x,y+.11,z,.2,0xf0a050,sy=.6); mundo.bola(x+.1,y+.2,z+.17,.11,0xf0a050)
-    for dx in (-.06,.06): mundo.torno(x+.1+dx,y+.28,z+.17,[(.04,0),(0,.08)],0xe08838,seg=4)
-    mundo.caixa(x-.08,y+.06,z-.2,.07,.07,.24,0xe08838,ang=.9)
-    for dx in (-.04,.04): mundo.caixa(x+.1+dx,y+.21,z+.28,.035,.008,.01,0x3a2010)
-gato(2.05,.58,5.0)
-# mesa de centro
-mundo.caixa(3.4,.4,4.5,.8,.08,1.4,0x8a5a3c); pes(3.4,4.5,.8,1.4,.38)
-mundo.torno(3.4,.44,4.2,[(0,0),(.07,0),(.08,.14)],0xffffff); mundo.torno(3.4,.44,4.8,[(0,0),(.07,0),(.08,.14)],0xff7a9a)
-mundo.caixa(3.35,.46,4.55,.3,.04,.22,0x4a90c0,ang=.4)
-# TV e console
-mundo.caixa(5.55,.3,4.5,.6,.6,2.4,0x6b4230)
-mundo.caixa(5.68,1.25,4.5,.1,1.15,2.0,0x14101c); mundo.caixa(5.62,1.25,4.5,.02,1.0,1.85,0x2a2868,1)
-for i in range(18): mundo.caixa(5.605,R.uniform(.82,1.68),R.uniform(3.65,5.35),.005,.025,.025,0xffffff,1)
-mundo.caixa(5.6,1.05,4.9,.006,.26,.26,0xd09060,1)
-mundo.caixa(5.3,.65,3.7,.34,.09,.46,0x20202c); mundo.caixa(5.12,.66,3.7,.01,.02,.3,0x50e0ff,1)
-bri.leque((5.55,1.25,4.5),(0,0,1),(0,1,0),1.9,0x141844,0,20)
-# estante
-def estante(x,z):
-    mundo.caixa(x,1.0,z-.17,1.8,2.0,.06,0x5a3428)
-    for dx in (-.9,.9): mundo.caixa(x+dx,1.0,z,.08,2.0,.4,0x6b4230)
-    for y in (.05,.55,1.05,1.55,2.0):
-        mundo.caixa(x,y,z,1.8,.06,.4,0x6b4230)
-        if y<1.9:
-            px=x-.8
-            while px<x+.72:
-                w=R.uniform(.07,.14); h=R.uniform(.24,.4); mundo.caixa(px+w/2,y+.03+h/2,z,w-.012,h,.28,R.choice([0xe86a6a,0x60b0d0,0xf0c060,0x80c070,0xa080d0,0xf0e8d8])); px+=w+(.2 if R.random()<.07 else 0)
-estante(-6.0,-5.7)
-# cama
-mundo.caixa(-8.4,.25,6.2,2.6,.36,2.2,0x6b4230); mundo.caixa(-8.4,.52,6.2,2.5,.22,2.1,0xf4f0f8)
-mundo.caixa(-8.0,.65,6.2,1.75,.1,2.16,0x5070c0); mundo.caixa(-8.65,.67,6.2,.3,.1,2.17,0xe8a0b8)
-for z in (5.7,6.7): mundo.caixa(-9.35,.73,z,.45,.2,.8,0xfff8f0)
-mundo.caixa(-9.78,.75,6.2,.14,1.2,2.3,0x5a3428)
-def abajur(x,y,z,c=0xffd890):
-    mundo.torno(x,y,z,[(0,0),(.14,0),(.03,.05),(.03,.34)],0x5a3428,seg=8); mundo.torno(x,y,z,[(.22,.3),(.12,.56),(0,.56)],c,.9,seg=12)
-    bri.leque((x,y+.42,z),(1,0,0),(0,1,0),.9,0x5a3a14,0,16); bri.leque((x,y+.42,z),(0,0,1),(0,1,0),.9,0x5a3a14,0,16)
-mundo.caixa(-9.5,.3,7.55,.55,.6,.55,0x8a5a3c); abajur(-9.5,.6,7.55)
-def pe_abajur(x,z):
-    mundo.torno(x,0,z,[(0,0),(.22,0),(.03,.06),(.03,1.45)],0x3a2a3c,seg=10); mundo.torno(x,1.4,z,[(.34,0),(.19,.4),(0,.4)],0xffe0a0,.9,14)
-    bri.leque((x,1.6,z),(1,0,0),(0,1,0),1.3,0x553813,0); bri.leque((x,1.6,z),(0,0,1),(0,1,0),1.3,0x553813,0)
-pe_abajur(1.9,6.9); pe_abajur(5.2,-5.2)
-def vaso(x,z,k=1,y=0):
-    mundo.torno(x,y,z,[(0,0),(.2*k,0),(.3*k,.45*k),(.33*k,.5*k),(0,.46*k)],0xc87050,seg=12)
-    for i in range(16):
-        a=R.uniform(0,2*PI); r=R.uniform(0,.28)*k
-        mundo.bola(x+math.cos(a)*r,y+R.uniform(.55,1.15)*k,z+math.sin(a)*r,R.uniform(.1,.2)*k,R.choice([0x3f9a50,0x55b060,0x2f8048]),seg=6,stk=4)
-for x,z,k in ((-9.4,-5.4,1.2),(5.4,7.4,1.1),(-2.3,7.5,.9),(-4.6,-5.5,.8)): vaso(x,z,k)
-# poltrona e mesinha de leitura
-mundo.caixa(3.6,.28,-4.7,1.1,.36,1.0,0xd0806a); mundo.caixa(3.6,.74,-5.15,1.1,.7,.24,0xd0806a)
-for x in (3.02,4.18): mundo.caixa(x,.52,-4.7,.2,.4,1.0,0xb86a58)
-# gancho de luzes do teto: lanternas flutuantes
-for x,z in ((-6,2),(-1,5),(2,-2)):
-    mundo.bola(x,3.6,z,.14,0xffe4b0,1,8,5); bri.leque((x,3.6,z),(1,0,0),(0,1,0),.7,0x4a3012,0,12)
-
-# ================= VARANDA =================
-def cerca(a,b,y=0,c=0xfff0e0,h=.85):
-    a=np.array(a,float); b=np.array(b,float); L=np.linalg.norm(b-a); n=max(1,int(L/.55)); ang=math.atan2(b[1]-a[1],b[0]-a[0])
-    for i in range(n+1):
-        p=a+(b-a)*i/n; mundo.caixa(p[0],y+h/2,p[1],.07,h,.07,c)
-    m=(a+b)/2
-    mundo.caixa(m[0],y+h,m[1],L+.1,.08,.12,0x8a4a3a,ang=ang); mundo.caixa(m[0],y+h*.45,m[1],L,.04,.04,c,ang=ang)
-cerca((-10,-10),(6,-10)); cerca((-10,-10),(-10,-6)); cerca((6,-10),(6,-9)); cerca((6,-6.5),(6,-6))
-for x in (-10,-4,2,6):
-    mundo.caixa(x,.6,-10,.14,1.2,.14,0x8a4a3a); mundo.bola(x,1.32,-10,.13,0xffd890,1,8,5); bri.leque((x,1.32,-10),(1,0,0),(0,1,0),.65,0x5a3a14,0,12)
-# telescópio
-for a in (0,2.1,4.2):
-    for i in range(8):
-        t=i/8; mundo.caixa(-7+math.cos(a)*.4*(1-t),t*1.0+.06,-8.9+math.sin(a)*.4*(1-t),.06,.14,.06,0x3a2a3c)
-for i in range(12):
-    t=i/11; mundo.bola(-7.2+t*.5,1.0+t*.5,-8.6-t*.7,.09+.04*t,0xd8b060 if i not in (0,11) else 0x2a2440,seg=8,stk=5)
-# balanço / namoradeira com manta
-mundo.caixa(-3.6,.45,-9.2,2.0,.12,.75,0xa06a48); mundo.caixa(-3.6,.9,-9.55,2.0,.6,.1,0xa06a48); pes(-3.6,-9.2,2.0,.75,.42)
-mundo.caixa(-3.9,.54,-9.15,.9,.08,.7,0x3aa090); mundo.caixa(-3.0,.68,-9.4,.4,.35,.14,0xf0b050)
-for x in (-9.4,5.3): vaso(x,-9.4,.85)
+# ================= A CASA (dois andares, em tools/casa/lar*.py) =================
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lar; lar.construir(globals())
 
 # ================= ESCADA E JARDIM =================
 JY=-1.2
@@ -526,11 +358,37 @@ def cultura(tipo, fase):
                     m.bola(x,y+.14,z,.22,0xff9a20,.08,12,7,.75); m.caixa(x,y+.34,z,.05,.1,.05,0x50803a)
     return m
 
-CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]
+
+def exportar_kotlin():
+    """CasaDados.kt: colisões e luzes da casa (o jogo não precisa ler arquivo nenhum)"""
+    import lar_base as LB, lar_moveis as LM
+    obs = list(LB.C.col)
+    # coisas do jardim
+    for b in ((16.5,17.1,3.4,4.0),(12.8,13.8,2.9,3.9),(17.0,19.0,-9.6,-7.8)): obs.append((*b, 0))
+    # luzes: escolhe as mais espalhadas (distância maior no eixo vertical, para cobrir os dois andares)
+    cand = sorted(set(LM.LUZES))
+    esc = [cand[0]]
+    while len(esc) < 10 and len(esc) < len(cand):
+        melhor = max((c for c in cand if c not in esc), key=lambda c: min(math.dist((c[0], c[1]*2, c[2]), (e[0], e[1]*2, e[2])) for e in esc))
+        esc.append(melhor)
+    esc.append((13.3, -.5, 3.4))   # fogueira do jardim
+    kt = os.environ.get('CASA_KT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'java', 'com', 'skaterparkour', 'app', 'CasaDados.kt'))
+    with open(kt, 'w', encoding='utf-8') as f:
+        f.write('package com.skaterparkour.app\n\n/** GERADO por tools/casa/gen_casa.py: não editar à mão. */\nobject CasaDados {\n')
+        f.write('    /** x0, x1, z0, z1, andar (0 térreo/jardim, 1 andar de cima) */\n    val OBS = floatArrayOf(\n')
+        for i in range(0, len(obs), 3):
+            f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff' % tuple(o) for o in obs[i:i+3]) + ',\n')
+        f.write('    )\n    /** x, y, z das luzes que o shader usa */\n    val LUZ = floatArrayOf(\n')
+        for c in esc: f.write('        %.2ff, %.2ff, %.2ff,\n' % tuple(c))
+        f.write('    )\n}\n')
+    print('obstáculos', len(obs), 'luzes', len(esc))
+
+CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro]
 if __name__=="__main__":
-    raiz=os.path.join(os.path.dirname(__file__),'..','..','app','src','main','assets','g')
+    raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
     with open(os.path.join(raiz,'casa.bin'),'wb') as f:
         f.write(struct.pack('<i',len(CAMADAS)))
         for m in CAMADAS:
             a=np.array(m.v,'<f4'); f.write(struct.pack('<i',len(m.v))); f.write(a.tobytes())
+    exportar_kotlin()
     print([len(m.v)//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.bin')))
