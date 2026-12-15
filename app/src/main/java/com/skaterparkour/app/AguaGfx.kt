@@ -18,8 +18,8 @@ class AguaGfx {
 
     /** caixa de cada camada de água (x0, x1, y0, y1, z0, z1): fora do campo de visão a camada nem é desenhada */
     private val CAIXAS = arrayOf(
-        floatArrayOf(-72f, -26f, -3f, 24f, -22f, 22f),        // lagoas, rio, cortina do portal e portal de chão da ilha da cachoeira
-        floatArrayOf(-56f, -36f, -500f, 1f, 12f, 24f),         // a queda da borda, que desce até o infinito
+        floatArrayOf(-74f, 68f, -6f, 26f, -66f, 66f),          // lagoas, rio e lagos de todas as ilhas do reino
+        floatArrayOf(-74f, 68f, -500f, 8f, -66f, 66f),         // as quedas das bordas, que descem até o infinito
         floatArrayOf(-18f, -12.5f, -0.5f, 4.5f, -2.2f, 3.2f))  // portal de chão da ilha da casa
 
     /** a caixa aparece (mesmo que em parte) na tela? teste dos 8 cantos contra os 6 planos do campo de visão */

@@ -30,7 +30,9 @@ def brilho(x, y, z, r, c, horizontal=True):
 
 LUZES = []   # (x, y, z): luzes de dentro que vão para o shader
 
-def luz(x, y, z): LUZES.append((round(x, 2), round(y, 2), round(z, 2)))
+def luz(x, y, z):
+    dy = getattr(getattr(B.C, 'G', None), 'get', lambda k, d=0: d)('DY_ATUAL', 0.0) if hasattr(B.C, 'G') else 0.0
+    LUZES.append((round(x, 2), round(y + dy, 2), round(z, 2)))
 
 # ---------- peças ----------
 def vaso(m, x, z, k=1.0, y=0.0, tipo=0, andar=None):

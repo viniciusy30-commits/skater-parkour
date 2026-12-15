@@ -8,18 +8,20 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
-/** A casa flutuante de dois andares: onde dá para andar. A malha vem de assets/g/casa.bin e as colisões de CasaDados.kt (tools/casa/gen_casa.py). */
+/** O reino mágico no espaço: a casa numa ilha alta no centro, ligada por pontes de arco-íris à cachoeira,
+ * aos cristais, à estufa e ao observatório. A malha vem de assets/g/casa.bin e as colisões de CasaDados.kt
+ * (tools/casa/gen_casa.py + reino.py). */
 object Casa {
+    /** altura da ilha da casa (a mais alta do reino; as pontes descem dela) */
+    const val BASE = CasaDados.BASE
     /** piso do andar de cima */
-    const val UP = 3.4f
+    const val UP = BASE + 3.4f
     // escada de dentro: sobe no sentido +z, de SZ0 (pé) até SZ1 (topo), encostada na parede leste
     private const val SX0 = 4.0f; private const val SX1 = 6.0f; private const val SZ0 = -3.9f; private const val SZ1 = 2.0f
     /** raio do corpo contra paredes e móveis */
     private const val RAIO = 0.17f
 
-    /** o jardim fica 1,2 m abaixo: a escada de fora desce até ele */
-    private fun jardim(x: Float): Float = -1.2f * ((x - 8f) / 2.5f).coerceIn(0f, 1f)
-    private fun degrau(z: Float): Float = UP * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
+    private fun degrau(z: Float): Float = BASE + 3.4f * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
 
     /** existe piso do andar de cima em (x, z)? quartos, corredor e sacada; o vão da escada é vazado */
     private fun pisoCima(x: Float, z: Float): Boolean {
@@ -65,15 +67,62 @@ object Casa {
         return -d
     }
 
-    private fun chaoFora(x: Float, z: Float): Float {
-        if (x > -28f) return jardim(x)
-        return leito(x, z)
+    // ilhas novas do reino (CRIS, ESTU, OBS): centro e altura do topo em CasaDados.ILHAS, contorno em FORMA_*
+    private val FORMAS = arrayOf(CasaDados.FORMA_CRIS, CasaDados.FORMA_ESTU, CasaDados.FORMA_OBS)
+    private fun medidaNova(i: Int, x: Float, z: Float): Float {
+        val d = CasaDados.ILHAS
+        return medidaTab(FORMAS[i], d[i * 3], d[i * 3 + 1], x, z)
+    }
+
+    /** altura da ponte de arco-íris em (x, z), ou VAZIO se não estiver sobre nenhuma (a mesma conta de reino.py) */
+    fun alturaPonte(x: Float, z: Float): Float {
+        val p = CasaDados.PONTES
+        var i = 0
+        while (i < p.size) {
+            val ax = p[i]; val az = p[i + 1]; val ay = p[i + 2]
+            val dx = p[i + 3] - ax; val dz = p[i + 4] - az; val by = p[i + 5]
+            val t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)
+            if (t in -0.02f..1.02f) {
+                val lat = hypot(x - ax - t * dx, z - az - t * dz)
+                if (lat <= p[i + 7] / 2f + 0.12f) {
+                    val tt = t.coerceIn(0f, 1f)
+                    val s = sin(PI.toFloat() * tt)
+                    return ay + (by - ay) * suave(tt) + p[i + 6] * s * s
+                }
+            }
+            i += 8
+        }
+        return VAZIO
+    }
+
+    /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
+    private fun alturaPlataforma(x: Float, z: Float): Float {
+        val p = CasaDados.PLATAFORMAS
+        var h = VAZIO; var i = 0
+        while (i < p.size) {
+            if (x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
+            i += 5
+        }
+        return h
+    }
+
+    private fun chaoFora(x: Float, z: Float, y: Float): Float {
+        var h = VAZIO
+        if (medidaIlha(x, z) <= ILIM) h = max(h, BASE)
+        if (x <= -28f || medidaCach(x, z) <= ILIM) h = max(h, leito(x, z))
+        val il = CasaDados.ILHAS
+        for (i in 0..2) if (medidaNova(i, x, z) <= ILIM) h = max(h, il[i * 3 + 2])
+        h = max(h, alturaPonte(x, z))
+        // plataforma só conta se estiver ao alcance dos pés (senão o terraço da torre viraria chão de quem passa embaixo)
+        val pl = alturaPlataforma(x, z)
+        if (pl > VAZIO && (y.isNaN() || pl <= y + 0.75f)) h = max(h, pl)
+        return h
     }
 
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
-        var h = chaoFora(x, z)
+        var h = chaoFora(x, z, y)
         if (y.isNaN()) return h
         if (x >= SX0 - 0.05f && x <= SX1 && z >= SZ0 && z <= SZ1) { val s = degrau(z); if (s <= y + 0.35f) h = max(h, s) }
         if (!lunar && UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
@@ -101,8 +150,7 @@ object Casa {
     }
     private fun medidaIlha(x: Float, z: Float): Float = medidaTab(CasaDados.FORMA_CASA, ICX, ICZ, x, z)
     private fun medidaCach(x: Float, z: Float): Float = medidaTab(CasaDados.FORMA_CACH, CCX, CCZ, x, z)
-    private val AREAS0 = arrayOf(
-        floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f))      // passeio e escada de fora (a horta agora é parte da mesma ilha da casa)
+    private val AREAS0 = emptyArray<FloatArray>()
     private val AREAS1 = arrayOf(
         floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
@@ -129,7 +177,9 @@ object Casa {
         if (medidaIlha(x, z) <= ILIM) return true
         if (medidaCach(x, z) <= ILIM && x >= CasaDados.PENH) return true
         if (x < CasaDados.PENH) return abs(z - CasaDados.GZ) < CasaDados.SALA + 1f && x > CasaDados.GFUNDO - 1f || medidaCach(x, z) <= ILIM
-        for (a in AREAS0) if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3]) return true
+        for (i in 0..2) if (medidaNova(i, x, z) <= ILIM) return true
+        if (alturaPonte(x, z) > VAZIO) return true
+        if (alturaPlataforma(x, z) > VAZIO) return true
         return false
     }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
@@ -153,7 +203,7 @@ object Casa {
         if (f.y < max(piso, AGUA - 1.3f) + 0.6f) {
             var i = 0
             while (i < o.size) {
-                if ((o[i + 4] > 0.5f) == cima) {
+                if ((o[i + 4] > 0.5f) == cima && f.y < o[i + 5]) {
                     val x0 = o[i] - RAIO; val x1 = o[i + 1] + RAIO; val z0 = o[i + 2] - RAIO; val z1 = o[i + 3] + RAIO
                     if (f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1) {
                         val e = f.x - x0; val d = x1 - f.x; val c = f.z - z0; val g = z1 - f.z
@@ -161,7 +211,7 @@ object Casa {
                         if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == c) f.z = z0 else f.z = z1
                     }
                 }
-                i += 5
+                i += 6
             }
         }
         if (!cima) {
@@ -183,7 +233,9 @@ object Casa {
                 }
                 livre = true
             }
-            for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
+            for (i in 0..2) if (medidaNova(i, f.x, f.z) <= ILIM) livre = true
+            if (alturaPonte(f.x, f.z) > VAZIO) livre = true
+            if (alturaPlataforma(f.x, f.z) > VAZIO && alturaPlataforma(f.x, f.z) <= f.y + 0.75f) livre = true
             if (!livre && noAr) return
             if (!livre) {
                 val s = (ILIM / m).pow(1f / IEXP)
@@ -195,10 +247,29 @@ object Casa {
                     val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
                     if (d < melhor) { melhor = d; bx = px; bz = pz }
                 }
-                for (a in AREAS0) {
-                    val px = f.x.coerceIn(a[0], a[1]); val pz = f.z.coerceIn(a[2], a[3])
-                    val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
-                    if (d < melhor) { melhor = d; bx = px; bz = pz }
+                val il = CasaDados.ILHAS
+                for (i in 0..2) {
+                    val mi = medidaNova(i, f.x, f.z)
+                    if (mi > ILIM) {
+                        val si = (ILIM / mi).pow(1f / IEXP)
+                        val px = il[i * 3] + (f.x - il[i * 3]) * si; val pz = il[i * 3 + 1] + (f.z - il[i * 3 + 1]) * si
+                        val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
+                        if (d < melhor) { melhor = d; bx = px; bz = pz }
+                    }
+                }
+                // borda da ponte: volta para cima da pista
+                val pp = CasaDados.PONTES
+                var k = 0
+                while (k < pp.size) {
+                    val ax = pp[k]; val az = pp[k + 1]; val dx = pp[k + 3] - ax; val dz = pp[k + 4] - az
+                    val t = (((f.x - ax) * dx + (f.z - az) * dz) / (dx * dx + dz * dz)).coerceIn(0f, 1f)
+                    val px = ax + t * dx; val pz = az + t * dz
+                    val lat = hypot(f.x - px, f.z - pz); val meia = pp[k + 7] / 2f
+                    val qx = if (lat > meia) px + (f.x - px) / lat * meia else px
+                    val qz = if (lat > meia) pz + (f.z - pz) / lat * meia else pz
+                    val d = (qx - f.x) * (qx - f.x) + (qz - f.z) * (qz - f.z)
+                    if (d < melhor) { melhor = d; bx = qx; bz = qz }
+                    k += 8
                 }
                 f.x = bx; f.z = bz
             }
@@ -252,8 +323,10 @@ object Horta {
     private val quando = LongArray(6)
     @Volatile var colhidos = 0; private set
     private var prefs: SharedPreferences? = null
-    val x = floatArrayOf(13.3f, 13.3f, 13.3f, 16.7f, 16.7f, 16.7f)
-    val z = floatArrayOf(-6.6f, -3.8f, -1.0f, -6.6f, -3.8f, -1.0f)
+    // os seis canteiros ficam dentro da estufa (ilha norte do reino)
+    val x = FloatArray(6) { CasaDados.CANTEIROS[it * 3] }
+    val z = FloatArray(6) { CasaDados.CANTEIROS[it * 3 + 1] }
+    val y = FloatArray(6) { CasaDados.CANTEIROS[it * 3 + 2] }
 
     fun abrir(c: Context) {
         val p = c.getSharedPreferences("horta", Context.MODE_PRIVATE); prefs = p

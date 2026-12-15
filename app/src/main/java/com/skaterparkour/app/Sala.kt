@@ -16,7 +16,7 @@ import kotlin.math.*
 object Partida { val g = XadrezMotor(); var contraPc = true }
 
 private const val CASA = 0.085f
-private const val TAMPO = 0.74f
+private const val TAMPO = Casa.BASE + 0.74f   // a casa fica no alto do reino (BASE)
 private const val CADEIRA = 0.68f
 // jogo da velha desenhado no chão da sala
 private const val VX = -5.5f
@@ -271,7 +271,7 @@ class SalaJogo(private val g: Game) {
         val f = g.P.f
         val o = outro ?: Fighter(Skel(f.skel.md, f.skel.anims), false).also {
             outro = it; it.play("GS_Stand_Idle_Loop", 0f, loop = true); it.lockXZ = true
-            it.x = 0f; it.z = -CADEIRA; it.yaw = 0f
+            it.x = 0f; it.y = Casa.BASE; it.z = -CADEIRA; it.yaw = 0f
             it.ajuste = { sk -> posar(it, sk, 1f, m.lado == -1) }
         }
         o.update(dt); o.pose()
@@ -279,7 +279,7 @@ class SalaJogo(private val g: Game) {
             Fase.ANDANDO -> {
                 // não atravessa a mesa nem as cadeiras, e não some no vazio
                 val ex = f.x / 0.75f; val ez = f.z / 1.15f; val d = hypot(ex, ez)
-                if (d < 1f && d > 0.001f && f.y < 0.7f) { f.x /= d; f.z /= d }
+                if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x /= d; f.z /= d }
                 Casa.prender(f)
                 canteiro = if (velha) -1 else Horta.perto(f.x, f.z)
                 val r = hypot(f.x, f.z)
@@ -292,7 +292,7 @@ class SalaJogo(private val g: Game) {
                 val s = suave(k)
                 f.x = ix * (1 - s); f.z = iz * (1 - s) + CADEIRA * s
                 if (iz < 0.4f) f.x += sin(s * PI.toFloat()) * (if (ix < 0) -0.9f else 0.9f)
-                f.y = 0f; f.yaw += M.angDiff(PI.toFloat(), f.yaw) * min(1f, dt * 9f)
+                f.y = Casa.BASE; f.yaw += M.angDiff(PI.toFloat(), f.yaw) * min(1f, dt * 9f)
                 if (k >= 1f) { k = 0f; fase = Fase.SENTANDO; f.play("GS_Stand_Idle_Loop", 0.25f, loop = true); f.ajuste = { sk -> posar(f, sk, suave(k), m.lado == 1) } }
             }
             Fase.SENTANDO -> { k = min(1f, k + dt / 1.0f); if (k >= 1f) fase = Fase.SENTADO }
@@ -300,7 +300,7 @@ class SalaJogo(private val g: Game) {
             Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = 0.75f; f.z = 1.15f } }
         }
         velhaTick(dt)
-        if (sentado) { f.y = 0f; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = 0f; f.z = CADEIRA; f.yaw = PI.toFloat() } }
+        if (sentado) { f.y = Casa.BASE; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = 0f; f.z = CADEIRA; f.yaw = PI.toFloat() } }
     }
 
     private fun jogo(dt: Float) {
@@ -407,14 +407,14 @@ class SalaJogo(private val g: Game) {
             if (velhaK > 0f) {   // jogo da velha: a câmera afasta e sobe, olhando o tabuleiro de cima
                 if (velhaK >= 1f) g.camYaw = 0f else g.camYaw += M.angDiff(0f, g.camYaw) * 0.15f
                 val s = suave(velhaK)
-                val alvo = floatArrayOf(VX, 10.5f, VZ + 3.2f, VX, 0f, VZ)
+                val alvo = floatArrayOf(VX, Casa.BASE + 10.5f, VZ + 3.2f, VX, Casa.BASE, VZ)
                 for (i in 0..5) cam[i] += (alvo[i] - cam[i]) * s
             } else camCasa(cam)
             return
         }
         if (fase == Fase.INDO) { cam.copyInto(camDe); return }
         val s = suave(k)
-        val cima = floatArrayOf(0f, 1.78f, 0.43f, 0f, TAMPO, 0.02f)
+        val cima = floatArrayOf(0f, Casa.BASE + 1.78f, 0.43f, 0f, TAMPO, 0.02f)
         val de = if (fase == Fase.SENTADO) cima else camDe
         for (i in 0..5) cam[i] = de[i] + (cima[i] - de[i]) * s
     }
@@ -481,19 +481,19 @@ class SalaGfx(ctx: Context) {
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
             "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
-            "if(an.y<.5&&P.y>-.5&&P.y<6.4){float ay=P.y-3.4*floor((P.y+.02)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
+            "if(an.y<.5&&P.y>5.5&&P.y<12.4){float ay=P.y-6.-3.4*floor((P.y-5.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
             "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
             "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
             LUZES_GLSL +
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
-            "if(sombra>.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "if(sombra>.5&&abs(P.y-6.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
             // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
             "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
             "cor*=.72+.3*e1+.2*e2+.12*e3;" +
             "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
-            "if(abs(C.a-.53)<.006){if(P.y<0.){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
+            "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
             "else{float q=vn(vec2(P.z*9.,(P.y-P.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
             // cristais pulsam
@@ -506,7 +506,7 @@ class SalaGfx(ctx: Context) {
     private fun montar(j: SalaJogo) {
         val m = Malha()
         val ouro = 0xD9B46A; val madeira = 0x6B4230
-        m.torno(0f, 0f, 0f, floatArrayOf(0.3f, 0f, 0.28f, 0.05f, 0.07f, 0.12f, 0.06f, 0.62f, 0.24f, 0.68f), 1f, madeira)
+        m.torno(0f, Casa.BASE, 0f, floatArrayOf(0.3f, 0f, 0.28f, 0.05f, 0.07f, 0.12f, 0.06f, 0.62f, 0.24f, 0.68f), 1f, madeira)
         m.caixa(0f, TAMPO - 0.04f, 0f, 0.94f, 0.06f, 0.78f, madeira)
         m.caixa(0f, TAMPO - 0.008f, 0f, CASA * 8 + 0.04f, 0.008f, CASA * 8 + 0.04f, ouro, 0.25f)
         val alvos = if (j.sel >= 0) Partida.g.legais().filter { XadrezMotor.de(it) == j.sel }.map { XadrezMotor.para(it) }.toSet() else emptySet()
@@ -522,24 +522,24 @@ class SalaGfx(ctx: Context) {
         }
         for (s in floatArrayOf(-1f, 1f)) {
             val z = s * CADEIRA
-            m.caixa(0f, 0.43f, z, 0.5f, 0.08f, 0.46f, 0x7B5FC0)
-            m.caixa(0f, 0.82f, z + s * 0.24f, 0.5f, 0.74f, 0.06f, madeira)
-            for (x in floatArrayOf(-0.21f, 0.21f)) for (d in floatArrayOf(-0.19f, 0.21f)) m.caixa(x, 0.2f, z + s * d, 0.05f, 0.4f, 0.05f, madeira)
+            m.caixa(0f, Casa.BASE + 0.43f, z, 0.5f, 0.08f, 0.46f, 0x7B5FC0)
+            m.caixa(0f, Casa.BASE + 0.82f, z + s * 0.24f, 0.5f, 0.74f, 0.06f, madeira)
+            for (x in floatArrayOf(-0.21f, 0.21f)) for (d in floatArrayOf(-0.19f, 0.21f)) m.caixa(x, Casa.BASE + 0.2f, z + s * d, 0.05f, 0.4f, 0.05f, madeira)
         }
         // jogo da velha
         val tinta = 0x3B2D6B
         for (c in 0..8) {
             val cx = VX + ((c % 3) - 1) * VC; val cz = VZ + ((c / 3) - 1) * VC
             val cor = if (c in j.linhaVelha) 0x8FE3B5 else if (c == j.celula) 0x9FDFFF else 0xE3DCF4
-            m.caixa(cx, 0.006f, cz, VC - 0.06f, 0.012f, VC - 0.06f, cor, 0.15f)
+            m.caixa(cx, Casa.BASE + 0.006f, cz, VC - 0.06f, 0.012f, VC - 0.06f, cor, 0.15f)
             when (j.tab[c]) {
-                1 -> for (a in floatArrayOf(0.785f, -0.785f)) m.caixaRot(cx, 0.04f, cz, VC * 0.72f, 0.05f, 0.14f, a, 0xE8457B)
-                -1 -> m.torno(cx, 0.012f, cz, floatArrayOf(0.34f, 0f, 0.34f, 0.05f, 0.23f, 0.05f, 0.23f, 0f), 1f, 0x2D9CDB, 0f, 28)
+                1 -> for (a in floatArrayOf(0.785f, -0.785f)) m.caixaRot(cx, Casa.BASE + 0.04f, cz, VC * 0.72f, 0.05f, 0.14f, a, 0xE8457B)
+                -1 -> m.torno(cx, Casa.BASE + 0.012f, cz, floatArrayOf(0.34f, 0f, 0.34f, 0.05f, 0.23f, 0.05f, 0.23f, 0f), 1f, 0x2D9CDB, 0f, 28)
             }
         }
         for (i in floatArrayOf(-0.5f, 0.5f)) {
-            m.caixa(VX, 0.018f, VZ + i * VC * 1f, VC * 3f + 0.08f, 0.03f, 0.07f, tinta)
-            m.caixa(VX + i * VC, 0.018f, VZ, 0.07f, 0.03f, VC * 3f + 0.08f, tinta)
+            m.caixa(VX, Casa.BASE + 0.018f, VZ + i * VC * 1f, VC * 3f + 0.08f, 0.03f, 0.07f, tinta)
+            m.caixa(VX + i * VC, Casa.BASE + 0.018f, VZ, 0.07f, 0.03f, VC * 3f + 0.08f, tinta)
         }
         fixa = m.buffer(); nFixa = m.n / 10
     }
@@ -642,7 +642,7 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
         camada(CasaMalhas.MUNDO)
-        for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], -1.2f, Horta.z[i]) }
+        for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("corta"), corta)

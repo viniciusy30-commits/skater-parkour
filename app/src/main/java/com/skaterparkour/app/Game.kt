@@ -195,7 +195,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     @Volatile var sala: SalaJogo? = null
     fun openSala() {
         openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
-        P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
+        P.f.x = 0f; P.f.y = Casa.BASE; P.f.z = 3.2f;   // nasce dentro de casa, no alto do reino P.f.yaw = PI.toFloat(); camYaw = 0f
         sala = SalaJogo(this); padEnd()
         Arena.pools = listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
@@ -1169,7 +1169,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val cx = if (tpDest == 0) CasaDados.PAD_AX else CasaDados.PAD_BX
                 val cz = if (tpDest == 0) CasaDados.PAD_AZ else CasaDados.PAD_BZ
                 f.x = tpX0 + (cx - tpX0) * min(1f, tpT / 0.2f); f.z = tpZ0 + (cz - tpZ0) * min(1f, tpT / 0.2f)
-                f.y = Arena.ground(f.x, f.z, f.y.coerceAtMost(0.5f)); f.yaw = tpYaw0
+                f.y = Arena.ground(f.x, f.z, f.y.coerceAtMost(Casa.BASE + 0.5f)); f.yaw = tpYaw0
                 f.hold = true
                 tpHolo = 1.12f - 1.27f * e                          // a linha desce da cabeça aos pés: o que fica acima vira holograma e some
                 tpHoloD = ((k - 0.8f) / 0.2f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
@@ -1182,7 +1182,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                     // chega ao outro portal, ainda invisível; mesma pose, mesma direção
                     val dx = Casa.padDestinoX(tpDest); val dz = Casa.padDestinoZ(tpDest)
                     f.x = dx; f.z = dz
-                    f.y = Arena.ground(dx, dz, 0.5f)
+                    f.y = Arena.ground(dx, dz, Casa.BASE + 0.5f)
                     tpFase = 2; tpT = 0f; tpDest = 1 - tpDest; camSnap = true
                     tpHolo = -0.05f; tpHoloD = 0f; tpPulso = 1f
                     audio.whoosh(); shake = max(shake, 0.12f)
@@ -1193,7 +1193,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 tpT += dt
                 val k = (tpT / TP_DESCE).coerceIn(0f, 1f)
                 val e = k * k * (3f - 2f * k)
-                f.y = Arena.ground(f.x, f.z, 0.5f); f.yaw = tpYaw0
+                f.y = Arena.ground(f.x, f.z, Casa.BASE + 0.5f); f.yaw = tpYaw0
                 f.hold = true
                 tpHolo = -0.05f + 1.3f * e                          // a linha sobe dos pés à cabeça: o corpo se forma de baixo para cima
                 tpHoloD = 0f
@@ -1202,7 +1202,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 tpPulso = max(tpPulso - dt * 0.7f, 0f)
                 if (tpT >= TP_DESCE) {
                     tpFim(); tpFase = 0; tpTrava = true
-                    f.y = Arena.ground(f.x, f.z, 0.5f)
+                    f.y = Arena.ground(f.x, f.z, Casa.BASE + 0.5f)
                     neutral(P, 0.3f)
                 }
                 return true
@@ -1219,10 +1219,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         when (rgFase) {
             0 -> {
                 if (P.st != St.AIR || f.y > -9f || Arena.ground(f.x, f.z, f.y) > Casa.VAZIO + 1f) return false
-                // ponto de pouso: o centro livre da ilha mais perto de onde ele caiu
-                val da = hypot(f.x - CasaDados.PAD_AX, f.z - CasaDados.PAD_AZ); val db = hypot(f.x - CasaDados.PAD_BX, f.z - CasaDados.PAD_BZ)
-                if (da < db) { rgX1 = CasaDados.PAD_AX; rgZ1 = CasaDados.PAD_AZ } else { rgX1 = CasaDados.PAD_BX; rgZ1 = CasaDados.PAD_BZ }
-                rgG = Arena.ground(rgX1, rgZ1, 0.5f)
+                // ponto de pouso: a praça da ponte da ilha mais perto de onde ele caiu
+                var melhor = Float.MAX_VALUE
+                var i = 0
+                while (i < CasaDados.RESGATE.size) {
+                    val d = hypot(f.x - CasaDados.RESGATE[i], f.z - CasaDados.RESGATE[i + 1])
+                    if (d < melhor) { melhor = d; rgX1 = CasaDados.RESGATE[i]; rgZ1 = CasaDados.RESGATE[i + 1] }
+                    i += 2
+                }
+                rgG = Arena.ground(rgX1, rgZ1, Casa.BASE + 0.5f)
                 rgX0 = f.x; rgY0 = f.y; rgZ0 = f.z; rgFase = 1; rgT = 0f
                 svx = 0f; svz = 0f; P.spd = 0f
                 playGs("GS_Jump_Loop_Fall", 0.3f, loop = true)
@@ -1247,7 +1252,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 f.y = rgG + RG_ALTO * (1f - e)
                 tpFagulhas(f, 0.1f, dt, 0.2f)
                 if (rgT >= RG_POUSO) {
-                    f.y = Arena.ground(f.x, f.z, 0.5f); rgFase = 0
+                    f.y = Arena.ground(f.x, f.z, Casa.BASE + 0.5f); rgFase = 0
                     P.st = St.LOCO; svx = 0f; svz = 0f; P.spd = 0f; airPhase = 0
                     neutral(P, 0.3f); camSnap = true; shake = max(shake, 0.1f)
                 }

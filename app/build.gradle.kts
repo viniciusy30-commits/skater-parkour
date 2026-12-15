@@ -76,3 +76,15 @@ val restoreClassicSkin = tasks.register("restoreClassicSkin") {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(restoreClassicSkin) }
+
+// v108: o mapa do reino (casa.bin + CasaDados.kt) é gerado dos scripts em tools/casa antes de compilar,
+// para o APK nunca sair com geometria velha e física nova.
+val gerarMapa = tasks.register<Exec>("gerarMapa") {
+    workingDir = rootProject.projectDir
+    commandLine("sh", "-c",
+        "if command -v python3 >/dev/null 2>&1; then " +
+        "python3 -c 'import numpy' 2>/dev/null || pip3 install --quiet numpy; " +
+        "python3 tools/casa/gen_casa.py; " +
+        "else echo 'python3 nao encontrado: usando o casa.bin que ja esta nos assets'; fi")
+}
+tasks.named("preBuild") { dependsOn(gerarMapa) }

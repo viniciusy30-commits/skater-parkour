@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Gera app/src/main/assets/g/casa.bin: a casa flutuante. Uso: python3 tools/casa/gen_casa.py
+"""Gera app/src/main/assets/g/casa.bin: o reino mágico no espaço (v108): a casa numa ilha alta no centro,
+ligada por pontes de arco-íris à ilha da cachoeira, à dos cristais, à da estufa e à do observatório.
+Uso: python3 tools/casa/gen_casa.py
 Vértice = x y z  nx ny nz  r g b  brilho. Camadas na ordem de CAMADAS."""
 import os, math, random, struct
 import numpy as np
 R = random.Random(7); PI = math.pi
 
 class M:
-    def __init__(s): s.v = []
+    def __init__(s): s.v = []; s.dy = 0.0   # deslocamento vertical da seção em construção (a ilha da casa fica BASE acima)
     def vert(s, p, c, e, n=(0,1,0)):
-        s.v.append((*p, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
+        s.v.append((p[0], p[1] + s.dy, p[2], *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
     def tri(s, a, b, c_, col, e=0):
         n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
         for p in (a,b,c_): s.vert(p, col, e, tuple(n))
@@ -46,6 +48,12 @@ def mul(c,f): return (min(255,int((c>>16&255)*f))<<16)|(min(255,int((c>>8&255)*f
 
 ceu, cbri, cometa, mundo, par, bri = M(), M(), M(), M(), M(), M()
 andar2, movel2, telhado, vidro = M(), M(), M(), M()
+BASE = 6.0          # altura da ilha da casa: a mais alta do reino; as pontes descem dela para as outras ilhas
+DY_ATUAL = 0.0
+def set_dy(v):
+    global DY_ATUAL; DY_ATUAL = v
+    for m in list(globals().values()):
+        if isinstance(m, M): m.dy = v
 
 # ================= CÉU (coordenadas relativas à câmera) =================
 def direcao():
@@ -114,16 +122,14 @@ cometa.leque((0,0,0),(1,0,0),(0,1,0),1.1,0x90b8ff,0,16)
 # ================= ILHAS (sempre maiores que tudo o que está em cima) =================
 import forma
 EXP=forma.EXP
-CASA=(2.2,-0.8,22.8,15.6)     # ilha da casa + horta (uma só, como na referência)
+CASA=(-0.5,-0.8,18.5,15.6)    # ilha da casa (v108: sem a horta do lado leste; a estufa virou ilha própria)
 SUP=JAR=CASA
 def lobos_casa(p): return 1.0+.07*math.sin(2*p+.6)+.07*math.sin(3*p+2.2)+.045*math.sin(5*p+.9)+.025*math.sin(7*p+3)
 forma.registrar(CASA,lobos_casa,3.0)
 TOPO=-.02
-JY=-1.2
-def jardim(x): return -1.2*min(1.0,max(0.0,(x-8.0)/2.5))     # mesma conta do Casa.kt: terraço da casa -> horta
-def altura_casa(x,z): return TOPO+jardim(x)
-COLX=[]   # colisões extras (árvores, lagos, bancos): x0,x1,z0,z1,andar
-def col_ext(x,z,r,rz=None): COLX.append((x-r,x+r,z-(rz or r),z+(rz or r),0))
+def altura_casa(x,z): return TOPO
+COLX=[]   # colisões extras (árvores, lagos, bancos): x0,x1,z0,z1,andar,teto (só segura quem está abaixo do teto)
+def col_ext(x,z,r,rz=None,ytopo=99.0): COLX.append((x-r,x+r,z-(rz or r),z+(rz or r),0,ytopo))
 def medida(I,x,z): return forma.medida(I,x,z)
 def borda(I,t,k=1.0): return forma.borda(I,t,k)
 def beirada(I,n):
@@ -139,7 +145,7 @@ def viga(m,a,b,w,h,c,e=0):
     for (i0,j0),(i1,j1) in (((-1,-1),(1,-1)),((1,-1),(1,1)),((1,1),(-1,1)),((-1,1),(-1,-1))):
         m.quad(q(a,i0,j0),q(a,i1,j1),q(b,i1,j1),q(b,i0,j0),c,e)
     for p in (a,b): m.quad(q(p,-1,-1),q(p,1,-1),q(p,1,1),q(p,-1,1),c,e)
-def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None):
+def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None,cor_topo=0x55a456,cor_grama=(0x6cc062,0x3f8844)):
     sem=sem or (lambda x,z: False)
     cx,cz=I[0],I[1]
     T=[i*2*PI/seg for i in range(seg)]
@@ -147,9 +153,9 @@ def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None):
     def P(i,k,y):
         x,z=borda(I,T[i%seg],k); return (x,y+dy(x,z),z)
     for i in range(seg if fan else 0):
-        mundo.tri((cx,topo,cz),P(i+1,1,topo),P(i,1,topo),0x55a456)
+        mundo.tri((cx,topo,cz),P(i+1,1,topo),P(i,1,topo),cor_topo)
     # aneis: (escala, profundidade, cor da faixa, irregularidade). Terra marrom grossa e facetada, afinando até a ponta (como na referência)
-    an=[(1.0,0,None,0),(1.022,-.2,0x6cc062,.008),(.992,-.42,0x3f8844,.012),(.98,-1.2,0x9a6a48,.03),(.965,-2.6,0x84563c,.045),(.935,-4.2,0x946a4c,.055),
+    an=[(1.0,0,None,0),(1.022,-.2,cor_grama[0],.008),(.992,-.42,cor_grama[1],.012),(.98,-1.2,0x9a6a48,.03),(.965,-2.6,0x84563c,.045),(.935,-4.2,0x946a4c,.055),
         (.86,-fundo*.36,0x7a5238,.07),(.72,-fundo*.52,0x6a4a38,.08),(.54,-fundo*.68,0x5a4034,.09),(.34,-fundo*.82,0x4e382e,.09),(.14,-fundo*.94,0x44322a,.06),(.03,-fundo,0x3e2c26,.02)]
     ant=None
     for k,y,cor,jit in an:
@@ -184,8 +190,9 @@ def cristal(x,y,z,h,c):
         mundo.torno(x+dx*h,y,z+dz*h,[(0,-h*k*.4),(h*k*.2,0),(h*k*.16,h*k*.55),(0,h*k)], c, .85, 6)
     bri.leque((x,y+h*.3,z),(1,0,0),(0,1,0),h*1.1,mul(c,.28),0,14)
     bri.leque((x,y+h*.3,z),(0,0,1),(0,1,0),h*1.1,mul(c,.28),0,14)
+set_dy(BASE)
 ilha(CASA,TOPO,19,seg=170,fan=False,alt=altura_casa)
-# topo da ilha: malha polar com o terraço (casa em cima, horta embaixo, rampa de grama no meio)
+# topo da ilha: malha polar plana (o quintal em volta da casa)
 NRc,NSc=60,260
 Tc=[i*2*PI/NSc for i in range(NSc)]
 def ptc(i,j):
@@ -204,12 +211,6 @@ for j in range(NRc):
 for I,y,l in ((CASA,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0x70e8ff),(4.5,1.2,0x50e0ff),(.6,1.3,0x60d8ff),(5.4,1.3,0x9af4ff),(.3,1.1,0x50e0ff),(1.2,1.4,0x70e8ff),(3.6,1.2,0x60d8ff))),):
     for t,h,c in l:
         x,z=borda(I,t,.94); cristal(x,y,z,h,c)
-# pedras flutuando
-for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(37,-2,-7,1.7),(35,1.5,12,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-82,-6,6,2.0)):
-    mundo.torno(x,y,z,[(0,-r*1.6),(r*.45,-r),(r*.8,-r*.5),(r,0)],0x7a5a48,0,11,jit=.22)
-    mundo.torno(x,y,z,[(r*1.04,-.05),(r*.6,.14*r),(0,.2*r)],0x4f9a50,0,11,jit=.18)
-    if r>1.2: cristal(x+r*.2,y+.3,z,r*.5,R.choice([0x50e0ff,0xc070ff]))
-
 # ---------- cerca em volta das duas ilhas ----------
 def cercar(I,topo,n):
     pts=[borda(I,t,.955) for t in beirada(I,n)]
@@ -277,101 +278,23 @@ for x,z,r in ((-17.6,-8.8,.7),(-8.8,13.0,.6),(7.0,9.8,.65),(-17.3,5.0,.8),(-12.8
 for z in np.arange(-8.5,7.5,1.1):
     if 1.2<z<4.8: continue
     for k in range(2): moita(-12.0+R.uniform(-.2,.2),G,float(z)+R.uniform(-.3,.3),.6)
-# jardim da horta: árvores rosas e banco
-for x,z,k in ((21.2,-8.5,1.1),(21.4,-1.8,1.25),(20.4,5.6,1.15)):
-    assert medida(JAR,x,z)<.85,(x,z,medida(JAR,x,z))
-    arvore(x,-1.2,z,k,ROSA)
-    for i in range(2): moita(x+R.uniform(-.9,.9),-1.2,z+R.uniform(-.9,.9),.7)
-banco(13.3,6.4,PI,y=-1.2); poste(11.2,-3.0,y=-1.2); poste(11.2,3.0,y=-1.2)
-pedra_grande(19.8,1.6,.6,y=-1.2); pedra_grande(11.4,7.4,.55,y=-1.2)
-tufos(CASA,G,2200,lambda x,z:(-10.6<x<6.6 and -10.6<z<8.6) or x>7.6)
 # ================= ILHA DA CACHOEIRA (tools/casa/cachoeira.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 agua=M()   # camada da água (shader próprio no jogo)
 agua2=M()  # a queda da borda, que desce até o infinito (camada própria para o jogo poder esconder)
 agua3=M()  # o portal de chão da ilha da casa
 _stub = (moita, tufos, pedra_grande); moita, tufos, pedra_grande = _orig_det
+set_dy(0.0)
 import cachoeira; cachoeira.construir(globals())
 moita, tufos, pedra_grande = _stub   # de volta ao chão liso da ilha da casa
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+set_dy(BASE)
 import lar; lar.construir(globals())
 
-# ================= ESCADA E JARDIM =================
-JY=-1.2
-PED=[0xb8b0c0,0xa89fb2,0xc4bccb]
-# passeio de lajes da varanda até o topo da escada
-x=6.3
-while x<7.95:
-    for z in (-8.3,-7.75,-7.2):
-        mundo.caixa(x+.24,-.07,z,.45,.12,.52,R.choice(PED))
-    x+=.49
-# degraus com pisada saliente, sobre um arco de pedra
-N=10; X0=8.0; X1=10.5
-for i in range(N):
-    w=(X1-X0)/N; x=X0+w*(i+.5); topo=-1.2*(i+.5)/N
-    k=(i+.5)/N; base=topo-.34-.75*(2*k-1)**2
-    mundo.caixa(x,(topo-.07+base)/2,-7.75,w,topo-.07-base,1.76,0x7e7488 if i%2 else 0x8a8094)
-    mundo.caixa(x-.02,topo-.035,-7.75,w+.05,.07,1.96,0xd4ccda)
-    mundo.caixa(x,topo+.006,-7.75,w*.8,.012,.9,0x9a3a5a)   # passadeira
-    for lado in (-8.77,-6.73):
-        mundo.caixa(x,(topo+.1+base)/2,lado,w,topo+.1-base,.2,0x948a9e)
-        mundo.caixa(x,topo+.13,lado,w,.06,.26,0xc4bccb)
-# corrimão: balaústres torneados, pilares com lampião
-for lado in (-8.77,-6.73):
-    for i in range(N):
-        x=X0+(X1-X0)*(i+.5)/N; y=-1.2*(i+.5)/N+.16
-        mundo.torno(x,y,lado,[(.05,0),(.028,.08),(.055,.28),(.025,.5),(.04,.58)],0xf4e4d0,0,8)
-    viga(mundo,(X0,.76,lado),(X1,-.44,lado),.14,.09,0x8a4a3a)
-    for x,y in ((X0-.05,0),(X1+.08,-1.2)):
-        mundo.caixa(x,y+.08,lado,.36,.16,.36,0xc4bccb); mundo.caixa(x,y+.52,lado,.22,.75,.22,0x948a9e)
-        mundo.caixa(x,y+.93,lado,.32,.08,.32,0xc4bccb); lampiao(x,y+.96,lado)
-    # trepadeira florida no corrimão
-    for i in range(46):
-        k=R.random(); x=X0+(X1-X0)*k; y=.76-1.2*k+R.uniform(-.14,.06)
-        mundo.bola(x,y,lado+R.uniform(-.09,.09),.055,R.choice([0x58a850,0x3f8a44]),0,5,3)
-        if i%5==0: mundo.bola(x,y+.06,lado+R.uniform(-.09,.09),.04,0xff9ac0,.4,5,3)
-moita(7.6,G,-9.35,.8); moita(7.6,G,-6.15,.8); moita(11.2,JY,-9.45,.8); moita(11.2,JY,-6.0,.6)
-tufos(CASA,JY-.015,1300,lambda x,z:x<10.9 or (12<x<18 and -7.7<z<.1))
-for i in range(0):   # v101: sem manchas de mato no chão da horta
-    x,z=R.uniform(11,22.5),R.uniform(-12,9)
-    mundo.torno(x,JY-.012,z,[(R.uniform(.2,.55),0),(0,.004)],R.choice([0x4f9a50,0x66b862,0x5cae5c]),0,9,jit=.2)
-# caminho de pedras
-for x,z in ((11.0,-7.75),(11.55,-6.9),(11.4,-5.8),(11.25,-4.7),(11.3,-3.5),(11.2,-2.3),(11.3,-1.1),(11.25,.2),(11.6,1.3),(12.2,2.2),(13.0,2.0),(13.9,1.7),(15.0,1.4),(15.0,.2),(15.0,-1.0),(15.0,-2.4),(15.0,-3.8),(15.0,-5.2),(15.0,-6.6)):
-    mundo.torno(x,JY-.02,z,[(.36,0),(.3,.045),(0,.05)],R.choice(PED),0,9,jit=.15)
-# canteiros da horta (mesmas posições no Casa.kt), com tábuas, cantoneiras e plaquinha
-for x in (13.3,16.7):
-    for z in (-6.6,-3.8,-1.0):
-        mundo.caixa(x,JY+.07,z,2.4,.14,1.6,0x5a3a2c)
-        for dz in (-.45,0,.45): mundo.caixa(x,JY+.15,z+dz,2.2,.05,.2,0x6e4834)
-        for y,c in ((.06,0xa06c46),(.18,0xbc8458)):
-            for dz in (-.85,.85): mundo.caixa(x,JY+y,z+dz,2.6,.11,.1,c)
-            for dx in (-1.25,1.25): mundo.caixa(x+dx,JY+y,z,.1,.11,1.7,c)
-        for dx in (-1.26,1.26):
-            for dz in (-.86,.86): mundo.caixa(x+dx,JY+.15,z+dz,.15,.34,.15,0x6b4230); mundo.bola(x+dx,JY+.35,z+dz,.07,0xd8b060,0,6,4)
-        mundo.caixa(x,JY+.2,z+.95,.05,.3,.05,0x6b4230); mundo.caixa(x,JY+.34,z+.95,.34,.2,.04,0xf0e0c0)
-# regador, carrinho e lago
-mundo.torno(12.0,JY,-6.6,[(0,0),(.2,0),(.18,.34),(0,.34)],0x60b0d0,0,12); viga(mundo,(12.15,JY+.18,-6.6),(12.5,JY+.4,-6.6),.05,.05,0x60b0d0)
-lago(18.0,JY,-8.7,.9)
-# espantalho
-mundo.caixa(19.0,JY+.6,-3.8,.08,1.2,.08,0x6b4230); mundo.caixa(19.0,JY+.85,-3.8,.1,.08,.9,0x6b4230)
-mundo.caixa(19.0,JY+.75,-3.8,.24,.42,.34,0x4a70c0); mundo.bola(19.0,JY+1.18,-3.8,.17,0xf0d090); mundo.torno(19.0,JY+1.28,-3.8,[(.32,0),(.15,.04),(.12,.22),(0,.24)],0xc89040,0,12)
-# (a cerejeira da horta foi removida junto com as outras árvores)
-# fogueira com troncos
-fx,fz=13.3,3.4
-for i in range(10):
-    a=i*PI/5; mundo.bola(fx+math.cos(a)*.48,JY+.07,fz+math.sin(a)*.48,.13,0x8a8090,seg=6,stk=4)
-for a in (0,1.05,2.1): mundo.caixa(fx,JY+.1,fz,.75,.1,.12,0x5a3428,ang=a)
-for h,r,c in ((.75,.22,0xff6020),(.55,.16,0xffa030),(.35,.1,0xffe070)):
-    mundo.torno(fx,JY+.1,fz,[(r*.6,0),(r,.1),(0,h)],c,1,7,jit=.2)
-bri.leque((fx,JY+.45,fz),(1,0,0),(0,1,0),1.5,0x6a2c08,0); bri.leque((fx,JY+.45,fz),(0,0,1),(0,1,0),1.5,0x6a2c08,0)
-bri.leque((fx,JY+.03,fz),(1,0,0),(0,0,1),2.4,0x401c08,0,28)
-for x,z,a in ((12.2,4.6,-.8),(14.6,4.7,.8)):
-    mundo.caixa(x,JY+.22,z,1.2,.28,.34,0x7a4a34,ang=a)
-# vagalumes
-for i in range(110):
-    p=(R.uniform(11,22.5),JY+R.uniform(.4,2.4),R.uniform(-11.5,9))
-    bri.leque(p,(1,0,0),(0,1,0),.07,0xd0ff80,0,6)
+# ================= O REINO: pontes de arco-íris, cristais, estufa e observatório (tools/casa/reino.py) =================
+set_dy(0.0)
+import reino; reino.construir(globals())
 
 # ================= PLANTAS (origem no centro do canteiro, y = chão do jardim) =================
 def cultura(tipo, fase):
@@ -398,38 +321,47 @@ def cultura(tipo, fase):
 
 
 def exportar_kotlin():
-    """CasaDados.kt: colisões e luzes da casa (o jogo não precisa ler arquivo nenhum)"""
+    """CasaDados.kt: colisões, luzes, pontes e ilhas do reino (o jogo não precisa ler arquivo nenhum)"""
     import lar_base as LB, lar_moveis as LM
-    obs = list(LB.C.col)
-    # coisas do jardim
-    for b in ((16.5,17.1,3.4,4.0),(12.8,13.8,2.9,3.9),(17.0,19.0,-9.6,-7.8)): obs.append((*b, 0))
+    # obstáculos da casa: x0, x1, z0, z1, andar, teto (o teto é a altura acima da qual a caixa não segura mais)
+    obs = [(a, b, c, d, e, BASE + (6.2 if e else 2.8)) for a, b, c, d, e in LB.C.col]
     # paredes de fora (térreo): a porta da frente fica livre entre x=-1,15 e 1,15; chaminé por fora
-    for b in ((-10.3,-10.0,-6.3,8.3),(6.0,6.3,-6.3,8.3),(-10.3,6.3,8.0,8.3),(-10.3,-1.15,-6.3,-6.0),(1.15,6.3,-6.3,-6.0),(6.3,7.7,4.1,6.7)): obs.append((*b, 0))
-    obs += [(round(a,2),round(b,2),round(c,2),round(d,2),e) for a,b,c,d,e in COLX]
-    # sólidos de câmera: paredes de fora, lajes, forro, telhado, chaminé + os de dentro (lar_interior)
+    for b in ((-10.3,-10.0,-6.3,8.3),(6.0,6.3,-6.3,8.3),(-10.3,6.3,8.0,8.3),(-10.3,-1.15,-6.3,-6.0),(1.15,6.3,-6.3,-6.0),(6.3,7.7,4.1,6.7)):
+        obs.append((*b, 0, BASE + 6.6))
+    obs += [(round(a,2),round(b,2),round(c,2),round(d,2),e,round(t,2)) for a,b,c,d,e,t in COLX]
+    # sólidos de câmera: paredes de fora, lajes, forro, telhado, chaminé + os de dentro (lar_interior), tudo BASE acima
     UPY, T0, T1 = 3.4, 3.1, 6.4
-    cam = list(LB.C.camw)
-    cam += [(-10.3,-10.0,-.2,6.5,-6.3,8.3),(6.0,6.3,-.2,6.5,-6.3,8.3),(-10.3,6.3,-.2,6.5,8.0,8.3),
-            (-10.3,-1.15,-.2,6.5,-6.3,-6.0),(1.15,6.3,-.2,6.5,-6.3,-6.0),(-1.15,1.15,2.55,6.5,-6.3,-6.0),
-            (-10.0,3.9,T0,UPY,-6.0,8.0),(3.9,6.0,T0,UPY,-6.0,-1.9),(3.9,6.0,T0,UPY,2.0,8.0),
-            (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
-            (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,4.1,6.7)] + list(CASC_CAM)
-    # luzes: escolhe as mais espalhadas (distância maior no eixo vertical, para cobrir os dois andares)
+    cam = [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in LB.C.camw]
+    cam += [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in
+            [(-10.3,-10.0,-.2,6.5,-6.3,8.3),(6.0,6.3,-.2,6.5,-6.3,8.3),(-10.3,6.3,-.2,6.5,8.0,8.3),
+             (-10.3,-1.15,-.2,6.5,-6.3,-6.0),(1.15,6.3,-.2,6.5,-6.3,-6.0),(-1.15,1.15,2.55,6.5,-6.3,-6.0),
+             (-10.0,3.9,T0,UPY,-6.0,8.0),(3.9,6.0,T0,UPY,-6.0,-1.9),(3.9,6.0,T0,UPY,2.0,8.0),
+             (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
+             (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,4.1,6.7)]]
+    cam += list(CASC_CAM) + list(REINO_CAM)
+    # luzes: as mais espalhadas, metade dentro da casa (dois andares) e metade pelo reino
     cand = sorted(set(LM.LUZES))
-    esc = [cand[0]]
-    while len(esc) < 12 and len(esc) < len(cand):
-        melhor = max((c for c in cand if c not in esc), key=lambda c: min(math.dist((c[0], c[1]*2, c[2]), (e[0], e[1]*2, e[2])) for e in esc))
-        esc.append(melhor)
-    esc.append((13.3, -.5, 3.4))   # fogueira do jardim
+    dentro = [c for c in cand if -10.5 < c[0] < 6.5 and -6.5 < c[2] < 8.5 and c[1] > BASE - 1]
+    fora = [c for c in cand if c not in dentro]
+    def espalhar(pool, n, esc):
+        pool = [c for c in pool if c not in esc]
+        while pool and len([e for e in esc]) < n:
+            melhor = max(pool, key=lambda c: min([math.dist((c[0], c[1]*2, c[2]), (e[0], e[1]*2, e[2])) for e in esc] or [1e9]))
+            esc.append(melhor); pool.remove(melhor)
+        return esc
+    esc = espalhar(dentro, 8, [dentro[0]] if dentro else [])
+    esc = espalhar(fora, 16, esc)
     kt = os.environ.get('CASA_KT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'java', 'com', 'skaterparkour', 'app', 'CasaDados.kt'))
     with open(kt, 'w', encoding='utf-8') as f:
         f.write('package com.skaterparkour.app\n\n/** GERADO por tools/casa/gen_casa.py: não editar à mão. */\nobject CasaDados {\n')
         f.write(cachoeira.kotlin_consts())
+        f.write('    const val BASE = %.3ff\n' % BASE)
         f.write('    const val HCX = %.3ff\n    const val HCZ = %.3ff\n' % (CASA[0], CASA[1]))
         f.write(forma.kotlin('CASA', CASA)); f.write(forma.kotlin('CACH', cachoeira.CASC))
-        f.write('    /** x0, x1, z0, z1, andar (0 térreo/jardim, 1 andar de cima) */\n    val OBS = floatArrayOf(\n')
-        for i in range(0, len(obs), 3):
-            f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff' % tuple(o) for o in obs[i:i+3]) + ',\n')
+        f.write(reino.kotlin_consts())
+        f.write('    /** x0, x1, z0, z1, andar (0 térreo/reino, 1 andar de cima), teto */\n    val OBS = floatArrayOf(\n')
+        for i in range(0, len(obs), 2):
+            f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff, %.2ff' % tuple(o) for o in obs[i:i+2]) + ',\n')
         f.write('    )\n    /** sólidos da câmera: x0, x1, y0, y1, z0, z1 (paredes, lajes, telhado, escada) */\n    val CAM = floatArrayOf(\n')
         for i in range(0, len(cam), 2):
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.2ff, %.2ff' % tuple(o) for o in cam[i:i+2]) + ',\n')
