@@ -1,0 +1,5 @@
+Portais de chão com teleporte em holograma (v103) — guardados caso você queira de volta.
+O ZIP mapa-v103-piquenique-holograma.zip tem a versão completa com os portais funcionando.
+Para religar nesta versão: em Casa.kt troque `const val PORTAIS = false` por true e, em tools/casa/cachoeira.py,
+troque `PORTAIS = False` por True; rode `python3 tools/casa/gen_casa.py` (ou mande o ZIP do v103 de novo).
+O código do teleporte (Game.portalTick, shader uHolo/uHoloD, Fighter.hold) continua no projeto, só desligado.

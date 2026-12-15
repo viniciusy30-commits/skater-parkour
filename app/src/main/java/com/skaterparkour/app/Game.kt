@@ -460,7 +460,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         val sl = sala
-        val tp = portalTick(dt)
+        Casa.noAr = Arena.naCasa && P.st == St.AIR
+        val tp = portalTick(dt) || resgateTick(dt)
         if (tp) input.events.clear()
         if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
         if (!party && sl?.sentado != true && !tp) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
@@ -1207,6 +1208,52 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
         }
     }
+    // ---- caiu no espaço: depois de um tempo caindo, alguém o pega e o leva voando de volta para a ilha mais perto ----
+    private var rgFase = 0; private var rgT = 0f
+    private var rgX0 = 0f; private var rgY0 = 0f; private var rgZ0 = 0f; private var rgX1 = 0f; private var rgZ1 = 0f; private var rgG = 0f
+    private val RG_VOO = 3.2f; private val RG_POUSO = 0.9f; private val RG_ALTO = 1.7f
+    private fun resgateTick(dt: Float): Boolean {
+        val f = P.f
+        if (sala == null || !Arena.naCasa || fly) { rgFase = 0; return false }
+        when (rgFase) {
+            0 -> {
+                if (P.st != St.AIR || f.y > -9f || Arena.ground(f.x, f.z, f.y) > Casa.VAZIO + 1f) return false
+                // ponto de pouso: o centro livre da ilha mais perto de onde ele caiu
+                val da = hypot(f.x - CasaDados.PAD_AX, f.z - CasaDados.PAD_AZ); val db = hypot(f.x - CasaDados.PAD_BX, f.z - CasaDados.PAD_BZ)
+                if (da < db) { rgX1 = CasaDados.PAD_AX; rgZ1 = CasaDados.PAD_AZ } else { rgX1 = CasaDados.PAD_BX; rgZ1 = CasaDados.PAD_BZ }
+                rgG = Arena.ground(rgX1, rgZ1, 0.5f)
+                rgX0 = f.x; rgY0 = f.y; rgZ0 = f.z; rgFase = 1; rgT = 0f
+                svx = 0f; svz = 0f; P.spd = 0f
+                playGs("GS_Jump_Loop_Fall", 0.3f, loop = true)
+                tpFlash = 0.5f; audio.whoosh(); shake = max(shake, 0.2f)
+                return true
+            }
+            1 -> {
+                rgT += dt
+                val k = (rgT / RG_VOO).coerceIn(0f, 1f); val e = k * k * (3f - 2f * k)
+                val nx = rgX0 + (rgX1 - rgX0) * e; val nz = rgZ0 + (rgZ1 - rgZ0) * e
+                if (k < 0.97f) f.yaw += M.angDiff(atan2(nx - f.x, nz - f.z), f.yaw) * min(1f, dt * 4f)
+                f.x = nx; f.z = nz
+                f.y = rgY0 + (rgG + RG_ALTO - rgY0) * e + sin(k * 3.14159f) * 2.5f
+                tpFlash = max(0f, tpFlash - dt * 1.5f)
+                tpFagulhas(f, 0.5f, dt, 0.4f)
+                if (rgT >= RG_VOO) { rgFase = 2; rgT = 0f }
+                return true
+            }
+            else -> {
+                rgT += dt
+                val k = (rgT / RG_POUSO).coerceIn(0f, 1f); val e = k * k * (3f - 2f * k)
+                f.y = rgG + RG_ALTO * (1f - e)
+                tpFagulhas(f, 0.1f, dt, 0.2f)
+                if (rgT >= RG_POUSO) {
+                    f.y = Arena.ground(f.x, f.z, 0.5f); rgFase = 0
+                    P.st = St.LOCO; svx = 0f; svz = 0f; P.spd = 0f; airPhase = 0
+                    neutral(P, 0.3f); camSnap = true; shake = max(shake, 0.1f)
+                }
+                return true
+            }
+        }
+    }
     private fun padEnd() { padFly = false; padFlip = false; Casa.voo = false }
 
     private fun jump() {
@@ -1355,17 +1402,17 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (airPhase < 2) {
             if (moving && airDir == "F" && !padFly) {
                 f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
-                val want = max(hypot(svx, svz), 2.6f * m)
+                val want = max(hypot(svx, svz), (if (Arena.naCasa) 3.8f else 2.6f) * m)
                 svx = M.lerp(svx, sin(moveYaw) * want, min(1f, dt * 3f)); svz = M.lerp(svz, cos(moveYaw) * want, min(1f, dt * 3f))
             }
             f.x += svx * dt; f.z += svz * dt; a.spd = hypot(svx, svz)
         }
         if (airPhase == 0) {
             if (f.time < takeoffT) return
-            airPhase = 1; vy = 4.15f; peakY = f.y
+            airPhase = 1; vy = if (Arena.naCasa) 5.6f else 4.15f; peakY = f.y
         }
         if (airPhase == 1) {
-            vy -= 9f * dt; f.y += vy * dt; peakY = max(peakY, f.y)
+            vy -= (if (Arena.naCasa) 3.6f else 9f) * dt; f.y += vy * dt; peakY = max(peakY, f.y)
             if (!padFly && vy < 0.5f && tryCatch()) return
             if (!padFly && vy < 1.2f && airDir == "F" && tryAirClimb()) return
             val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
@@ -1394,8 +1441,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val bars = t - barFreeT < 1.8f && barFreeT > 0f   // saindo da barra a queda é amortecida e segue correndo
         val spd = hypot(svx, svz)
         val ft = if (leftFoot) "Lfoot" else "Rfoot"
-        val roll = airDir == "F" && ((spd > 2.5f && (input.held[Btn.AGACHAR.ordinal] || fall > 2.6f)) || fall > BIG_FALL)
-        val heavy = fall > 1.5f && !(bars && fall < 2.6f)
+        val moon = Arena.naCasa      // gravidade baixa: pouso leve, nunca rolando
+        val roll = !moon && airDir == "F" && ((spd > 2.5f && (input.held[Btn.AGACHAR.ordinal] || fall > 2.6f)) || fall > BIG_FALL)
+        val heavy = !moon && fall > 1.5f && !(bars && fall < 2.6f)
         val stumble = heavy && !roll && airDir == "F" && spd > 3f && rnd.nextFloat() < 0.35f
         val w = if (heavy) "Heavy" else "Light"
         val kind = if (airKind == "Sprint" && airDir != "F") "Run" else airKind

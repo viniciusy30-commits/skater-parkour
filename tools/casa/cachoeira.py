@@ -29,6 +29,7 @@ GFUNDO = -69.2      # parede do fundo do salão
 BOCA = 3.7          # meia largura da boca
 SALA = 5.6          # meia largura do salão
 RESP = (-35.0, -12.0)
+PORTAIS = False         # v104: sem portais; as ilhas se cruzam pulando (gravidade baixa). True devolve os portais de teleporte
 PAD_A = (-32.0, -1.0)    # portal de chão na ilha da cachoeira
 PAD_B = (-15.6, 0.5)    # o da ilha da casa   # onde o personagem reaparece depois de nadar demais
 MASK = (-66.0, -14.0, 190, 170)   # ox, oz, nx, nz da máscara d'água (célula 0,2)
@@ -461,8 +462,9 @@ def construir(G):
             P = [(c0[0] + fz, c0[1], c0[2]), (c0[0] - fz, c0[1], c0[2]), (c0[0], c0[1] + fz * 1.5, c0[2]), (c0[0], c0[1] - fz, c0[2]), (c0[0], c0[1], c0[2] + fz), (c0[0], c0[1], c0[2] - fz)]
             for a_, b_, c_ in ((0, 2, 4), (4, 2, 1), (1, 2, 5), (5, 2, 0), (0, 4, 3), (4, 1, 3), (1, 5, 3), (5, 0, 3)):
                 for k in (a_, b_, c_): dest.vert(P[k], 0xb8f8ff, FAISCA, n)
-    portal_chao(PAD_A[0], PAD_A[1], agua)               # na ilha da cachoeira
-    portal_chao(PAD_B[0], PAD_B[1], G['agua3'])         # na ilha da casa
+    if PORTAIS:
+        portal_chao(PAD_A[0], PAD_A[1], agua)               # na ilha da cachoeira
+        portal_chao(PAD_B[0], PAD_B[1], G['agua3'])         # na ilha da casa
 
     # arco-íris suave na névoa (aditivo)
     cores = [0xff3030, 0xffa030, 0xffe040, 0x50e050, 0x40b0ff, 0x6050ff, 0xb050e0]
@@ -650,99 +652,194 @@ def horta_extra(G):
 
 
 
-# ---------------- área de piquenique (v103): gramado aberto a leste da lagoa ----------------
+# ---------------- área de piquenique (v105): deque redondo com caramanchão, mesa posta, lençol com guarda-sol, canteiros ----------------
 PIQ = (-40.0, -5.6)      # centro do conjunto
 def piquenique(G):
-    R = G['R']; mundo = G['mundo']; bri = G['bri']; mul = G['mul']; PI = math.pi; col_ext = G['col_ext']; viga = G['viga']; TOPO = G['TOPO']
+    R = G['R']; mundo = G['mundo']; bri = G['bri']; mul = G['mul']; PI = math.pi; col_ext = G['col_ext']; TOPO = G['TOPO']
     ox, oz = PIQ; y0 = TOPO + leito(ox, oz); ANG = .32
     co, si = math.cos(ANG), math.sin(ANG)
     def W(lx, lz): return (ox + lx * co - lz * si, oz + lx * si + lz * co)
-    def B(lx, ly, lz, sx, sy, sz, c, e=0, la=0.0):                  # caixa no sistema do conjunto (y = altura sobre o chão)
+    def B(lx, ly, lz, sx, sy, sz, c, e=0, la=0.0):
         x, z = W(lx, lz); mundo.caixa(x, y0 + ly, z, sx, sy, sz, c, e, ANG + la)
-    MAD = 0x9a6a3e; MAD2 = 0x7a4f2c; BRANCO = 0xf6efe4; VERM = 0xd8453a
-    # deque de tábuas sob a mesa e as cadeiras
-    for i in range(9):
-        B(1.9, .045, -1.4 + i * .35, 3.0, .07, .32, MAD if i % 2 else mul(MAD, .9))
-    for lz in (-1.5, 1.5):
-        B(1.9, .02, lz, 3.0, .04, .06, MAD2)
-    # lençol xadrez no chão (à esquerda do deque)
-    for i in range(8):
-        for j in range(6):
-            B(-1.9 + (i - 3.5) * .42, .018, (j - 2.5) * .42, .42, .034, .42, VERM if (i + j) % 2 == 0 else BRANCO)
-    # mesinha de madeira com toalha
-    B(2.0, .74, 0, 1.15, .06, .85, MAD)
-    B(2.0, .775, 0, 1.22, .02, .92, BRANCO)
-    for sx_ in (-1, 1):
-        for sz_ in (-1, 1): B(2.0 + sx_ * .5, .37, sz_ * .36, .07, .74, .07, MAD2)
-    mx, mz = W(2.0, 0); col_ext(mx, mz, .72)
-    # em cima da mesa: jarro com flores, duas xícaras, prato com frutas, pão
-    x, z = W(2.0, -.05); mundo.torno(x, y0 + .79, z, [(.0, 0), (.07, 0), (.09, .1), (.06, .18), (.05, .2)], 0x6aa8e0, .1, 10)
-    for k in range(6):
-        a = k * PI / 3 + .4; fx, fz = x + math.cos(a) * .05, z + math.sin(a) * .05
-        mundo.caixa(fx, y0 + 1.07, fz, .012, .22, .012, 0x4a8a3c)
-        mundo.bola(fx + math.cos(a) * .03, y0 + 1.2, fz + math.sin(a) * .03, .045, R.choice([0xff7aa8, 0xffd860, 0xffffff, 0xc89aff]), .25, 6, 4)
-    for lz in (-.28, .28):
-        x, z = W(1.72, lz); mundo.torno(x, y0 + .79, z, [(.0, 0), (.05, 0), (.06, .08), (.055, .085), (0, .085)], 0xf2eadc, 0, 10)
-        mundo.torno(x, y0 + .87, z, [(.0, 0), (.045, 0)], 0x6a3a1c, 0, 10)
-    x, z = W(2.2, .22); mundo.torno(x, y0 + .79, z, [(.0, 0), (.14, 0), (.2, .04)], 0xf2eadc, 0, 12)
-    for c_, dx, dz in ((0xe83a2a, -.05, -.02), (0xf0c030, .06, .03), (0x8acb3a, .0, .09)):
-        mundo.bola(x + dx, y0 + .86, z + dz, .05, c_, .1, 7, 5)
-    x, z = W(2.35, -.25); mundo.torno(x, y0 + .79, z, [(.0, 0), (.1, .0), (.12, .05), (.08, .1), (0, .12)], 0xd89a50, 0, 10, sx=1.5)
-    # duas cadeiras de madeira, de frente uma para a outra
-    for lz, face in ((-.82, 0), (.82, PI)):
-        def C(dx, dy, dz, sx, sy, sz, c): 
-            ca, sa = math.cos(face), math.sin(face)
-            B(2.0 + dx * ca - dz * sa, dy, lz + dx * sa + dz * ca, sx, sy, sz, c, 0, face)
-        C(0, .44, 0, .46, .05, .46, MAD)
+    def T(lx, ly, lz, perfil, c, e=0, seg=14, sx=1, sz=1):
+        x, z = W(lx, lz); mundo.torno(x, y0 + ly, z, perfil, c, e, seg, sx, sz)
+    def Bo(lx, ly, lz, r, c, e=0, seg=8, stk=5, sy=1):
+        x, z = W(lx, lz); mundo.bola(x, y0 + ly, z, r, c, e, seg, stk, sy)
+    MAD = 0xb07a44; MAD2 = 0x7a4f2c; MAD3 = 0x946035; BRANCO = 0xf8f2e8; ROSA = 0xf4a0b8; CORAL = 0xe8604a; MENTA = 0x9ad8b8; MANT = 0xf6dc8a; LIL = 0xc8a8f0; VERM = 0xd8453a
+    FLORES = [0xff7aa8, 0xffd860, 0xffffff, 0xc89aff, 0xff9a50, 0xff6a6a, 0x8ac8ff]
+    DX, DZ, DR = 1.6, 0.0, 3.3                      # deque redondo
+    DY = .12
+    def D(lx, lz): return (DX + lx, DZ + lz)
+    # ---- deque: disco de madeira com tábuas e borda de pedrinhas ----
+    T(DX, 0, DZ, [(0, .06), (DR, .06), (DR + .08, .03), (DR + .08, 0)], MAD2, 0, 40)
+    for k in range(-8, 9):
+        zz = k * .38
+        if abs(zz) >= DR - .1: continue
+        ch = math.sqrt(DR * DR - zz * zz) - .06
+        B(DX, DY - .02, DZ + zz, ch * 2, .06, .34, MAD if k % 2 else mul(MAD, .9))
+    for k in range(34):
+        a = k * 2 * PI / 34 + R.uniform(-.04, .04); rr = DR + .22 + R.uniform(-.06, .08)
+        Bo(DX + math.cos(a) * rr, 0, DZ + math.sin(a) * rr, R.uniform(.12, .2), R.choice([0xaaa6b2, 0x9a96a2, 0xbab6c0, 0x8a8696]), 0, 7, 4, .6)
+    # ---- caramanchão: 4 postes, vigas, caibros, trepadeira e luzinhas ----
+    PH = 2.9; PO = 2.55
+    posts = [(-PO, -PO), (PO, -PO), (PO, PO), (-PO, PO)]
+    for (a, b) in posts:
+        B(DX + a, PH / 2 + DY, DZ + b, .16, PH, .16, MAD2)
+        T(DX + a, DY, DZ + b, [(.0, 0), (.16, 0), (.14, .12), (.0, .12)], MAD3, 0, 8)
+        px, pz = W(DX + a, DZ + b); col_ext(px, pz, .2)
+    for b in (-PO, PO): B(DX, PH + DY + .08, DZ + b, 2 * PO + .5, .14, .12, MAD3)
+    for a in (-PO, PO): B(DX + a, PH + DY + .22, DZ, .12, .14, 2 * PO + .5, MAD2)
+    for k in range(-5, 6): B(DX + k * .5, PH + DY + .34, DZ, .07, .07, 2 * PO + .7, MAD3)
+    # trepadeira: fios verdes pendurados com flores nas pontas
+    for _ in range(46):
+        lx = DX + R.uniform(-PO, PO); lz = DZ + R.choice([-PO, PO, R.uniform(-PO, PO)])
+        if R.random() < .4: lx = DX + R.choice([-PO, PO]); lz = DZ + R.uniform(-PO, PO)
+        h = R.uniform(.25, .9)
+        for q in range(3): Bo(lx, PH + DY - q * h / 3, lz + R.uniform(-.03, .03), R.uniform(.05, .09), R.choice([0x3f8a44, 0x4c9a4a, 0x5cae54]), 0, 5, 3)
+        if R.random() < .6: Bo(lx, PH + DY - h, lz, .07, R.choice(FLORES), .3, 6, 4)
+    for _ in range(30): Bo(DX + R.uniform(-PO, PO), PH + DY + .1, DZ + R.uniform(-PO, PO), R.uniform(.12, .2), R.choice([0x3f8a44, 0x4c9a4a, 0x5cae54]), 0, 6, 4, .6)
+    # luzinhas em catenária entre as vigas
+    def fio(a, b, n=14, sag=.35):
+        for i in range(1, n):
+            t = i / n; lx = a[0] + (b[0] - a[0]) * t; lz = a[1] + (b[1] - a[1]) * t; ly = PH + DY - .05 - sag * math.sin(PI * t)
+            Bo(lx, ly, lz, .03, 0xfff0b0, .9, 5, 3)
+            if i % 3 == 0:
+                x, z = W(lx, lz); bri.leque((x, y0 + ly, z), (1, 0, 0), (0, 1, 0), .38, mul(0xffe090, .3), 0, 8, .91)
+    c0 = D(-PO, -PO); c1 = D(PO, -PO); c2 = D(PO, PO); c3 = D(-PO, PO)
+    fio(c0, c1); fio(c1, c2); fio(c2, c3); fio(c3, c0); fio(c0, c2, 18, .55); fio(c1, c3, 18, .55)
+    # ---- mesa redonda posta ----
+    mx, mz = W(*D(0, 0)); col_ext(mx, mz, .78)
+    T(DX, DY, DZ, [(.0, 0), (.3, 0), (.3, .03), (.06, .08), (.06, .66), (.0, .66)], MAD2, 0, 12)
+    T(DX, DY + .68, DZ, [(.0, 0), (.78, 0), (.78, .05), (.0, .05)], MAD, 0, 28)
+    T(DX, DY + .72, DZ, [(.0, 0), (.8, 0), (.84, -.12), (.86, -.3), (.8, -.3), (.0, .0)], BRANCO, 0, 28)   # toalha com caimento
+    T(DX, DY + .735, DZ, [(.0, 0), (.45, 0), (.45, .005)], ROSA, 0, 24)                                  # caminho de mesa
+    T(DX, DY + .735, DZ, [(.0, 0), (.1, 0), (.1, .004)], BRANCO, 0, 12)
+    # centro: jarro com flores
+    T(DX - .1, DY + .74, DZ - .05, [(.0, 0), (.07, 0), (.1, .09), (.07, .19), (.05, .22)], 0x7ab8e8, .1, 12)
+    for k in range(9):
+        a = k * 2 * PI / 9; Bo(DX - .1 + math.cos(a) * .08, DY + .98 + R.uniform(0, .1), DZ - .05 + math.sin(a) * .08, .06, R.choice(FLORES), .3, 6, 4)
+    # bolo em suporte alto
+    T(DX + .3, DY + .74, DZ + .22, [(.0, 0), (.1, 0), (.03, .03), (.03, .2), (.17, .22), (.0, .22)], BRANCO, 0, 14)
+    T(DX + .3, DY + .96, DZ + .22, [(.0, 0), (.14, 0), (.14, .08), (.0, .08)], ROSA, 0, 16)
+    T(DX + .3, DY + 1.04, DZ + .22, [(.0, 0), (.14, 0), (.14, .02), (.0, .02)], BRANCO, 0, 16)
+    for k in range(7):
+        a = k * 2 * PI / 7; Bo(DX + .3 + math.cos(a) * .09, DY + 1.09, DZ + .22 + math.sin(a) * .09, .028, CORAL, .15, 6, 4)
+    Bo(DX + .3, DY + 1.1, DZ + .22, .032, 0xc01830, .2, 6, 4)
+    # bule e duas xícaras
+    T(DX - .3, DY + .74, DZ + .3, [(.0, 0), (.08, 0), (.1, .07), (.085, .14), (.035, .16), (.0, .16)], MENTA, .1, 12)
+    B(DX - .21, DY + .84, DZ + .3, .11, .03, .03, MENTA); T(DX - .3, DY + .9, DZ + .3, [(.0, 0), (.03, 0), (.025, .025)], MENTA, .1, 6)
+    for dx_, dz_ in ((-.35, -.3), (.05, .45)):
+        T(DX + dx_, DY + .74, DZ + dz_, [(.0, 0), (.12, 0), (.14, .01)], BRANCO, 0, 12)
+        T(DX + dx_, DY + .75, DZ + dz_, [(.0, 0), (.04, 0), (.05, .07), (.0, .07)], 0xf2e8da, 0, 8)
+    # frutas, vela-lanterna, guardanapos
+    T(DX + .35, DY + .74, DZ - .32, [(.0, 0), (.12, 0), (.18, .08), (.0, .08)], 0xd89a50, 0, 12)
+    for dx_, dz_, c_ in ((0, 0, 0xe83a2a), (.07, .06, 0xf0c030), (-.05, .06, 0x8acb3a), (.03, -.06, 0xf08020)): Bo(DX + .35 + dx_, DY + .86, DZ - .32 + dz_, .055, c_, .1, 7, 5)
+    T(DX - .45, DY + .74, DZ - .28, [(.0, 0), (.06, 0), (.06, .02), (.05, .02), (.05, .13), (.0, .13)], 0x3a2c24, 0, 8)
+    Bo(DX - .45, DY + .84, DZ - .28, .04, 0xffe090, .9, 6, 4)
+    x, z = W(DX - .45, DZ - .28); bri.leque((x, y0 + DY + .86, z), (1, 0, 0), (0, 1, 0), .3, mul(0xffd890, .3), 0, 8, .91)
+    # ---- cadeiras de vime com almofada ----
+    def cadeira(cx, cz, cor_almof):
+        f = math.atan2(cx - DX, -(cz - DZ))
+        cf, sf = math.cos(f), math.sin(f)
+        def C(dx, dy, dz, sx, sy, sz, c, ee=0):
+            B(cx + dx * cf - dz * sf, DY + dy, cz + dx * sf + dz * cf, sx, sy, sz, c, ee, f)
+        C(0, .44, 0, .5, .06, .5, 0xd8b070)
         for a_ in (-1, 1):
-            for b_ in (-1, 1): C(a_ * .2, .22, b_ * .2, .05, .44, .05, MAD2)
-        C(0, .72, -.21 if lz < 0 else -.21, .46, .05, .05, MAD); C(0, .86, -.21, .46, .05, .05, MAD)
-        for a_ in (-.2, .2): C(a_, .72, -.21, .05, .5, .05, MAD2)
-        cx_, cz_ = W(2.0, lz); col_ext(cx_, cz_, .3)
-    # cesta, garrafa, pratos e almofadas no lençol
-    x, z = W(-2.3, -.6); mundo.torno(x, y0 + .02, z, [(.0, 0), (.28, 0), (.34, .22), (.32, .24), (.0, .24)], 0xc08a48, 0, 12)
-    B(-2.3, .27, -.6, .62, .03, .06, 0x9a6a38, 0, 0.0); B(-2.3, .3, -.6, .05, .03, .5, 0x9a6a38)
-    for dx_, c_ in ((-.1, 0xf0e0b0), (.1, 0xe8c070)):
-        mundo.torno(x + dx_, y0 + .24, z + .02, [(.0, 0), (.06, 0), (.07, .18), (.0, .2)], c_, 0, 8, sx=1.0)
-    x, z = W(-1.5, .75); mundo.torno(x, y0 + .035, z, [(.0, 0), (.05, 0), (.055, .26), (.02, .32), (.02, .38), (0, .38)], 0x2a7a3a, .1, 8)
-    for lx, lz, c_ in ((-1.3, -.2, 0xf4a0b8), (-2.7, .6, 0x9ac8f0)):     # almofadas
-        x, z = W(lx, lz); mundo.caixa(x, y0 + .12, z, .55, .16, .55, c_, 0, ANG + lx)
-    for lx, lz in ((-1.9, .1), (-1.55, -.35)):
-        x, z = W(lx, lz); mundo.torno(x, y0 + .035, z, [(.0, 0), (.13, 0), (.17, .03)], BRANCO, 0, 12)
-        mundo.bola(x, y0 + .08, z, .04, R.choice([0xe83a2a, 0xf0c030, 0x8acb3a]), .1, 6, 4)
-    # guarda-sol listrado
-    ux, uz = W(-1.9, 1.7)
-    mundo.caixa(ux, y0 + 1.2, uz, .06, 2.4, .06, 0xeeeae0)
-    cima = (ux, y0 + 2.62, uz); NS = 12
+            for b_ in (-1, 1): C(a_ * .22, .22, b_ * .22, .05, .44, .05, MAD2)
+        for k in range(-2, 3): C(k * .1, .78, -.24, .05, .6, .035, 0xd8b070)
+        C(0, 1.08, -.24, .52, .05, .06, 0xc09858); C(0, .6, -.24, .5, .05, .06, 0xc09858)
+        a_, b_ = W(cx + 0, cz + 0)
+        mundo.torno(a_, y0 + DY + .47, b_, [(.0, 0), (.25, 0), (.27, .05), (.0, .07)], cor_almof, 0, 14)
+        bx_, bz_ = W(cx + .2 * sf, cz - .2 * cf)
+        mundo.bola(bx_, y0 + DY + .86, bz_, .2, cor_almof, 0, 10, 6, .5)
+        col_ext(a_, b_, .36)
+    cadeira(DX - 1.25, DZ + .1, ROSA); cadeira(DX + 1.25, DZ - .1, MENTA)
+    # vasos nos pés do caramanchão
+    for (a, b) in posts:
+        lx, lz = DX + a * 1.12, DZ + b * 1.12
+        T(lx, 0, lz, [(.0, 0), (.2, 0), (.26, .32), (.27, .36), (.22, .36), (.0, .3)], 0xc8603c, 0, 10)
+        for _ in range(5): Bo(lx + R.uniform(-.12, .12), .42 + R.uniform(0, .15), lz + R.uniform(-.12, .12), R.uniform(.12, .18), R.choice([0x3f8a44, 0x4c9a4a, 0x5cae54]), 0, 6, 4)
+        for _ in range(4): Bo(lx + R.uniform(-.14, .14), .55 + R.uniform(0, .18), lz + R.uniform(-.14, .14), .06, R.choice(FLORES), .3, 6, 4)
+    # ---- lençol grande com franja, almofadas, cesta, livro, chapéu, frutas e limonada ----
+    BX, BZ = -3.5, .4
+    for i in range(10):
+        for j in range(7):
+            B(BX + (i - 4.5) * .4, .02, BZ + (j - 3) * .4, .4, .034, .4, VERM if (i + j) % 2 == 0 else BRANCO)
+    for i in range(10):                                  # franjinha nas duas pontas
+        for sgn in (-1, 1): B(BX + (i - 4.5) * .4, .02, BZ + sgn * (3.5 * .4 + .05), .07, .02, .12, BRANCO if i % 2 else VERM)
+    for lx, lz, c_, an in ((BX - 1.2, BZ - .8, ROSA, .3), (BX - 1.5, BZ + .1, MANT, -.2), (BX - 1.0, BZ + .85, MENTA, .5)):
+        Bo(lx, .08, lz, .3, c_, 0, 10, 6, .45)
+    x, z = W(BX + .5, BZ - .9); mundo.torno(x, y0 + .035, z, [(.0, 0), (.3, 0), (.36, .24), (.34, .27), (.0, .27)], 0xc08a48, 0, 14)      # cesta
+    B(BX + .5, .3, BZ - .9, .72, .03, .06, 0x9a6a38); B(BX + .5, .3, BZ - .9, .06, .03, .6, 0x9a6a38)
+    for dx_, c_ in ((-.1, 0xf0e0b0), (.1, 0xe8c070)): T(BX + .5 + dx_, .26, BZ - .9, [(.0, 0), (.06, 0), (.07, .2), (.0, .22)], c_, 0, 8)
+    Bo(BX + .35, .42, BZ - .88, .09, CORAL, .2, 7, 5); Bo(BX + .62, .4, BZ - .84, .07, MANT, .3, 7, 5)
+    x, z = W(BX + 1.1, BZ + .2); mundo.torno(x, y0 + .035, z, [(.0, 0), (.055, 0), (.06, .3), (.025, .38), (.025, .44), (0, .44)], 0x2a7a3a, .1, 8)   # garrafa
+    for k, (lx, lz) in enumerate(((BX + .9, BZ + .7), (BX + 1.3, BZ + .6))):                                                       # copos de limonada
+        T(lx, .035, lz, [(.0, 0), (.04, 0), (.05, .13), (.045, .13), (.04, .02), (.0, .02)], 0xf8fcff, 0, 8); T(lx, .045, lz, [(.0, 0), (.042, 0), (.042, .09), (0, .09)], 0xf6e880, .1, 8)
+    B(BX - .3, .05, BZ + .4, .34, .04, .26, 0x3a6aa8, 0, .3); B(BX - .3, .08, BZ + .4, .3, .03, .22, 0xf4ecd8, 0, .3)               # livro
+    T(BX - .5, .035, BZ - .3, [(.0, 0), (.3, 0), (.3, .02), (.17, .02), (.16, .14), (.0, .16)], 0xe8c878, 0, 14)                    # chapéu de palha
+    T(BX - .5, .08, BZ - .3, [(.17, 0), (.175, 0), (.175, .03), (.17, .03)], ROSA, 0, 14)
+    x, z = W(BX + .15, BZ + .95); mundo.torno(x, y0 + .035, z, [(.0, 0), (.18, 0), (.2, .03)], BRANCO, 0, 14)                      # prato de melancia
+    for k in range(3):
+        a = k * 2.1; wx, wz = W(BX + .15 + math.cos(a) * .07, BZ + .95 + math.sin(a) * .07)
+        mundo.tri((wx - .07, y0 + .06, wz), (wx + .07, y0 + .06, wz), (wx, y0 + .16, wz + .03), 0xe83a50, .1)
+        mundo.tri((wx + .07, y0 + .06, wz), (wx - .07, y0 + .06, wz), (wx, y0 + .16, wz - .03), 0x3a8a3a, 0)
+    # guarda-sol grande com barra recortada
+    ux, uz = W(BX - .2, BZ - .2)
+    mundo.caixa(ux, y0 + 1.3, uz, .06, 2.6, .06, 0xf0ece2); col_ext(ux, uz, .14)
+    NS = 16; RR = 2.0
     for k in range(NS):
-        a0 = k * 2 * PI / NS; a1 = (k + 1) * 2 * PI / NS
-        p0 = (ux + math.cos(a0) * 1.55, y0 + 2.12, uz + math.sin(a0) * 1.55); p1 = (ux + math.cos(a1) * 1.55, y0 + 2.12, uz + math.sin(a1) * 1.55)
-        mundo.tri(cima, p1, p0, VERM if k % 2 == 0 else BRANCO, 0)
-    col_ext(ux, uz, .12)
-    # postes com lanternas e bandeirolas entre eles
-    pa = W(-3.4, -2.4); pb = W(4.0, -2.2); pc = W(4.0, 2.4)
-    for (px, pz) in (pa, pb, pc):
-        mundo.caixa(px, y0 + 1.15, pz, .08, 2.3, .08, MAD2); col_ext(px, pz, .1)
-        mundo.torno(px, y0 + 2.25, pz, [(.0, 0), (.09, 0), (.1, .06), (.1, .2), (.07, .26), (0, .3)], 0x3a2c24, 0, 8)
-        mundo.bola(px, y0 + 2.4, pz, .085, 0xffe3a0, .9, 8, 5)
-        bri.leque((px, y0 + 2.4, pz), (1, 0, 0), (0, 1, 0), .5, mul(0xffd890, .3), 0, 10, .91)
-    def bandeiras(a, b, n=11):
-        cs = [0xff6a8a, 0xffd860, 0x6ad0ff, 0x9af07a, 0xc89aff]
-        for i in range(n):
-            t0 = i / n; t1 = (i + .55) / n; tm = (t0 + t1) / 2
-            def P(t, dy=0): return (a[0] + (b[0] - a[0]) * t, y0 + 2.2 - .38 * math.sin(math.pi * t) - dy, a[1] + (b[1] - a[1]) * t)
-            mundo.tri(P(t0), P(t1), P(tm, .24), cs[i % len(cs)], .25)
-            mundo.tri(P(t1), P(t0), P(tm, .24), cs[i % len(cs)], .25)
-    bandeiras(pa, pb); bandeiras(pb, pc)
-    # flores e tufos ao redor, deixando o conjunto "plantado" na grama
-    for _ in range(36):
-        a = R.uniform(0, 2 * PI); r = R.uniform(3.9, 4.8)
-        x, z = ox + math.cos(a) * r * 1.15, oz + math.sin(a) * r * .9
-        if leito(x, z) < -.01: continue
-        c_ = R.choice([0xff7aa8, 0xffd860, 0xffffff, 0xc89aff, 0xff9a50]); h = R.uniform(.18, .34)
-        mundo.caixa(x, y0 + h / 2, z, .014, h, .014, 0x4a8a3c)
-        mundo.bola(x, y0 + h + .02, z, .06, c_, .25, 6, 4)
-    # borboletas
-    for _ in range(4):
-        x, z = ox + R.uniform(-3, 3), oz + R.uniform(-2.4, 2.4); y = y0 + R.uniform(1.0, 1.8); c_ = R.choice([0xffb0d0, 0xffe070, 0x90e0ff])
-        bri.leque((x, y, z), (1, 0, 0), (0, 0, 1), .1, mul(c_, .5), 0, 6, .91)
+        a0 = k * 2 * PI / NS; a1 = (k + 1) * 2 * PI / NS; am = (a0 + a1) / 2; cc = ROSA if k % 2 == 0 else BRANCO
+        p0 = (ux + math.cos(a0) * RR, y0 + 2.2, uz + math.sin(a0) * RR); p1 = (ux + math.cos(a1) * RR, y0 + 2.2, uz + math.sin(a1) * RR)
+        pm = (ux + math.cos(am) * RR * .5, y0 + 2.62, uz + math.sin(am) * RR * .5)
+        mundo.tri((ux, y0 + 2.78, uz), p1, p0, cc, 0)
+        pb = (ux + math.cos(am) * (RR + .02), y0 + 2.04, uz + math.sin(am) * (RR + .02))                           # babado
+        mundo.tri(p0, p1, pb, mul(cc, .96), 0); mundo.tri(p1, p0, pb, mul(cc, .9), 0)
+    Bo(BX - .2, 2.78, BZ - .2, .07, 0xf0d070, .3, 8, 5)
+    # ---- canteiros de flores, lavanda, tufos e moitas ao redor ----
+    def flor(x, z, h=None, c=None):
+        if leito(x, z) < -.01 or med(x, z) > .85: return
+        h = h or R.uniform(.16, .34); c = c or R.choice(FLORES); yb = y0
+        mundo.caixa(x, yb + h / 2, z, .014, h, .014, 0x4a8a3c)
+        mundo.bola(x, yb + h + .02, z, R.uniform(.05, .075), c, .25, 6, 4)
+        mundo.tri((x, yb + h * .35, z), (x + .09, yb + h * .5, z + .02), (x, yb + h * .42, z), 0x4a9a44)
+    def med(x, z): return forma.medida(CASC, x, z)
+    def lavanda(x, z):
+        if leito(x, z) < -.01 or med(x, z) > .85: return
+        for k in range(4):
+            dx, dz = R.uniform(-.06, .06), R.uniform(-.06, .06); h = R.uniform(.22, .38)
+            mundo.caixa(x + dx, y0 + h / 2, z + dz, .012, h, .012, 0x4a8a3c)
+            mundo.caixa(x + dx, y0 + h + .04, z + dz, .035, .12, .035, R.choice([0x9a70d8, 0xb090e8, 0x8a60c8]), .15)
+    def moita(x, z, r):
+        if leito(x, z) < -.01 or med(x, z) > .85: return
+        for _ in range(7):
+            mundo.bola(x + R.uniform(-r, r) * .6, y0 + r * .5 + R.uniform(0, r * .3), z + R.uniform(-r, r) * .6, r * R.uniform(.5, .8), R.choice([0x3f8a44, 0x4c9a4a, 0x5cae54, 0x6cbc5c]), 0, 7, 4, .8)
+        for _ in range(5): mundo.bola(x + R.uniform(-r, r) * .7, y0 + r * R.uniform(.5, 1.0), z + R.uniform(-r, r) * .7, .05, R.choice(FLORES), .3, 5, 3)
+    for _ in range(150):                                  # anel de flores em volta de tudo
+        a = R.uniform(0, 2 * PI); r = R.uniform(5.6, 7.4)
+        x, z = W(DX - 1.6 + math.cos(a) * r * 1.05, math.sin(a) * r * .8)
+        if R.random() < .3: lavanda(x, z)
+        else: flor(x, z)
+    for k in range(8):
+        a = k * 2 * PI / 8 + .3; x, z = W(DX - 1.6 + math.cos(a) * 6.8, math.sin(a) * 5.2); moita(x, z, R.uniform(.35, .55))
+    # caminho de pedras lisas do deque até a lagoa (oeste)
+    for k in range(7):
+        lx = DX - DR - .6 - k * .85 - 0; lz = 1.4 + math.sin(k * .8) * .5
+        x, z = W(lx, lz)
+        if leito(x, z) < -.01 or med(x, z) > .85: continue
+        mundo.torno(x, y0, z, [(.0, .035), (.36, .03), (.4, 0)], R.choice([0xb4b0bc, 0xa8a4b0, 0xc0bcc8]), 0, 9, 1, .8) if False else mundo.torno(x, y0, z, [(.0, .035), (.36, .03), (.4, 0)], R.choice([0xb4b0bc, 0xa8a4b0, 0xc0bcc8]), 0, 9)
+    # lanternas em estacas e vagalumes
+    for lx, lz in ((DX + 3.6, -3.4), (DX + 3.9, 3.0), (DX - 3.0, 4.3), (BX - 2.4, BZ - 2.6), (BX + 2.5, BZ + 2.7)):
+        x, z = W(lx, lz)
+        if leito(x, z) < -.01 or med(x, z) > .85: continue
+        mundo.caixa(x, y0 + .55, z, .05, 1.1, .05, MAD2)
+        mundo.torno(x, y0 + 1.1, z, [(.0, 0), (.09, 0), (.1, .06), (.1, .2), (.0, .24)], 0x3a2c24, 0, 8)
+        mundo.bola(x, y0 + 1.22, z, .075, 0xffe3a0, .9, 8, 5)
+        bri.leque((x, y0 + 1.22, z), (1, 0, 0), (0, 1, 0), .5, mul(0xffd890, .3), 0, 10, .91)
+        col_ext(x, z, .1)
+    for _ in range(26):
+        x, z = W(R.uniform(-8, 6), R.uniform(-5, 5)); y = y0 + R.uniform(.6, 2.4); c_ = R.choice([0xffe090, 0xd0ffa0, 0xffd0f0])
+        mundo.bola(x, y, z, .035, c_, .91, 5, 3); bri.leque((x, y, z), (1, 0, 0), (0, 1, 0), .24, mul(c_, .3), 0, 8, .91)
+    for _ in range(5):
+        x, z = W(R.uniform(-6, 5), R.uniform(-4, 4)); y = y0 + R.uniform(.9, 1.9); c_ = R.choice([0xffb0d0, 0xffe070, 0x90e0ff])
+        bri.leque((x, y, z), (1, 0, 0), (0, 0, 1), .12, mul(c_, .5), 0, 6, .91)

@@ -72,6 +72,7 @@ object Casa {
 
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
+        if (!emIlha(x, z) && !(y > UP - 1f)) return VAZIO
         var h = chaoFora(x, z)
         if (y.isNaN()) return h
         if (x >= SX0 - 0.05f && x <= SX1 && z >= SZ0 && z <= SZ1) { val s = degrau(z); if (s <= y + 0.35f) h = max(h, s) }
@@ -112,8 +113,22 @@ object Casa {
     const val VOO_T = 1.7f           // tempo de voo entre as ilhas (s)
     /** true enquanto o personagem voa entre as ilhas: o jogo não o prende às bordas */
     @Volatile var voo = false
+    /** v104: sem portais (as ilhas se cruzam pulando). true devolve os portais de teleporte (e rode o gerador com PORTAIS = True) */
+    const val PORTAIS = false
+    /** no ar: pode passar da borda da ilha (pulo entre ilhas); no chão a borda segue sendo parede */
+    @Volatile var noAr = false
+    const val VAZIO = -80f
+    /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
+    fun emIlha(x: Float, z: Float): Boolean {
+        if (medidaIlha(x, z) <= ILIM) return true
+        if (medidaCach(x, z) <= ILIM && x >= CasaDados.PENH) return true
+        if (x < CasaDados.PENH) return abs(z - CasaDados.GZ) < CasaDados.SALA + 1f && x > CasaDados.GFUNDO - 1f || medidaCach(x, z) <= ILIM
+        for (a in AREAS0) if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3]) return true
+        return false
+    }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
     fun padPerto(x: Float, z: Float): Int {
+        if (!PORTAIS) return -1
         if (hypot(x - CasaDados.PAD_AX, z - CasaDados.PAD_AZ) < PAD_R) return 0
         if (hypot(x - CasaDados.PAD_BX, z - CasaDados.PAD_BZ) < PAD_R) return 1
         return -1
@@ -163,6 +178,7 @@ object Casa {
                 livre = true
             }
             for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
+            if (!livre && noAr) return
             if (!livre) {
                 val s = (ILIM / m).pow(1f / IEXP)
                 var bx = ICX + (f.x - ICX) * s; var bz = ICZ + (f.z - ICZ) * s
