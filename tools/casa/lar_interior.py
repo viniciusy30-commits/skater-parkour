@@ -95,6 +95,20 @@ def parede_int(m, eixo, c, a0, a1, y0, y1, esp, corA, corB, portas=(), capas=(Tr
     if capas[1]: m.quad(pt(eixo, a1, y0, cA), pt(eixo, a1, y0, cB), pt(eixo, a1, y1, cB), pt(eixo, a1, y1, cA), mix(corA, corB, .5))
     if rodapes[0]: rodape_face(m, eixo, cA, -1, a0, a1, y0, y1, portas)
     if rodapes[1]: rodape_face(m, eixo, cB, +1, a0, a1, y0, y1, portas)
+    # câmera: trechos entre as portas e a verga sobre cada porta
+    segs_c = [(a0, a1)]
+    for (s0, s1, sw) in portas:
+        nv = []
+        for (u, v) in segs_c:
+            if s1 <= u or s0 >= v: nv.append((u, v)); continue
+            if s0 > u: nv.append((u, s0))
+            if s1 < v: nv.append((s1, v))
+        segs_c = nv
+    def _cw(u, v, ya, yb):
+        if eixo == 'z': B.C.camw.append((u, v, ya, yb, cA, cB))
+        else: B.C.camw.append((cA, cB, ya, yb, u, v))
+    for (u, v) in segs_c: _cw(u, v, y0, y1)
+    for (s0, s1, sw) in portas: _cw(s0, s1, y0 + DH, y1)
     if col:
         # colisão: um bloco por trecho entre portas
         segs = [(a0, a1)]
@@ -139,6 +153,7 @@ def escada():
     for i in range(SN):
         z0 = SZ0 + i * run; z1 = z0 + run; top = (i + .5) * rise
         bx(m, SX0, SX1, 0, top - .045, z0, z1, 0xeee6d6)
+        B.C.camw.append((SX0, SX1, 0, top, z0, z1))
         bx(m, SX0, SX1, top - .045, top, z0 - .035, z1, jc(OAK[i % 4], .03))
         bx(m, 4.55, 5.45, top, top + .012, z0 - .02, z1, 0x7a2f3a)      # tapete de escada
         if i % 1 == 0:
@@ -196,10 +211,12 @@ def varanda():
         # lampião no pilar
         mundo.caixa(x, 1.34, zf - .0, .24, .05, .24, 0x3a2830)
     # corrimão de baixo (frente, oeste, e leste com abertura para o caminho)
-    grade(mundo, (XE0 + .17, zf), (XE1 - .17, zf), 0.0, .92)
+    grade(mundo, (XE0 + .17, zf), (-1.83, zf), 0.0, .92)       # a frente tem uma abertura no meio: é a saída para o jardim
+    grade(mundo, (1.83, zf), (XE1 - .17, zf), 0.0, .92)
     grade(mundo, (XE0 + .17, zf), (XE0 + .17, ZE0 - .02), 0.0, .92)
     grade(mundo, (XE1 - .17, zf), (XE1 - .17, -8.95), 0.0, .92)
     grade(mundo, (XE1 - .17, -6.9), (XE1 - .17, ZE0 - .02), 0.0, .92)
+    mundo.caixa(0, -.02, zf - .35, 3.2, .03, .7, 0xb8b0c0)   # laje de entrada
     # sacada de cima
     pilar(and2, XE0 + .17, zf, UP, UP + .95)
     pilar(and2, XE1 - .17, zf, UP, UP + .95)
@@ -214,6 +231,10 @@ def varanda():
         pass
     # colisão
     for x in xs: colisao(x - .17, x + .17, zf - .17, zf + .17, 0)
+    # corrimãos de baixo
+    colisao(XE0 + .1, -1.83, zf - .07, zf + .07, 0); colisao(1.83, XE1 - .1, zf - .07, zf + .07, 0)
+    colisao(XE0 + .1, XE0 + .24, zf, ZE0, 0)
+    colisao(XE1 - .24, XE1 - .1, zf, -8.95, 0); colisao(XE1 - .24, XE1 - .1, -6.9, ZE0, 0)
 
 
 # ---------------------------------------------------------------- portas de fora

@@ -149,7 +149,6 @@ def terreo():
     # cabideiro de parede e sapatos
     cx = X0 + .06
     mm = m
-    vaso(m, -4.6, -5.4, 1.0, 0, 0, andar=0)
     vaso(m, 5.35, -5.4, .9, 0, 1, andar=0)
     lampada_chao(m, -5.3, -5.4)
     # ---------- sala: estante embutida e cantinho de leitura ----------
@@ -173,21 +172,21 @@ def terreo():
     lampada_chao(m, 5.2, 3.3) if False else None
     vaso(m, 5.45, 7.5, 1.1, 0, 0, andar=0)
     # ---------- sala de jantar ----------
-    tapete_(m, -1.2, 6.0, 3.0, 2.4, 0x3a8a80, 0xe6dccb)
-    mesa_jantar(m, -1.2, 6.0, 0, 2.2, 1.0, andar=0)
-    for i, x in enumerate((-1.9, -1.2, -.5)):
-        cadeira(m, x, 5.25, PI / 2); cadeira(m, x, 6.75, -PI / 2)
-    cadeira(m, -2.5, 6.0, 0); cadeira(m, .1, 6.0, PI)
-    l = L(m, -1.2, 6.0, 0)
+    tapete_(m, -1.7, 5.4, 3.4, 2.6, 0x3a8a80, 0xe6dccb)
+    mesa_jantar(m, -1.7, 5.4, 0, 2.2, 1.0, andar=0)
+    for i, x in enumerate((-2.4, -1.7, -1.0)):
+        cadeira(m, x, 4.7, PI / 2); cadeira(m, x, 6.1, -PI / 2)
+    cadeira(m, -3.05, 5.4, 0); cadeira(m, -.35, 5.4, PI)
+    l = L(m, -1.7, 5.4, 0)
     l.t(0, .76, 0, [(.0, 0), (.12, 0), (.13, .06), (.0, .06)], 0xe6dccb, 0, 14)
     for a in range(3): l.o(math.cos(a * 2.1) * .06, .88, math.sin(a * 2.1) * .06, .05, [0xe8a24a, 0xd95a5a, 0x7ac070][a], 0, 1, 8, 5)
-    luminaria(m, -1.2, 2.3, 6.0, cabo=.8)
+    luminaria(m, -1.7, 2.3, 5.4, cabo=.8)
     # aparador de jantar na parede dos fundos
     l = L(m, -2.35, 7.62, PI / 2)    # de frente para -z? (frente em +lx -> +z... ) mantém simples
     armario_base(m, -3.0, -1.7, 7.35, 7.9, 'z-', c=mix(WOOD, 0xffffff, .1), pedra=0x8a5a3c, alt=.85)
     # ---------- cozinha ----------
     # balcão ao longo da parede dos fundos (z = 8) e da parede oeste (x = -10)
-    armario_base(m, -9.2, -5.9, 7.3, 8.0, 'z-')
+    armario_base(m, -9.1, -5.9, 7.3, 8.0, 'z-')
     pia(m, -7.3, 7.65, -PI / 2) if False else None
     # fogão entre o fundo e o oeste
     geladeira(m, -9.6, 7.5, 0)
@@ -213,7 +212,6 @@ def terreo():
     l.aabb(-1.4, 1.4, -.52, .52, 0)
     for x in (-7.1, -6.2, -5.3): banqueta(m, x, 4.55)
     luminaria(m, -6.7, 2.4, 5.35, cor=0xffd9a0, cabo=.7); luminaria(m, -5.7, 2.4, 5.35, cor=0xffd9a0, cabo=.7) if False else None
-    vaso(m, -3.3, 7.45, .7, 0, 0, andar=0)
     # relógio na parede e quadros na sala
     quadro_parede(m, 'z', 8.0 - .0, -.5, 1.9, 1.1, .8, -1, [0x2a2050, 0x5a3a80, 0xd06a90, 0xf0b070])
     quadro_parede(m, 'z', Z0, -6.2 + 0, 1.8, 1.4, .9, +1, [0x1a3050, 0x2a608a, 0x70c0b0, 0xf0e0b0]) if False else None
@@ -224,7 +222,6 @@ def terreo():
     luz(-4.6, 2.2, 0.2)
     # colisões da escada já estão em escada()
     # plantas do corredor da casa
-    vaso(m, -9.55, -1.9 + 0, 1.0, 0, 1, andar=None)
 
 # =================================================================== ANDAR DE CIMA
 def andar2():
@@ -303,9 +300,9 @@ def andar2():
     l = L(m, 5.5, 3.5, PI)
     vaso(m, -9.4, 3.5, .9, UP, 1, andar=A)
     vaso(m, 5.4, 3.6, .9, UP, 0, andar=A)
-    l = L(m, -5.0, 3.78, PI / 2)  # aparador
+    l = L(m, -6.8, 3.7, 0)  # aparador encostado na parede do escritório
     l.b(0, .45, 0, 1.2, .06, .34, WOOD); l.b(0, .22, 0, 1.12, .38, .3, mix(WOOD, 0, .1)); l.aabb(-.6, .6, -.18, .18, A)
-    quadro_parede(m, 'z', 3.94, -5.0, UP + 1.5, 1.2, .8, -1, [0x1a3050, 0x2a608a, 0x70c0b0, 0xf0e0b0])
+    quadro_parede(m, 'z', 3.94, -6.8, UP + 1.5, 1.2, .8, -1, [0x1a3050, 0x2a608a, 0x70c0b0, 0xf0e0b0])
     quadro_parede(m, 'z', 3.94, 0.6, UP + 1.6, .9, .9, -1, [0x3a2a58, 0xb05a7a, 0xf0c070])
     luminaria(m, 0.0, TETO1 - 1.4, 2.95, cabo=1.2)
     luminaria(m, -6.0, TETO1 - 1.4, 2.95, cabo=1.2) if False else None
@@ -321,9 +318,9 @@ def andar2():
     l.b(0, .83, 0, .04, .42, .9, 0x101014); l.b(.025, .83, 0, .01, .36, .84, 0x2a68b0, 1); l.b(-.0, .78, 0, .1, .06, .16, 0x24262b)
     l.b(.3, .775, 0, .2, .015, .55, 0xd9d6cf)
     # ---------- fliperamas e minigames ----------
-    arcade(m, -6.8, 7.55, -PI / 2, cor=0x2d3b78, tela=0x66d8ff, andar=A)
-    arcade(m, -5.6, 7.55, -PI / 2, cor=0x7a2d4a, tela=0xff80b0, andar=A)
-    arcade(m, -4.4, 7.55, -PI / 2, cor=0x2a6a50, tela=0x80ffb0, andar=A)
+    arcade(m, -6.3, 7.55, -PI / 2, cor=0x2d3b78, tela=0x66d8ff, andar=A)
+    arcade(m, -5.1, 7.55, -PI / 2, cor=0x7a2d4a, tela=0xff80b0, andar=A)
+    arcade(m, -3.9, 7.55, -PI / 2, cor=0x2a6a50, tela=0x80ffb0, andar=A)
     # placar de recordes (parede leste do escritório, x = -0.5)
     wallm.quad((-.62, UP + 1.0, 5.0), (-.62, UP + 1.0, 7.0), (-.62, UP + 2.2, 7.0), (-.62, UP + 2.2, 5.0), 0x14182a)
     for k in range(6):
@@ -375,7 +372,7 @@ def varanda_baixo():
     m = B.C.mundo; R = B.C.R
     B.C.dy = 0.0
     # balanço (namoradeira) com correntes presas ao forro
-    l = L(m, -3.8, -9.1, 0)
+    l = L(m, -3.8, -8.6, 0)
     l.b(0, .47, 0, .75, .08, 2.0, 0xa06a48); l.b(-.33, .85, 0, .08, .7, 2.0, 0xa06a48)
     for sd in (-1, 1):
         l.b(0, .62, sd * .98, .75, .06, .06, mix(0xa06a48, 0, .2))

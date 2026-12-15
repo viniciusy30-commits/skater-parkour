@@ -154,10 +154,10 @@ def casca_externa():
             bx(and2, x - .09, x + .09, UP, PLACA, z - .09, z + .09, BRANCO)
 
 # ---------- pisos e forros ----------
-def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x3a2418, gap=.006):
+def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x3a2418, gap=.0):
     R = B.C.R
     if dire == 'x':
-        bx(m, x0, x1, y - .004, y, z0, z1, base)
+        bx(m, x0, x1, y - .03, y - .008, z0, z1, base)
         z = z0
         while z < z1 - 1e-3:
             h = min(larg, z1 - z); x = x0 + (R.uniform(0, comp[1]) if True else 0) * (-1) if False else x0
@@ -165,17 +165,17 @@ def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x
             x = x0; c = R.uniform(*comp) * R.uniform(.35, 1)
             while x < x1 - 1e-3:
                 c = min(c, x1 - x)
-                m.quad((x + gap, y, z + h - gap), (x + c - gap, y, z + h - gap), (x + c - gap, y, z + gap), (x + gap, y, z + gap), jc(R.choice(cores), .045))
+                m.quad((x + gap, y, z + h - gap), (x + c - gap, y, z + h - gap), (x + c - gap, y, z + gap), (x + gap, y, z + gap), jc(R.choice(cores), .075))
                 x += c; c = R.uniform(*comp)
             z += h
     else:
-        bx(m, x0, x1, y - .004, y, z0, z1, base)
+        bx(m, x0, x1, y - .03, y - .008, z0, z1, base)
         x = x0
         while x < x1 - 1e-3:
             w = min(larg, x1 - x); z = z0; c = R.uniform(*comp) * R.uniform(.35, 1)
             while z < z1 - 1e-3:
                 c = min(c, z1 - z)
-                m.quad((x + gap, y, z + c - gap), (x + w - gap, y, z + c - gap), (x + w - gap, y, z + gap), (x + gap, y, z + gap), jc(R.choice(cores), .045))
+                m.quad((x + gap, y, z + c - gap), (x + w - gap, y, z + c - gap), (x + w - gap, y, z + gap), (x + gap, y, z + gap), jc(R.choice(cores), .075))
                 z += c; c = R.uniform(*comp)
             x += w
 
@@ -186,7 +186,7 @@ def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
         w = min(lado, x1 - x); j = 0; z = z0
         while z < z1 - 1e-3:
             d = min(lado, z1 - z)
-            m.quad((x + .01, y, z + d - .01), (x + w - .01, y, z + d - .01), (x + w - .01, y, z + .01), (x + .01, y, z + .01), jc(c1 if (i + j) % 2 == 0 else c2, .02))
+            m.quad((x + .005, y, z + d - .005), (x + w - .005, y, z + d - .005), (x + w - .005, y, z + .005), (x + .005, y, z + .005), jc(c1 if (i + j) % 2 == 0 else c2, .02))
             z += d; j += 1
         x += w; i += 1
 
@@ -229,17 +229,19 @@ def pisos_forros():
     OA2 = [0xb89060, 0xc09a68, 0xaf8556]
 
     # quarto (carpete)
-    bx(and2, X0, 0.0, UP - .01, UP, Z0, 1.9, 0xb9aea0)
+    bx(and2, X0, 0.1, UP - .03, UP - .008, Z0, 1.9, 0x8a8074)
+    and2.quad((X0, UP, 1.9), (0.1, UP, 1.9), (0.1, UP, Z0), (X0, UP, Z0), 0xb9aea0)
     # banheiro e closet
-    ladrilho(and2, 0.2, X1, Z0, -2.1, UP, .45, 0xe0e4e4, 0xc2cacb)
-    bx(and2, 0.2, SX0 - .2, UP - .01, UP, -1.9, 1.9, 0xb9aea0)
+    ladrilho(and2, 0.1, X1, Z0, -2.1, UP, .45, 0xe0e4e4, 0xc2cacb)
+    bx(and2, 0.1, SX0 - .2, UP - .03, UP - .008, -1.9, 1.9, 0x8a8074)
+    and2.quad((0.1, UP, 1.9), (SX0 - .2, UP, 1.9), (SX0 - .2, UP, -1.9), (0.1, UP, -1.9), 0xb9aea0)
     # corredor
     tabuas(and2, X0, X1, 1.9, 4.0, UP, .18, OA2)
     # escritório e quarto de hóspedes
     tabuas(and2, X0, -0.5, 4.0, Z1, UP, .18, [0x6e4a33, 0x76503a, 0x684630])
     tabuas(and2, -0.5, X1, 4.0, Z1, UP, .18, OA2)
     # faixa sob as paredes de partição e sobre a abertura da escada
-    bx(and2, SX0 - .2, SX0, UP - .01, UP, -1.9, 2.0, 0x6b4a35)
+    and2.quad((SX0 - .2, UP, 1.9), (SX0, UP, 1.9), (SX0, UP, -1.9), (SX0 - .2, UP, -1.9), 0x6b4a35)
     # varanda de cima
     tabuas(and2, XE0, XE1, -10.0, ZE0, UP, .16, [0x9b8468, 0x8f785d, 0xa48c70], comp=(1.5, 3.0), base=0x2c1c12)
     # forro do andar de cima

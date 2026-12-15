@@ -24,6 +24,7 @@ def iniciar(G):
     C.G = G; C.R = G['R']; C.mul = G['mul']
     for k in ('mundo', 'par', 'bri', 'andar2', 'movel2', 'telhado', 'vidro'): setattr(C, k, G[k])
     C.col = []   # caixas de colisão (x0,x1,z0,z1,andar)
+    C.camw = []  # sólidos que a câmera não atravessa (x0,x1,y0,y1,z0,z1)
 
 def jc(c, a=.04): return C.mul(c, 1 + C.R.uniform(-a, a))
 def mix(c1, c2, t):

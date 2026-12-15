@@ -358,6 +358,39 @@ class SalaJogo(private val g: Game) {
         }
     }
 
+    private var camIn = 0f; private var camK = 1f; private var camT0 = 0L
+
+    /**
+     * câmera de terceira pessoa como a do GTA: dentro de casa fica curta e baixa, atrás do ombro, e as paredes não ficam
+     * transparentes: se há parede, laje ou telhado no caminho, a câmera chega mais perto do personagem. Fora, usa a do jogo
+     * (com a mesma proteção contra atravessar a casa).
+     */
+    private fun camCasa(cam: FloatArray) {
+        val f = g.P.f
+        val agora = System.nanoTime()
+        val dt = if (camT0 == 0L) 0.016f else ((agora - camT0) / 1e9f).coerceIn(0.001f, 0.1f)
+        camT0 = agora
+        val dentro = Casa.dentro(f.x, f.z)
+        camIn += ((if (dentro) 1f else 0f) - camIn) * min(1f, dt * 4f)
+        // alvo: de fora o do jogo; dentro, a altura da cabeça
+        val ox = cam[0] - cam[3]; val oy = cam[1] - cam[4]; val oz = cam[2] - cam[5]
+        val tx = cam[3] + (f.x - cam[3]) * camIn
+        val ty = cam[4] + (f.y + 1.5f - cam[4]) * camIn
+        val tz = cam[5] + (f.z - cam[5]) * camIn
+        // posição pedida: dentro, 3 m atrás e um pouco acima da cabeça (o arrastar do dedo sobe/desce um pouco)
+        val yaw = atan2(ox, oz)
+        val sobe = 0.7f + (g.camPitch - 0.24f).coerceIn(-0.2f, 0.7f) * 1.6f
+        val ix = sin(yaw) * 3.0f; val iy = sobe; val iz = cos(yaw) * 3.0f
+        var px = tx + ox + (ix - ox) * camIn; var py = ty + oy + (iy - oy) * camIn; var pz = tz + oz + (iz - oz) * camIn
+        // nada de atravessar paredes, lajes, telhado ou escada
+        val t = Casa.camLivre(tx, ty, tz, px, py, pz)
+        if (t < camK) camK = t else camK += (t - camK) * min(1f, dt * 2.5f)
+        val len = hypot(hypot(px - tx, py - ty), pz - tz)
+        val minK = min(1f, 0.45f / max(len, 0.01f)); if (camK < minK) camK = minK
+        px = tx + (px - tx) * camK; py = ty + (py - ty) * camK; pz = tz + (pz - tz) * camK
+        cam[0] = px; cam[1] = py; cam[2] = pz; cam[3] = tx; cam[4] = ty; cam[5] = tz
+    }
+
     /** câmera: a do jogo enquanto anda; sentado, sobe para ver o tabuleiro de cima */
     fun camera(cam: FloatArray) {
         if (fase == Fase.ANDANDO) {
@@ -366,7 +399,7 @@ class SalaJogo(private val g: Game) {
                 val s = suave(velhaK)
                 val alvo = floatArrayOf(VX, 10.5f, VZ + 3.2f, VX, 0f, VZ)
                 for (i in 0..5) cam[i] += (alvo[i] - cam[i]) * s
-            }
+            } else camCasa(cam)
             return
         }
         if (fase == Fase.INDO) { cam.copyInto(camDe); return }
@@ -403,12 +436,25 @@ class SalaGfx(ctx: Context) {
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
             "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
-            "void main(){if(corta>0.5&&P.y>alvo.y-0.65){vec3 d=alvo-olho;float t=dot(P-olho,d)/dot(d,d);if(t>0.&&t<0.93&&length(P-olho-d*t)<1.5)discard;}" +
-            "vec3 n=normalize(N);if(dot(n,olho-P)<0.)n=-n;" +
-            "vec3 luz=vec3(.56,.54,.70)+vec3(.40,.37,.34)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
+            "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
+            "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
+            "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
+            "void main(){" +
+            "vec3 n=normalize(N);vec3 v=olho-P;float dist=length(v);if(dot(n,v)<0.)n=-n;" +
+            "vec3 an=abs(n);vec2 uv=(an.y>.6)?P.xz:((an.x>an.z)?P.zy:P.xy);" +
+            "float fade=1.-smoothstep(9.,34.,dist);" +
+            "float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);" +
+            "float tex=1.+((g1-.5)*.17+(g2-.5)*.11)*fade;" +
+            // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
+            "if(an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
+            // oclusão falsa: cantos e pés de parede mais escuros
+            "if(an.y<.5&&P.y>-.5&&P.y<6.4){float ay=P.y-3.4*floor((P.y+.02)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
+            "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
+            "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
             LUZES_GLSL +
-            "vec3 cor=mix(C.rgb*luz,C.rgb,C.a);" +
-            "if(sombra>0.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
+            "if(sombra>.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog)
     }
@@ -540,7 +586,8 @@ class SalaGfx(ctx: Context) {
         glUseProgram(prog)
         glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, vp, 0)
         glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
-        val corta = if (j.foco(foco)) 1f else 0f
+        j.foco(foco)
+        val corta = 0f   // paredes sempre sólidas: a câmera é que chega mais perto
         glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         ceu(cam)
@@ -554,8 +601,7 @@ class SalaGfx(ctx: Context) {
         camada(CasaMalhas.MOVEIS2)
         glUniform1f(uni("corta"), 0f)
         // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
-        val tiraTelhado = Casa.noAndarDeCima(foco[0], foco[1] - 1f, foco[2]) && cam[1] > 5.2f
-        if (!tiraTelhado) camada(CasaMalhas.TELHADO)
+        camada(CasaMalhas.TELHADO)
         glUniform1f(uni("sombra"), 1f)
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }

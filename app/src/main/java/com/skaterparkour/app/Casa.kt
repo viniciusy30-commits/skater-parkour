@@ -41,13 +41,13 @@ object Casa {
     /** x, y: o personagem está dentro da casca da casa, já no andar de cima? (o telhado sai da frente da câmera) */
     fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean = y > UP - 1f && x > -10.5f && x < 6.5f && z > -10.5f && z < 8.5f
 
-    // x0, x1, z0, z1 por onde se anda em cada andar
+    // ilha de cima (superelipse, igual à do gerador) e áreas extras do térreo
+    private const val ICX = -5.6f; private const val ICZ = -1.0f; private const val IA = 14.1f; private const val IB = 15.0f; private const val IEXP = 4.5f
+    private const val ILIM = 0.85f
+    private fun medidaIlha(x: Float, z: Float): Float = abs((x - ICX) / IA).pow(IEXP) + abs((z - ICZ) / IB).pow(IEXP)
     private val AREAS0 = arrayOf(
-        floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // casa
-        floatArrayOf(-1.05f, 1.05f, -6.35f, -5.65f),  // porta da frente
-        floatArrayOf(-9.9f, 5.9f, -9.75f, -6.3f),     // varanda de baixo
         floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f),      // passeio e escada de fora
-        floatArrayOf(10.8f, 19.0f, -9.6f, 5.8f))      // jardim
+        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f))     // jardim da horta
     private val AREAS1 = arrayOf(
         floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
@@ -74,13 +74,58 @@ object Casa {
                 i += 5
             }
         }
+        if (!cima) {
+            // térreo: a ilha toda (paredes e móveis já seguram o resto), o passeio e o jardim
+            val m = medidaIlha(f.x, f.z)
+            var livre = m <= ILIM
+            for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
+            if (!livre) {
+                val s = (ILIM / m).pow(1f / IEXP)
+                var bx = ICX + (f.x - ICX) * s; var bz = ICZ + (f.z - ICZ) * s
+                var melhor = (bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z)
+                for (a in AREAS0) {
+                    val px = f.x.coerceIn(a[0], a[1]); val pz = f.z.coerceIn(a[2], a[3])
+                    val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
+                    if (d < melhor) { melhor = d; bx = px; bz = pz }
+                }
+                f.x = bx; f.z = bz
+            }
+            return
+        }
         var bx = f.x; var bz = f.z; var melhor = Float.MAX_VALUE
-        for (a in if (cima) AREAS1 else AREAS0) {
+        for (a in AREAS1) {
             val px = f.x.coerceIn(a[0], a[1]); val pz = f.z.coerceIn(a[2], a[3])
             val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
             if (d < melhor) { melhor = d; bx = px; bz = pz }
         }
         f.x = bx; f.z = bz
+    }
+
+    /** o ponto (x, z) está dentro da casca da casa (paredes incluídas)? */
+    fun dentro(x: Float, z: Float): Boolean = x > -10.4f && x < 6.4f && z > -6.4f && z < 8.4f
+
+    /**
+     * câmera: que fração (0..1) do caminho de A até B dá para percorrer antes de bater em parede, laje, telhado ou escada
+     * (caixas de CasaDados.CAM, engordadas pelo raio da câmera). Caixa que já contém A é ignorada.
+     */
+    fun camLivre(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float): Float {
+        val e = 0.15f
+        val dx = bx - ax; val dy = by - ay; val dz = bz - az
+        var t = 1f
+        val c = CasaDados.CAM
+        var i = 0
+        while (i < c.size) {
+            val x0 = c[i] - e; val x1 = c[i + 1] + e; val y0 = c[i + 2] - e; val y1 = c[i + 3] + e; val z0 = c[i + 4] - e; val z1 = c[i + 5] + e
+            i += 6
+            var tn = 0f; var tf = t
+            var fora = false
+            if (abs(dx) < 1e-6f) { if (ax < x0 || ax > x1) continue } else { var a = (x0 - ax) / dx; var b = (x1 - ax) / dx; if (a > b) { val q = a; a = b; b = q }; if (a > tn) tn = a; if (b < tf) tf = b }
+            if (abs(dy) < 1e-6f) { if (ay < y0 || ay > y1) continue } else { var a = (y0 - ay) / dy; var b = (y1 - ay) / dy; if (a > b) { val q = a; a = b; b = q }; if (a > tn) tn = a; if (b < tf) tf = b }
+            if (abs(dz) < 1e-6f) { if (az < z0 || az > z1) continue } else { var a = (z0 - az) / dz; var b = (z1 - az) / dz; if (a > b) { val q = a; a = b; b = q }; if (a > tn) tn = a; if (b < tf) tf = b }
+            if (fora) continue
+            if (tn > 0f && tn <= tf) t = tn
+        }
+        return t
     }
 }
 
