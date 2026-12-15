@@ -3,7 +3,7 @@
 no meio e quintal espaçoso, ligada por pontes de arco-íris translúcidas à cachoeira, aos cristais,
 à estufa e ao observatório, tudo mais ou menos no mesmo nível.
 Uso: python3 tools/casa/gen_casa.py
-Vértice = x y z  nx ny nz  r g b  brilho. Camadas na ordem de CAMADAS."""
+Vértice quantizado de 20 B (pos f32x3, normal i8x3+pad, cor/brilho u8x4), indexado. Camadas na ordem de CAMADAS."""
 import os, math, random, struct, gzip
 import numpy as np
 R = random.Random(7); PI = math.pi
@@ -325,12 +325,28 @@ def exportar_kotlin():
 CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua,agua2,agua3]
 if __name__=="__main__":
     raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
+    # Formato v120 (anti-crash de memória): geometria INDEXADA com vértice quantizado de 20 bytes
+    # (pos float32x3 + normal int8x3+pad + cor/brilho uint8x4), deduplicando vértices iguais.
+    # Antes: não-indexado, 40 bytes/vértice -> camada MUNDO ~99 MB de VBO (+ cópias no heap) e o
+    # jogo fechava ao abrir o mapa. Agora MUNDO ~24 MB no total. Por camada:
+    # int32 nvert, int32 nidx, vértices (20 B), índices uint32 little-endian.
     with gzip.open(os.path.join(raiz,'casa.bin.gz'),'wb',compresslevel=6) as f:
         f.write(struct.pack('<i',len(CAMADAS)))
         for m in CAMADAS:
             partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]
             a=np.concatenate(partes) if len(partes)>1 else partes[0]
-            f.write(struct.pack('<i',len(a))); f.write(a.tobytes())
+            n=len(a)
+            q=np.zeros((n,20),dtype=np.uint8)
+            if n:
+                q[:,:12]=a[:,:3].copy().view(np.uint8).reshape(n,12)
+                q[:,12:15]=np.clip(np.round(a[:,3:6]*127),-127,127).astype(np.int8).view(np.uint8)
+                q[:,16:20]=np.clip(np.round(a[:,6:10]*255),0,255).astype(np.uint8)
+                uniq,inv=np.unique(q,axis=0,return_inverse=True)
+            else:
+                uniq,inv=q,np.zeros(0,dtype=np.int64)
+            f.write(struct.pack('<2i',len(uniq),n))
+            f.write(np.ascontiguousarray(uniq).tobytes())
+            f.write(inv.astype('<u4').tobytes())
     with open(os.path.join(raiz,'plataformas.bin'),'wb') as f:
         f.write(struct.pack('<i',len(reino.PLATAFORMAS)))
         for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))

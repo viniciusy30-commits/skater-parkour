@@ -584,10 +584,13 @@ class SalaGfx(ctx: Context) {
         glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[i])
         val p = glGetAttribLocation(prog, "p"); val n = glGetAttribLocation(prog, "n"); val c = glGetAttribLocation(prog, "c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
-        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
-        glVertexAttribPointer(n, 3, GL_FLOAT, false, 40, 12)
-        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
-        glDrawArrays(GL_TRIANGLES, 0, casa.n[i])
+        // vértice quantizado de 20 bytes (gen_casa.py): pos f32x3, normal i8x3, cor/brilho u8x4
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
+        glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
+        glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[i])
+        glDrawElements(GL_TRIANGLES, casa.n[i], GL_UNSIGNED_INT, 0)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }

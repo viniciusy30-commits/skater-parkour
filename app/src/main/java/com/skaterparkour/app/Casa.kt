@@ -321,30 +321,41 @@ object Horta {
 class CasaMalhas(c: Context) {
     init { Casa.abrir(c) }
     val vbo = IntArray(19)
+    val ibo = IntArray(19)
+    /** índices por camada (geometria indexada, vértice quantizado de 20 bytes: pos f32x3,
+     *  normal i8x3+pad, cor/brilho u8x4 — ver gen_casa.py). Antes era não-indexado a
+     *  40 bytes/vértice: a camada MUNDO sozinha eram ~99 MB de VBO e o jogo fechava ao
+     *  abrir o mapa; indexado+quantizado são ~24 MB no total. */
     val n = IntArray(19)
     init {
         DataInputStream(java.util.zip.GZIPInputStream(c.assets.open("g/casa.bin.gz").buffered())).use { s ->
             val total = Integer.reverseBytes(s.readInt())
             glGenBuffers(vbo.size, vbo, 0)
-            for (i in 0 until min(total, vbo.size)) {
-                n[i] = Integer.reverseBytes(s.readInt())
-                // lê em pedaços direto para o buffer nativo: a camada MUNDO tem ~33 MB e um ByteArray desse
-                // tamanho no heap (junto com a cópia nativa) derrubava o app ao entrar na casa
-                val total = n[i] * 40
-                val b = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder())
-                val pedaco = ByteArray(1 shl 20)
-                var falta = total
+            glGenBuffers(ibo.size, ibo, 0)
+            // sobe em pedaços de 1 MB direto pro buffer da GPU: nenhum ByteArray/buffer
+            // direto gigante no heap (a leitura em pedaços da correção do Claude, levada
+            // até o fim — nem a cópia nativa da camada inteira existe mais)
+            val pedaco = ByteArray(1 shl 20)
+            val direto = ByteBuffer.allocateDirect(pedaco.size).order(ByteOrder.nativeOrder())
+            fun subir(alvo: Int, bytes: Int) {
+                glBufferData(alvo, bytes, ByteBuffer.allocateDirect(0), GL_STATIC_DRAW)
+                var falta = bytes; var pos = 0
                 while (falta > 0) {
                     val k = min(falta, pedaco.size)
                     s.readFully(pedaco, 0, k)
-                    b.put(pedaco, 0, k)
-                    falta -= k
+                    direto.clear(); direto.put(pedaco, 0, k); direto.position(0)
+                    glBufferSubData(alvo, pos, k, direto)
+                    pos += k; falta -= k
                 }
-                b.position(0)
-                glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
-                glBufferData(GL_ARRAY_BUFFER, total, b, GL_STATIC_DRAW)
+            }
+            for (i in 0 until min(total, vbo.size)) {
+                val nvert = Integer.reverseBytes(s.readInt())
+                n[i] = Integer.reverseBytes(s.readInt())
+                glBindBuffer(GL_ARRAY_BUFFER, vbo[i]); subir(GL_ARRAY_BUFFER, nvert * 20)
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo[i]); subir(GL_ELEMENT_ARRAY_BUFFER, n[i] * 4)
             }
             glBindBuffer(GL_ARRAY_BUFFER, 0)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
         }
     }
     companion object {
