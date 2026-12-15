@@ -328,12 +328,21 @@ class CasaMalhas(c: Context) {
             glGenBuffers(vbo.size, vbo, 0)
             for (i in 0 until min(total, vbo.size)) {
                 n[i] = Integer.reverseBytes(s.readInt())
-                val bytes = ByteArray(n[i] * 40); s.readFully(bytes)
-                val b = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-                // o arquivo é little-endian, como o aparelho
-                b.put(bytes).position(0)
+                // lê em pedaços direto para o buffer nativo: a camada MUNDO tem ~33 MB e um ByteArray desse
+                // tamanho no heap (junto com a cópia nativa) derrubava o app ao entrar na casa
+                val total = n[i] * 40
+                val b = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder())
+                val pedaco = ByteArray(1 shl 20)
+                var falta = total
+                while (falta > 0) {
+                    val k = min(falta, pedaco.size)
+                    s.readFully(pedaco, 0, k)
+                    b.put(pedaco, 0, k)
+                    falta -= k
+                }
+                b.position(0)
                 glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
-                glBufferData(GL_ARRAY_BUFFER, bytes.size, b, GL_STATIC_DRAW)
+                glBufferData(GL_ARRAY_BUFFER, total, b, GL_STATIC_DRAW)
             }
             glBindBuffer(GL_ARRAY_BUFFER, 0)
         }
