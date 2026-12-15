@@ -116,7 +116,6 @@ object CasaDados {
     )
     /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */
     const val PLATAFORMAS_N = 3013
-    )
     /** canteiros da estufa: x, z, y */
     val CANTEIROS = floatArrayOf(
         -22.20f, -2.50f, 9.76f,

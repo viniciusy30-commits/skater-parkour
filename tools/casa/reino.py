@@ -56,7 +56,7 @@ def kotlin_consts():
     # como literal floatArrayOf no CasaDados.kt estourava o limite de bytecode do inicializador (build v117)
     s += '    )\n    /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */\n'
     s += '    const val PLATAFORMAS_N = %d\n' % len(PLATAFORMAS)
-    s += '    )\n    /** canteiros da estufa: x, z, y */\n    val CANTEIROS = floatArrayOf(\n'
+    s += '    /** canteiros da estufa: x, z, y */\n    val CANTEIROS = floatArrayOf(\n'
     for c in CANTEIROS:
         s += '        %.2ff, %.2ff, %.2ff,\n' % c
     s += '    )\n    /** pontos de pouso do resgate (casa, cachoeira, cristais, estufa, observatório): x, z */\n    val RESGATE = floatArrayOf(\n'
