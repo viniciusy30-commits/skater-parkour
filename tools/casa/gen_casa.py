@@ -40,6 +40,8 @@ class M:
             s.vert(p, cc, e)
             for a in (t,v): s.vert(tuple(p[k]+(u[k]*math.cos(a)+w[k]*math.sin(a))*r for k in range(3)), cb, e)
 
+def mix(a,b,t):
+    return (int((a>>16&255)*(1-t)+(b>>16&255)*t)<<16)|(int((a>>8&255)*(1-t)+(b>>8&255)*t)<<8)|int((a&255)*(1-t)+(b&255)*t)
 def mul(c,f): return (min(255,int((c>>16&255)*f))<<16)|(min(255,int((c>>8&255)*f))<<8)|min(255,int((c&255)*f))
 
 ceu, cbri, cometa, mundo, par, bri = M(), M(), M(), M(), M(), M()
@@ -110,15 +112,20 @@ for comp,larg,c in ((11,.55,0x3858b0),(6,.28,0x80c0ff),(2.2,.13,0xffffff)):
 cometa.leque((0,0,0),(1,0,0),(0,1,0),1.1,0x90b8ff,0,16)
 
 # ================= ILHAS (sempre maiores que tudo o que está em cima) =================
-SUP=(-5.6,-1.0,14.1,15.0); JAR=(16.5,-1.6,6.7,12.5); EXP=4.5
+import forma
+EXP=forma.EXP
+CASA=(2.2,-0.8,22.8,15.6)     # ilha da casa + horta (uma só, como na referência)
+SUP=JAR=CASA
+def lobos_casa(p): return 1.0+.07*math.sin(2*p+.6)+.07*math.sin(3*p+2.2)+.045*math.sin(5*p+.9)+.025*math.sin(7*p+3)
+forma.registrar(CASA,lobos_casa,3.0)
 TOPO=-.02
+JY=-1.2
+def jardim(x): return -1.2*min(1.0,max(0.0,(x-8.0)/2.5))     # mesma conta do Casa.kt: terraço da casa -> horta
+def altura_casa(x,z): return TOPO+jardim(x)
 COLX=[]   # colisões extras (árvores, lagos, bancos): x0,x1,z0,z1,andar
 def col_ext(x,z,r,rz=None): COLX.append((x-r,x+r,z-(rz or r),z+(rz or r),0))
-def medida(I,x,z): return abs((x-I[0])/I[2])**EXP+abs((z-I[1])/I[3])**EXP
-def borda(I,t,k=1.0):
-    cx,cz,a,b=I; c,s=math.cos(t),math.sin(t)
-    q=k*(1+.012*math.sin(t*9+a)+.008*math.sin(t*17))
-    return (cx+a*q*math.copysign(abs(c)**(2/EXP),c), cz+b*q*math.copysign(abs(s)**(2/EXP),s))
+def medida(I,x,z): return forma.medida(I,x,z)
+def borda(I,t,k=1.0): return forma.borda(I,t,k)
 def beirada(I,n):
     """pontos igualmente espaçados pela borda"""
     pts=[borda(I,i*2*PI/720) for i in range(721)]
@@ -132,56 +139,71 @@ def viga(m,a,b,w,h,c,e=0):
     for (i0,j0),(i1,j1) in (((-1,-1),(1,-1)),((1,-1),(1,1)),((1,1),(-1,1)),((-1,1),(-1,-1))):
         m.quad(q(a,i0,j0),q(a,i1,j1),q(b,i1,j1),q(b,i0,j0),c,e)
     for p in (a,b): m.quad(q(p,-1,-1),q(p,1,-1),q(p,1,1),q(p,-1,1),c,e)
-def ilha(I,topo,fundo,seg=88,fan=True):
+def ilha(I,topo,fundo,seg=88,fan=True,alt=None):
     cx,cz=I[0],I[1]
     T=[i*2*PI/seg for i in range(seg)]
+    dy=(lambda x,z: alt(x,z)-topo) if alt else (lambda x,z: 0.0)
     def P(i,k,y):
-        x,z=borda(I,T[i%seg],k); return (x,y,z)
+        x,z=borda(I,T[i%seg],k); return (x,y+dy(x,z),z)
     for i in range(seg if fan else 0):
         mundo.tri((cx,topo,cz),P(i+1,1,topo),P(i,1,topo),0x55a456)
-    # aneis: (escala, profundidade, cor da faixa, irregularidade)
-    an=[(1.0,0,None,0),(1.025,-.16,0x6cc062,0),(.99,-.34,0x3f8844,0),(.97,-.9,0x8a5a40,.02),(.93,-1.6,0x74483a,.03),
-        (.84,-fundo*.3,0x604050,.05),(.66,-fundo*.48,0x523a52,.07),(.5,-fundo*.62,0x443250,.08),(.3,-fundo*.8,0x362a48,.09),(.04,-fundo,0x2a2040,.02)]
+    # aneis: (escala, profundidade, cor da faixa, irregularidade). Terra marrom grossa e facetada, afinando até a ponta (como na referência)
+    an=[(1.0,0,None,0),(1.022,-.2,0x6cc062,.008),(.992,-.42,0x3f8844,.012),(.98,-1.2,0x9a6a48,.03),(.965,-2.6,0x84563c,.045),(.935,-4.2,0x946a4c,.055),
+        (.86,-fundo*.36,0x7a5238,.07),(.72,-fundo*.52,0x6a4a38,.08),(.54,-fundo*.68,0x5a4034,.09),(.34,-fundo*.82,0x4e382e,.09),(.14,-fundo*.94,0x44322a,.06),(.03,-fundo,0x3e2c26,.02)]
     ant=None
     for k,y,cor,jit in an:
         anel=[P(i,k*(1+R.uniform(-jit,jit)),topo+y+R.uniform(-jit,jit)*4) for i in range(seg)]
         if ant:
             for i in range(seg):
-                j=(i+1)%seg; f=R.uniform(.86,1.1)
-                mundo.tri(anel[i],anel[j],ant[j],mul(cor,f)); mundo.tri(anel[i],ant[j],ant[i],mul(cor,f*.93))
+                j=(i+1)%seg; f=R.uniform(.8,1.16)
+                mundo.tri(anel[i],anel[j],ant[j],mul(cor,f)); mundo.tri(anel[i],ant[j],ant[i],mul(cor,f*.9))
         ant=anel
     # franja de grama, pedras encravadas, cipós e raízes
-    for t in beirada(I,150):
-        x,z=borda(I,t,1.02); x2,z2=borda(I,t+.035,1.02); h=R.uniform(.25,.7)
-        mundo.tri((x,topo-.12,z),(x2,topo-.12,z2),((x+x2)/2,topo-h,(z+z2)/2),R.choice([0x4c9a4a,0x5cae54,0x3f8844]))
-    for t in beirada(I,46):
-        k=R.uniform(.9,.97); x,z=borda(I,t,k); y=topo-R.uniform(.8,fundo*.3)
-        r=R.uniform(.25,.7); mundo.bola(x,y,z,r,R.choice([0x9a7a6a,0x7a5c58,0x8a6858]),0,7,4,.75)
-    for t in beirada(I,30):
-        x,z=borda(I,t+R.uniform(-.05,.05),1.035); h=R.uniform(.8,3.0); y=topo-.2
+    for t in beirada(I,170):
+        x,z=borda(I,t,1.02); x2,z2=borda(I,t+.03,1.02); h=R.uniform(.25,.7); d0=dy(x,z)
+        mundo.tri((x,topo+d0-.12,z),(x2,topo+d0-.12,z2),((x+x2)/2,topo+d0-h,(z+z2)/2),R.choice([0x4c9a4a,0x5cae54,0x3f8844]))
+    for t in beirada(I,int(50*I[2]/14)):
+        k=R.uniform(.9,.975); x,z=borda(I,t,k); y=topo+dy(x,z)-R.uniform(.8,fundo*.3)
+        r=R.uniform(.3,.95); mundo.bola(x,y,z,r,R.choice([0xa08070,0x8a6858,0x9a7a68,0x7a6a72]),0,7,4,.75)
+    for t in beirada(I,int(30*I[2]/14)):
+        x,z=borda(I,t+R.uniform(-.05,.05),1.035); h=R.uniform(.8,3.0); y=topo+dy(x,z)-.2
         for i in range(int(h/.22)):
             yy=y-i*.22; dx=math.sin(i*.8+t*7)*.06
             mundo.caixa(x+dx,yy-.11,z,.035,.24,.035,0x3f6a34)
             mundo.bola(x+dx+R.uniform(-.09,.09),yy-.1,z+R.uniform(-.09,.09),.075,R.choice([0x58a850,0x3f8a44,0x78c060]),0,5,3,.5)
         if R.random()<.35: mundo.bola(x,y-h,z,.09,R.choice([0xff9ac0,0xb090ff]),.4,6,4)
-    for i in range(18):
-        a=R.uniform(0,2*PI); k=R.uniform(.15,.6); px,pz=cx+math.cos(a)*I[2]*k, cz+math.sin(a)*I[3]*k
-        y=topo-fundo*(.95-k*.75); h=R.uniform(1,2.6)
-        mundo.torno(px,y,pz,[(0,-h),(R.uniform(.4,.9),0),(0,.6)],R.choice([0x443250,0x362a48,0x523a52]),0,7,jit=.2)
+    for i in range(int(22*I[2]/14)):
+        a=R.uniform(0,2*PI); k=R.uniform(.15,.6); px,pz=borda(I,a,k)
+        y=topo+dy(px,pz)-fundo*(.95-k*.75); h=R.uniform(1,2.6)
+        mundo.torno(px,y,pz,[(0,-h),(R.uniform(.4,.9),0),(0,.6)],R.choice([0x6a4c3c,0x5a4034,0x7a5642]),0,7,jit=.2)
 def cristal(x,y,z,h,c):
     for dx,dz,k in ((0,0,1),(.28,.1,.6),(-.2,.22,.45)):
         mundo.torno(x+dx*h,y,z+dz*h,[(0,-h*k*.4),(h*k*.2,0),(h*k*.16,h*k*.55),(0,h*k)], c, .85, 6)
     bri.leque((x,y+h*.3,z),(1,0,0),(0,1,0),h*1.1,mul(c,.28),0,14)
     bri.leque((x,y+h*.3,z),(0,0,1),(0,1,0),h*1.1,mul(c,.28),0,14)
-ilha(SUP,TOPO,15,seg=120)
-ilha(JAR,-1.22,9,seg=100)
-for I,y,l in ((SUP,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0xc070ff),(4.5,1.2,0xff70c0),(.6,1.3,0x60ffc0),(5.4,1.3,0xc070ff))),
-              (JAR,-3.4,((.4,1.1,0xc070ff),(1.6,1.3,0x60ffc0),(4.7,1.1,0x50e0ff)))):
+ilha(CASA,TOPO,19,seg=170,fan=False,alt=altura_casa)
+# topo da ilha: malha polar com o terraço (casa em cima, horta embaixo, rampa de grama no meio)
+NRc,NSc=60,260
+Tc=[i*2*PI/NSc for i in range(NSc)]
+def ptc(i,j):
+    k=max(j/NRc,.002); x,z=borda(CASA,Tc[i%NSc],k); return (x,altura_casa(x,z),z)
+def cor_casa(x,z):
+    n=math.sin(x*.23)*math.cos(z*.19)+.6*math.sin(x*.61+z*.47)
+    return mul(mix(0x5fae5a,0x4d9d57,.5+n*.3),R.uniform(.97,1.03))
+for j in range(NRc):
+    for i in range(NSc):
+        a,b,c,d=ptc(i,j),ptc(i+1,j),ptc(i+1,j+1),ptc(i,j+1)
+        col=cor_casa(a[0],a[2])
+        for tri in ((a,b,c),(a,c,d)) if j else ((a,c,d),):
+            n=np.cross(np.subtract(tri[1],tri[0]),np.subtract(tri[2],tri[0]))
+            t=tri if n[1]>=0 else (tri[0],tri[2],tri[1])
+            mundo.tri(t[0],t[1],t[2],mul(col,R.uniform(.96,1.04)))
+for I,y,l in ((CASA,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0x70e8ff),(4.5,1.2,0x50e0ff),(.6,1.3,0x60d8ff),(5.4,1.3,0x9af4ff),(.3,1.1,0x50e0ff),(1.2,1.4,0x70e8ff),(3.6,1.2,0x60d8ff))),):
     for t,h,c in l:
         x,z=borda(I,t,.94); cristal(x,y,z,h,c)
 # pedras flutuando
-for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(31,-2,-7,1.7),(29,1.5,11,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-82,-6,6,2.0)):
-    mundo.torno(x,y,z,[(0,-r*1.6),(r*.45,-r),(r*.8,-r*.5),(r,0)],0x5a4252,0,11,jit=.22)
+for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(37,-2,-7,1.7),(35,1.5,12,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-82,-6,6,2.0)):
+    mundo.torno(x,y,z,[(0,-r*1.6),(r*.45,-r),(r*.8,-r*.5),(r,0)],0x7a5a48,0,11,jit=.22)
     mundo.torno(x,y,z,[(r*1.04,-.05),(r*.6,.14*r),(0,.2*r)],0x4f9a50,0,11,jit=.18)
     if r>1.2: cristal(x+r*.2,y+.3,z,r*.5,R.choice([0x50e0ff,0xc070ff]))
 
@@ -234,7 +256,7 @@ for sx in (-1,1):
 VERDE=[0x3f9a50,0x55b060,0x2f8048]; ROSA=[0xf8a8c8,0xf090b8,0xffc0d8]
 for x,z,k,c in ((-14.5,-9.5,1.35,VERDE),(-16.0,-2.5,1.2,VERDE),(-15.0,7.5,1.3,VERDE),(-13.5,11.5,1.1,VERDE),(-16.4,-6.5,1.0,VERDE),
                 (-6.5,12.0,1.2,VERDE),(-1.0,12.8,1.0,ROSA),(4.5,12.0,1.25,ROSA),(-12.0,-13.0,1.2,VERDE),(-6.0,-13.8,1.1,VERDE),
-                (3.8,-14.0,1.0,ROSA),(6.5,-12.0,1.2,ROSA),(-9.5,-11.5,.9,VERDE)):
+                (3.0,-12.9,1.0,ROSA),(6.5,-12.0,1.2,ROSA),(-9.5,-11.5,.9,VERDE)):
     assert medida(SUP,x,z)<.85,(x,z,medida(SUP,x,z))
     arvore(x,G,z,k,c)
     for i in range(3): moita(x+R.uniform(-1.1,1.1),G,z+R.uniform(-1.1,1.1),R.uniform(.6,.9))
@@ -254,7 +276,7 @@ for x,z,k in ((21.2,-8.5,1.1),(21.4,-1.8,1.25),(20.4,5.6,1.15)):
     for i in range(2): moita(x+R.uniform(-.9,.9),-1.2,z+R.uniform(-.9,.9),.7)
 banco(13.3,6.4,PI,y=-1.2); poste(11.2,-3.0,y=-1.2); poste(11.2,3.0,y=-1.2)
 pedra_grande(19.8,1.6,.6,y=-1.2); pedra_grande(11.4,7.4,.55,y=-1.2)
-tufos(SUP,G,1100,lambda x,z:-10.6<x<6.6 and -10.6<z<8.6)
+tufos(CASA,G,2200,lambda x,z:(-10.6<x<6.6 and -10.6<z<8.6) or x>7.6)
 # ================= ILHA DA CACHOEIRA (tools/casa/cachoeira.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 agua=M()   # camada da água (shader próprio no jogo)
@@ -298,7 +320,7 @@ for lado in (-8.77,-6.73):
         mundo.bola(x,y,lado+R.uniform(-.09,.09),.055,R.choice([0x58a850,0x3f8a44]),0,5,3)
         if i%5==0: mundo.bola(x,y+.06,lado+R.uniform(-.09,.09),.04,0xff9ac0,.4,5,3)
 moita(7.6,G,-9.35,.8); moita(7.6,G,-6.15,.8); moita(11.2,JY,-9.45,.8); moita(11.2,JY,-6.0,.6)
-tufos(JAR,JY-.015,700,lambda x,z:(12<x<18 and -7.7<z<.1))
+tufos(CASA,JY-.015,1300,lambda x,z:x<10.9 or (12<x<18 and -7.7<z<.1))
 for i in range(110):
     x,z=R.uniform(11,22.5),R.uniform(-12,9)
     mundo.torno(x,JY-.012,z,[(R.uniform(.2,.55),0),(0,.004)],R.choice([0x4f9a50,0x66b862,0x5cae5c]),0,9,jit=.2)
@@ -391,6 +413,8 @@ def exportar_kotlin():
     with open(kt, 'w', encoding='utf-8') as f:
         f.write('package com.skaterparkour.app\n\n/** GERADO por tools/casa/gen_casa.py: não editar à mão. */\nobject CasaDados {\n')
         f.write(cachoeira.kotlin_consts())
+        f.write('    const val HCX = %.3ff\n    const val HCZ = %.3ff\n' % (CASA[0], CASA[1]))
+        f.write(forma.kotlin('CASA', CASA)); f.write(forma.kotlin('CACH', cachoeira.CASC))
         f.write('    /** x0, x1, z0, z1, andar (0 térreo/jardim, 1 andar de cima) */\n    val OBS = floatArrayOf(\n')
         for i in range(0, len(obs), 3):
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff' % tuple(o) for o in obs[i:i+3]) + ',\n')

@@ -61,7 +61,7 @@ object Casa {
             m = min(m, hypot(x - ax - t * dx, z - az - t * dz))
             i += 2
         }
-        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S))
+        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1f - 0.86f * suave((z - CasaDados.ZF0) / (CasaDados.ZF1 - CasaDados.ZF0))))
         return -d
     }
 
@@ -83,12 +83,25 @@ object Casa {
     fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean = y > UP - 1f && x > -10.5f && x < 6.5f && z > -10.5f && z < 8.5f
 
     // ilha de cima (superelipse, igual à do gerador) e áreas extras do térreo
-    private const val ICX = -5.6f; private const val ICZ = -1.0f; private const val IA = 14.1f; private const val IB = 15.0f; private const val IEXP = 4.5f
+    private const val ICX = CasaDados.HCX; private const val ICZ = CasaDados.HCZ; private const val IEXP = 4.5f
     private const val ILIM = 0.85f
-    private fun medidaIlha(x: Float, z: Float): Float = abs((x - ICX) / IA).pow(IEXP) + abs((z - ICZ) / IB).pow(IEXP)
+    private const val TAU = 6.2831855f
+    /** raio do contorno orgânico da ilha no ângulo phi (a mesma tabela e a mesma conta de tools/casa/forma.py) */
+    private fun raioIlha(t: FloatArray, phi: Float): Float {
+        val n = t.size
+        val u = (((phi % TAU) + TAU) % TAU) / TAU * n
+        val i = u.toInt(); val f = u - i
+        val p0 = t[(i - 1 + n) % n]; val p1 = t[i % n]; val p2 = t[(i + 1) % n]; val p3 = t[(i + 2) % n]
+        return 0.5f * (2f * p1 + (-p0 + p2) * f + (2f * p0 - 5f * p1 + 4f * p2 - p3) * f * f + (-p0 + 3f * p1 - 3f * p2 + p3) * f * f * f)
+    }
+    private fun medidaTab(t: FloatArray, cx: Float, cz: Float, x: Float, z: Float): Float {
+        val dx = x - cx; val dz = z - cz
+        return (hypot(dx, dz) / raioIlha(t, atan2(dz, dx))).pow(IEXP)
+    }
+    private fun medidaIlha(x: Float, z: Float): Float = medidaTab(CasaDados.FORMA_CASA, ICX, ICZ, x, z)
+    private fun medidaCach(x: Float, z: Float): Float = medidaTab(CasaDados.FORMA_CACH, CCX, CCZ, x, z)
     private val AREAS0 = arrayOf(
-        floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f),      // passeio e escada de fora
-        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f))     // jardim da horta (as ilhas não têm mais ponte: só as plataformas de impulso)
+        floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f))      // passeio e escada de fora (a horta agora é parte da mesma ilha da casa)
     private val AREAS1 = arrayOf(
         floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
@@ -135,7 +148,7 @@ object Casa {
             val m = medidaIlha(f.x, f.z)
             var livre = m <= ILIM
             // ilha da cachoeira (o penhasco, a oeste, é parede)
-            val mc = abs((f.x - CCX) / CA).pow(IEXP) + abs((f.z - CCZ) / CB).pow(IEXP)
+            val mc = medidaCach(f.x, f.z)
             if (mc <= ILIM && f.x >= CasaDados.PENH) livre = true
             // o penhasco é parede, menos a boca da gruta secreta, atrás da cortina d'água (boca estreita e salão largo)
             if (f.x < CasaDados.PENH) {

@@ -97,7 +97,7 @@ def aplicar(G):
         cores = [0x3f8a44, 0x4c9a4a, 0x5cae54, 0x3a7a3c, 0x72b85a]
         while k < n:
             x, z = cx + R.uniform(-a, a), cz + R.uniform(-b, b)
-            if (abs((x - cx) / a) ** EXP + abs((z - cz) / b) ** EXP) > .8 or evitar(x, z): continue
+            if G['medida'](I, x, z) > .8 or evitar(x, z): continue
             k += 1
             for j in range(4): blade(mundo, x + R.uniform(-.1, .1), y, z + R.uniform(-.1, .1), R.uniform(.1, .26), R.choice(cores), R.uniform(0, 6.28), R.uniform(.022, .04))
             if k % 4 == 0: flor(x, y, z, .8)
