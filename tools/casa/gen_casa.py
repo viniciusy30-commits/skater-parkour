@@ -330,9 +330,11 @@ if __name__=="__main__":
     # Antes: não-indexado, 40 bytes/vértice -> camada MUNDO ~99 MB de VBO (+ cópias no heap) e o
     # jogo fechava ao abrir o mapa. Agora MUNDO ~24 MB no total. Por camada:
     # int32 nvert, int32 nidx, vértices (20 B), índices uint32 little-endian.
-    with gzip.open(os.path.join(raiz,'casa.bin.gz'),'wb',compresslevel=6) as f:
+    # v121: NUNCA nomear o asset *.gz: o aapt2 descompacta e guarda sem o .gz (casa.bin),
+    # e o jogo procurava casa.bin.gz -> FileNotFoundException e crash ao entrar no mapa (v109-v120).
+    with gzip.open(os.path.join(raiz,'casa.binz'),'wb',compresslevel=6) as f:
         f.write(struct.pack('<i',len(CAMADAS)))
-        for m in CAMADAS:
+        for ci,m in enumerate(CAMADAS):
             partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]
             a=np.concatenate(partes) if len(partes)>1 else partes[0]
             n=len(a)
@@ -344,11 +346,16 @@ if __name__=="__main__":
                 uniq,inv=np.unique(q,axis=0,return_inverse=True)
             else:
                 uniq,inv=q,np.zeros(0,dtype=np.int64)
-            f.write(struct.pack('<2i',len(uniq),n))
-            f.write(np.ascontiguousarray(uniq).tobytes())
-            f.write(inv.astype('<u4').tobytes())
+            if ci>=16:
+                # agua: a 'normal' carrega dados (fundo, impacto...) fora de [-1,1]; quantizar destruia.
+                # formato 1 = float32x10 nao-indexado, como o AguaGfx sempre esperou
+                f.write(struct.pack('<3i',n,0,1)); f.write(np.ascontiguousarray(a).tobytes())
+            else:
+                f.write(struct.pack('<3i',len(uniq),n,0))
+                f.write(np.ascontiguousarray(uniq).tobytes())
+                f.write(inv.astype('<u4').tobytes())
     with open(os.path.join(raiz,'plataformas.bin'),'wb') as f:
         f.write(struct.pack('<i',len(reino.PLATAFORMAS)))
         for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))
     exportar_kotlin()
-    print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.bin.gz')))
+    print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.binz')))

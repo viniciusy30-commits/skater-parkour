@@ -473,7 +473,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3) course.trackSpot(P.f.x, P.f.z)
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)
-        sl?.tick(dt)
+        try { sl?.tick(dt) } catch (t: Throwable) { CrashCasa.registrar(null, "sala.tick", t) }
         if (sl?.sentado != true) { if ((sl?.velhaK ?: 0f) <= 0f) lookAtCamera(dt); leanTick(dt * slow) }
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()

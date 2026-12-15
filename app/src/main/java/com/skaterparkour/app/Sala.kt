@@ -458,7 +458,7 @@ class SalaGfx(ctx: Context) {
     }
 
     init {
-        fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); return s }
+        fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
         prog = glCreateProgram()
         glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
             "void main(){vec3 q=p+desl;float a=c.a;" +
@@ -500,7 +500,7 @@ class SalaGfx(ctx: Context) {
             "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+P.x+P.z);" +
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
-        glLinkProgram(prog)
+        glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }
     }
 
     private fun montar(j: SalaJogo) {
@@ -670,7 +670,7 @@ class SalaGfx(ctx: Context) {
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         glBindVertexArray(0)
-        agua.draw(casa.vbo, casa.n, vp, cam, tempo, j.tpPulso)
+        agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
         glUseProgram(prog)
         glBindVertexArray(0)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
@@ -719,6 +719,12 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
     }
 
     override fun onDraw(c: Canvas) {
+        CrashCasa.erro?.let { e ->
+            p.color = 0xEE200000.toInt(); c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+            p.color = -1; p.textAlign = Paint.Align.LEFT; p.textSize = height * 0.028f
+            e.lines().take(28).forEachIndexed { i, l -> c.drawText(l.take(90), width * 0.03f, height * (0.06f + i * 0.033f), p) }
+            postInvalidateDelayed(500); return
+        }
         val j = jogo()
         jogoHud.visibility = if (j != null && j.sentado) INVISIBLE else VISIBLE
         botoes = when {

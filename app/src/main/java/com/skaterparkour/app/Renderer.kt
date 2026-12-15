@@ -256,7 +256,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "sala" -> g.openSala(); "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "hemlock" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/hemlock.json"), Charsets.UTF_8)))); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "sala" -> try { g.openSala() } catch (t: Throwable) { CrashCasa.registrar(ctx, "openSala", t) }; "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "hemlock" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/hemlock.json"), Charsets.UTF_8)))); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 60) {
             if (frameDt > 0.036f) slowT += dt else slowT = 0f
@@ -284,6 +284,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var frameDt = 0.016f
     private var salaGfx: SalaGfx? = null
     private fun desenharSala(g: Game, s: SalaJogo) {
+        if (CrashCasa.erro != null) { glClearColor(0.1f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); return }
+        try { desenharSalaOk(g, s) } catch (t: Throwable) { CrashCasa.registrar(ctx, "desenharSala", t) }
+    }
+    private fun desenharSalaOk(g: Game, s: SalaJogo) {
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
         val gfx = salaGfx ?: SalaGfx(ctx).also { salaGfx = it }
         gfx.draw(s, VP, g.cam)

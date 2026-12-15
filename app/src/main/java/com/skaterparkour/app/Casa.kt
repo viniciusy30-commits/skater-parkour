@@ -8,6 +8,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
 
+/** rede de segurança do mapa da casa: erro vira texto na tela + arquivo, em vez de fechar o jogo */
+object CrashCasa {
+    @Volatile var erro: String? = null; private set
+    fun registrar(c: Context?, onde: String, t: Throwable) {
+        val txt = "ERRO no mapa da casa ($onde):\n" + t.stackTraceToString().take(3000)
+        erro = txt
+        try { c?.let { java.io.File(it.getExternalFilesDir(null), "erro-casa.txt").writeText(txt) } } catch (_: Throwable) {}
+        android.util.Log.e("CrashCasa", txt)
+    }
+}
+
 /** O reino mágico no espaço: a casa numa ilha alta no centro, ligada por pontes de arco-íris à cachoeira,
  * aos cristais, à estufa e ao observatório. A malha vem de assets/g/casa.bin e as colisões de CasaDados.kt
  * (tools/casa/gen_casa.py + reino.py). */
@@ -327,8 +338,15 @@ class CasaMalhas(c: Context) {
      *  40 bytes/vértice: a camada MUNDO sozinha eram ~99 MB de VBO e o jogo fechava ao
      *  abrir o mapa; indexado+quantizado são ~24 MB no total. */
     val n = IntArray(19)
+    val nvert = IntArray(19)
     init {
-        DataInputStream(java.util.zip.GZIPInputStream(c.assets.open("g/casa.bin.gz").buffered())).use { s ->
+        // v121: asset .gz e descompactado pelo aapt2 e guardado sem o .gz; procurar
+        // "casa.bin.gz" no APK dava FileNotFoundException = crash ao entrar (v109-v120).
+        // O gerador escreve casa.binz (gzip por dentro); fallbacks p/ builds antigos.
+        val fluxo = try { java.util.zip.GZIPInputStream(c.assets.open("g/casa.binz").buffered()) }
+            catch (_: Exception) { try { c.assets.open("g/casa.bin").buffered() }
+                catch (_: Exception) { java.util.zip.GZIPInputStream(c.assets.open("g/casa.bin.gz").buffered()) } }
+        DataInputStream(fluxo).use { s ->
             val total = Integer.reverseBytes(s.readInt())
             glGenBuffers(vbo.size, vbo, 0)
             glGenBuffers(ibo.size, ibo, 0)
@@ -349,10 +367,15 @@ class CasaMalhas(c: Context) {
                 }
             }
             for (i in 0 until min(total, vbo.size)) {
-                val nvert = Integer.reverseBytes(s.readInt())
+                nvert[i] = Integer.reverseBytes(s.readInt())
                 n[i] = Integer.reverseBytes(s.readInt())
-                glBindBuffer(GL_ARRAY_BUFFER, vbo[i]); subir(GL_ARRAY_BUFFER, nvert * 20)
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo[i]); subir(GL_ELEMENT_ARRAY_BUFFER, n[i] * 4)
+                val formato = Integer.reverseBytes(s.readInt())
+                require(nvert[i] in 0..4_000_000 && n[i] in 0..8_000_000) { "camada $i contagem invalida v=${nvert[i]} idx=${n[i]}" }
+                glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
+                if (formato == 1) { subir(GL_ARRAY_BUFFER, nvert[i] * 40) }  // agua float40 (AguaGfx)
+                else { subir(GL_ARRAY_BUFFER, nvert[i] * 20)
+                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo[i]); subir(GL_ELEMENT_ARRAY_BUFFER, n[i] * 4) }
+                val e = glGetError(); require(e == GL_NO_ERROR) { "glGetError=$e na camada $i" }
             }
             glBindBuffer(GL_ARRAY_BUFFER, 0)
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)

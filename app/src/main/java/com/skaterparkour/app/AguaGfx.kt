@@ -68,7 +68,7 @@ class AguaGfx {
             glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
             glVertexAttribPointer(d, 3, GL_FLOAT, false, 40, 12)
             glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
-            glDrawArrays(GL_TRIANGLES, 0, n[i])
+            glDrawArrays(GL_TRIANGLES, 0, n[i])  // n = nvert das camadas de agua (float40, formato 1)
         }
         glDisable(GL_BLEND); glDepthMask(true)
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(d); glDisableVertexAttribArray(c)
