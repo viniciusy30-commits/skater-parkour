@@ -77,7 +77,7 @@ object Arena {
 
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = if (hills.isEmpty() && !naCasa) 0f else terrain(x, z, y)
-        for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(z)
+        for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(x, z)
         for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
         for (r in ramps) if (x >= r.x0 && x <= r.x1 && z > r.z0 && z < r.end && r.surface(z) <= y + 0.3f) g = max(g, r.surface(z))
         return g

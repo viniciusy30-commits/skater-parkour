@@ -45,7 +45,8 @@ class Pool(
     val respawnX: Float = (x0 + x1) / 2f, val respawnZ: Float = z0 - 3f,
     val mask: WaterMask? = null,     // água de formato livre: x0..z1 é só a caixa que a envolve
     val top: Float = 0f,             // altura do piso em volta (piscina num terraço elevado)
-    val glass: Boolean = false       // fundo de vidro: dá para ver (e andar) na sala que fica embaixo
+    val glass: Boolean = false,      // fundo de vidro: dá para ver (e andar) na sala que fica embaixo
+    val fundo: ((Float, Float) -> Float)? = null   // fundo de formato livre (y do chão em x, z)
 ) {
     /** altura do fundo em (z): negativa */
     fun depthAt(z: Float): Float {
@@ -58,6 +59,7 @@ class Pool(
         return prof[n * 2 - 1]
     }
     fun floorAt(z: Float) = -depthAt(z)
+    fun floorAt(x: Float, z: Float) = fundo?.invoke(x, z) ?: floorAt(z)
     fun has(x: Float, z: Float, m: Float = 0f) = x >= x0 - m && x <= x1 + m && z >= z0 - m && z <= z1 + m && (mask == null || (if (m > 0f) mask.near(x, z, m) else mask.at(x, z)))
     /** (x, z) está dentro d'água com folga [m] até a borda */
     fun inside(x: Float, z: Float, m: Float) = if (mask == null) x > x0 + m && x < x1 - m && z > z0 + m && z < z1 - m else mask.inner(x, z, m)
@@ -65,10 +67,10 @@ class Pool(
     fun edgeDist(x: Float, z: Float): FloatArray = if (mask == null) floatArrayOf(x - x0, x1 - x, z - z0, z1 - z)
         else floatArrayOf(mask.ray(x, z, -1f, 0f, 2.5f), mask.ray(x, z, 1f, 0f, 2.5f), mask.ray(x, z, 0f, -1f, 2.5f), mask.ray(x, z, 0f, 1f, 2.5f))
     /** profundidade da água (acima do fundo) em (x, z); 0 fora da água */
-    fun water(x: Float, z: Float): Float = if (has(x, z)) max(0f, wl - floorAt(z)) else 0f
+    fun water(x: Float, z: Float): Float = if (has(x, z)) max(0f, wl - floorAt(x, z)) else 0f
     fun lane(x: Float): Int = if (lanes <= 0) -1 else ((x - x0) / ((x1 - x0) / lanes)).toInt().coerceIn(0, lanes - 1)
     /** o ponto está sobre uma parte da piscina em que o fundo fica abaixo da água */
-    fun wet(x: Float, z: Float) = has(x, z) && floorAt(z) < wl
+    fun wet(x: Float, z: Float) = has(x, z) && floorAt(x, z) < wl
 }
 
 /** malhas da piscina: casca (fundo, paredes, borda, boias) e superfície da água */

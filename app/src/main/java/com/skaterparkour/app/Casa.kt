@@ -33,9 +33,15 @@ object Casa {
     private const val CCX = -41f; private const val CCZ = -1f; private const val CA = 13f; private const val CB = 12f
     /** nível da água das lagoas e do rio */
     const val AGUA = -0.12f
-    private const val RIO_W = 0.95f; private const val RIO_D = 0.30f
-    /** pedras para atravessar o rio: x, z */
-    private val PEDRAS = floatArrayOf(-38f, 0.7f, -37.9f, 1.5f, -37.8f, 2.3f, -37.7f, 3.1f)
+    private const val RIO_W = 3.1f; private const val RIO_D = 1.90f; private const val RIO_S = 1.5f
+
+    /** a água da ilha da cachoeira como piscina de nado: máscara onde o chão fica abaixo do nível */
+    fun piscina(): Pool {
+        val cel = 0.2f; val ox = -55.4f; val oz = -10f; val nx = 137; val nz = 105
+        val bits = BooleanArray(nx * nz) { i -> leito(ox + (i % nx + 0.5f) * cel, oz + (i / nx + 0.5f) * cel) < AGUA - 0.02f }
+        return Pool("cachoeira", ox, ox + nx * cel, oz, oz + nz * cel, floatArrayOf(0f, RIO_D, 1f, RIO_D), AGUA,
+            respawnX = -40f, respawnZ = -5.2f, mask = WaterMask(ox, oz, cel, nx, nz, bits), fundo = { x, z -> leito(x, z) })
+    }
 
     private fun suave(t: Float): Float { val s = t.coerceIn(0f, 1f); return s * s * (3f - 2f * s) }
 
@@ -55,14 +61,12 @@ object Casa {
             m = min(m, hypot(x - ax - t * dx, z - az - t * dz))
             i += 2
         }
-        d = max(d, RIO_D * suave((RIO_W - m) / 0.7f))
+        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S))
         return -d
     }
 
     private fun chaoFora(x: Float, z: Float): Float {
         if (x > -28f) return jardim(x)
-        var i = 0
-        while (i < PEDRAS.size) { if (hypot(x - PEDRAS[i], z - PEDRAS[i + 1]) < 0.36f) return 0.06f; i += 2 }
         return leito(x, z)
     }
 
@@ -98,7 +102,7 @@ object Casa {
         if (!cima && f.x > SX0 - 0.1f && f.x < SX1 + 0.3f && f.z > SZ0 - 0.1f && f.z < SZ1 && f.y < degrau(f.z) - 0.7f) f.z = SZ1 + 0.2f
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
-        if (f.y < piso + 0.6f) {
+        if (f.y < max(piso, AGUA - 1.3f) + 0.6f) {
             var i = 0
             while (i < o.size) {
                 if ((o[i + 4] > 0.5f) == cima) {
@@ -119,7 +123,12 @@ object Casa {
             // ilha da cachoeira (o penhasco, a oeste, é parede)
             val mc = abs((f.x - CCX) / CA).pow(IEXP) + abs((f.z - CCZ) / CB).pow(IEXP)
             if (mc <= ILIM && f.x >= -49.9f) livre = true
-            if (f.x < -49.9f) f.x = -49.9f
+            // o penhasco é parede, menos atrás da cortina d'água: ali fica a gruta secreta
+            if (f.x < -49.9f) {
+                if (f.z > -3.9f && f.z < 1.9f) { if (f.x < -56.2f) f.x = -56.2f; f.z = f.z.coerceIn(-3.8f, 1.8f); livre = true }
+                else if (f.x < -50.6f) { f.z = f.z.coerceIn(-3.8f, 1.8f); livre = true }
+                else f.x = -49.9f
+            }
             for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
             if (!livre) {
                 val s = (ILIM / m).pow(1f / IEXP)
@@ -211,8 +220,8 @@ object Horta {
 
 /** as camadas do casa.bin, cada uma num VBO */
 class CasaMalhas(c: Context) {
-    val vbo = IntArray(16)
-    val n = IntArray(16)
+    val vbo = IntArray(17)
+    val n = IntArray(17)
     init {
         DataInputStream(c.assets.open("g/casa.bin").buffered()).use { s ->
             val total = Integer.reverseBytes(s.readInt())
@@ -231,6 +240,6 @@ class CasaMalhas(c: Context) {
     }
     companion object {
         const val CEU = 0; const val CEU_BRILHO = 1; const val COMETA = 2; const val MUNDO = 3; const val PAREDES = 4; const val BRILHO = 5; const val PLANTAS = 6
-        const val ANDAR2 = 12; const val MOVEIS2 = 13; const val TELHADO = 14; const val VIDRO = 15
+        const val ANDAR2 = 12; const val MOVEIS2 = 13; const val TELHADO = 14; const val VIDRO = 15; const val AGUA = 16
     }
 }

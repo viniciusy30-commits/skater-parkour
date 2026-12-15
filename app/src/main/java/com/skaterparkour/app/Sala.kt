@@ -259,7 +259,7 @@ class SalaJogo(private val g: Game) {
     /** o personagem está com os pés dentro da água? devolve a posição em out */
     fun naAgua(out: FloatArray): Boolean {
         val f = g.P.f
-        if (f.x > -28f || f.y > Casa.AGUA - 0.03f) return false
+        if (f.x > -28f || f.y > Casa.AGUA - 0.03f || g.inWater) return false
         out[0] = f.x; out[1] = f.y; out[2] = f.z
         return true
     }
@@ -428,6 +428,8 @@ private val LUZES_GLSL: String = run {
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
+    private val agua = AguaGfx()
+    private var tempo = 0f
     private val foco = FloatArray(3)
     private val t0 = System.nanoTime()
     private var prog = 0
@@ -484,6 +486,11 @@ class SalaGfx(ctx: Context) {
             LUZES_GLSL +
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
             "if(sombra>.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
+            "if(abs(C.a-.03)<.004){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
+            "cor*=.72+.3*e1+.2*e2+.12*e3;" +
+            "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
+            "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
             "if(abs(C.a-.53)<.006){if(P.y<0.){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
@@ -627,6 +634,7 @@ class SalaGfx(ctx: Context) {
         glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         val seg = (((System.nanoTime() - t0) / 1_000_000L) % 628_318L) / 1000f
+        tempo = seg
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         ceu(cam)
         glUniform1f(uni("tv"), seg)
@@ -645,12 +653,24 @@ class SalaGfx(ctx: Context) {
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
+    }
+
+    /** transparentes: depois dos personagens, para a água cobrir as pernas de quem toma banho */
+    fun veu(k: Float) = agua.veu(k)
+
+    /** transparentes da água e brilhos */
+    fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
+        glBindVertexArray(0)
+        agua.draw(casa.vbo[CasaMalhas.AGUA], casa.n[CasaMalhas.AGUA], vp, cam, tempo)
+        glUseProgram(prog)
+        glBindVertexArray(0)
+        glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
         // ondinhas em volta de quem está na água
         if (j.naAgua(pos)) {
             glBindBuffer(GL_ARRAY_BUFFER, 0)
-            val fase = ((seg * 9f).toInt() % ondas.size)
-            desenhar(ondas[fase].first, ondas[fase].second, pos[0], Casa.AGUA + 0.015f, pos[2])
+            val fase = ((tempo * 9f).toInt() % ondas.size)
+            desenhar(ondas[fase].first, ondas[fase].second, pos[0], Casa.AGUA + 0.035f, pos[2])
         }
         somar(false)
     }

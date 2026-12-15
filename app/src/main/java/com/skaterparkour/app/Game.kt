@@ -197,6 +197,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
         P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
         sala = SalaJogo(this)
+        Arena.pools = listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
     fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
@@ -4614,13 +4615,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val p = Arena.poolAt(f.x, f.z) ?: return false
         if (a.st == St.AIR) {
             // caindo na água sem mergulhar (andou para fora, escorregou): entra de pé
-            if (airPhase == 1 && vy <= 0f && f.y <= p.wl + 0.05f && p.wl - p.floorAt(f.z) > 1.25f) { enterSwim(p, vy); swimTick(dt); return true }
+            if (airPhase == 1 && vy <= 0f && f.y <= p.wl + 0.05f && p.wl - p.floorAt(f.x, f.z) > 1.25f) { enterSwim(p, vy); swimTick(dt); return true }
             return false
         }
         if (a.st == St.LOCO || a.st == St.CROUCH) {
-            val dep = p.wl - p.floorAt(f.z)
+            val dep = p.wl - p.floorAt(f.x, f.z)
             val g = Arena.ground(f.x, f.z, f.y)
-            if (dep > 0.28f && f.y <= g + 0.3f && g <= p.floorAt(f.z) + 0.3f) { wadeTick(dt, p, dep); return true }
+            if (dep > 0.28f && f.y <= g + 0.3f && g <= p.floorAt(f.x, f.z) + 0.3f) { wadeTick(dt, p, dep); return true }
         }
         return false
     }
@@ -4647,7 +4648,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         while (k < 240) {
             val p = Arena.poolAt(x, z)
             if (p != null && vy < 0f && y <= p.wl + 0.94f) {
-                return if (p.inside(x, z, 0.6f) && p.wl - p.floorAt(z) > 1.2f) p else null
+                return if (p.inside(x, z, 0.6f) && p.wl - p.floorAt(x, z) > 1.2f) p else null
             }
             if (p == null && y < Arena.ground(x, z, y0) + (if (vy < 0f) 0.35f else 0.1f)) return null
             vy -= 9f / 60f; y += vy / 60f; x += sin(yaw) * vx / 60f; z += cos(yaw) * vx / 60f; k++
@@ -4661,7 +4662,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val mv = stickMag() > 0.3f
         val yaw = if (mv) stickYaw() else f.yaw
         val here = Arena.poolAt(f.x, f.z)
-        if (here != null && here.wl - here.floorAt(f.z) > 1.3f) return false
+        if (here != null && here.wl - here.floorAt(f.x, f.z) > 1.3f) return false
         // só mergulha na borda: logo à frente tem que ser água ou o chão tem que acabar (queda), nunca chão contínuo
         var edge = false
         for (d in floatArrayOf(0.9f, 1.4f, 1.8f)) { val ax = f.x + sin(yaw) * d; val az = f.z + cos(yaw) * d; if (Arena.poolAt(ax, az) != null || Arena.ground(ax, az, f.y) < f.y - 0.6f) edge = true }
@@ -4680,7 +4681,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (course.map >= 1 || Arena.pools.isEmpty() || dvKind != 0 || airPhase != 1) return false
         val f = P.f
         val p = Arena.poolAt(f.x + svx * 0.4f, f.z + svz * 0.4f) ?: return false
-        if (p.wl - p.floorAt(f.z) < 2.0f || f.y < p.wl + 1.1f) return false
+        if (p.wl - p.floorAt(f.x, f.z) < 2.0f || f.y < p.wl + 1.1f) return false
         for (d in floatArrayOf(0f, 0.5f, 1f, 1.6f)) {
             val h = hypot(svx, svz); val ux = if (h > 0.3f) svx / h else sin(f.yaw); val uz = if (h > 0.3f) svz / h else cos(f.yaw)
             val cx = f.x + ux * d; val cz = f.z + uz * d
@@ -4719,7 +4720,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (f.name.contains("_Start") && (el > 0.93f || f.done)) swPlay("Jump_A_Air_Loop", 0.25f, true)
         f.bone("Hips", tmpA)
         val p = Arena.poolAt(f.x, f.z)
-        if (p != null && vy < 0f && tmpA[1] <= p.wl + 0.94f && p.wl - p.floorAt(f.z) > 0.9f) { beginEntry(p, true); return true }
+        if (p != null && vy < 0f && tmpA[1] <= p.wl + 0.94f && p.wl - p.floorAt(f.x, f.z) > 0.9f) { beginEntry(p, true); return true }
         val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
         if (vy < 0f && f.y <= g) { dvKind = 0; land(g); return true }
         return true
@@ -4748,7 +4749,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         swPlVy *= exp(-2.0f * dt); swPlVx *= exp(-1.5f * dt)
         f.bone("Hips", tmpA); val hipY = tmpA[1]
         var want = swY + swPlVy * dt
-        val fl = p.floorAt(f.z) + 0.33f
+        val fl = p.floorAt(f.x, f.z) + 0.33f
         if (want < fl) { want = fl; if (swPlVy < 0f) swPlVy *= 0.3f }
         f.y += want - hipY; swY = want
         svx = sin(f.yaw) * swPlVx; svz = cos(f.yaw) * swPlVx
@@ -4762,7 +4763,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
     private fun clampPool(p: Pool) {
-        val f = P.f; val floorY = p.floorAt(f.z)
+        val f = P.f; val floorY = p.floorAt(f.x, f.z)
         val mk = p.mask
         if (mk != null) {
             // água de formato livre: se passou da margem, volta para o ponto de água mais perto e perde a velocidade que ia contra a margem
@@ -4794,7 +4795,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (abs(f.swTilt) < 0.06f) swUp += ((headY - hipY) - swUp) * min(1f, dt * 6f)
         val k = M.smooth((swUp - 0.15f) / 0.3f)
         val baseHip = M.lerp(p.wl - 0.02f, p.wl + 0.10f - swUp, k) + 0.025f * sin(t * 2.3f)
-        val floorY = p.floorAt(f.z)
+        val floorY = p.floorAt(f.x, f.z)
         val minHip = floorY + 0.3f + 0.6f * k + max(0f, -swUp) + max(0f, sin(f.swTilt)) * 0.6f
         val under = headY < p.wl - 0.06f
         val surf = swY > baseHip - 0.28f || headY > p.wl - 0.35f          // na faixa da superfície ele flutua sozinho; embaixo, fica onde está
@@ -5731,9 +5732,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             camUnder += ((if (piv[1] < sp.wl - 0.1f) 1f else 0f) - camUnder) * min(1f, dt * 5f)
             if (camUnder > 0.02f) {
                 cam[0] = M.clamp(cam[0], sp.x0 + 0.25f, sp.x1 - 0.25f)
-                if (sp.floorAt(piv[2]) < -0.5f) cam[2] = M.clamp(cam[2], sp.z0 + 0.25f, sp.z1 - 0.25f)
+                if (sp.floorAt(piv[0], piv[2]) < -0.5f) cam[2] = M.clamp(cam[2], sp.z0 + 0.25f, sp.z1 - 0.25f)
             }
-            cam[1] = max(sp.floorAt(cam[2]) + 0.25f, cam[1])
+            cam[1] = max(sp.floorAt(cam[0], cam[2]) + 0.25f, cam[1])
         } else { camUnder = 0f; cam[1] = max(0.15f + Arena.terrain(cam[0], cam[2]), cam[1]) }
         if (mode == 3) { windowsView(); pitView() }
     }

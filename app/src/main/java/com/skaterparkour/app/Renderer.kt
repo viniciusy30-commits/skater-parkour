@@ -302,6 +302,24 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
         }
         glBindVertexArray(0)
+        gfx.drawTransparente(s, VP, g.cam)
+        // respingos, gotas e bolhas do nado
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(false)
+        desenharPartes(g, true)
+        glDisable(GL_BLEND); glDepthMask(true); glBindVertexArray(0)
+        gfx.veu(g.camUnder)
+    }
+
+    private fun desenharPartes(g: Game, naCasa: Boolean = false) {
+        val n = min(g.parts.size, 4096)
+        if (n > 0) {
+            fxData.position(0)
+            for (i in 0 until n) { val q = g.parts[i]; fxData.put(q.x); fxData.put(q.y); fxData.put(q.z); fxData.put(q.r); fxData.put(q.g); fxData.put(q.b); fxData.put(min(1f, q.life / q.max * 1.6f)); fxData.put(q.s) }
+            fxData.position(0)
+            glUseProgram(fxP.id); glUniformMatrix4fv(fxP.u("uVP"), 1, false, VP, 0); glUniform1f(fxP.u("uH"), h * 1.25f)
+            glBindVertexArray(fxVao); glBindBuffer(GL_ARRAY_BUFFER, fxBuf); glBufferSubData(GL_ARRAY_BUFFER, 0, n * 32, fxData)
+            if (naCasa) glEnable(GL_DEPTH_TEST) else glDisable(GL_DEPTH_TEST); glDrawArrays(GL_POINTS, 0, n)
+        }
     }
 
     private fun draw(g: Game) {
@@ -491,15 +509,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false)
         glUseProgram(barP.id); glUniformMatrix4fv(barP.u("uVP"), 1, false, VP, 0); glUniform1f(barP.u("uT"), g.t); glUniform1f(barP.u("uBeat"), beat)
         if (g.mode != 3 || g.viewer) { glBindVertexArray(barVao); glDrawArrays(GL_TRIANGLES, 0, barN) }
-        val n = min(g.parts.size, 4096)
-        if (n > 0) {
-            fxData.position(0)
-            for (i in 0 until n) { val q = g.parts[i]; fxData.put(q.x); fxData.put(q.y); fxData.put(q.z); fxData.put(q.r); fxData.put(q.g); fxData.put(q.b); fxData.put(min(1f, q.life / q.max * 1.6f)); fxData.put(q.s) }
-            fxData.position(0)
-            glUseProgram(fxP.id); glUniformMatrix4fv(fxP.u("uVP"), 1, false, VP, 0); glUniform1f(fxP.u("uH"), h * 1.25f)
-            glBindVertexArray(fxVao); glBindBuffer(GL_ARRAY_BUFFER, fxBuf); glBufferSubData(GL_ARRAY_BUFFER, 0, n * 32, fxData)
-            glDisable(GL_DEPTH_TEST); glDrawArrays(GL_POINTS, 0, n)
-        }
+        desenharPartes(g)
         glDepthMask(true); glBindVertexArray(0)
     }
 }
