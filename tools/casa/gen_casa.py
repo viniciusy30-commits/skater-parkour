@@ -139,7 +139,8 @@ def viga(m,a,b,w,h,c,e=0):
     for (i0,j0),(i1,j1) in (((-1,-1),(1,-1)),((1,-1),(1,1)),((1,1),(-1,1)),((-1,1),(-1,-1))):
         m.quad(q(a,i0,j0),q(a,i1,j1),q(b,i1,j1),q(b,i0,j0),c,e)
     for p in (a,b): m.quad(q(p,-1,-1),q(p,1,-1),q(p,1,1),q(p,-1,1),c,e)
-def ilha(I,topo,fundo,seg=88,fan=True,alt=None):
+def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None):
+    sem=sem or (lambda x,z: False)
     cx,cz=I[0],I[1]
     T=[i*2*PI/seg for i in range(seg)]
     dy=(lambda x,z: alt(x,z)-topo) if alt else (lambda x,z: 0.0)
@@ -161,12 +162,14 @@ def ilha(I,topo,fundo,seg=88,fan=True,alt=None):
     # franja de grama, pedras encravadas, cipós e raízes
     for t in beirada(I,170):
         x,z=borda(I,t,1.02); x2,z2=borda(I,t+.03,1.02); h=R.uniform(.25,.7); d0=dy(x,z)
+        if sem(x,z): continue
         mundo.tri((x,topo+d0-.12,z),(x2,topo+d0-.12,z2),((x+x2)/2,topo+d0-h,(z+z2)/2),R.choice([0x4c9a4a,0x5cae54,0x3f8844]))
     for t in beirada(I,int(50*I[2]/14)):
         k=R.uniform(.9,.975); x,z=borda(I,t,k); y=topo+dy(x,z)-R.uniform(.8,fundo*.3)
         r=R.uniform(.3,.95); mundo.bola(x,y,z,r,R.choice([0xa08070,0x8a6858,0x9a7a68,0x7a6a72]),0,7,4,.75)
     for t in beirada(I,int(30*I[2]/14)):
         x,z=borda(I,t+R.uniform(-.05,.05),1.035); h=R.uniform(.8,3.0); y=topo+dy(x,z)-.2
+        if sem(x,z): continue
         for i in range(int(h/.22)):
             yy=y-i*.22; dx=math.sin(i*.8+t*7)*.06
             mundo.caixa(x+dx,yy-.11,z,.035,.24,.035,0x3f6a34)
@@ -225,6 +228,11 @@ def cercar(I,topo,n):
 # ---------- quintal em volta da casa ----------
 import detalhes; detalhes.aplicar(globals())
 def arvore(*a, **k): pass   # v95: todas as árvores foram tiradas do jogo (ficavam feias); as outras funções continuam
+# v101: chão da ilha da casa liso, sem matos nem pedras (a ilha da cachoeira volta a usar as originais)
+_orig_det = (moita, tufos, pedra_grande)
+def moita(*a, **k): pass
+def tufos(*a, **k): pass
+def pedra_grande(*a, **k): pass
 G=TOPO
 for x,z,k in ((-11.2,-7.6,1.25),(-11.3,7.4,1.0),(7.2,4.6,1.15),(7.1,-3.4,.95),(-3.5,-11.2,.8),(1.5,9.4,.75)):
     arvore(x,G,z,k,[0x3f9a50,0x55b060,0x2f8048] if x<5 else [0xf8a8c8,0xf090b8,0xffc0d8])
@@ -282,7 +290,9 @@ import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 agua=M()   # camada da água (shader próprio no jogo)
 agua2=M()  # a queda da borda, que desce até o infinito (camada própria para o jogo poder esconder)
 agua3=M()  # o portal de chão da ilha da casa
+_stub = (moita, tufos, pedra_grande); moita, tufos, pedra_grande = _orig_det
 import cachoeira; cachoeira.construir(globals())
+moita, tufos, pedra_grande = _stub   # de volta ao chão liso da ilha da casa
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lar; lar.construir(globals())
@@ -323,7 +333,7 @@ for lado in (-8.77,-6.73):
         if i%5==0: mundo.bola(x,y+.06,lado+R.uniform(-.09,.09),.04,0xff9ac0,.4,5,3)
 moita(7.6,G,-9.35,.8); moita(7.6,G,-6.15,.8); moita(11.2,JY,-9.45,.8); moita(11.2,JY,-6.0,.6)
 tufos(CASA,JY-.015,1300,lambda x,z:x<10.9 or (12<x<18 and -7.7<z<.1))
-for i in range(110):
+for i in range(0):   # v101: sem manchas de mato no chão da horta
     x,z=R.uniform(11,22.5),R.uniform(-12,9)
     mundo.torno(x,JY-.012,z,[(R.uniform(.2,.55),0),(0,.004)],R.choice([0x4f9a50,0x66b862,0x5cae5c]),0,9,jit=.2)
 # caminho de pedras

@@ -99,13 +99,19 @@ def construir(G):
         return med(x, z) < .83 and leito(x, z) > -.02 - m and x > PENH + .5
 
     # ---------------- a ilha: laterais + topo escavado (malha polar) ----------------
-    ilha(CASC, TOPO, 20, seg=170, fan=False)
+    def corte(x, z):
+        """na boca do rio a borda da ilha afunda (suave), para o chão ficar POR BAIXO da água e a água passar por cima"""
+        wx = 1.0 - suave((abs(x - XR) - (RIO_W + .9)) / 2.8)
+        wz = suave((z - (cz0 + 8.0)) / 5.0)
+        return -.62 * wx * wz
+    ilha(CASC, TOPO, 20, seg=170, fan=False, alt=lambda x, z: TOPO + corte(x, z), sem=lambda x, z: corte(x, z) < -.04)
     NR, NS = 76, 280
     T = [i * 2 * PI / NS for i in range(NS)]
 
     def pt(i, j):
         k = max(j / NR, .002); x, z = borda(CASC, T[i % NS], k)
-        return (x, TOPO + (leito(x, z) if j < NR else 0.0), z)
+        kk = j / NR; ramp = max(0.0, min(1.0, (kk - .93) / .07))
+        return (x, TOPO + (leito(x, z) if j < NR else 0.0) + corte(x, z) * ramp, z)
 
     def cor_chao(yb, x, z):
         h = R.uniform(.97, 1.03)
@@ -143,7 +149,7 @@ def construir(G):
         p0, p1, p2, p3 = path[max(0, i - 1)], path[i], path[i + 1], path[min(n, i + 2)]
         return [.5 * (2 * p1[c] + (p2[c] - p0[c]) * f + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * f * f + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * f ** 3) for c in range(4)]
 
-    def queda(path, impactos, ns=30, nv=90, extra=0.0, tipo=FLUXO, larg=1.0, bojo_k=.2, v0=0.0, dest=None):
+    def queda(path, impactos, ns=30, nv=90, extra=0.0, tipo=FLUXO, larg=1.0, bojo_k=.2, v0=0.0, dest=None, lado=None, grudar=None):
         alvo = dest if dest is not None else agua
         pts = [ponto(path, i / nv) for i in range(nv + 1)]
         vs = [v0]
@@ -152,12 +158,14 @@ def construir(G):
         for i in range(nv + 1):
             a, b = pts[max(0, i - 3)], pts[min(nv, i + 3)]
             dx, dz = b[0] - a[0], b[2] - a[2]; l = math.hypot(dx, dz)
-            lados.append((-dz / l, dx / l) if l > 1e-4 else (0.0, 1.0))
+            lados.append(lado if lado else ((-dz / l, dx / l) if l > 1e-4 else (0.0, 1.0)))
         def V(i, j):
             x, y, z, hw = pts[i]; s = j / ns * 2 - 1; lx, lz = lados[i]
             espuma = max([0.0] + [1 - math.hypot(x - ix, y - iy) / 1.6 for ix, iy in impactos])
             bojo = (1 - s * s) * bojo_k              # a lâmina é arredondada, não um papel
-            return ((x + extra + bojo + s * hw * larg * lx, y + (extra * .3), z + s * hw * larg * lz), (s, vs[i], espuma), hw * larg)
+            xf = x + extra + bojo + s * hw * larg * lx; zf = z + s * hw * larg * lz
+            if grudar: zf = grudar(xf, y, z)
+            return ((xf, y + (extra * .3), zf), (s, vs[i], espuma), hw * larg)
         for i in range(nv):
             for j in range(ns):
                 q = [V(i, j), V(i, j + 1), V(i + 1, j + 1), V(i + 1, j)]
@@ -287,7 +295,7 @@ def construir(G):
 
     TIER = ((XF, 5.2), (XF - 1.8, 9.4), (XF - 3.4, 12.8))
     BASE_BOCA = 4.3                                # em cima da boca da gruta
-    ARCOS = (PZ - 7.4, PZ + 7.4)                   # as duas grutas de enfeite que ladeiam a queda
+    ARCOS = ()                                     # v101: as grutas de enfeite foram trocadas por rocha
     for ti, (fx, ty) in enumerate(TIER):
         z = -17.2
         while z < 15.4:
@@ -328,15 +336,6 @@ def construir(G):
         if dz < 6.2 or any(abs(z - za) < 2.7 for za in ARCOS): continue
         rr = R.uniform(.55, 1.05); x = XF + .9 + bowl(z) + R.uniform(0, .8) + rr
         bloco(x, z, rr, -.5, rr * R.uniform(1.0, 1.9), mul(R.choice(ESTRATOS), 1.02))
-    # as duas grutas de enfeite: arco de pedra, fundo escuro, cristais e luz
-    for sg in (-1, 1):
-        zc = PZ + sg * 7.4; XG = -59.3
-        for zz in (-2.05, 2.05): bloco(XG + .6, zc + zz, 1.0, -.6, 3.9, 0x9aaec2)
-        bloco(XG + .6, zc, 1.15, 3.2, 5.0, 0xa4b8cb)
-        mundo.caixa(XG - .1, 1.7, zc, .1, 3.5, 3.0, 0x07131f)
-        for dz_, h_, c_ in ((-.8, 1.2, 0x70e0ff), (.1, 1.7, 0x9af4ff), (.85, 1.0, 0x50d8ff)): cristal(XG + .35, 0, zc + dz_, h_, c_)
-        bri.leque((XG + .5, 1.7, zc), (0, 0, 1), (0, 1, 0), 3.6, 0x1a6a9a, 0, 24)
-        LM.luz(XG + .9, 1.7, zc)
     # bico de pedra por onde o portal despeja
     BICO = 12.4
     mundo.caixa(-59.85, BICO - .25, PZ, 3.5, .5, 6.0, 0x4f6a82, PEDRA)
@@ -476,18 +475,31 @@ def construir(G):
 
     # ---- o rio despenca pela borda sul da ilha e cai até o infinito (camada própria; some devagar com a profundidade) ----
     xr = XR
-    zl = forma.z_borda(CASC, xr, 1) - .3
+    zb0 = forma.z_borda(CASC, xr, 1)
     HW = RIO_W + .5
     A2 = G['agua2']
-    BORDA = [(xr, WL - .03, zl - .7, HW), (xr, WL - .3, zl + .1, HW + .1), (xr, -1.8, zl + .9, HW + .2), (xr, -5.0, zl + 1.25, HW + .1), (xr, -9.5, zl + 1.4, HW - .1), (xr, -14.5, zl + 1.4, HW - .3)]
-    LONGE = [(xr, -14.5, zl + 1.4, HW - .3), (xr, -70.0, zl + 1.4, HW - .6), (xr, -200.0, zl + 1.4, HW - 1.0), (xr, -480.0, zl + 1.4, HW - 1.6)]
+    _zc = {}
+    def zb(x):
+        k = round(x, 2)
+        if k not in _zc: _zc[k] = forma.z_borda(CASC, k, 1)
+        return _zc[k]
+    def grudar(x, y, off):
+        """a lâmina acompanha a curva da borda da ilha (sem atravessar o chão); mais fundo, volta a ficar reta"""
+        w = suave((-y - 8.0) / 26.0)
+        return zb(x) * (1 - w) + zb0 * w + off
+    # (x, y, afastamento da borda, meia largura): passa por cima da grama e cai solta, bem fora da parede de terra
+    BORDA = [(xr, WL - .03, -.9, HW), (xr, WL - .3, .15, HW + .1), (xr, -1.8, 1.0, HW + .2), (xr, -5.0, 1.45, HW + .1), (xr, -9.5, 1.6, HW - .1), (xr, -14.5, 1.6, HW - .3)]
+    LONGE = [(xr, -14.5, 1.6, HW - .3), (xr, -70.0, 1.6, HW - .6), (xr, -200.0, 1.6, HW - 1.0), (xr, -480.0, 1.6, HW - 1.6)]
     SEM = [(xr, -1e4)]                           # sem ponto de impacto: a água não bate em nada, segue caindo
-    v1 = queda(BORDA, SEM, ns=44, nv=120, dest=A2)
-    v2 = queda(BORDA, SEM, ns=36, nv=100, extra=.18, tipo=ESPUMA, larg=.95, dest=A2)
-    v3 = queda(BORDA[1:], SEM, ns=30, nv=90, extra=-.14, larg=.9, dest=A2)
-    queda(LONGE, SEM, ns=44, nv=70, v0=v1, dest=A2)
-    queda(LONGE, SEM, ns=36, nv=60, extra=.18, tipo=ESPUMA, larg=.95, v0=v2, dest=A2)
-    queda(LONGE, SEM, ns=30, nv=50, extra=-.14, larg=.9, v0=v3, dest=A2)
+    def gr(x, y, z): return grudar(x, y, z)       # o 3º valor do ponto agora é o afastamento da borda
+    kw = dict(dest=A2, lado=(1.0, 0.0), grudar=gr)
+    v1 = queda(BORDA, SEM, ns=44, nv=120, **kw)
+    v2 = queda(BORDA, SEM, ns=36, nv=100, extra=.18, tipo=ESPUMA, larg=.95, **kw)
+    v3 = queda(BORDA[1:], SEM, ns=30, nv=90, extra=-.14, larg=.9, **kw)
+    queda(LONGE, SEM, ns=44, nv=70, v0=v1, **kw)
+    queda(LONGE, SEM, ns=36, nv=60, extra=.18, tipo=ESPUMA, larg=.95, v0=v2, **kw)
+    queda(LONGE, SEM, ns=30, nv=50, extra=-.14, larg=.9, v0=v3, **kw)
+    zl = zb0 - .3
 
     def puff2(x, y, z, r):
         fase = R.random(); q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
@@ -509,7 +521,7 @@ def construir(G):
     for q_ in range(0, len(RIO) - 1):
         (xa, za), (xb_, zb_) = RIO[q_], RIO[q_ + 1]; l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
         for lado in (-1, 1):
-            if R.random() < .62:
+            if False:
                 of_ = lado * (RIO_W * R.uniform(.78, 1.25))
                 x0, z0 = xa - (zb_ - za) / l_ * of_, za + (xb_ - xa) / l_ * of_
                 for _ in range(R.randint(4, 8)):
@@ -528,7 +540,7 @@ def construir(G):
             mundo.torno(x, y + .03, z, [(0, 0), (.05, 0), (.04, .06), (0, .07)], 0xffd860, .5, 6)
     NV = 0
     for _ in range(420):                         # a lagoa do meio do rio fica cheia delas; no resto do rio, em grupinhos
-        if NV >= 64: break
+        if NV >= 0: break
         if R.random() < .55: cx_, cz_ = -45.4, 8.0; ang = R.uniform(0, 2 * PI); rr_ = R.uniform(.4, 3.0) ** .95; x_, z_ = cx_ + math.cos(ang) * rr_, cz_ + math.sin(ang) * rr_
         else:
             k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); of_ = R.uniform(-RIO_W * .7, RIO_W * .7); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
@@ -539,7 +551,7 @@ def construir(G):
     NP = 0
     for _ in range(300):
 
-        if NP >= 15: break
+        if NP >= 0: break
         k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
         of_ = R.choice((-1, 1)) * RIO_W * R.uniform(.55, 1.1)
         x_, z_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_
@@ -547,7 +559,7 @@ def construir(G):
     # flores, moitas e cristais na margem
     NF = 0
     for _ in range(900):
-        if NF >= 46: break
+        if NF >= 0: break
         k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
         of_ = R.choice((-1, 1)) * RIO_W * R.uniform(1.15, 1.9)
         x_, z_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_

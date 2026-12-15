@@ -56,6 +56,7 @@ class AguaGfx {
         glUniform1f(glGetUniformLocation(prog, "tf"), tempo)
         glUniform1f(glGetUniformLocation(prog, "pulso"), pulso)
         glUniform1f(glGetUniformLocation(prog, "pulsof"), pulso)
+        glUniform2f(glGetUniformLocation(prog, "fl"), Flutua.a(), Flutua.b())
         glBindVertexArray(0)
         val p = glGetAttribLocation(prog, "p"); val d = glGetAttribLocation(prog, "n"); val c = glGetAttribLocation(prog, "c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(d); glEnableVertexAttribArray(c)
@@ -122,7 +123,7 @@ class AguaGfx {
         /** camadas do casa.bin com água: ilha da cachoeira, queda da borda, portal de chão da casa */
         val CAMADAS = intArrayOf(16, 17, 18)
         const val VERTICE = """
-uniform mat4 m; uniform float tv, pulso;
+uniform mat4 m; uniform float tv, pulso; uniform vec2 fl;
 attribute vec3 p, n; attribute vec4 c;
 varying vec3 P, D; varying vec4 C;
 void main() {
@@ -146,6 +147,7 @@ void main() {
         float rr = n.y * (1. - f * .55);
         q.x += cos(ang) * rr; q.z += sin(ang) * rr; q.y += f * (2.4 + pulso * 1.6);
     }
+    q.y += (p.x < -23.8) ? fl.x : fl.y;
     P = q; D = n; C = c;
     gl_Position = m * vec4(q, 1.);
 }

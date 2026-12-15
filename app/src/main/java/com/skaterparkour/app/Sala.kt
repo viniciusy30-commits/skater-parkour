@@ -460,13 +460,13 @@ class SalaGfx(ctx: Context) {
     init {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); return s }
         prog = glCreateProgram()
-        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
+        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
             "void main(){vec3 q=p+desl;float a=c.a;" +
             // folhagem balança, ponta do capim balança mais, vagalumes flutuam
             "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
             "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
-            "P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
+            "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
             "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
@@ -637,7 +637,9 @@ class SalaGfx(ctx: Context) {
         val seg = (((System.nanoTime() - t0) / 1_000_000L) % 628_318L) / 1000f
         tempo = seg
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
+        glUniform1f(uni("flOn"), 0f)
         ceu(cam)
+        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
         camada(CasaMalhas.MUNDO)
         for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], -1.2f, Horta.z[i]) }
@@ -668,6 +670,7 @@ class SalaGfx(ctx: Context) {
         agua.draw(casa.vbo, casa.n, vp, cam, tempo, j.tpPulso)
         glUseProgram(prog)
         glBindVertexArray(0)
+        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
         // ondinhas em volta de quem está na água

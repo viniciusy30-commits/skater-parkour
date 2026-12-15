@@ -296,7 +296,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // o adversário é uma figura branca, da cor do lugar
         for ((f, branco) in listOfNotNull(g.P.f to 0f, s.adversario?.let { it to 0.75f })) {
             glActiveTexture(GL_TEXTURE1); gm.uploadJoints(f.skel.jointMats)
-            glUniformMatrix4fv(skinP.u("uM"), 1, false, f.model, 0)
+            // as ilhas flutuam: o personagem sobe e desce junto com o chão onde pisa
+            val mm = f.model.copyOf(); mm[13] += Flutua.em(f.x)
+            glUniformMatrix4fv(skinP.u("uM"), 1, false, mm, 0)
             glUniform1f(skinP.u("uFlash"), branco)
             glActiveTexture(GL_TEXTURE0)
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
