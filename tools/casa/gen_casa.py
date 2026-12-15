@@ -180,7 +180,7 @@ for I,y,l in ((SUP,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0xc070ff),(4.5,1.2,0xff70c0
     for t,h,c in l:
         x,z=borda(I,t,.94); cristal(x,y,z,h,c)
 # pedras flutuando
-for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(31,-2,-7,1.7),(29,1.5,11,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-64,-6,6,2.0)):
+for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(31,-2,-7,1.7),(29,1.5,11,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-82,-6,6,2.0)):
     mundo.torno(x,y,z,[(0,-r*1.6),(r*.45,-r),(r*.8,-r*.5),(r,0)],0x5a4252,0,11,jit=.22)
     mundo.torno(x,y,z,[(r*1.04,-.05),(r*.6,.14*r),(0,.2*r)],0x4f9a50,0,11,jit=.18)
     if r>1.2: cristal(x+r*.2,y+.3,z,r*.5,R.choice([0x50e0ff,0xc070ff]))
@@ -202,6 +202,7 @@ def cercar(I,topo,n):
 
 # ---------- quintal em volta da casa ----------
 import detalhes; detalhes.aplicar(globals())
+def arvore(*a, **k): pass   # v95: todas as árvores foram tiradas do jogo (ficavam feias); as outras funções continuam
 G=TOPO
 for x,z,k in ((-11.2,-7.6,1.25),(-11.3,7.4,1.0),(7.2,4.6,1.15),(7.1,-3.4,.95),(-3.5,-11.2,.8),(1.5,9.4,.75)):
     arvore(x,G,z,k,[0x3f9a50,0x55b060,0x2f8048] if x<5 else [0xf8a8c8,0xf090b8,0xffc0d8])
@@ -321,17 +322,7 @@ lago(18.0,JY,-8.7,.9)
 # espantalho
 mundo.caixa(19.0,JY+.6,-3.8,.08,1.2,.08,0x6b4230); mundo.caixa(19.0,JY+.85,-3.8,.1,.08,.9,0x6b4230)
 mundo.caixa(19.0,JY+.75,-3.8,.24,.42,.34,0x4a70c0); mundo.bola(19.0,JY+1.18,-3.8,.17,0xf0d090); mundo.torno(19.0,JY+1.28,-3.8,[(.32,0),(.15,.04),(.12,.22),(0,.24)],0xc89040,0,12)
-# cerejeira
-tx,tz=16.8,3.7
-mundo.torno(tx,JY,tz,[(.55,0),(.25,.35),(.18,1.4),(.12,2.2),(0,2.3)],0x6a4034,0,11)
-for a in range(5):
-    t=a*1.256; viga(mundo,(tx,JY+1.6,tz),(tx+math.cos(t)*.9,JY+2.55,tz+math.sin(t)*.9),.1,.1,0x6a4034)
-for i in range(70):
-    a=R.uniform(0,2*PI); r=math.sqrt(R.random())*1.6
-    mundo.bola(tx+math.cos(a)*r,JY+2.5+R.uniform(-.3,.9)*(1-r/2.4),tz+math.sin(a)*r,R.uniform(.25,.5),R.choice([0xf8a8c8,0xf090b8,0xffc0d8,0xe880b0]),.12,9,6)
-for i in range(70):
-    a=R.uniform(0,2*PI); r=math.sqrt(R.random())*2.0
-    mundo.caixa(tx+math.cos(a)*r,JY+.012,tz+math.sin(a)*r,.07,.006,.05,0xffb0d0,ang=a)
+# (a cerejeira da horta foi removida junto com as outras árvores)
 # fogueira com troncos
 fx,fz=13.3,3.4
 for i in range(10):
@@ -399,6 +390,7 @@ def exportar_kotlin():
     kt = os.environ.get('CASA_KT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'java', 'com', 'skaterparkour', 'app', 'CasaDados.kt'))
     with open(kt, 'w', encoding='utf-8') as f:
         f.write('package com.skaterparkour.app\n\n/** GERADO por tools/casa/gen_casa.py: não editar à mão. */\nobject CasaDados {\n')
+        f.write(cachoeira.kotlin_consts())
         f.write('    /** x0, x1, z0, z1, andar (0 térreo/jardim, 1 andar de cima) */\n    val OBS = floatArrayOf(\n')
         for i in range(0, len(obs), 3):
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff' % tuple(o) for o in obs[i:i+3]) + ',\n')

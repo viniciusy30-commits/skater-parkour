@@ -30,17 +30,17 @@ object Casa {
     }
 
     // ilha da cachoeira (mesmos números de tools/casa/cachoeira.py)
-    private const val CCX = -41f; private const val CCZ = -1f; private const val CA = 13f; private const val CB = 12f
+    private const val CCX = CasaDados.CCX; private const val CCZ = CasaDados.CCZ; private const val CA = CasaDados.CA; private const val CB = CasaDados.CB
     /** nível da água das lagoas e do rio */
     const val AGUA = -0.12f
-    private const val RIO_W = 3.1f; private const val RIO_D = 1.90f; private const val RIO_S = 1.5f
+    private const val RIO_W = CasaDados.RIO_W; private const val RIO_D = CasaDados.RIO_D; private const val RIO_S = CasaDados.RIO_S
 
     /** a água da ilha da cachoeira como piscina de nado: máscara onde o chão fica abaixo do nível */
     fun piscina(): Pool {
-        val cel = 0.2f; val ox = -55.4f; val oz = -10f; val nx = 137; val nz = 105
+        val cel = 0.2f; val ox = CasaDados.MASK_OX; val oz = CasaDados.MASK_OZ; val nx = CasaDados.MASK_NX; val nz = CasaDados.MASK_NZ
         val bits = BooleanArray(nx * nz) { i -> leito(ox + (i % nx + 0.5f) * cel, oz + (i / nx + 0.5f) * cel) < AGUA - 0.02f }
         return Pool("cachoeira", ox, ox + nx * cel, oz, oz + nz * cel, floatArrayOf(0f, RIO_D, 1f, RIO_D), AGUA,
-            respawnX = -40f, respawnZ = -5.2f, mask = WaterMask(ox, oz, cel, nx, nz, bits), fundo = { x, z -> leito(x, z) })
+            respawnX = CasaDados.RESP_X, respawnZ = CasaDados.RESP_Z, mask = WaterMask(ox, oz, cel, nx, nz, bits), fundo = { x, z -> leito(x, z) })
     }
 
     private fun suave(t: Float): Float { val s = t.coerceIn(0f, 1f); return s * s * (3f - 2f * s) }
@@ -122,12 +122,18 @@ object Casa {
             var livre = m <= ILIM
             // ilha da cachoeira (o penhasco, a oeste, é parede)
             val mc = abs((f.x - CCX) / CA).pow(IEXP) + abs((f.z - CCZ) / CB).pow(IEXP)
-            if (mc <= ILIM && f.x >= -49.9f) livre = true
-            // o penhasco é parede, menos atrás da cortina d'água: ali fica a gruta secreta
-            if (f.x < -49.9f) {
-                if (f.z > -3.9f && f.z < 1.9f) { if (f.x < -56.2f) f.x = -56.2f; f.z = f.z.coerceIn(-3.8f, 1.8f); livre = true }
-                else if (f.x < -50.6f) { f.z = f.z.coerceIn(-3.8f, 1.8f); livre = true }
-                else f.x = -49.9f
+            if (mc <= ILIM && f.x >= CasaDados.PENH) livre = true
+            // o penhasco é parede, menos a boca da gruta secreta, atrás da cortina d'água (boca estreita e salão largo)
+            if (f.x < CasaDados.PENH) {
+                val dz = f.z - CasaDados.GZ
+                if (f.x > CasaDados.GSALA) {
+                    if (abs(dz) >= CasaDados.BOCA) f.x = CasaDados.PENH
+                    else f.z = CasaDados.GZ + dz.coerceIn(-(CasaDados.BOCA - 0.1f), CasaDados.BOCA - 0.1f)
+                } else {
+                    if (f.x < CasaDados.GFUNDO) f.x = CasaDados.GFUNDO
+                    f.z = CasaDados.GZ + dz.coerceIn(-(CasaDados.SALA - 0.1f), CasaDados.SALA - 0.1f)
+                }
+                livre = true
             }
             for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
             if (!livre) {
@@ -136,7 +142,7 @@ object Casa {
                 var melhor = (bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z)
                 if (mc > ILIM) {
                     val sc = (ILIM / mc).pow(1f / IEXP)
-                    val px = (CCX + (f.x - CCX) * sc).coerceAtLeast(-49.9f); val pz = CCZ + (f.z - CCZ) * sc
+                    val px = (CCX + (f.x - CCX) * sc).coerceAtLeast(CasaDados.PENH); val pz = CCZ + (f.z - CCZ) * sc
                     val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
                     if (d < melhor) { melhor = d; bx = px; bz = pz }
                 }
