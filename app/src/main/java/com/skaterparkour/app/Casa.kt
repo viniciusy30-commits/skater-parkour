@@ -72,16 +72,16 @@ object Casa {
 
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
-        if (!emIlha(x, z) && !(y > UP - 1f)) return VAZIO
+        if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
         var h = chaoFora(x, z)
         if (y.isNaN()) return h
         if (x >= SX0 - 0.05f && x <= SX1 && z >= SZ0 && z <= SZ1) { val s = degrau(z); if (s <= y + 0.35f) h = max(h, s) }
-        if (UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
+        if (!lunar && UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
         return h
     }
 
     /** x, y: o personagem está dentro da casca da casa, já no andar de cima? (o telhado sai da frente da câmera) */
-    fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean = y > UP - 1f && x > -10.5f && x < 6.5f && z > -10.5f && z < 8.5f
+    fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean = !lunar && y > UP - 1f && x > -10.5f && x < 6.5f && z > -10.5f && z < 8.5f
 
     // ilha de cima (superelipse, igual à do gerador) e áreas extras do térreo
     private const val ICX = CasaDados.HCX; private const val ICZ = CasaDados.HCZ; private const val IEXP = 4.5f
@@ -117,6 +117,12 @@ object Casa {
     const val PORTAIS = false
     /** no ar: pode passar da borda da ilha (pulo entre ilhas); no chão a borda segue sendo parede */
     @Volatile var noAr = false
+    /** v107: pulo lunar lançado do chão lá fora. Mesmo bem alto, o personagem NÃO está no andar de cima (nada de prender nem de pousar no piso de cima) */
+    @Volatile var lunar = false
+    /** v107: pulo lançado da sacada do andar de cima. Enquanto está no ar, a borda da sacada não o prende (dá para saltar da varanda) */
+    @Volatile var saida = false
+    /** em cima da sacada (andar de cima, do lado de fora da porta de vidro)? */
+    fun naSacada(x: Float, y: Float, z: Float): Boolean = y > UP - 1f && z < -6.4f && x > -10.4f && x < 6.4f
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
@@ -139,7 +145,7 @@ object Casa {
     /** tira o personagem de dentro das paredes e dos móveis e não deixa passar das bordas */
     fun prender(f: Fighter) {
         if (voo) return
-        val cima = f.y > UP - 1f
+        val cima = f.y > UP - 1f && !lunar
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && f.x > SX0 - 0.1f && f.x < SX1 + 0.3f && f.z > SZ0 - 0.1f && f.z < SZ1 && f.y < degrau(f.z) - 0.7f) f.z = SZ1 + 0.2f
         val piso = altura(f.x, f.z, f.y)
@@ -198,6 +204,7 @@ object Casa {
             }
             return
         }
+        if (saida && noAr) return      // saltou da sacada: voa livre, sem parede invisível
         var bx = f.x; var bz = f.z; var melhor = Float.MAX_VALUE
         for (a in AREAS1) {
             val px = f.x.coerceIn(a[0], a[1]); val pz = f.z.coerceIn(a[2], a[3])

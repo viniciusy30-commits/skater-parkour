@@ -461,6 +461,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         val sl = sala
         Casa.noAr = Arena.naCasa && P.st == St.AIR
+        if (P.st != St.AIR) { Casa.saida = false; Casa.lunar = false }
         val tp = portalTick(dt) || resgateTick(dt)
         if (tp) input.events.clear()
         if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
@@ -1398,24 +1399,30 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** pulo lunar: só do lado de fora da casa e do térreo; dentro e perto dela o pulo é o normal */
     private var moonJ = false
-    private fun moonNow() = Arena.naCasa && P.f.y < Casa.UP - 1f && !Casa.pertoDaCasa(P.f.x, P.f.z)
+    private fun moonNow() = Arena.naCasa && ((P.f.y < Casa.UP - 1f && !Casa.pertoDaCasa(P.f.x, P.f.z)) || Casa.naSacada(P.f.x, P.f.y, P.f.z))
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
         if (f.gripW > 0f) f.gripW = max(0f, f.gripW - dt * 7f)   // mãos largando a barra
         if (airPhase < 2) {
             if (moving && airDir == "F" && !padFly) {
                 f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
-                val want = max(hypot(svx, svz), (if (moonNow()) 3.8f else 2.6f) * m)
+                val want = max(hypot(svx, svz), (if (if (airPhase == 0) moonNow() else moonJ) 3.8f else 2.6f) * m)
                 svx = M.lerp(svx, sin(moveYaw) * want, min(1f, dt * 3f)); svz = M.lerp(svz, cos(moveYaw) * want, min(1f, dt * 3f))
             }
+            val ox = f.x; val oz = f.z
             f.x += svx * dt; f.z += svz * dt; a.spd = hypot(svx, svz)
+            // pulo lunar de fora: a casa é sólida, não dá para entrar nela voando (quica na parede em vez de teleportar)
+            if (airPhase == 1 && moonJ && Casa.lunar && Casa.dentro(f.x, f.z)) {
+                if (!Casa.dentro(ox, f.z)) { f.x = ox; svx = 0f } else if (!Casa.dentro(f.x, oz)) { f.z = oz; svz = 0f } else { f.x = ox; f.z = oz; svx = 0f; svz = 0f }
+            }
         }
         if (airPhase == 0) {
             if (f.time < takeoffT) return
             airPhase = 1; moonJ = moonNow(); vy = if (moonJ) 5.6f else 4.15f; peakY = f.y
+            Casa.lunar = moonJ && f.y < Casa.UP - 1f; Casa.saida = moonJ && f.y >= Casa.UP - 1f
         }
         if (airPhase == 1) {
-            if (moonJ && Casa.dentro(f.x, f.z)) { moonJ = false; if (vy > 0f) vy = 0f }   // entrou no vão da casa: gravidade normal
+            if (moonJ && !Casa.lunar && Casa.dentro(f.x, f.z)) { moonJ = false; if (vy > 0f) vy = 0f }   // entrou no vão da casa: gravidade normal
             vy -= (if (moonJ) 3.6f else 9f) * dt; f.y += vy * dt; peakY = max(peakY, f.y)
             if (!padFly && vy < 0.5f && tryCatch()) return
             if (!padFly && vy < 1.2f && airDir == "F" && tryAirClimb()) return
@@ -1446,7 +1453,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val spd = hypot(svx, svz)
         val ft = if (leftFoot) "Lfoot" else "Rfoot"
         val moon = moonJ      // gravidade baixa (só fora da casa): pouso leve, nunca rolando
-        moonJ = false
+        moonJ = false; Casa.lunar = false; Casa.saida = false
         val roll = !moon && airDir == "F" && ((spd > 2.5f && (input.held[Btn.AGACHAR.ordinal] || fall > 2.6f)) || fall > BIG_FALL)
         val heavy = !moon && fall > 1.5f && !(bars && fall < 2.6f)
         val stumble = heavy && !roll && airDir == "F" && spd > 3f && rnd.nextFloat() < 0.35f
