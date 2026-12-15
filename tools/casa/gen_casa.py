@@ -331,5 +331,8 @@ if __name__=="__main__":
             partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]
             a=np.concatenate(partes) if len(partes)>1 else partes[0]
             f.write(struct.pack('<i',len(a))); f.write(a.tobytes())
+    with open(os.path.join(raiz,'plataformas.bin'),'wb') as f:
+        f.write(struct.pack('<i',len(reino.PLATAFORMAS)))
+        for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))
     exportar_kotlin()
     print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.bin.gz')))

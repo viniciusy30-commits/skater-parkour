@@ -21,6 +21,22 @@ object Casa {
     /** raio do corpo contra paredes e móveis */
     private const val RAIO = 0.17f
 
+    /** plataformas andáveis (x0, x1, z0, z1, y): milhares de entradas, vêm de assets/g/plataformas.bin
+     *  (gerado por tools/casa/gen_casa.py). Como literal no CasaDados.kt estourava o limite de
+     *  bytecode do inicializador do objeto e o build quebrava (v117). */
+    @Volatile private var plataformas = FloatArray(0)
+
+    /** carrega as plataformas do asset (idempotente; chamado na abertura do app e da sala) */
+    fun abrir(c: Context) {
+        if (plataformas.isNotEmpty()) return
+        val bytes = c.assets.open("g/plataformas.bin").use { it.readBytes() }
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val n = buf.int
+        val arr = FloatArray(n * 5)
+        buf.asFloatBuffer().get(arr)
+        plataformas = arr
+    }
+
     private fun degrau(z: Float): Float = BASE + 3.4f * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
 
     /** existe piso do andar de cima em (x, z)? quartos, corredor e sacada; o vão da escada é vazado */
@@ -96,7 +112,7 @@ object Casa {
 
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float): Float {
-        val p = CasaDados.PLATAFORMAS
+        val p = plataformas
         var h = VAZIO; var i = 0
         while (i < p.size) {
             if (x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
@@ -213,7 +229,7 @@ object Casa {
             val livre = (pl > VAZIO && pl <= f.y + 1.0f) || hypot(f.x - 22f, f.z - 40f) < 17f
             if (!livre && noAr) return
             if (!livre) {
-                val p = CasaDados.PLATAFORMAS
+                val p = plataformas
                 var bx = f.x; var bz = f.z; var melhor = Float.MAX_VALUE; var i = 0
                 while (i < p.size) {
                     if (p[i + 4] <= f.y + 1.0f) {
@@ -303,6 +319,7 @@ object Horta {
 
 /** as camadas do casa.bin, cada uma num VBO */
 class CasaMalhas(c: Context) {
+    init { Casa.abrir(c) }
     val vbo = IntArray(19)
     val n = IntArray(19)
     init {

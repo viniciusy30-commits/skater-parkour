@@ -687,7 +687,7 @@ class SalaGfx(ctx: Context) {
 class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud: View) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var botoes = emptyList<String>()
-    init { Horta.abrir(c) }
+    init { Horta.abrir(c); Casa.abrir(c) }
 
     private fun rect(b: String, i: Int, n: Int): FloatArray = when {
         b == "Marcar" -> floatArrayOf(width * 0.38f, height * 0.78f, width * 0.62f, height * 0.95f)

@@ -52,9 +52,10 @@ def kotlin_consts():
     s += '    /** pontes de arco-íris: ax, az, ay, bx, bz, by, arco, largura */\n    val PONTES = floatArrayOf(\n'
     for p in PONTES:
         s += '        ' + ', '.join('%.2ff' % v for v in p) + ',\n'
-    s += '    )\n    /** plataformas andáveis: x0, x1, z0, z1, y */\n    val PLATAFORMAS = floatArrayOf(\n'
-    for p in PLATAFORMAS:
-        s += '        ' + ', '.join('%.2ff' % v for v in p) + ',\n'
+    # plataformas andáveis (milhares) vão em assets/g/plataformas.bin, gerado pelo gen_casa.py:
+    # como literal floatArrayOf no CasaDados.kt estourava o limite de bytecode do inicializador (build v117)
+    s += '    )\n    /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */\n'
+    s += '    const val PLATAFORMAS_N = %d\n' % len(PLATAFORMAS)
     s += '    )\n    /** canteiros da estufa: x, z, y */\n    val CANTEIROS = floatArrayOf(\n'
     for c in CANTEIROS:
         s += '        %.2ff, %.2ff, %.2ff,\n' % c
