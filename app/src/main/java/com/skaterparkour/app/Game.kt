@@ -1396,23 +1396,27 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         peakY = max(peakY, f.y)
     }
 
+    /** pulo lunar: só do lado de fora da casa e do térreo; dentro e perto dela o pulo é o normal */
+    private var moonJ = false
+    private fun moonNow() = Arena.naCasa && P.f.y < Casa.UP - 1f && !Casa.pertoDaCasa(P.f.x, P.f.z)
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
         if (f.gripW > 0f) f.gripW = max(0f, f.gripW - dt * 7f)   // mãos largando a barra
         if (airPhase < 2) {
             if (moving && airDir == "F" && !padFly) {
                 f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
-                val want = max(hypot(svx, svz), (if (Arena.naCasa) 3.8f else 2.6f) * m)
+                val want = max(hypot(svx, svz), (if (moonNow()) 3.8f else 2.6f) * m)
                 svx = M.lerp(svx, sin(moveYaw) * want, min(1f, dt * 3f)); svz = M.lerp(svz, cos(moveYaw) * want, min(1f, dt * 3f))
             }
             f.x += svx * dt; f.z += svz * dt; a.spd = hypot(svx, svz)
         }
         if (airPhase == 0) {
             if (f.time < takeoffT) return
-            airPhase = 1; vy = if (Arena.naCasa) 5.6f else 4.15f; peakY = f.y
+            airPhase = 1; moonJ = moonNow(); vy = if (moonJ) 5.6f else 4.15f; peakY = f.y
         }
         if (airPhase == 1) {
-            vy -= (if (Arena.naCasa) 3.6f else 9f) * dt; f.y += vy * dt; peakY = max(peakY, f.y)
+            if (moonJ && Casa.dentro(f.x, f.z)) { moonJ = false; if (vy > 0f) vy = 0f }   // entrou no vão da casa: gravidade normal
+            vy -= (if (moonJ) 3.6f else 9f) * dt; f.y += vy * dt; peakY = max(peakY, f.y)
             if (!padFly && vy < 0.5f && tryCatch()) return
             if (!padFly && vy < 1.2f && airDir == "F" && tryAirClimb()) return
             val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
@@ -1441,7 +1445,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val bars = t - barFreeT < 1.8f && barFreeT > 0f   // saindo da barra a queda é amortecida e segue correndo
         val spd = hypot(svx, svz)
         val ft = if (leftFoot) "Lfoot" else "Rfoot"
-        val moon = Arena.naCasa      // gravidade baixa: pouso leve, nunca rolando
+        val moon = moonJ      // gravidade baixa (só fora da casa): pouso leve, nunca rolando
+        moonJ = false
         val roll = !moon && airDir == "F" && ((spd > 2.5f && (input.held[Btn.AGACHAR.ordinal] || fall > 2.6f)) || fall > BIG_FALL)
         val heavy = !moon && fall > 1.5f && !(bars && fall < 2.6f)
         val stumble = heavy && !roll && airDir == "F" && spd > 3f && rnd.nextFloat() < 0.35f

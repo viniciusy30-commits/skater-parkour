@@ -208,6 +208,8 @@ object Casa {
     }
 
     /** o ponto (x, z) está dentro da casca da casa (paredes incluídas)? */
+    /** perto da casa (com folga): aqui o pulo é o normal, para não subir pelo teto nem cair no andar de cima */
+    fun pertoDaCasa(x: Float, z: Float): Boolean = x > -12f && x < 8.5f && z > -8.2f && z < 10.2f
     fun dentro(x: Float, z: Float): Boolean = x > -10.4f && x < 6.4f && z > -6.4f && z < 8.4f
 
     /**
