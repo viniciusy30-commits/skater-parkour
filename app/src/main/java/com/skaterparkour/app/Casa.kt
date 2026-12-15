@@ -61,7 +61,7 @@ object Casa {
             m = min(m, hypot(x - ax - t * dx, z - az - t * dz))
             i += 2
         }
-        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1f - 0.86f * suave((z - CasaDados.ZF0) / (CasaDados.ZF1 - CasaDados.ZF0))))
+        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1f - 0.45f * suave((z - CasaDados.ZF0) / (CasaDados.ZF1 - CasaDados.ZF0))))
         return -d
     }
 

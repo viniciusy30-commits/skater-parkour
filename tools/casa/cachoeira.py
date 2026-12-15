@@ -19,7 +19,7 @@ XF = -58.5                             # frente do penhasco (1º patamar)
 # lagoas: cx, cz, raio, profundidade, suavidade da margem (lagoa da cachoeira, poço da gruta, lago dos lírios)
 POCAS = [(-52.6, -1.0, 5.6, 2.60, 3.0), (-58.6, -1.0, 3.0, 2.20, 1.3), (-45.4, 8.0, 3.5, 1.80, 1.7)]   # lagoa da cachoeira e poço da gruta
 XR = -46.2; ZR = forma.z_borda(CASC, XR, 1) - .2                              # onde o rio despenca pela borda sul
-RIO_PTS = [(-50.0, 3.2), (-42.8, 6.2), (-48.8, 10.4), (-41.8, 13.4), (XR, ZR)]   # rio sinuoso: sai da lagoa e cai pela borda
+RIO_PTS = [(-50.0, 3.2), (-43.4, 6.4), (-48.0, 10.6), (-46.0, 13.6), (XR, ZR)]   # rio sinuoso: sai da lagoa e cai pela borda
 RIO_W = 4.2; RIO_D = 1.9; RIO_S = 2.3
 ZF0 = ZR - 5.0; ZF1 = ZR + .2          # perto da borda o leito sobe: a água fica rasa e transborda
 # limites andáveis (o Kotlin prende o personagem aqui)
@@ -64,7 +64,7 @@ def leito(x, z):
     for cx, cz, r, dep, soft in POCAS:
         d = max(d, dep * suave((r - math.hypot(x - cx, z - cz)) / soft))
     m = min(dseg(x, z, RIO[i], RIO[i + 1]) for i in range(len(RIO) - 1))
-    d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1.0 - .86 * suave((z - ZF0) / (ZF1 - ZF0))))
+    d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1.0 - .45 * suave((z - ZF0) / (ZF1 - ZF0))))
     return -d
 
 
@@ -476,7 +476,7 @@ def construir(G):
     # ---- o rio despenca pela borda sul da ilha e cai até o infinito (camada própria; some devagar com a profundidade) ----
     xr = XR
     zb0 = forma.z_borda(CASC, xr, 1)
-    HW = RIO_W + .5
+    HW = RIO_W - .05
     A2 = G['agua2']
     _zc = {}
     def zb(x):
@@ -488,7 +488,7 @@ def construir(G):
         w = suave((-y - 8.0) / 26.0)
         return zb(x) * (1 - w) + zb0 * w + off
     # (x, y, afastamento da borda, meia largura): passa por cima da grama e cai solta, bem fora da parede de terra
-    BORDA = [(xr, WL - .03, -.9, HW), (xr, WL - .3, .15, HW + .1), (xr, -1.8, 1.0, HW + .2), (xr, -5.0, 1.45, HW + .1), (xr, -9.5, 1.6, HW - .1), (xr, -14.5, 1.6, HW - .3)]
+    BORDA = [(xr, WL - .01, -.25, HW), (xr, WL - .1, .12, HW), (xr, -.55, .5, HW + .05), (xr, -1.6, 1.0, HW + .1), (xr, -4.0, 1.4, HW + .1), (xr, -8.5, 1.6, HW - .1), (xr, -14.5, 1.6, HW - .3)]
     LONGE = [(xr, -14.5, 1.6, HW - .3), (xr, -70.0, 1.6, HW - .6), (xr, -200.0, 1.6, HW - 1.0), (xr, -480.0, 1.6, HW - 1.6)]
     SEM = [(xr, -1e4)]                           # sem ponto de impacto: a água não bate em nada, segue caindo
     def gr(x, y, z): return grudar(x, y, z)       # o 3º valor do ponto agora é o afastamento da borda
@@ -593,6 +593,7 @@ def construir(G):
                      (-71.0, -61.5, -3.0, UPY0, -17.8, PZ - SALA - .3), (-71.0, -61.5, -3.0, UPY0, PZ + SALA + .3, 15.8),
                      (-71.4, -69.6, -3.0, UPY0, PZ - SALA - .4, PZ + SALA + .4)]
     horta_extra(G)
+    piquenique(G)
 
 
 def horta_extra(G):
@@ -646,3 +647,102 @@ def horta_extra(G):
         mundo.bola(px, py, pz, .04, c, .91, 5, 3)
 
         bri.leque((px, py, pz), (1, 0, 0), (0, 1, 0), .28, mul(c, .3), 0, 8, .91)
+
+
+
+# ---------------- área de piquenique (v103): gramado aberto a leste da lagoa ----------------
+PIQ = (-40.0, -5.6)      # centro do conjunto
+def piquenique(G):
+    R = G['R']; mundo = G['mundo']; bri = G['bri']; mul = G['mul']; PI = math.pi; col_ext = G['col_ext']; viga = G['viga']; TOPO = G['TOPO']
+    ox, oz = PIQ; y0 = TOPO + leito(ox, oz); ANG = .32
+    co, si = math.cos(ANG), math.sin(ANG)
+    def W(lx, lz): return (ox + lx * co - lz * si, oz + lx * si + lz * co)
+    def B(lx, ly, lz, sx, sy, sz, c, e=0, la=0.0):                  # caixa no sistema do conjunto (y = altura sobre o chão)
+        x, z = W(lx, lz); mundo.caixa(x, y0 + ly, z, sx, sy, sz, c, e, ANG + la)
+    MAD = 0x9a6a3e; MAD2 = 0x7a4f2c; BRANCO = 0xf6efe4; VERM = 0xd8453a
+    # deque de tábuas sob a mesa e as cadeiras
+    for i in range(9):
+        B(1.9, .045, -1.4 + i * .35, 3.0, .07, .32, MAD if i % 2 else mul(MAD, .9))
+    for lz in (-1.5, 1.5):
+        B(1.9, .02, lz, 3.0, .04, .06, MAD2)
+    # lençol xadrez no chão (à esquerda do deque)
+    for i in range(8):
+        for j in range(6):
+            B(-1.9 + (i - 3.5) * .42, .018, (j - 2.5) * .42, .42, .034, .42, VERM if (i + j) % 2 == 0 else BRANCO)
+    # mesinha de madeira com toalha
+    B(2.0, .74, 0, 1.15, .06, .85, MAD)
+    B(2.0, .775, 0, 1.22, .02, .92, BRANCO)
+    for sx_ in (-1, 1):
+        for sz_ in (-1, 1): B(2.0 + sx_ * .5, .37, sz_ * .36, .07, .74, .07, MAD2)
+    mx, mz = W(2.0, 0); col_ext(mx, mz, .72)
+    # em cima da mesa: jarro com flores, duas xícaras, prato com frutas, pão
+    x, z = W(2.0, -.05); mundo.torno(x, y0 + .79, z, [(.0, 0), (.07, 0), (.09, .1), (.06, .18), (.05, .2)], 0x6aa8e0, .1, 10)
+    for k in range(6):
+        a = k * PI / 3 + .4; fx, fz = x + math.cos(a) * .05, z + math.sin(a) * .05
+        mundo.caixa(fx, y0 + 1.07, fz, .012, .22, .012, 0x4a8a3c)
+        mundo.bola(fx + math.cos(a) * .03, y0 + 1.2, fz + math.sin(a) * .03, .045, R.choice([0xff7aa8, 0xffd860, 0xffffff, 0xc89aff]), .25, 6, 4)
+    for lz in (-.28, .28):
+        x, z = W(1.72, lz); mundo.torno(x, y0 + .79, z, [(.0, 0), (.05, 0), (.06, .08), (.055, .085), (0, .085)], 0xf2eadc, 0, 10)
+        mundo.torno(x, y0 + .87, z, [(.0, 0), (.045, 0)], 0x6a3a1c, 0, 10)
+    x, z = W(2.2, .22); mundo.torno(x, y0 + .79, z, [(.0, 0), (.14, 0), (.2, .04)], 0xf2eadc, 0, 12)
+    for c_, dx, dz in ((0xe83a2a, -.05, -.02), (0xf0c030, .06, .03), (0x8acb3a, .0, .09)):
+        mundo.bola(x + dx, y0 + .86, z + dz, .05, c_, .1, 7, 5)
+    x, z = W(2.35, -.25); mundo.torno(x, y0 + .79, z, [(.0, 0), (.1, .0), (.12, .05), (.08, .1), (0, .12)], 0xd89a50, 0, 10, sx=1.5)
+    # duas cadeiras de madeira, de frente uma para a outra
+    for lz, face in ((-.82, 0), (.82, PI)):
+        def C(dx, dy, dz, sx, sy, sz, c): 
+            ca, sa = math.cos(face), math.sin(face)
+            B(2.0 + dx * ca - dz * sa, dy, lz + dx * sa + dz * ca, sx, sy, sz, c, 0, face)
+        C(0, .44, 0, .46, .05, .46, MAD)
+        for a_ in (-1, 1):
+            for b_ in (-1, 1): C(a_ * .2, .22, b_ * .2, .05, .44, .05, MAD2)
+        C(0, .72, -.21 if lz < 0 else -.21, .46, .05, .05, MAD); C(0, .86, -.21, .46, .05, .05, MAD)
+        for a_ in (-.2, .2): C(a_, .72, -.21, .05, .5, .05, MAD2)
+        cx_, cz_ = W(2.0, lz); col_ext(cx_, cz_, .3)
+    # cesta, garrafa, pratos e almofadas no lençol
+    x, z = W(-2.3, -.6); mundo.torno(x, y0 + .02, z, [(.0, 0), (.28, 0), (.34, .22), (.32, .24), (.0, .24)], 0xc08a48, 0, 12)
+    B(-2.3, .27, -.6, .62, .03, .06, 0x9a6a38, 0, 0.0); B(-2.3, .3, -.6, .05, .03, .5, 0x9a6a38)
+    for dx_, c_ in ((-.1, 0xf0e0b0), (.1, 0xe8c070)):
+        mundo.torno(x + dx_, y0 + .24, z + .02, [(.0, 0), (.06, 0), (.07, .18), (.0, .2)], c_, 0, 8, sx=1.0)
+    x, z = W(-1.5, .75); mundo.torno(x, y0 + .035, z, [(.0, 0), (.05, 0), (.055, .26), (.02, .32), (.02, .38), (0, .38)], 0x2a7a3a, .1, 8)
+    for lx, lz, c_ in ((-1.3, -.2, 0xf4a0b8), (-2.7, .6, 0x9ac8f0)):     # almofadas
+        x, z = W(lx, lz); mundo.caixa(x, y0 + .12, z, .55, .16, .55, c_, 0, ANG + lx)
+    for lx, lz in ((-1.9, .1), (-1.55, -.35)):
+        x, z = W(lx, lz); mundo.torno(x, y0 + .035, z, [(.0, 0), (.13, 0), (.17, .03)], BRANCO, 0, 12)
+        mundo.bola(x, y0 + .08, z, .04, R.choice([0xe83a2a, 0xf0c030, 0x8acb3a]), .1, 6, 4)
+    # guarda-sol listrado
+    ux, uz = W(-1.9, 1.7)
+    mundo.caixa(ux, y0 + 1.2, uz, .06, 2.4, .06, 0xeeeae0)
+    cima = (ux, y0 + 2.62, uz); NS = 12
+    for k in range(NS):
+        a0 = k * 2 * PI / NS; a1 = (k + 1) * 2 * PI / NS
+        p0 = (ux + math.cos(a0) * 1.55, y0 + 2.12, uz + math.sin(a0) * 1.55); p1 = (ux + math.cos(a1) * 1.55, y0 + 2.12, uz + math.sin(a1) * 1.55)
+        mundo.tri(cima, p1, p0, VERM if k % 2 == 0 else BRANCO, 0)
+    col_ext(ux, uz, .12)
+    # postes com lanternas e bandeirolas entre eles
+    pa = W(-3.4, -2.4); pb = W(4.0, -2.2); pc = W(4.0, 2.4)
+    for (px, pz) in (pa, pb, pc):
+        mundo.caixa(px, y0 + 1.15, pz, .08, 2.3, .08, MAD2); col_ext(px, pz, .1)
+        mundo.torno(px, y0 + 2.25, pz, [(.0, 0), (.09, 0), (.1, .06), (.1, .2), (.07, .26), (0, .3)], 0x3a2c24, 0, 8)
+        mundo.bola(px, y0 + 2.4, pz, .085, 0xffe3a0, .9, 8, 5)
+        bri.leque((px, y0 + 2.4, pz), (1, 0, 0), (0, 1, 0), .5, mul(0xffd890, .3), 0, 10, .91)
+    def bandeiras(a, b, n=11):
+        cs = [0xff6a8a, 0xffd860, 0x6ad0ff, 0x9af07a, 0xc89aff]
+        for i in range(n):
+            t0 = i / n; t1 = (i + .55) / n; tm = (t0 + t1) / 2
+            def P(t, dy=0): return (a[0] + (b[0] - a[0]) * t, y0 + 2.2 - .38 * math.sin(math.pi * t) - dy, a[1] + (b[1] - a[1]) * t)
+            mundo.tri(P(t0), P(t1), P(tm, .24), cs[i % len(cs)], .25)
+            mundo.tri(P(t1), P(t0), P(tm, .24), cs[i % len(cs)], .25)
+    bandeiras(pa, pb); bandeiras(pb, pc)
+    # flores e tufos ao redor, deixando o conjunto "plantado" na grama
+    for _ in range(36):
+        a = R.uniform(0, 2 * PI); r = R.uniform(3.9, 4.8)
+        x, z = ox + math.cos(a) * r * 1.15, oz + math.sin(a) * r * .9
+        if leito(x, z) < -.01: continue
+        c_ = R.choice([0xff7aa8, 0xffd860, 0xffffff, 0xc89aff, 0xff9a50]); h = R.uniform(.18, .34)
+        mundo.caixa(x, y0 + h / 2, z, .014, h, .014, 0x4a8a3c)
+        mundo.bola(x, y0 + h + .02, z, .06, c_, .25, 6, 4)
+    # borboletas
+    for _ in range(4):
+        x, z = ox + R.uniform(-3, 3), oz + R.uniform(-2.4, 2.4); y = y0 + R.uniform(1.0, 1.8); c_ = R.choice([0xffb0d0, 0xffe070, 0x90e0ff])
+        bri.leque((x, y, z), (1, 0, 0), (0, 0, 1), .1, mul(c_, .5), 0, 6, .91)

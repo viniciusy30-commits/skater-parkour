@@ -1119,19 +1119,32 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** primeiro nome que existe entre as opções */
     private fun firstOf(vararg n: String): String? = n.firstOrNull { gs.containsKey(it) }
 
-    // ---- portais de chão entre as ilhas: pisar neles teletransporta para o outro (gira, sobe, clarão, aparece lá) ----
+    // ---- portais de chão entre as ilhas: pisar neles dissolve o personagem em holograma azul (de cima para baixo), na MESMA pose;
+    //      no outro portal ele se materializa de baixo para cima. Sem girar, sem subir, sem trocar de animação. ----
     @Volatile var tpPulso = 0f      // brilho dos portais (0..1), lido pelo desenho da água
     @Volatile var tpFlash = 0f      // clarão por cima da tela (0..1)
+    @Volatile var tpHolo = -9f      // altura (0..1 do corpo) da linha do holograma; <= -5 = efeito desligado
+    @Volatile var tpHoloD = 0f      // 0..1: apaga de vez o que já virou holograma
     private var padFly = false; private var padFlip = false
-    private var tpFase = 0          // 0 livre, 1 subindo e girando no portal de saída, 2 descendo no portal de chegada
+    private var tpFase = 0          // 0 livre, 1 dissolvendo no portal de saída, 2 materializando no portal de chegada
     private var tpT = 0f; private var tpDest = 0; private var tpTrava = true; private var tpYaw0 = 0f
     private var tpX0 = 0f; private var tpZ0 = 0f
-    private val TP_SOBE = 0.7f; private val TP_DESCE = 0.65f; private val TP_ALTO = 1.25f
+    private val TP_SOBE = 1.25f; private val TP_DESCE = 1.25f; private val TP_VAZIO = 0.3f
+    private fun tpFim() { P.f.hold = false; tpHolo = -9f; tpHoloD = 0f; tpFlash = 0f }
+    /** partículas ciano na altura da linha do holograma (sobem e esvaem) */
+    private fun tpFagulhas(f: Fighter, linha: Float, dt: Float, sobe: Float) {
+        val n = (dt * 110f + rnd.nextFloat()).toInt().coerceAtMost(6)
+        repeat(n) {
+            val a = rnd.nextFloat() * 6.283f; val r = 0.12f + rnd.nextFloat() * 0.5f
+            parts.add(Part(f.x + cos(a) * r, f.y + 2.1f * linha.coerceIn(0f, 1.05f) + (rnd.nextFloat() - 0.5f) * 0.12f, f.z + sin(a) * r,
+                cos(a) * 0.25f, sobe * (0.5f + rnd.nextFloat() * 0.9f), sin(a) * 0.25f, 0.5f + rnd.nextFloat() * 0.5f, 0.9f, 0.25f, 0.9f, 1f, 0.03f + rnd.nextFloat() * 0.035f, 0f))
+        }
+    }
 
     /** true enquanto o personagem está no meio do teletransporte (sem controle) */
     private fun portalTick(dt: Float): Boolean {
         val f = P.f
-        if (sala == null || !Arena.naCasa) { tpFase = 0; tpPulso = 0f; tpFlash = 0f; tpTrava = true; return false }
+        if (sala == null || !Arena.naCasa) { if (tpFase != 0) tpFim(); tpFase = 0; tpPulso = 0f; tpFlash = 0f; tpTrava = true; return false }
         when (tpFase) {
             0 -> {
                 tpPulso = max(0f, tpPulso - dt * 1.6f); tpFlash = max(0f, tpFlash - dt * 3f)
@@ -1141,8 +1154,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (f.y > Arena.ground(f.x, f.z, f.y) + 0.3f) return false
                 tpFase = 1; tpT = 0f; tpDest = i; tpYaw0 = f.yaw; tpX0 = f.x; tpZ0 = f.z
                 svx = 0f; svz = 0f; P.spd = 0f
-                neutral(P, 0.12f)
-                audio.whoosh(); shake = max(shake, 0.15f)
+                f.hold = true                      // congela a pose em que ele pisou no portal
+                tpHolo = 1.12f; tpHoloD = 0f
+                audio.whoosh(); shake = max(shake, 0.1f)
                 return true
             }
 
@@ -1153,19 +1167,23 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val cx = if (tpDest == 0) CasaDados.PAD_AX else CasaDados.PAD_BX
                 val cz = if (tpDest == 0) CasaDados.PAD_AZ else CasaDados.PAD_BZ
                 f.x = tpX0 + (cx - tpX0) * min(1f, tpT / 0.2f); f.z = tpZ0 + (cz - tpZ0) * min(1f, tpT / 0.2f)
-                f.y = Arena.ground(f.x, f.z, f.y.coerceAtMost(0.5f)) + TP_ALTO * e * e
-                f.yaw = tpYaw0 + 16f * k * k
+                f.y = Arena.ground(f.x, f.z, f.y.coerceAtMost(0.5f)); f.yaw = tpYaw0
+                f.hold = true
+                tpHolo = 1.12f - 1.27f * e                          // a linha desce da cabeça aos pés: o que fica acima vira holograma e some
+                tpHoloD = ((k - 0.8f) / 0.2f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                if (tpT >= TP_SOBE) { tpHolo = -0.2f; tpHoloD = 1f }
+                else tpFagulhas(f, tpHolo, dt, 1.1f)
                 tpPulso = min(1f, tpT / 0.3f)
-                tpFlash = ((k - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                shake = max(shake, 0.08f + 0.12f * k)
-                if (tpT >= TP_SOBE) {
-                    // chega ao outro portal, ainda no alto e com o clarão cheio
+                tpFlash = 0f
+                shake = max(shake, 0.03f + 0.05f * k)
+                if (tpT >= TP_SOBE + TP_VAZIO) {
+                    // chega ao outro portal, ainda invisível; mesma pose, mesma direção
                     val dx = Casa.padDestinoX(tpDest); val dz = Casa.padDestinoZ(tpDest)
                     f.x = dx; f.z = dz
-                    f.y = Arena.ground(dx, dz, 0.5f) + TP_ALTO
-                    tpYaw0 = if (tpDest == 0) 1.5707964f else -1.5707964f       // olha para dentro da ilha, para longe do portal
+                    f.y = Arena.ground(dx, dz, 0.5f)
                     tpFase = 2; tpT = 0f; tpDest = 1 - tpDest; camSnap = true
-                    audio.whoosh(); shake = max(shake, 0.3f)
+                    tpHolo = -0.05f; tpHoloD = 0f; tpPulso = 1f
+                    audio.whoosh(); shake = max(shake, 0.12f)
                 }
                 return true
             }
@@ -1173,13 +1191,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 tpT += dt
                 val k = (tpT / TP_DESCE).coerceIn(0f, 1f)
                 val e = k * k * (3f - 2f * k)
-                val g = Arena.ground(f.x, f.z, 0.5f)
-                f.y = g + TP_ALTO * (1f - e)
-                f.yaw = tpYaw0 + 5f * (1f - k) * (1f - k)
-                tpFlash = (1f - k * 1.6f).coerceIn(0f, 1f)
-                tpPulso = max(tpPulso - dt * 1.3f, 0f)
-
-                if (tpT >= TP_DESCE) { f.y = g; f.yaw = tpYaw0; tpFase = 0; tpTrava = true; tpFlash = 0f }
+                f.y = Arena.ground(f.x, f.z, 0.5f); f.yaw = tpYaw0
+                f.hold = true
+                tpHolo = -0.05f + 1.3f * e                          // a linha sobe dos pés à cabeça: o corpo se forma de baixo para cima
+                tpHoloD = 0f
+                if (k < 1f) tpFagulhas(f, tpHolo, dt, 0.9f)
+                tpFlash = 0f
+                tpPulso = max(tpPulso - dt * 0.7f, 0f)
+                if (tpT >= TP_DESCE) {
+                    tpFim(); tpFase = 0; tpTrava = true
+                    f.y = Arena.ground(f.x, f.z, 0.5f)
+                    neutral(P, 0.3f)
+                }
                 return true
             }
         }

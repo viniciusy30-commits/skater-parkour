@@ -17,6 +17,8 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     var hp = 100f
     var flash = 0f
     var freeze = 0f
+    /** pose congelada (teletransporte): não avança a animação */
+    var hold = false
 
     var clip: Clip? = null; private set
     var time = 0f
@@ -134,6 +136,7 @@ class Fighter(val skel: Skel, val isPlayer: Boolean) {
     fun update(dt0: Float) {
         val c = clip ?: return
         var dt = dt0
+        if (hold && hasPose) { flash = max(0f, flash - dt0 * 5f); return }
         if (freeze > 0f) { freeze -= dt; dt *= 0.06f }
         val prevT = time
         time += dt * speed

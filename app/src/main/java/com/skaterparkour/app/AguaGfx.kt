@@ -222,11 +222,17 @@ void main() {
         float borda = 1. - abs(s);
         float corte = smoothstep(0., .22, borda + (n2 - .5) * .3);
         if (k < .25) {
-            vec3 azul = mix(vec3(.10, .50, .85), vec3(.55, .88, 1.), smoothstep(.3, .7, fio));
+            // mesma água do rio: no topo da queda a cor e a transparência são as do rio e só depois vão ficando mais claras e rajadas
+            vec3 rioC = vec3(.20, .72, .92);
+            float lab = 1. - smoothstep(0., 3.4, v);
+            vec3 azul = mix(mix(vec3(.12, .58, .90), rioC, .45), vec3(.62, .92, 1.), smoothstep(.3, .7, fio));
+            azul = mix(azul, rioC, lab * .85);
+            espuma *= 1. - lab * .6;
             cor = mix(azul, vec3(.95, .99, 1.), espuma * .8);
             cor += vec3(.6, .85, 1.) * smoothstep(.82, 1., n2) * .25;
             cor = mix(cor, vec3(1.), batida * batida * .6);
-            a = corte * clamp(.62 + fio * .3 + espuma * .2 + batida * .2, 0., .95);
+            a = corte * clamp(.52 + fio * .26 + espuma * .2 + batida * .2, 0., .93);
+            a = mix(a, corte * .64, lab);
         } else {
             cor = mix(vec3(.7, .92, 1.), vec3(1.), espuma);
             a = corte * clamp(smoothstep(.5, .78, fio + batida * .25) * .8 + n2 * .1, 0., .85);

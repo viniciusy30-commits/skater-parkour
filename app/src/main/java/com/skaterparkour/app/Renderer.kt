@@ -291,7 +291,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
         glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
         glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), 0f)
-        glUniform1f(skinP.u("uRobot"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f); glUniform1f(skinP.u("uPower"), 1f)
+        glUniform1f(skinP.u("uRobot"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f); glUniform1f(skinP.u("uHoloD"), 0f); glUniform1f(skinP.u("uPower"), 1f)
         val gm = gP!!
         // o adversário é uma figura branca, da cor do lugar
         for ((f, branco) in listOfNotNull(g.P.f to 0f, s.adversario?.let { it to 0.75f })) {
@@ -478,7 +478,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
             val tele = robot && a.teleK > 0f
             glUniform3f(skinP.u("uGlow"), a.glow[0], a.glow[1], a.glow[2])
-            glUniform2f(skinP.u("uHolo"), if (a.isPlayer && g.holoP >= 0f && g.mode == 3) g.holoP else -1f, a.f.y)
+            val tpH = a.isPlayer && g.tpHolo > -5f
+            glUniform2f(skinP.u("uHolo"), if (tpH) g.tpHolo else if (a.isPlayer && g.holoP >= 0f && g.mode == 3) g.holoP else -1f, a.f.y)
+            glUniform1f(skinP.u("uHoloD"), if (tpH) g.tpHoloD else 0f)
             glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
             glActiveTexture(GL_TEXTURE0)
             for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
