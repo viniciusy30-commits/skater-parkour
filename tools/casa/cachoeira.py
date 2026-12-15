@@ -17,10 +17,10 @@ WL = -.12                              # nível da água
 PZ = -1.0                              # eixo da cachoeira, do portal e da gruta
 XF = -58.5                             # frente do penhasco (1º patamar)
 # lagoas: cx, cz, raio, profundidade, suavidade da margem (lagoa da cachoeira, poço da gruta, lago dos lírios)
-POCAS = [(-52.6, -1.0, 5.6, 2.60, 3.0), (-58.6, -1.0, 3.0, 2.20, 1.3)]   # lagoa da cachoeira e poço da gruta
+POCAS = [(-52.6, -1.0, 5.6, 2.60, 3.0), (-58.6, -1.0, 3.0, 2.20, 1.3), (-45.4, 8.0, 3.5, 1.80, 1.7)]   # lagoa da cachoeira e poço da gruta
 XR = -46.2; ZR = forma.z_borda(CASC, XR, 1) - .2                              # onde o rio despenca pela borda sul
-RIO_PTS = [(-50.4, 2.6), (-45.0, 6.4), (-49.2, 10.4), (-44.2, 13.4), (XR, ZR)]   # rio sinuoso: sai da lagoa e cai pela borda
-RIO_W = 3.0; RIO_D = 2.1; RIO_S = 1.9
+RIO_PTS = [(-50.0, 3.2), (-42.8, 6.2), (-48.8, 10.4), (-41.8, 13.4), (XR, ZR)]   # rio sinuoso: sai da lagoa e cai pela borda
+RIO_W = 4.2; RIO_D = 1.9; RIO_S = 2.3
 ZF0 = ZR - 5.0; ZF1 = ZR + .2          # perto da borda o leito sobe: a água fica rasa e transborda
 # limites andáveis (o Kotlin prende o personagem aqui)
 PENH = -57.4        # pé do penhasco: de x < PENH só se entra pela boca da gruta
@@ -29,8 +29,8 @@ GFUNDO = -69.2      # parede do fundo do salão
 BOCA = 3.7          # meia largura da boca
 SALA = 5.6          # meia largura do salão
 RESP = (-35.0, -12.0)
-PAD_A = (-30.9, -1.0)    # plataforma de impulso na ilha da cachoeira
-PAD_B = (-15.6, 0.5)    # a da ilha da casa (o personagem cai nela vindo de lá)   # onde o personagem reaparece depois de nadar demais
+PAD_A = (-32.0, -1.0)    # portal de chão na ilha da cachoeira
+PAD_B = (-15.6, 0.5)    # o da ilha da casa   # onde o personagem reaparece depois de nadar demais
 MASK = (-66.0, -14.0, 190, 170)   # ox, oz, nx, nz da máscara d'água (célula 0,2)
 
 
@@ -135,7 +135,7 @@ def construir(G):
 
     # ---------------- água: tudo vai para a camada própria (shader de água do jogo) ----------------
     agua = G['agua']
-    POOL, FLUXO, ESPUMA, PORTAL, GOTA, NEVOA = .1, .2, .3, .4, .5, .6
+    POOL, FLUXO, ESPUMA, PORTAL, GOTA, NEVOA, DISCO, FAISCA, FEIXE = .1, .2, .3, .4, .5, .6, .7, .8, .9
 
     def ponto(path, t):
         """curva suave (Catmull-Rom) pelos pontos (x, y, z, meia-largura)"""
@@ -143,9 +143,10 @@ def construir(G):
         p0, p1, p2, p3 = path[max(0, i - 1)], path[i], path[i + 1], path[min(n, i + 2)]
         return [.5 * (2 * p1[c] + (p2[c] - p0[c]) * f + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * f * f + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * f ** 3) for c in range(4)]
 
-    def queda(path, impactos, ns=30, nv=90, extra=0.0, tipo=FLUXO, larg=1.0, bojo_k=.2):
+    def queda(path, impactos, ns=30, nv=90, extra=0.0, tipo=FLUXO, larg=1.0, bojo_k=.2, v0=0.0, dest=None):
+        alvo = dest if dest is not None else agua
         pts = [ponto(path, i / nv) for i in range(nv + 1)]
-        vs = [0.0]
+        vs = [v0]
         for a, b in zip(pts, pts[1:]): vs.append(vs[-1] + math.dist(a[:3], b[:3]))
         lados = []
         for i in range(nv + 1):
@@ -162,7 +163,8 @@ def construir(G):
                 q = [V(i, j), V(i, j + 1), V(i + 1, j + 1), V(i + 1, j)]
                 for k in (0, 1, 2, 0, 2, 3):
                     p, n, hw = q[k]
-                    agua.vert(p, int(min(1, hw / 3) * 255) << 16, tipo, n)
+                    alvo.vert(p, int(min(1, hw / 3) * 255) << 16, tipo, n)
+        return vs[-1]
 
     # ---- portal: disco em redemoinho ----
     PX, PY, PR = -61.2, 16.1, 3.5
@@ -185,7 +187,7 @@ def construir(G):
         (x0, z0), (x1, z1) = RIO[k], RIO[k + 1]; l = math.hypot(x1 - x0, z1 - z0) + 1e-9
         w = 1 - suave((m - RIO_W * .6) / 1.6)
         return (int((.5 + .5 * (x1 - x0) / l * w) * 255) << 16) | (int((.5 + .5 * (z1 - z0) / l * w) * 255) << 8)
-    CEL = .22
+    CEL = .26
     cache = {}
     def vp(i, k):
         if (i, k) not in cache:
@@ -207,7 +209,6 @@ def construir(G):
     queda(GRANDE, BATE, ns=56, nv=190)
     queda(GRANDE, BATE, ns=44, nv=170, extra=.2, tipo=ESPUMA, larg=.95)
     queda(GRANDE[2:], BATE, ns=36, nv=130, extra=-.16, larg=.93)     # segunda lâmina: a cortina tem corpo
-    queda(GRANDE[3:], BATE, ns=28, nv=100, extra=.38, tipo=ESPUMA, larg=.8)     # véu fino por fora, mais espumoso
     # a água brotando dentro do portal: meia-lua cheia até o bico
     TOPW = PY - PR + 1.2
     for j in range(28):
@@ -223,15 +224,15 @@ def construir(G):
         P = [(x + r, y, z), (x - r, y, z), (x, y + r * 1.4, z), (x, y - r, z), (x, y, z + r), (x, y, z - r)]
         for a, b, c in ((0, 2, 4), (4, 2, 1), (1, 2, 5), (5, 2, 0), (0, 4, 3), (4, 1, 3), (1, 5, 3), (5, 0, 3)):
             for k in (a, b, c): agua.vert(P[k], 0xd8f4ff, GOTA, n)
-    for _ in range(520): gota(XI + R.uniform(-.4, .6), WL, PZ + R.uniform(-4.6, 4.6), R.uniform(.02, .07))
+    for _ in range(240): gota(XI + R.uniform(-.4, .6), WL, PZ + R.uniform(-4.6, 4.6), R.uniform(.02, .07))
     for _ in range(90): gota(-58.2 + R.uniform(-.2, .4), 12.2, PZ + R.uniform(-2.6, 2.6), R.uniform(.02, .045))
     def puff(x, y, z, r):
         fase = R.random()
         q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
         for k in (0, 1, 2, 0, 2, 3):
             a, b = q[k]; agua.vert((x, y + b * r, z + a * r), 0xcfe8ff, NEVOA, (a, b, fase))
-    for _ in range(96): puff(XI + R.uniform(-.4, 1.4), WL + R.uniform(.1, 1.8), PZ + R.uniform(-4.6, 4.6), R.uniform(.7, 1.6))
-    for _ in range(14): puff(-58.6, 11.9, PZ + R.uniform(-2.6, 2.6), R.uniform(.5, .9))
+    for _ in range(44): puff(XI + R.uniform(-.4, 1.4), WL + R.uniform(.1, 1.6), PZ + R.uniform(-4.6, 4.6), R.uniform(.7, 1.4))
+    for _ in range(8): puff(-58.6, 11.9, PZ + R.uniform(-2.6, 2.6), R.uniform(.5, .9))
 
     # ---------------- pedras e plantas dentro d'água ----------------
     ESTRATOS = [0x93a6ba, 0x9fb2c6, 0x8a9db2, 0xa8bacb, 0x98abc0, 0xa2b5c8]
@@ -420,25 +421,49 @@ def construir(G):
         bri.leque((x, y, z), (0, 0, 1), (0, 1, 0), h * 2.6, mul(c, .25), 0, 8, VAG)
     LM.luz(PX + 1.0, PY - .6, PZ); LM.luz(XI + .6, 1.4, PZ); LM.luz(-59.5, 7.6, PZ)
 
-    # ---------------- plataformas de impulso (pula-pula): uma em cada ilha, de frente uma para a outra ----------------
-    def plataforma(px, pz, sinal):
-        """disco de pedra com anel d'água luminosa; sinal: +1 aponta para +x (rumo à casa), -1 para -x"""
-        mundo.torno(px, TOPO - .02, pz, [(1.8, 0), (1.8, .16), (1.55, .24), (1.55, .24)], 0x4f6a82, 0, 28, jit=.0)
-        mundo.torno(px, TOPO + .2, pz, [(1.55, 0), (1.55, .05), (1.1, .09), (0, .1)], 0x2fb8e8, .9, 28)             # disco que brilha
-        for rr, e in ((.9, .95), (.55, 1.0), (.24, 1.0)):                                                              # ondas em círculos
-            mundo.torno(px, TOPO + .24, pz, [(rr + .06, 0), (rr + .06, .02), (rr - .06, .02), (rr - .06, 0)], 0xd8fbff, e, 28)
-        for k in range(8):                                                                                              # cristais em volta
-            a = k * 2 * PI / 8 + .2
-            cristal(px + math.cos(a) * 1.98, TOPO, pz + math.sin(a) * 1.98, .55 + .25 * (k % 2), R.choice([0x70e0ff, 0x9af4ff, 0xb8f8ff]))
-        for k in range(3):                                                                                              # setas apontando para a outra ilha
-            ax = px + sinal * (.1 + k * .42 - .25)
-            a, b, c = (ax + sinal * .34, TOPO + .27, pz), (ax - sinal * .12, TOPO + .27, pz - .34), (ax - sinal * .12, TOPO + .27, pz + .34)
-            mundo.tri(a, b if sinal > 0 else c, c if sinal > 0 else b, 0xffffff, 1.0)
-        bri.leque((px, TOPO + .3, pz), (1, 0, 0), (0, 0, 1), 4.4, 0x1a6a9a, 0, 28)
-        bri.leque((px, TOPO + .3, pz), (1, 0, 0), (0, 1, 0), 2.4, 0x2a8ab8, 0, 20); bri.leque((px, TOPO + .3, pz), (0, 0, 1), (0, 1, 0), 2.4, 0x2a8ab8, 0, 20)
-        LM.luz(px, TOPO + 1.0, pz)
-    plataforma(PAD_A[0], PAD_A[1], +1)       # na ilha da cachoeira, apontando para a casa
-    plataforma(PAD_B[0], PAD_B[1], -1)       # na ilha da casa, apontando para a cachoeira
+    # ---------------- portais de chão: uma em cada ilha; pisar nele teletransporta para o outro ----------------
+    def portal_chao(px, pz, dest):
+        """anel de pedra com runas, disco em redemoinho, coluna de luz e faíscas subindo; sem plataforma: é só pisar"""
+        y0 = TOPO
+        mundo.torno(px, y0 - .03, pz, [(.98, .03), (1.0, .13), (1.12, .19), (1.32, .15), (1.42, .05), (1.44, -.02)], 0x4f6a82, PEDRA, 32)       # anel de pedra
+        mundo.torno(px, y0 + .02, pz, [(1.0, 0), (0, 0)], 0x061a30, 0, 32)                                                                       # fundo escuro do disco
+        for k in range(12):                                                                                                                       # runas acesas sobre o anel
+            a = k * 2 * PI / 12 + .12
+            c = 0x70f0ff if k % 2 == 0 else 0xb8f8ff
+            mundo.caixa(px + math.cos(a) * 1.2, y0 + .205, pz + math.sin(a) * 1.2, .22 if k % 2 == 0 else .1, .02, .07, c, .9, -a)
+        for k in range(6):                                                                                                                        # cristais pequenos em volta
+            a = k * 2 * PI / 6 + .5
+            cristal(px + math.cos(a) * 1.62, y0, pz + math.sin(a) * 1.62, .42 + .2 * (k % 2), R.choice([0x70e0ff, 0x9af4ff, 0xb8f8ff]))
+        bri.leque((px, y0 + .08, pz), (1, 0, 0), (0, 0, 1), 3.4, 0x14587e, 0, 30)                                                                 # brilho no chão
+        bri.leque((px, y0 + 1.6, pz), (1, 0, 0), (0, 1, 0), 1.7, 0x0e4a70, 0, 20); bri.leque((px, y0 + 1.6, pz), (0, 0, 1), (0, 1, 0), 1.7, 0x0e4a70, 0, 20)
+        LM.luz(px, y0 + 1.1, pz)
+        # camada da água: disco, coluna de luz e faíscas (o shader anima)
+        NA, NR_ = 36, 4
+        for j in range(NR_):
+            for i in range(NA):
+                def V(ii, jj):
+                    a_ = ii * 2 * PI / NA; r_ = jj / NR_
+                    return ((px + math.cos(a_) * r_ * 1.0, y0 + .075, pz + math.sin(a_) * r_ * 1.0), (math.cos(a_) * r_, math.sin(a_) * r_, 0))
+                q = [V(i, j), V(i + 1, j), V(i + 1, j + 1), V(i, j + 1)]
+                for k in (0, 1, 2, 0, 2, 3): dest.vert(q[k][0], 0, DISCO, q[k][1])
+        for raio, alt, u0 in ((.98, 3.4, 0.0), (.55, 2.6, .5)):
+
+            NS_ = 28
+            for i in range(NS_):
+                a0, a1 = i * 2 * PI / NS_, (i + 1) * 2 * PI / NS_
+                P0 = (px + math.cos(a0) * raio, y0 + .1, pz + math.sin(a0) * raio); P1 = (px + math.cos(a1) * raio, y0 + .1, pz + math.sin(a1) * raio)
+                T0 = (P0[0], y0 + .1 + alt, P0[2]); T1 = (P1[0], y0 + .1 + alt, P1[2])
+                u_a, u_b = i / NS_ + u0, (i + 1) / NS_ + u0
+                for p_, uu, hh in ((P0, u_a, 0), (P1, u_b, 0), (T1, u_b, 1), (P0, u_a, 0), (T1, u_b, 1), (T0, u_a, 1)):
+                    dest.vert(p_, 0, FEIXE, (uu * 6.0, hh, 1.0 if raio > .8 else .6))
+        for _ in range(30):                                                                                                                       # faíscas que sobem em espiral
+            r_ = R.uniform(.15, .95); fz = R.uniform(.025, .055); n = (R.random(), r_, R.uniform(0, 2 * PI))
+            c0 = (px, y0 + .1, pz)
+            P = [(c0[0] + fz, c0[1], c0[2]), (c0[0] - fz, c0[1], c0[2]), (c0[0], c0[1] + fz * 1.5, c0[2]), (c0[0], c0[1] - fz, c0[2]), (c0[0], c0[1], c0[2] + fz), (c0[0], c0[1], c0[2] - fz)]
+            for a_, b_, c_ in ((0, 2, 4), (4, 2, 1), (1, 2, 5), (5, 2, 0), (0, 4, 3), (4, 1, 3), (1, 5, 3), (5, 0, 3)):
+                for k in (a_, b_, c_): dest.vert(P[k], 0xb8f8ff, FAISCA, n)
+    portal_chao(PAD_A[0], PAD_A[1], agua)               # na ilha da cachoeira
+    portal_chao(PAD_B[0], PAD_B[1], G['agua3'])         # na ilha da casa
 
     # arco-íris suave na névoa (aditivo)
     cores = [0xff3030, 0xffa030, 0xffe040, 0x50e050, 0x40b0ff, 0x6050ff, 0xb050e0]
@@ -449,22 +474,101 @@ def construir(G):
             q = lambda r, a: (XI + 3.2, WL + r * math.sin(a), PZ + r * math.cos(a))
             bri.quad(q(r0, a0), q(r1, a0), q(r1, a1), q(r0, a1), cc, 1)
 
-    # ---- o rio despenca pela borda sul da ilha ----
+    # ---- o rio despenca pela borda sul da ilha e cai até o infinito (camada própria; some devagar com a profundidade) ----
     xr = XR
     zl = forma.z_borda(CASC, xr, 1) - .3
-    BORDA = [(xr, WL - .03, zl - .7, 3.7), (xr, WL - .3, zl + .1, 3.8), (xr, -1.8, zl + .9, 3.9), (xr, -5.0, zl + 1.25, 3.8), (xr, -9.5, zl + 1.4, 3.6), (xr, -14.5, zl + 1.4, 3.3)]
-    BATE2 = [(xr, -14.0)]
-    queda(BORDA, BATE2, ns=44, nv=120)
-    queda(BORDA, BATE2, ns=36, nv=100, extra=.18, tipo=ESPUMA, larg=.95)
-    queda(BORDA[1:], BATE2, ns=30, nv=90, extra=-.14, larg=.9)
-    for _ in range(40): puff(xr + R.uniform(-3.6, 3.6), R.uniform(-15.5, -9.0), zl + R.uniform(1.0, 3.0), R.uniform(1.0, 1.9))
+    HW = RIO_W + .5
+    A2 = G['agua2']
+    BORDA = [(xr, WL - .03, zl - .7, HW), (xr, WL - .3, zl + .1, HW + .1), (xr, -1.8, zl + .9, HW + .2), (xr, -5.0, zl + 1.25, HW + .1), (xr, -9.5, zl + 1.4, HW - .1), (xr, -14.5, zl + 1.4, HW - .3)]
+    LONGE = [(xr, -14.5, zl + 1.4, HW - .3), (xr, -70.0, zl + 1.4, HW - .6), (xr, -200.0, zl + 1.4, HW - 1.0), (xr, -480.0, zl + 1.4, HW - 1.6)]
+    SEM = [(xr, -1e4)]                           # sem ponto de impacto: a água não bate em nada, segue caindo
+    v1 = queda(BORDA, SEM, ns=44, nv=120, dest=A2)
+    v2 = queda(BORDA, SEM, ns=36, nv=100, extra=.18, tipo=ESPUMA, larg=.95, dest=A2)
+    v3 = queda(BORDA[1:], SEM, ns=30, nv=90, extra=-.14, larg=.9, dest=A2)
+    queda(LONGE, SEM, ns=44, nv=70, v0=v1, dest=A2)
+    queda(LONGE, SEM, ns=36, nv=60, extra=.18, tipo=ESPUMA, larg=.95, v0=v2, dest=A2)
+    queda(LONGE, SEM, ns=30, nv=50, extra=-.14, larg=.9, v0=v3, dest=A2)
 
-    for _ in range(60): gota(xr + R.uniform(-3.4, 3.4), R.uniform(-1.5, WL), zl + R.uniform(.2, 1.3), R.uniform(.02, .06))
-    # poucas pedras lisas no rio
-    for q_ in range(4, len(RIO) - 3, 4):
+    def puff2(x, y, z, r):
+        fase = R.random(); q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        for k in (0, 1, 2, 0, 2, 3):
+            a_, b_ = q[k]; A2.vert((x, y + b_ * r, z + a_ * r), 0xcfe8ff, NEVOA, (a_, b_, fase))
+    for i in range(26):                         # névoa ao longo da queda, mais rala quanto mais fundo
+        puff2(xr + R.uniform(-HW * .7, HW * .7), -5.5 - i * 2.6 - i * i * .16, zl + R.uniform(.4, 1.9), 1.3 + i * .05)
+    for _ in range(60): gota(xr + R.uniform(-HW * .9, HW * .9), R.uniform(-1.5, WL), zl + R.uniform(.2, 1.3), R.uniform(.02, .06))
+
+    # ---------------- margens do rio: juncos, vitórias-régias, flores, pedras, cristais e luzinhas ----------------
+    def junco(x, z, h):
+        y = TOPO + leito(x, z)
+        c = R.choice([0x3f8a44, 0x4c9a4a, 0x5cae54, 0x72b85a])
+        blade(mundo, x, y - .02, z, h, c, R.uniform(0, 6.28), R.uniform(.03, .05))
+        if h > .9 and R.random() < .5:           # espiga marrom de taboa
+            mundo.torno(x, y + h * .72, z, [(0, 0), (.04, .02), (.04, .3), (0, .34)], 0x6a4326, 0, 6)
+    NJ = 0
+
+    for q_ in range(0, len(RIO) - 1):
         (xa, za), (xb_, zb_) = RIO[q_], RIO[q_ + 1]; l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
-        of_ = R.uniform(-1.5, 1.5); x_, z_ = xa - (zb_ - za) / l_ * of_, za + (xb_ - xa) / l_ * of_
-        if leito(x_, z_) < -.45: pedra_agua(x_, z_, R.uniform(.45, .75), R.uniform(.25, .4))
+        for lado in (-1, 1):
+            if R.random() < .62:
+                of_ = lado * (RIO_W * R.uniform(.78, 1.25))
+                x0, z0 = xa - (zb_ - za) / l_ * of_, za + (xb_ - xa) / l_ * of_
+                for _ in range(R.randint(4, 8)):
+                    x_, z_ = x0 + R.uniform(-.5, .5), z0 + R.uniform(-.5, .5)
+                    if med(x_, z_) < .8 and x_ > PENH + .5 and -.5 < leito(x_, z_) < .02: junco(x_, z_, R.uniform(.55, 1.5)); NJ += 1
+    def vitoria(x, z, r, flor_=False):
+        c = R.choice([0x3f9a4a, 0x4fae55, 0x58b860, 0x378c4c]); y = WL + .03
+        mundo.torno(x, y, z, [(0, .018), (r * .55, .012), (r, 0)], c, 0, 9, jit=.05)
+        mundo.torno(x, y - .004, z, [(r * 1.01, 0), (r * 1.01, .006)], mul(c, .72), 0, 9)
+        if flor_:                                # lótus: pétalas rosa e miolo amarelo
+            cp = R.choice([0xffb0d0, 0xff90b8, 0xffffff, 0xe8b8ff])
+            for k in range(8):
+                a0 = k * PI / 4
+                mundo.tri((x, y + .03, z), (x + math.cos(a0 - .3) * .2, y + .05, z + math.sin(a0 - .3) * .2), (x + math.cos(a0 + .3) * .2, y + .05, z + math.sin(a0 + .3) * .2), cp, .35)
+                mundo.tri((x + math.cos(a0) * .1, y + .13, z + math.sin(a0) * .1), (x + math.cos(a0 - .3) * .2, y + .05, z + math.sin(a0 - .3) * .2), (x + math.cos(a0 + .3) * .2, y + .05, z + math.sin(a0 + .3) * .2), mul(cp, .92), .35)
+            mundo.torno(x, y + .03, z, [(0, 0), (.05, 0), (.04, .06), (0, .07)], 0xffd860, .5, 6)
+    NV = 0
+    for _ in range(420):                         # a lagoa do meio do rio fica cheia delas; no resto do rio, em grupinhos
+        if NV >= 64: break
+        if R.random() < .55: cx_, cz_ = -45.4, 8.0; ang = R.uniform(0, 2 * PI); rr_ = R.uniform(.4, 3.0) ** .95; x_, z_ = cx_ + math.cos(ang) * rr_, cz_ + math.sin(ang) * rr_
+        else:
+            k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); of_ = R.uniform(-RIO_W * .7, RIO_W * .7); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
+            x_, z_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_
+        if leito(x_, z_) < -.4 and z_ < ZR - 4.5 and med(x_, z_) < .9:
+            vitoria(x_, z_, R.uniform(.28, .55), R.random() < .22); NV += 1
+    # pedras lisas dentro e na beira d'água
+    NP = 0
+    for _ in range(300):
+
+        if NP >= 15: break
+        k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
+        of_ = R.choice((-1, 1)) * RIO_W * R.uniform(.55, 1.1)
+        x_, z_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_
+        if leito(x_, z_) < -.45 and z_ < ZR - 3.5 and med(x_, z_) < .9: pedra_agua(x_, z_, R.uniform(.4, .8), R.uniform(.22, .42)); NP += 1
+    # flores, moitas e cristais na margem
+    NF = 0
+    for _ in range(900):
+        if NF >= 46: break
+        k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
+        of_ = R.choice((-1, 1)) * RIO_W * R.uniform(1.15, 1.9)
+        x_, z_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_
+        if terra(x_, z_) and z_ < ZR - 2.0:
+            if NF % 5 == 0: moita(x_, TOPO, z_, R.uniform(.9, 1.4))
+            elif NF % 11 == 3: cristal(x_, TOPO, z_, R.uniform(.5, 1.0), R.choice([0x70e0ff, 0x9af4ff, 0xb8f8ff]))
+            else:
+                for _j in range(3): flor(x_ + R.uniform(-.3, .3), TOPO, z_ + R.uniform(-.3, .3), R.uniform(.8, 1.2))
+            NF += 1
+    # luzinhas mágicas que pairam sobre a água
+    NL = 0
+    for _ in range(300):
+        if NL >= 36: break
+        k_ = R.randint(0, len(RIO) - 2); (xa, za), (xb_, zb_) = RIO[k_], RIO[k_ + 1]; t_ = R.random(); l_ = math.hypot(xb_ - xa, zb_ - za) + 1e-9
+        of_ = R.uniform(-RIO_W * 1.2, RIO_W * 1.2)
+        px_, pz_ = xa + (xb_ - xa) * t_ - (zb_ - za) / l_ * of_, za + (zb_ - za) * t_ + (xb_ - xa) / l_ * of_
+        if med(px_, pz_) < .9 and pz_ < ZR - 3:
+            py_ = WL + R.uniform(.5, 2.0); c_ = R.choice([0x80f0ff, 0xb8f8ff, 0xffe8b0, 0xd0ffe0])
+            mundo.bola(px_, py_, pz_, .035, c_, VAG, 5, 3)
+            bri.leque((px_, py_, pz_), (1, 0, 0), (0, 1, 0), .3, mul(c_, .3), 0, 8, VAG)
+            NL += 1
 
     # cristais embaixo da ilha
     for t in beirada(CASC, 16):

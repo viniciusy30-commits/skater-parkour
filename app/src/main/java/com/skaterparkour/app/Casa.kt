@@ -107,8 +107,8 @@ object Casa {
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
         floatArrayOf(-9.95f, 5.95f, -9.75f, -6.3f))   // sacada
 
-    // ---- plataformas de impulso (pula-pula): PULAR em cima de uma lança o personagem até a plataforma da outra ilha ----
-    const val PAD_R = 1.7f           // raio em que o PULAR vira impulso
+    // ---- portais de chão: pisar em um leva o personagem ao outro (ver Game.portalTick) ----
+    const val PAD_R = 0.95f          // raio do portal de chão: pisou dentro, teletransporta
     const val VOO_T = 1.7f           // tempo de voo entre as ilhas (s)
     /** true enquanto o personagem voa entre as ilhas: o jogo não o prende às bordas */
     @Volatile var voo = false
@@ -253,8 +253,8 @@ object Horta {
 
 /** as camadas do casa.bin, cada uma num VBO */
 class CasaMalhas(c: Context) {
-    val vbo = IntArray(17)
-    val n = IntArray(17)
+    val vbo = IntArray(19)
+    val n = IntArray(19)
     init {
         DataInputStream(c.assets.open("g/casa.bin").buffered()).use { s ->
             val total = Integer.reverseBytes(s.readInt())
@@ -273,6 +273,6 @@ class CasaMalhas(c: Context) {
     }
     companion object {
         const val CEU = 0; const val CEU_BRILHO = 1; const val COMETA = 2; const val MUNDO = 3; const val PAREDES = 4; const val BRILHO = 5; const val PLANTAS = 6
-        const val ANDAR2 = 12; const val MOVEIS2 = 13; const val TELHADO = 14; const val VIDRO = 15; const val AGUA = 16
+        const val ANDAR2 = 12; const val MOVEIS2 = 13; const val TELHADO = 14; const val VIDRO = 15; const val AGUA = 16; const val AGUA_QUEDA = 17; const val AGUA_PORTAL = 18
     }
 }

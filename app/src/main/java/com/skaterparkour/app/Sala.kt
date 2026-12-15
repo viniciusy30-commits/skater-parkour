@@ -92,6 +92,8 @@ class Lance(val peca: Int, val casa: Int, val ax: Float, val az: Float, val bx: 
 
 /** A sala branca dentro do jogo: andar, sentar à mesa e jogar. Tudo roda na thread do GL. */
 class SalaJogo(private val g: Game) {
+    /** brilho (0..1) dos portais de chão durante o teletransporte */
+    val tpPulso: Float get() = g.tpPulso
     enum class Fase { ANDANDO, INDO, SENTANDO, SENTADO, LEVANTANDO }
     @Volatile var fase = Fase.ANDANDO
     @Volatile var perto = false
@@ -475,10 +477,9 @@ class SalaGfx(ctx: Context) {
             "vec3 n=normalize(N);vec3 v=olho-P;float dist=length(v);if(dot(n,v)<0.)n=-n;" +
             "vec3 an=abs(n);vec2 uv=(an.y>.6)?P.xz:((an.x>an.z)?P.zy:P.xy);" +
             "float fade=1.-smoothstep(9.,34.,dist);" +
-            "float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);" +
-            "float tex=1.+((g1-.5)*.17+(g2-.5)*.11)*fade;" +
+            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.17+(g2-.5)*.11)*fade;}" +
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
-            "if(an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
+            "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
             "if(an.y<.5&&P.y>-.5&&P.y<6.4){float ay=P.y-3.4*floor((P.y+.02)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
             "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
@@ -487,7 +488,7 @@ class SalaGfx(ctx: Context) {
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
             "if(sombra>.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
             // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
-            "if(abs(C.a-.03)<.004){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
+            "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
             "cor*=.72+.3*e1+.2*e2+.12*e3;" +
             "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
@@ -658,10 +659,13 @@ class SalaGfx(ctx: Context) {
     /** transparentes: depois dos personagens, para a água cobrir as pernas de quem toma banho */
     fun veu(k: Float) = agua.veu(k)
 
+    /** clarão do teletransporte */
+    fun flash(k: Float) = agua.flash(k)
+
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         glBindVertexArray(0)
-        agua.draw(casa.vbo[CasaMalhas.AGUA], casa.n[CasaMalhas.AGUA], vp, cam, tempo)
+        agua.draw(casa.vbo, casa.n, vp, cam, tempo, j.tpPulso)
         glUseProgram(prog)
         glBindVertexArray(0)
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)

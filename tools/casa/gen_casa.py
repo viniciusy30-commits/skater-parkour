@@ -280,6 +280,8 @@ tufos(CASA,G,2200,lambda x,z:(-10.6<x<6.6 and -10.6<z<8.6) or x>7.6)
 # ================= ILHA DA CACHOEIRA (tools/casa/cachoeira.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 agua=M()   # camada da água (shader próprio no jogo)
+agua2=M()  # a queda da borda, que desce até o infinito (camada própria para o jogo poder esconder)
+agua3=M()  # o portal de chão da ilha da casa
 import cachoeira; cachoeira.construir(globals())
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -430,7 +432,7 @@ def exportar_kotlin():
         f.write('    )\n}\n')
     print('obstáculos', len(obs), 'luzes', len(esc))
 
-CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua]
+CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua,agua2,agua3]
 if __name__=="__main__":
     raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
     with open(os.path.join(raiz,'casa.bin'),'wb') as f:

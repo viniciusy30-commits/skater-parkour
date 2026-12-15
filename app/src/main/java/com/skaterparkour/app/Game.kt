@@ -460,8 +460,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
         val sl = sala
-        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; processInput() }
-        if (!party && sl?.sentado != true) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
+        val tp = portalTick(dt)
+        if (tp) input.events.clear()
+        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
+        if (!party && sl?.sentado != true && !tp) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
@@ -1117,40 +1119,74 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** primeiro nome que existe entre as opções */
     private fun firstOf(vararg n: String): String? = n.firstOrNull { gs.containsKey(it) }
 
-    // ---- plataformas de impulso entre as ilhas da casa: PULAR nelas lança até a outra; PULAR de novo no ar dá o mortal ----
+    // ---- portais de chão entre as ilhas: pisar neles teletransporta para o outro (gira, sobe, clarão, aparece lá) ----
+    @Volatile var tpPulso = 0f      // brilho dos portais (0..1), lido pelo desenho da água
+    @Volatile var tpFlash = 0f      // clarão por cima da tela (0..1)
     private var padFly = false; private var padFlip = false
-    private fun padPress(): Boolean {
-        if (sala == null || !Arena.naCasa) return false
+    private var tpFase = 0          // 0 livre, 1 subindo e girando no portal de saída, 2 descendo no portal de chegada
+    private var tpT = 0f; private var tpDest = 0; private var tpTrava = true; private var tpYaw0 = 0f
+    private var tpX0 = 0f; private var tpZ0 = 0f
+    private val TP_SOBE = 0.7f; private val TP_DESCE = 0.65f; private val TP_ALTO = 1.25f
+
+    /** true enquanto o personagem está no meio do teletransporte (sem controle) */
+    private fun portalTick(dt: Float): Boolean {
         val f = P.f
-        if (padFly && P.st == St.AIR) {
-            if (!padFlip && f.has(BF_FLIP)) {
-                padFlip = true
-                val g = Arena.ground(f.x, f.z, f.y)
-                val left = ((vy + sqrt(max(0f, vy * vy + 18f * (f.y - g)))) / 9f).coerceAtLeast(0.55f)
-                playGs(BF_FLIP, 0.18f, speed = M.clamp(16f / 30f / (left - 0.12f), 0.65f, 1.3f), at = 10f / 30f)
-                audio.whoosh()
+        if (sala == null || !Arena.naCasa) { tpFase = 0; tpPulso = 0f; tpFlash = 0f; tpTrava = true; return false }
+        when (tpFase) {
+            0 -> {
+                tpPulso = max(0f, tpPulso - dt * 1.6f); tpFlash = max(0f, tpFlash - dt * 3f)
+                val i = Casa.padPerto(f.x, f.z)
+                if (tpTrava) { if (i < 0) tpTrava = false; return false }      // acabou de chegar: só vale de novo depois de sair do portal
+                if (i < 0 || (P.st != St.LOCO && P.st != St.CROUCH)) return false
+                if (f.y > Arena.ground(f.x, f.z, f.y) + 0.3f) return false
+                tpFase = 1; tpT = 0f; tpDest = i; tpYaw0 = f.yaw; tpX0 = f.x; tpZ0 = f.z
+                svx = 0f; svz = 0f; P.spd = 0f
+                neutral(P, 0.12f)
+                audio.whoosh(); shake = max(shake, 0.15f)
+                return true
             }
-            return true
+
+            1 -> {
+                tpT += dt
+                val k = (tpT / TP_SOBE).coerceIn(0f, 1f)
+                val e = k * k * (3f - 2f * k)
+                val cx = if (tpDest == 0) CasaDados.PAD_AX else CasaDados.PAD_BX
+                val cz = if (tpDest == 0) CasaDados.PAD_AZ else CasaDados.PAD_BZ
+                f.x = tpX0 + (cx - tpX0) * min(1f, tpT / 0.2f); f.z = tpZ0 + (cz - tpZ0) * min(1f, tpT / 0.2f)
+                f.y = Arena.ground(f.x, f.z, f.y.coerceAtMost(0.5f)) + TP_ALTO * e * e
+                f.yaw = tpYaw0 + 16f * k * k
+                tpPulso = min(1f, tpT / 0.3f)
+                tpFlash = ((k - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                shake = max(shake, 0.08f + 0.12f * k)
+                if (tpT >= TP_SOBE) {
+                    // chega ao outro portal, ainda no alto e com o clarão cheio
+                    val dx = Casa.padDestinoX(tpDest); val dz = Casa.padDestinoZ(tpDest)
+                    f.x = dx; f.z = dz
+                    f.y = Arena.ground(dx, dz, 0.5f) + TP_ALTO
+                    tpYaw0 = if (tpDest == 0) 1.5707964f else -1.5707964f       // olha para dentro da ilha, para longe do portal
+                    tpFase = 2; tpT = 0f; tpDest = 1 - tpDest; camSnap = true
+                    audio.whoosh(); shake = max(shake, 0.3f)
+                }
+                return true
+            }
+            else -> {
+                tpT += dt
+                val k = (tpT / TP_DESCE).coerceIn(0f, 1f)
+                val e = k * k * (3f - 2f * k)
+                val g = Arena.ground(f.x, f.z, 0.5f)
+                f.y = g + TP_ALTO * (1f - e)
+                f.yaw = tpYaw0 + 5f * (1f - k) * (1f - k)
+                tpFlash = (1f - k * 1.6f).coerceIn(0f, 1f)
+                tpPulso = max(tpPulso - dt * 1.3f, 0f)
+
+                if (tpT >= TP_DESCE) { f.y = g; f.yaw = tpYaw0; tpFase = 0; tpTrava = true; tpFlash = 0f }
+                return true
+            }
         }
-        if (P.st != St.LOCO && P.st != St.CROUCH) return false
-        val i = Casa.padPerto(f.x, f.z)
-        if (i < 0 || f.y > Arena.ground(f.x, f.z, f.y) + 0.3f) return false
-        val dx = Casa.padDestinoX(i) - f.x; val dz = Casa.padDestinoZ(i) - f.z
-        val T = Casa.VOO_T
-        f.yaw = atan2(dx, dz)
-        svx = dx / T; svz = dz / T; P.spd = hypot(svx, svz)
-        airKind = "Sprint"; airDir = "F"
-        P.set(St.AIR, t); airPhase = 1; vy = 4.5f * T; peakY = f.y
-        padFly = true; padFlip = false; Casa.voo = true
-        val n = "GS_Jump_F_Off_Run_${foot()}"
-        if (gs.containsKey(n)) playGs(n, 0.1f, at = 0.62f) else playGs("GS_Jump_Loop_Fall", 0.15f, loop = true)
-        audio.whoosh(); shake = max(shake, 0.2f)
-        return true
     }
     private fun padEnd() { padFly = false; padFlip = false; Casa.voo = false }
 
     private fun jump() {
-        if (padPress()) return
         if (mode == 3 && P.st == St.AIR && tryAirDive()) return
         if (P.st != St.LOCO && P.st != St.CROUCH) return
         if (mode == 3 && tryWall()) return

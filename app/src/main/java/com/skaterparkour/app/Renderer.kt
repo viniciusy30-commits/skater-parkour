@@ -308,6 +308,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         desenharPartes(g, true)
         glDisable(GL_BLEND); glDepthMask(true); glBindVertexArray(0)
         gfx.veu(g.camUnder)
+        gfx.flash(g.tpFlash)
     }
 
     private fun desenharPartes(g: Game, naCasa: Boolean = false) {
