@@ -4,11 +4,11 @@ import math, numpy as np
 from lar_base import *
 import lar_base as B
 
-SID = 0xa9b9c8            # tábuas de fora (azul acinzentado)
+SID = 0xe6d7bc            # tábuas de fora (creme quente, como o chalé da referência)
 PEDRA = 0x8d857a
 SKIRT = 0.85
-TELHA = [0x4b4340, 0x544a46, 0x3f3836, 0x5a4f49, 0x463d3a]
-PORTA = 0x7a2d2d
+TELHA = [0x6a4a52, 0x75525a, 0x5f424c, 0x7d5a5e, 0x654650]
+PORTA = 0x1f7a72
 
 # ---------- tinta das paredes de dentro, por andar ----------
 def tinta0(eixo, a):
@@ -109,15 +109,16 @@ def casca_externa():
     NAVY = 0x2b3a55
     # frente (z=-6): térreo e andar de cima
     parede_externa('frente', 'z', Z0, ZE0, XE0, XE1, -1, [
-        ('j', -8.9, -5.9, 0.95, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
+        ('j', -5.6, -3.4, 0.95, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
         ('p', -1.15, 1.15, 2.55, dict()),
         ('j', -2.15, -1.55, 0.45, 2.5, dict(divis=(1, 4), banco=False)),
         ('j', 1.55, 2.15, 0.45, 2.5, dict(divis=(1, 4), banco=False)),
-        ('j', 2.9, 4.5, 0.95, 2.45, dict(persiana=NAVY)),
+        ('j', 3.4, 5.6, 0.95, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
+        ('j', -8.9, -6.9, 0.95, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
         ('p', -6.4, -3.6, 5.95, dict()),
         ('j', -9.3, -7.3, 4.5, 5.85, dict(persiana=NAVY, cortina=0xcfd6dc)),
         ('j', -2.5, -0.9, 4.5, 5.85, dict(persiana=NAVY, cortina=0xcfd6dc)),
-        ('j', 2.3, 3.9, 4.85, 5.9, dict(fosca=True, divis=(2, 2))),
+        ('j', 2.3, 3.9, 4.5, 5.85, dict(persiana=NAVY, cortina=0xcfd6dc)),
     ])
     # fundos (z=8)
     parede_externa('fundo', 'z', Z1, ZE1, XE0, XE1, +1, [
@@ -140,11 +141,10 @@ def casca_externa():
     ])
     # leste (x=6)
     parede_externa('leste', 'x', X1, XE1, Z0, Z1, +1, [
-        ('j', -1.6, 1.0, 1.0, 2.95, dict(divis=(2, 4))),
-        ('j', 2.7, 3.9, 1.0, 2.45, dict(persiana=NAVY)),
-        ('j', -1.0, 1.2, 4.5, 5.9, dict(divis=(2, 3))),
-        ('j', 5.0, 7.0, 4.5, 5.85, dict(persiana=NAVY, cortina=0xb7b0c9)),
-        ('j', -4.4, -3.0, 4.85, 5.9, dict(fosca=True, divis=(2, 2))),
+        ('j', -4.6, -3.2, 1.0, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
+        ('j', 4.6, 6.6, 1.0, 2.45, dict(persiana=NAVY, cortina=0xb88a8a)),
+        ('j', 4.6, 6.6, 4.5, 5.85, dict(persiana=NAVY, cortina=0xb7b0c9)),
+        ('j', -4.6, -3.2, 4.5, 5.85, dict(persiana=NAVY, cortina=0xcfd6dc)),
     ])
     # quinas
     for x in (XE0, XE1):
@@ -336,7 +336,7 @@ def telhado_():
 
 def chamine(ycum):
     R = B.C.R; tel = B.C.telhado; mundo = B.C.mundo; par = B.C.par; and2 = B.C.andar2
-    x0, x1, z0, z1 = XE1, XE1 + 1.35, 4.2, 6.6
+    x0, x1, z0, z1 = XE1, XE1 + 1.35, 1.2, 3.4
     ytop = ycum((ZE0 + ZE1) / 2) + 1.3
     def pedras(m, y0, y1):
         # quatro faces em fiadas de pedra
@@ -352,11 +352,47 @@ def chamine(ycum):
     # beirada onde a chaminé encontra o terreno
     bx(par, x0, x1 + .12, 0, .22, z0 - .12, z1 + .12, 0x7a7168)
 
+def fachada():
+    """frente identificável: frontão sobre a entrada, lanternas, floreiras e dormers simétricos"""
+    par = B.C.par; and2 = B.C.andar2; tel = B.C.telhado; vid = B.C.vidro
+    # frontão triangular sobre a porta, na borda da varanda
+    for (x0, x1) in ((-2.3, 0.0), (0.0, 2.3)):
+        and2.tri((x0, TETO0 + .1, -10.15), (x1, TETO0 + .1, -10.15), (0.0, TETO0 + 1.25, -10.15), SID)
+    bx(and2, -2.45, 2.45, TETO0 - .02, TETO0 + .14, -10.3, -9.95, BRANCO)
+    # lanternas acesas dos dois lados da porta
+    for sx in (-1.65, 1.65):
+        bx(par, sx - .11, sx + .11, 2.15, 2.55, ZE0 - .22, ZE0 - .02, 0x3a3230)
+        par.caixa(sx, 2.35, ZE0 - .12, .15, .3, .15, 0xffd890, .92)
+    # floreiras sob as janelas da frente (térreo e andar de cima)
+    for (x0, x1, y) in ((-5.6, -3.4, .95), (3.4, 5.6, .95), (-8.9, -6.9, .95), (-2.5, -0.9, 4.5), (2.3, 3.9, 4.5)):
+        m = par if y < UP else and2
+        bx(m, x0 - .05, x1 + .05, y - .34, y - .06, ZE0 - .34, ZE0 - .02, 0x7a5238)
+        x = x0 + .18
+        while x < x1:
+            m.bola(x, y - .02, ZE0 - .18, .15, B.C.R.choice([0x3f8a44, 0xf8a8c8, 0xff90c8, 0xc8a8f0]), .12, 6, 4, .7)
+            x += .34
+    # dormers simétricos na água da frente do telhado
+    ZC = (ZE0 + ZE1) / 2; HS = (ZE1 - ZE0) / 2
+    def ycum(z): return PLACA + (HS - abs(z - ZC)) * .5
+    for cx in (-4.5, 4.5):
+        zf, zb = -5.6, -2.6
+        yf = ycum(zf)
+        bx(and2, cx - .85, cx + .85, yf - .7, yf + 1.25, zf, zb, SID)
+        bx(and2, cx - .55, cx + .55, yf - .05, yf + 1.0, zf - .06, zf, BRANCO)
+        vid.quad((cx - .45, yf + .05, zf - .07), (cx + .45, yf + .05, zf - .07),
+                 (cx + .45, yf + .9, zf - .07), (cx - .45, yf + .9, zf - .07), 0xffd890, .75)
+        for sx in (-1, 1):
+            tel.tri((cx + sx * 1.0, yf + 1.25, zf - .25), (cx, yf + 1.95, zf - .25), (cx, yf + 1.95, zb + .3), TELHA[0])
+            tel.tri((cx + sx * 1.0, yf + 1.25, zf - .25), (cx, yf + 1.95, zb + .3), (cx + sx * 1.0, yf + 1.25, zb + .3), TELHA[1])
+        and2.tri((cx - .85, yf + 1.25, zf - .02), (cx + .85, yf + 1.25, zf - .02), (cx, yf + 1.88, zf - .02), SID)
+
+
 def construir(G):
     iniciar(G)
     casca_externa()
     pisos_forros()
     yc = telhado_()
     chamine(yc)
+    fachada()
     import lar_interior as LI
     LI.tudo()

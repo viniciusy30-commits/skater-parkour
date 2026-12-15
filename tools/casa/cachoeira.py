@@ -28,11 +28,11 @@ GSALA = -61.5       # a boca vira salão
 GFUNDO = -69.2      # parede do fundo do salão
 BOCA = 3.7          # meia largura da boca
 SALA = 5.6          # meia largura do salão
-RESP = (-35.0, -12.0)
+RESP = (2.0, 34.0)   # pe da escadinha (ilha do Meshy)
 PORTAIS = False         # v104: sem portais; as ilhas se cruzam pulando (gravidade baixa). True devolve os portais de teleporte
 PAD_A = (-32.0, -1.0)    # portal de chão na ilha da cachoeira
-PAD_B = (-16.0, -1.0)   # o da ilha da casa (praça da ponte de arco-íris)   # onde o personagem reaparece depois de nadar demais
-MASK = (-66.0, -14.0, 190, 170)   # ox, oz, nx, nz da máscara d'água (célula 0,2)
+PAD_B = (-8.0, 18.0)  # o da ilha central (ponta noroeste do losango); já na coordenada final, sem o afastamento   # onde o personagem reaparece depois de nadar demais
+MASK = (4.0, 22.0, 180, 180)   # caixa da cratera (ilha do Meshy)   # ox, oz, nx, nz da máscara d'água (célula 0,2)
 
 
 def suave(t):
@@ -72,9 +72,10 @@ def leito(x, z):
 def kotlin_consts():
     """linhas 'const val' para o CasaDados.kt"""
     cx, cz, a, b = CASC
-    L = [('CCX', cx), ('CCZ', cz), ('CA', a), ('CB', b), ('PENH', PENH), ('GZ', PZ), ('BOCA', BOCA), ('SALA', SALA), ('GSALA', GSALA), ('GFUNDO', GFUNDO),
-         ('RIO_W', RIO_W), ('RIO_D', RIO_D), ('RIO_S', RIO_S), ('RESP_X', RESP[0]), ('RESP_Z', RESP[1]), ('MASK_OX', MASK[0]), ('MASK_OZ', MASK[1]),
-         ('ZF0', ZF0), ('ZF1', ZF1), ('PAD_AX', PAD_A[0]), ('PAD_AZ', PAD_A[1]), ('PAD_BX', PAD_B[0]), ('PAD_BZ', PAD_B[1])]
+    DX, DZ = 0.0, 0.0   # v116: coordenadas ja finais   # a ilha fica a noroeste (a geometria é deslocada no gerador; aqui vão as coordenadas finais)
+    L = [('CCX', cx+DX), ('CCZ', cz+DZ), ('CA', a), ('CB', b), ('PENH', PENH+DX), ('GZ', PZ+DZ), ('BOCA', BOCA), ('SALA', SALA), ('GSALA', GSALA+DX), ('GFUNDO', GFUNDO+DX),
+         ('RIO_W', RIO_W), ('RIO_D', RIO_D), ('RIO_S', RIO_S), ('RESP_X', RESP[0]+DX), ('RESP_Z', RESP[1]+DZ), ('MASK_OX', MASK[0]+DX), ('MASK_OZ', MASK[1]+DZ),
+         ('ZF0', ZF0+DZ), ('ZF1', ZF1+DZ), ('PAD_AX', PAD_A[0]+DX), ('PAD_AZ', PAD_A[1]+DZ), ('PAD_BX', PAD_B[0]), ('PAD_BZ', PAD_B[1])]
     s = ''.join('    const val %s = %.3ff\n' % (n, v) for n, v in L)
     s += '    const val MASK_NX = %d\n    const val MASK_NZ = %d\n' % (MASK[2], MASK[3])
     return s

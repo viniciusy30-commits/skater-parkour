@@ -43,3 +43,8 @@ def kotlin(nome, I):
     s = '    /** contorno da ilha %s: raios a cada 360/%d graus (Catmull-Rom periódico) */\n    val FORMA_%s = floatArrayOf(\n' % (nome, N, nome)
     for i in range(0, N, 6): s += '        ' + ', '.join('%.3ff' % v for v in T[i:i + 6]) + ',\n'
     return s + '    )\n'
+
+def registrar_raios(I, func):
+    """contorno definido direto pelo raio em cada ângulo (ex.: o losango da ilha central)"""
+    FORMAS[I] = [func(i * 2 * PI / N) for i in range(N)]
+    return FORMAS[I]

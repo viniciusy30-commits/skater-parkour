@@ -261,7 +261,7 @@ class SalaJogo(private val g: Game) {
     /** o personagem está com os pés dentro da água? devolve a posição em out */
     fun naAgua(out: FloatArray): Boolean {
         val f = g.P.f
-        if (f.x > -28f || f.y > Casa.AGUA - 0.03f || g.inWater) return false
+        if (f.x > 2f || f.y > Casa.AGUA - 0.03f || g.inWater) return false
         out[0] = f.x; out[1] = f.y; out[2] = f.z
         return true
     }
@@ -481,12 +481,12 @@ class SalaGfx(ctx: Context) {
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
             "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
-            "if(an.y<.5&&P.y>5.5&&P.y<12.4){float ay=P.y-6.-3.4*floor((P.y-5.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
+            "if(an.y<.5&&P.y>8.5&&P.y<15.4){float ay=P.y-9.-3.4*floor((P.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
             "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
             "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
             LUZES_GLSL +
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
-            "if(sombra>.5&&abs(P.y-6.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "if(sombra>.5&&abs(P.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
             // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
             "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
             "cor*=.72+.3*e1+.2*e2+.12*e3;" +

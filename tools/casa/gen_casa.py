@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Gera app/src/main/assets/g/casa.bin: o reino mágico no espaço (v108): a casa numa ilha alta no centro,
-ligada por pontes de arco-íris à ilha da cachoeira, à dos cristais, à da estufa e à do observatório.
+"""Gera app/src/main/assets/g/casa.bin: o reino mágico no espaço (v109): ilha central gigante com a casa
+no meio e quintal espaçoso, ligada por pontes de arco-íris translúcidas à cachoeira, aos cristais,
+à estufa e ao observatório, tudo mais ou menos no mesmo nível.
 Uso: python3 tools/casa/gen_casa.py
 Vértice = x y z  nx ny nz  r g b  brilho. Camadas na ordem de CAMADAS."""
-import os, math, random, struct
+import os, math, random, struct, gzip
 import numpy as np
 R = random.Random(7); PI = math.pi
 
 class M:
-    def __init__(s): s.v = []; s.dy = 0.0   # deslocamento vertical da seção em construção (a ilha da casa fica BASE acima)
+    def __init__(s): s.v = []; s.raw = []; s.dx = s.dy = s.dz = 0.0   # raw: arrays numpy (n,10) prontos (ilha Meshy 800k)   # deslocamento da seção em construção (a cachoeira é afastada em x)
     def vert(s, p, c, e, n=(0,1,0)):
-        s.v.append((p[0], p[1] + s.dy, p[2], *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
+        s.v.append((p[0] + s.dx, p[1] + s.dy, p[2] + s.dz, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
     def tri(s, a, b, c_, col, e=0):
         n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
         for p in (a,b,c_): s.vert(p, col, e, tuple(n))
     def quad(s, a,b,c,d, col, e=0): s.tri(a,b,c,col,e); s.tri(a,c,d,col,e)
+    def tri3(s, a, b, c_, cols, e=0):   # cor por vertice (malha do Meshy)
+        n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
+        for p, col in zip((a,b,c_), cols): s.vert(p, col, e, tuple(n))
     def caixa(s, x,y,z, sx,sy,sz, c, e=0, ang=0):
         co, si = math.cos(ang), math.sin(ang)
         def P(i,j,k):
@@ -48,12 +52,14 @@ def mul(c,f): return (min(255,int((c>>16&255)*f))<<16)|(min(255,int((c>>8&255)*f
 
 ceu, cbri, cometa, mundo, par, bri = M(), M(), M(), M(), M(), M()
 andar2, movel2, telhado, vidro = M(), M(), M(), M()
-BASE = 6.0          # altura da ilha da casa: a mais alta do reino; as pontes descem dela para as outras ilhas
-DY_ATUAL = 0.0
-def set_dy(v):
-    global DY_ATUAL; DY_ATUAL = v
+BASE = 9.0          # terraço da casa: andar do meio da ilha única (cachoeira embaixo, torre em cima)
+DX_ATUAL = DY_ATUAL = DZ_ATUAL = 0.0
+def set_off(dx, dy, dz):
+    global DX_ATUAL, DY_ATUAL, DZ_ATUAL; DX_ATUAL, DY_ATUAL, DZ_ATUAL = dx, dy, dz
     for m in list(globals().values()):
-        if isinstance(m, M): m.dy = v
+        if isinstance(m, M): m.dx, m.dy, m.dz = dx, dy, dz
+def set_dy(v): set_off(0.0, v, 0.0)
+CASC_DX, CASC_DZ = 24.5, 15.0   # cachoeira a noroeste, na direção da ponte diagonal
 
 # ================= CÉU (coordenadas relativas à câmera) =================
 def direcao():
@@ -122,14 +128,16 @@ cometa.leque((0,0,0),(1,0,0),(0,1,0),1.1,0x90b8ff,0,16)
 # ================= ILHAS (sempre maiores que tudo o que está em cima) =================
 import forma
 EXP=forma.EXP
-CASA=(-0.5,-0.8,18.5,15.6)    # ilha da casa (v108: sem a horta do lado leste; a estufa virou ilha própria)
+CASA=(-2.0,0.0,28.0,28.0)     # ilha central em losango (v111, igual à referência): pontas norte/sul/leste/oeste
 SUP=JAR=CASA
-def lobos_casa(p): return 1.0+.07*math.sin(2*p+.6)+.07*math.sin(3*p+2.2)+.045*math.sin(5*p+.9)+.025*math.sin(7*p+3)
-forma.registrar(CASA,lobos_casa,3.0)
+def raio_casa(p):
+    # formato da referência: losango de lados curvos e pontas arredondadas (nada de quadrado)
+    return 28.0 / (abs(math.cos(p)) + abs(math.sin(p))) ** 0.70
+forma.registrar_raios(CASA, raio_casa)
 TOPO=-.02
 def altura_casa(x,z): return TOPO
 COLX=[]   # colisões extras (árvores, lagos, bancos): x0,x1,z0,z1,andar,teto (só segura quem está abaixo do teto)
-def col_ext(x,z,r,rz=None,ytopo=99.0): COLX.append((x-r,x+r,z-(rz or r),z+(rz or r),0,ytopo))
+def col_ext(x,z,r,rz=None,ytopo=99.0): COLX.append((x+DX_ATUAL-r,x+DX_ATUAL+r,z+DZ_ATUAL-(rz or r),z+DZ_ATUAL+(rz or r),0,ytopo+DY_ATUAL))
 def medida(I,x,z): return forma.medida(I,x,z)
 def borda(I,t,k=1.0): return forma.borda(I,t,k)
 def beirada(I,n):
@@ -155,8 +163,10 @@ def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None,cor_topo=0x55a456,cor_gr
     for i in range(seg if fan else 0):
         mundo.tri((cx,topo,cz),P(i+1,1,topo),P(i,1,topo),cor_topo)
     # aneis: (escala, profundidade, cor da faixa, irregularidade). Terra marrom grossa e facetada, afinando até a ponta (como na referência)
-    an=[(1.0,0,None,0),(1.022,-.2,cor_grama[0],.008),(.992,-.42,cor_grama[1],.012),(.98,-1.2,0x9a6a48,.03),(.965,-2.6,0x84563c,.045),(.935,-4.2,0x946a4c,.055),
-        (.86,-fundo*.36,0x7a5238,.07),(.72,-fundo*.52,0x6a4a38,.08),(.54,-fundo*.68,0x5a4034,.09),(.34,-fundo*.82,0x4e382e,.09),(.14,-fundo*.94,0x44322a,.06),(.03,-fundo,0x3e2c26,.02)]
+    an=[(1.0,0,None,0),(1.025,-.22,cor_grama[0],.01),(.995,-.5,cor_grama[1],.016),(.985,-1.1,0x8a7a6a,.035),(.97,-2.0,0x7a6a5c,.05),
+        (.955,-3.1,0x8f7a64,.06),(.93,-4.4,0x75604e,.07),(.89,-fundo*.30,0x84705c,.08),(.82,-fundo*.42,0x6e5846,.09),
+        (.72,-fundo*.54,0x7d6852,.09),(.60,-fundo*.66,0x64503e,.09),(.46,-fundo*.78,0x594636,.08),(.30,-fundo*.88,0x4e3e32,.07),
+        (.15,-fundo*.95,0x44362c,.05),(.03,-fundo,0x3e322a,.02)]
     ant=None
     for k,y,cor,jit in an:
         anel=[P(i,k*(1+R.uniform(-jit,jit)),topo+y+R.uniform(-jit,jit)*4) for i in range(seg)]
@@ -190,27 +200,6 @@ def cristal(x,y,z,h,c):
         mundo.torno(x+dx*h,y,z+dz*h,[(0,-h*k*.4),(h*k*.2,0),(h*k*.16,h*k*.55),(0,h*k)], c, .85, 6)
     bri.leque((x,y+h*.3,z),(1,0,0),(0,1,0),h*1.1,mul(c,.28),0,14)
     bri.leque((x,y+h*.3,z),(0,0,1),(0,1,0),h*1.1,mul(c,.28),0,14)
-set_dy(BASE)
-ilha(CASA,TOPO,19,seg=170,fan=False,alt=altura_casa)
-# topo da ilha: malha polar plana (o quintal em volta da casa)
-NRc,NSc=60,260
-Tc=[i*2*PI/NSc for i in range(NSc)]
-def ptc(i,j):
-    k=max(j/NRc,.002); x,z=borda(CASA,Tc[i%NSc],k); return (x,altura_casa(x,z),z)
-def cor_casa(x,z):
-    n=math.sin(x*.23)*math.cos(z*.19)+.6*math.sin(x*.61+z*.47)
-    return mul(mix(0x5fae5a,0x4d9d57,.5+n*.3),R.uniform(.97,1.03))
-for j in range(NRc):
-    for i in range(NSc):
-        a,b,c,d=ptc(i,j),ptc(i+1,j),ptc(i+1,j+1),ptc(i,j+1)
-        col=cor_casa(a[0],a[2])
-        for tri in ((a,b,c),(a,c,d)) if j else ((a,c,d),):
-            n=np.cross(np.subtract(tri[1],tri[0]),np.subtract(tri[2],tri[0]))
-            t=tri if n[1]>=0 else (tri[0],tri[2],tri[1])
-            mundo.tri(t[0],t[1],t[2],mul(col,R.uniform(.96,1.04)))
-for I,y,l in ((CASA,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0x70e8ff),(4.5,1.2,0x50e0ff),(.6,1.3,0x60d8ff),(5.4,1.3,0x9af4ff),(.3,1.1,0x50e0ff),(1.2,1.4,0x70e8ff),(3.6,1.2,0x60d8ff))),):
-    for t,h,c in l:
-        x,z=borda(I,t,.94); cristal(x,y,z,h,c)
 # ---------- cerca em volta das duas ilhas ----------
 def cercar(I,topo,n):
     pts=[borda(I,t,.955) for t in beirada(I,n)]
@@ -234,58 +223,17 @@ _orig_det = (moita, tufos, pedra_grande)
 def moita(*a, **k): pass
 def tufos(*a, **k): pass
 def pedra_grande(*a, **k): pass
-G=TOPO
-for x,z,k in ((-11.2,-7.6,1.25),(-11.3,7.4,1.0),(7.2,4.6,1.15),(7.1,-3.4,.95),(-3.5,-11.2,.8),(1.5,9.4,.75)):
-    arvore(x,G,z,k,[0x3f9a50,0x55b060,0x2f8048] if x<5 else [0xf8a8c8,0xf090b8,0xffc0d8])
-for x in np.arange(-9.4,5.6,1.15):
-    if not -4.6<x<-.4 or R.random()<.5: moita(float(x),G,8.55,.8)
-    if R.random()<.55: moita(float(x)+.4,G,-10.65,.65)
-for z in np.arange(-9,7.5,1.3):
-    if not 1.4<z<4.8: moita(-10.6,G,float(z),.75)
-    if not -9.3<z<-6: moita(6.55,G,float(z),.7)
-lago(-11.35,G,3.0,.85); col_ext(-11.35,3.0,.95)
-# cascata caindo da borda para o vazio
-xb=borda(SUP,PI,1.04)[0]
-viga(mundo,(-11.9,G+.03,3.0),(xb,G,3.0),.6,.03,0x50b8e0,.8)
-for i in range(70):
-    k=i/70; y=G-k*9; x=xb-.25*math.sqrt(k*4)+R.uniform(-.06,.06); z=3.0+R.uniform(-.28,.28)*(1+k)
-    bri.leque((x,y,z),(0,0,1),(0,1,0),.34*(1-k*.6),mul(0x70c8ff,.5*(1-k)),0,8)
-for k in range(5):
-    z=2.75+k*.12; viga(mundo,(xb,G,z),(xb-.32,G-1.6-R.uniform(0,.8),z),.07,.03,R.choice([0x80d0ff,0xb0e8ff]),.85)
-# ---------- quintal ampliado: trilha da entrada, árvores, bancos, postes, lago e pedras ----------
-# trilha de lajes da porta da frente até o fundo do jardim da frente
-for i in range(6):
-    z=-10.7-i*.78; x=math.sin(i*.85)*.5
-    laje(x-.3,z,.36); laje(x+.38,z-.34,.3)
-for sx in (-1,1):
-    for i,z in enumerate((-11.0,-12.6,-14.2)):
-        moita(sx*(2.0+.35*(i%2)),G,z,.85)
-    poste(sx*2.35,-11.8); poste(sx*2.35,-14.0)
-# árvores novas (verdes a oeste, rosas a leste)
-VERDE=[0x3f9a50,0x55b060,0x2f8048]; ROSA=[0xf8a8c8,0xf090b8,0xffc0d8]
-for x,z,k,c in ((-14.5,-9.5,1.35,VERDE),(-16.0,-2.5,1.2,VERDE),(-15.0,7.5,1.3,VERDE),(-13.5,11.5,1.1,VERDE),(-16.4,-6.5,1.0,VERDE),
-                (-6.5,12.0,1.2,VERDE),(-1.0,12.8,1.0,ROSA),(4.5,12.0,1.25,ROSA),(-12.0,-13.0,1.2,VERDE),(-6.0,-13.8,1.1,VERDE),
-                (3.0,-12.9,1.0,ROSA),(6.5,-12.0,1.2,ROSA),(-9.5,-11.5,.9,VERDE)):
-    assert medida(SUP,x,z)<.85,(x,z,medida(SUP,x,z))
-    arvore(x,G,z,k,c)
-    for i in range(3): moita(x+R.uniform(-1.1,1.1),G,z+R.uniform(-1.1,1.1),R.uniform(.6,.9))
-# lago do quintal e bancos
-lago(-15.5,G,-4.6,1.35); col_ext(-15.5,-4.6,1.45)
-banco(-13.1,-4.6,PI/2); banco(-3.6,-12.2,0); banco(-2.2,11.2,PI); banco(5.2,-12.6,0)
-for x,z,r in ((-17.6,-8.8,.7),(-8.8,13.0,.6),(7.0,9.8,.65),(-17.3,5.0,.8),(-12.8,-14.2,.55)):
-    pedra_grande(x,z,r)
-# canteiros de flores ao longo da lateral oeste da casa
-for z in np.arange(-8.5,7.5,1.1):
-    if 1.2<z<4.8: continue
-    for k in range(2): moita(-12.0+R.uniform(-.2,.2),G,float(z)+R.uniform(-.3,.3),.6)
 # ================= ILHA DA CACHOEIRA (tools/casa/cachoeira.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 agua=M()   # camada da água (shader próprio no jogo)
 agua2=M()  # a queda da borda, que desce até o infinito (camada própria para o jogo poder esconder)
 agua3=M()  # o portal de chão da ilha da casa
 _stub = (moita, tufos, pedra_grande); moita, tufos, pedra_grande = _orig_det
-set_dy(0.0)
-import cachoeira; cachoeira.construir(globals())
+set_off(CASC_DX,0.0,CASC_DZ)
+import cachoeira
+POCAS = [(22.0, 40.0, 15.0, 4.2, 4.0)]   # cratera da ilha do Meshy
+RIO = [(22.0, 40.0), (22.0, 41.0)]   # sem rio na ilha do Meshy (so a lagoa da cratera)
+CASC = cachoeira.CASC; CASC_CAM = []
 moita, tufos, pedra_grande = _stub   # de volta ao chão liso da ilha da casa
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -326,7 +274,7 @@ def exportar_kotlin():
     # obstáculos da casa: x0, x1, z0, z1, andar, teto (o teto é a altura acima da qual a caixa não segura mais)
     obs = [(a, b, c, d, e, BASE + (6.2 if e else 2.8)) for a, b, c, d, e in LB.C.col]
     # paredes de fora (térreo): a porta da frente fica livre entre x=-1,15 e 1,15; chaminé por fora
-    for b in ((-10.3,-10.0,-6.3,8.3),(6.0,6.3,-6.3,8.3),(-10.3,6.3,8.0,8.3),(-10.3,-1.15,-6.3,-6.0),(1.15,6.3,-6.3,-6.0),(6.3,7.7,4.1,6.7)):
+    for b in ((-10.3,-10.0,-6.3,8.3),(6.0,6.3,-6.3,8.3),(-10.3,6.3,8.0,8.3),(-10.3,-1.15,-6.3,-6.0),(1.15,6.3,-6.3,-6.0),(6.3,7.7,1.1,3.5)):
         obs.append((*b, 0, BASE + 6.6))
     obs += [(round(a,2),round(b,2),round(c,2),round(d,2),e,round(t,2)) for a,b,c,d,e,t in COLX]
     # sólidos de câmera: paredes de fora, lajes, forro, telhado, chaminé + os de dentro (lar_interior), tudo BASE acima
@@ -337,8 +285,8 @@ def exportar_kotlin():
              (-10.3,-1.15,-.2,6.5,-6.3,-6.0),(1.15,6.3,-.2,6.5,-6.3,-6.0),(-1.15,1.15,2.55,6.5,-6.3,-6.0),
              (-10.0,3.9,T0,UPY,-6.0,8.0),(3.9,6.0,T0,UPY,-6.0,-1.9),(3.9,6.0,T0,UPY,2.0,8.0),
              (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
-             (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,4.1,6.7)]]
-    cam += list(CASC_CAM) + list(REINO_CAM)
+             (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,1.1,3.5)]]
+    cam += [(a+CASC_DX,b+CASC_DX,c,d,e+CASC_DZ,f+CASC_DZ) for a,b,c,d,e,f in CASC_CAM] + list(REINO_CAM)
     # luzes: as mais espalhadas, metade dentro da casa (dois andares) e metade pelo reino
     cand = sorted(set(LM.LUZES))
     dentro = [c for c in cand if -10.5 < c[0] < 6.5 and -6.5 < c[2] < 8.5 and c[1] > BASE - 1]
@@ -368,7 +316,7 @@ def exportar_kotlin():
         f.write('    )\n    /** x, y, z das luzes que o shader usa */\n    val LUZ = floatArrayOf(\n')
         for c in esc: f.write('        %.2ff, %.2ff, %.2ff,\n' % tuple(c))
         f.write('    )\n    /** lagoas da ilha da cachoeira: cx, cz, raio, profundidade, suavidade */\n    val POCAS = floatArrayOf(\n')
-        for p in POCAS: f.write('        ' + ', '.join('%.2ff' % v for v in p) + ',\n')
+        for p in POCAS: f.write('        %.2ff, %.2ff, %.2ff, %.2ff, %.2ff,\n' % p)
         f.write('    )\n    /** rio (linha poligonal): x, z, x, z... */\n    val RIO = floatArrayOf(\n')
         for i in range(0, len(RIO), 4): f.write('        ' + ', '.join('%.3ff, %.3ff' % p for p in RIO[i:i+4]) + ',\n')
         f.write('    )\n}\n')
@@ -377,9 +325,11 @@ def exportar_kotlin():
 CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua,agua2,agua3]
 if __name__=="__main__":
     raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
-    with open(os.path.join(raiz,'casa.bin'),'wb') as f:
+    with gzip.open(os.path.join(raiz,'casa.bin.gz'),'wb',compresslevel=6) as f:
         f.write(struct.pack('<i',len(CAMADAS)))
         for m in CAMADAS:
-            a=np.array(m.v,'<f4'); f.write(struct.pack('<i',len(m.v))); f.write(a.tobytes())
+            partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]
+            a=np.concatenate(partes) if len(partes)>1 else partes[0]
+            f.write(struct.pack('<i',len(a))); f.write(a.tobytes())
     exportar_kotlin()
-    print([len(m.v)//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.bin')))
+    print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.bin.gz')))

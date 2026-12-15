@@ -85,6 +85,7 @@ val gerarMapa = tasks.register<Exec>("gerarMapa") {
         "if command -v python3 >/dev/null 2>&1; then " +
         "python3 -c 'import numpy' 2>/dev/null || pip3 install --quiet numpy; " +
         "python3 tools/casa/gen_casa.py; " +
-        "else echo 'python3 nao encontrado: usando o casa.bin que ja esta nos assets'; fi")
+        "else echo 'python3 nao encontrado: usando o casa.bin.gz que ja esta nos assets'; fi; " +
+        "rm -f app/src/main/assets/g/casa.bin")
 }
 tasks.named("preBuild") { dependsOn(gerarMapa) }

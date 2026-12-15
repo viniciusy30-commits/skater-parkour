@@ -49,7 +49,6 @@ object Casa {
 
     /** profundidade do chão (<= 0) na ilha da cachoeira: a mesma conta de leito() no gerador */
     fun leito(x: Float, z: Float): Float {
-        if (x > -28f) return 0f
         var d = 0f
         val p = CasaDados.POCAS
         var i = 0
@@ -107,15 +106,13 @@ object Casa {
     }
 
     private fun chaoFora(x: Float, z: Float, y: Float): Float {
+        // v116 (ilha do Meshy): o chão é a grade de plataformas amostrada da malha real
         var h = VAZIO
-        if (medidaIlha(x, z) <= ILIM) h = max(h, BASE)
-        if (x <= -28f || medidaCach(x, z) <= ILIM) h = max(h, leito(x, z))
-        val il = CasaDados.ILHAS
-        for (i in 0..2) if (medidaNova(i, x, z) <= ILIM) h = max(h, il[i * 3 + 2])
-        h = max(h, alturaPonte(x, z))
-        // plataforma só conta se estiver ao alcance dos pés (senão o terraço da torre viraria chão de quem passa embaixo)
+        // plataforma só conta se estiver ao alcance dos pés (senão o topo viraria chão de quem passa embaixo);
+        // degrau de até 1 m: os degraus da escadaria espiral do modelo são altos
         val pl = alturaPlataforma(x, z)
-        if (pl > VAZIO && (y.isNaN() || pl <= y + 0.75f)) h = max(h, pl)
+        if (pl > VAZIO && (y.isNaN() || pl <= y + 1.0f)) h = max(h, pl)
+        if (hypot(x - 22f, z - 40f) < 17f) h = max(h, leito(x, z))   // fundo da cratera (nado)
         return h
     }
 
@@ -174,13 +171,9 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
-        if (medidaIlha(x, z) <= ILIM) return true
-        if (medidaCach(x, z) <= ILIM && x >= CasaDados.PENH) return true
-        if (x < CasaDados.PENH) return abs(z - CasaDados.GZ) < CasaDados.SALA + 1f && x > CasaDados.GFUNDO - 1f || medidaCach(x, z) <= ILIM
-        for (i in 0..2) if (medidaNova(i, x, z) <= ILIM) return true
-        if (alturaPonte(x, z) > VAZIO) return true
         if (alturaPlataforma(x, z) > VAZIO) return true
-        return false
+        if (hypot(x - 22f, z - 40f) < 17f) return true   // cratera/lagoa
+        return x > -11f && x < 7f && z > -7f && z < 9f   // casca da casa
     }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
     fun padPerto(x: Float, z: Float): Int {
@@ -215,63 +208,22 @@ object Casa {
             }
         }
         if (!cima) {
-            // térreo: a ilha toda (paredes e móveis já seguram o resto), o passeio e o jardim
-            val m = medidaIlha(f.x, f.z)
-            var livre = m <= ILIM
-            // ilha da cachoeira (o penhasco, a oeste, é parede)
-            val mc = medidaCach(f.x, f.z)
-            if (mc <= ILIM && f.x >= CasaDados.PENH) livre = true
-            // o penhasco é parede, menos a boca da gruta secreta, atrás da cortina d'água (boca estreita e salão largo)
-            if (f.x < CasaDados.PENH) {
-                val dz = f.z - CasaDados.GZ
-                if (f.x > CasaDados.GSALA) {
-                    if (abs(dz) >= CasaDados.BOCA) f.x = CasaDados.PENH
-                    else f.z = CasaDados.GZ + dz.coerceIn(-(CasaDados.BOCA - 0.1f), CasaDados.BOCA - 0.1f)
-                } else {
-                    if (f.x < CasaDados.GFUNDO) f.x = CasaDados.GFUNDO
-                    f.z = CasaDados.GZ + dz.coerceIn(-(CasaDados.SALA - 0.1f), CasaDados.SALA - 0.1f)
-                }
-                livre = true
-            }
-            for (i in 0..2) if (medidaNova(i, f.x, f.z) <= ILIM) livre = true
-            if (alturaPonte(f.x, f.z) > VAZIO) livre = true
-            if (alturaPlataforma(f.x, f.z) > VAZIO && alturaPlataforma(f.x, f.z) <= f.y + 0.75f) livre = true
+            // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
+            val pl = alturaPlataforma(f.x, f.z)
+            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || hypot(f.x - 22f, f.z - 40f) < 17f
             if (!livre && noAr) return
             if (!livre) {
-                val s = (ILIM / m).pow(1f / IEXP)
-                var bx = ICX + (f.x - ICX) * s; var bz = ICZ + (f.z - ICZ) * s
-                var melhor = (bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z)
-                if (mc > ILIM) {
-                    val sc = (ILIM / mc).pow(1f / IEXP)
-                    val px = (CCX + (f.x - CCX) * sc).coerceAtLeast(CasaDados.PENH); val pz = CCZ + (f.z - CCZ) * sc
-                    val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
-                    if (d < melhor) { melhor = d; bx = px; bz = pz }
-                }
-                val il = CasaDados.ILHAS
-                for (i in 0..2) {
-                    val mi = medidaNova(i, f.x, f.z)
-                    if (mi > ILIM) {
-                        val si = (ILIM / mi).pow(1f / IEXP)
-                        val px = il[i * 3] + (f.x - il[i * 3]) * si; val pz = il[i * 3 + 1] + (f.z - il[i * 3 + 1]) * si
+                val p = CasaDados.PLATAFORMAS
+                var bx = f.x; var bz = f.z; var melhor = Float.MAX_VALUE; var i = 0
+                while (i < p.size) {
+                    if (p[i + 4] <= f.y + 1.0f) {
+                        val px = f.x.coerceIn(p[i], p[i + 1]); val pz = f.z.coerceIn(p[i + 2], p[i + 3])
                         val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
                         if (d < melhor) { melhor = d; bx = px; bz = pz }
                     }
+                    i += 5
                 }
-                // borda da ponte: volta para cima da pista
-                val pp = CasaDados.PONTES
-                var k = 0
-                while (k < pp.size) {
-                    val ax = pp[k]; val az = pp[k + 1]; val dx = pp[k + 3] - ax; val dz = pp[k + 4] - az
-                    val t = (((f.x - ax) * dx + (f.z - az) * dz) / (dx * dx + dz * dz)).coerceIn(0f, 1f)
-                    val px = ax + t * dx; val pz = az + t * dz
-                    val lat = hypot(f.x - px, f.z - pz); val meia = pp[k + 7] / 2f
-                    val qx = if (lat > meia) px + (f.x - px) / lat * meia else px
-                    val qz = if (lat > meia) pz + (f.z - pz) / lat * meia else pz
-                    val d = (qx - f.x) * (qx - f.x) + (qz - f.z) * (qz - f.z)
-                    if (d < melhor) { melhor = d; bx = qx; bz = qz }
-                    k += 8
-                }
-                f.x = bx; f.z = bz
+                if (melhor < Float.MAX_VALUE) { f.x = bx; f.z = bz }
             }
             return
         }
@@ -354,7 +306,7 @@ class CasaMalhas(c: Context) {
     val vbo = IntArray(19)
     val n = IntArray(19)
     init {
-        DataInputStream(c.assets.open("g/casa.bin").buffered()).use { s ->
+        DataInputStream(java.util.zip.GZIPInputStream(c.assets.open("g/casa.bin.gz").buffered())).use { s ->
             val total = Integer.reverseBytes(s.readInt())
             glGenBuffers(vbo.size, vbo, 0)
             for (i in 0 until min(total, vbo.size)) {
