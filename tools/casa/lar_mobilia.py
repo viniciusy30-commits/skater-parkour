@@ -369,45 +369,102 @@ def andar2():
 
 # =================================================================== VARANDA DE BAIXO (móveis)
 def varanda_baixo():
+    """varanda da frente (v90): balanço florido, cadeiras de balanço, chá, cestas penduradas, luzinhas e vasos"""
     m = B.C.mundo; R = B.C.R
     B.C.dy = 0.0
-    # balanço (namoradeira) com correntes presas ao forro
-    l = L(m, -3.8, -8.6, 0)
-    l.b(0, .47, 0, .75, .08, 2.0, 0xa06a48); l.b(-.33, .85, 0, .08, .7, 2.0, 0xa06a48)
+    VERM = 0xc0485a
+    from lar import tapete
+    mul = B.C.mul
+    # balanço (namoradeira) pendurado no forro por correntes, com almofadas
+    l = L(m, -5.6, -8.55, PI / 2)
+    l.b(0, .47, 0, .75, .07, 2.0, 0xa06a48)
+    for k in range(5): l.b(0, .5, -.8 + k * .4, .7, .02, .06, mix(0xa06a48, 0xffffff, .12))
+    l.b(-.34, .86, 0, .07, .72, 2.0, 0xa06a48)
+    for k in range(7): l.b(-.36, .86, -.85 + k * .28, .03, .66, .07, mix(0xa06a48, 0xffffff, .15))
     for sd in (-1, 1):
-        l.b(0, .62, sd * .98, .75, .06, .06, mix(0xa06a48, 0, .2))
-        l.b(.0, 1.8, sd * .98, .02, 2.6, .02, 0x3a2c24)
-    l.b(0, .56, -.1, .7, .1, 1.7, 0x3aa090); l.b(-.28, .86, .55, .1, .4, .4, 0xf0b050); l.b(-.28, .88, -.45, .1, .36, .36, 0xe86a8a)
+        l.b(0, .64, sd * .98, .75, .05, .08, mix(0xa06a48, 0, .2)); l.b(.0, 1.84, sd * .98, .025, 2.6, .025, 0x3a2c24)
+        for k in range(6): l.o(0, .55 + k * .2, sd * .98, .022, 0x6a5a50, 0, 1, 5, 3)
+    l.b(0, .56, -.1, .7, .1, 1.7, 0x3aa090); l.b(0, .62, -.1, .62, .03, 1.62, 0x4cc0aa)
+    l.o(-.2, .9, .55, .2, 0xf0b050, 0, .55, 8, 5); l.o(-.2, .9, -.45, .19, VERM, 0, .55, 8, 5); l.o(-.2, .88, -.95, .17, 0x8ab0e0, 0, .55, 8, 5)
     l.aabb(-.45, .45, -1.05, 1.05, 0)
-    # telescópio
-    l = L(m, -7.1, -8.8, 0)
+    # cadeiras de balanço e mesinha de chá
+    for (x, z, a) in ((3.0, -8.45, PI / 2 + .45), (5.0, -8.45, PI / 2 - .45)):
+        l = L(m, x, z, a)
+        l.b(0, .42, 0, .56, .05, .56, 0xe6dccb)
+        for k in range(4): l.b(-.27 + k * .001, .5 + k * .1, 0, .04, .1, .52, 0xe6dccb)
+        l.b(-.27, .86, 0, .05, .5, .52, mix(0xe6dccb, 0xffffff, .1))
+        for sd in (-1, 1):
+            l.b(0, .62, sd * .3, .46, .04, .06, 0xd6ccbb); l.b(0, .22, sd * .26, .5, .04, .04, 0xd6ccbb)
+            l.b(.0, .06, sd * .26, .95, .04, .05, WOOD); l.b(-.3, .26, sd * .26, .04, .42, .04, 0xd6ccbb); l.b(.3, .24, sd * .26, .04, .38, .04, 0xd6ccbb)
+        l.b(0, .47, 0, .5, .05, .5, VERM if x < 4 else 0x40a090)
+        l.aabb(-.4, .4, -.4, .4, 0)
+    l = L(m, 4.0, -8.7, 0)
+
+    l.t(0, 0, 0, [(0, 0), (.14, 0), (.04, .06), (.04, .5), (.3, .52), (.3, .56), (0, .56)], 0xb9b2a6, 0, 14)
+    l.t(0, .56, 0, [(.2, 0), (.2, .01), (0, .01)], 0xf4eee4, 0, 12)
+    l.t(.0, .57, 0, [(0, 0), (.07, 0), (.06, .09), (.04, .12), (0, .12)], 0xf4eee4, 0, 10)        # bule
+    l.o(.0, .72, 0, .025, 0xe8c060, 0, 1, 6, 4)
+    for sd in (-1, 1): l.t(.15, .57, sd * .1, [(0, 0), (.035, 0), (.03, .04), (0, .04)], 0xf4eee4, 0, 8)
+    l.aabb(-.32, .32, -.32, .32, 0)
+    # banco de parede com almofadas
+    l = L(m, -8.0, -6.8, 0)
+    l.b(0, .42, 0, 1.6, .06, .46, 0x9a6a46); l.b(0, .62, -.2, 1.6, .38, .05, 0x8a5a3c)
+    for sx in (-.74, .74): l.b(sx, .2, 0, .08, .4, .4, 0x6b4230)
+    l.b(-.35, .5, 0, .46, .1, .36, 0xc0485a); l.b(.35, .5, 0, .46, .1, .36, 0xf0b050); l.b(-.3, .7, -.1, .34, .3, .08, 0x3aa090)
+    l.aabb(-.85, .85, -.28, .28, 0)
+    # telescópio (mais para o canto)
+    l = L(m, -8.9, -8.9, 0)
     for a in (0, 2.1, 4.2):
         for i in range(8):
-            t = i / 8; l.b(math.cos(a) * .4 * (1 - t), t * 1.0 + .06, math.sin(a) * .4 * (1 - t), .06, .14, .06, 0x3a2a3c)
+            t = i / 8; l.b(math.cos(a) * .4 * (1 - t), t * 1.0 + .06, math.sin(a) * .4 * (1 - t), .05, .14, .05, 0x3a2a3c)
     for i in range(12):
         t = i / 11; l.o(-.1 + t * .5, 1.0 + t * .5, -.2 - t * .7, .09 + .04 * t, 0xd8b060 if i not in (0, 11) else 0x2a2440, 0, 1, 8, 5)
     l.aabb(-.45, .45, -.5, .5, 0)
-    # cadeiras de balanço e mesinha
-    for (x, z, a) in ((1.5, -8.3, PI / 2 + .3), (3.4, -8.3, PI / 2 - .3)):
-        l = L(m, x, z, a)
-        l.b(0, .42, 0, .55, .06, .55, 0xe6dccb); l.b(-.25, .78, 0, .06, .8, .55, 0xe6dccb)
-        for sd in (-1, 1): l.b(0, .62, sd * .3, .5, .04, .05, 0xe6dccb)
-        l.b(0, .06, -.25, .7, .05, .05, WOOD); l.b(0, .06, .25, .7, .05, .05, WOOD)
-        l.aabb(-.35, .35, -.35, .35, 0)
-    l = L(m, 2.45, -8.0, 0); l.b(0, .36, 0, .5, .04, .5, 0xb9b2a6); l.b(0, .18, 0, .06, .36, .06, 0x3a2c24)
-    l.t(0, .38, 0, [(.0, 0), (.05, 0), (.06, .1), (.0, .1)], 0xe6dccb, 0, 10)
-    vaso(m, -9.7, -9.5, 1.0, 0, 0, andar=0)
-    vaso(m, 5.7, -9.5, .9, 0, 2, andar=0)
-    vaso(m, -9.7, -6.9, .9, 0, 1, andar=0)
-    luminaria(m, -3.8, 2.7, -8.0, cabo=.0) if False else None
-    luminaria(m, 2.4, 2.45, -8.5, cor=0xffe0a8, r=.22, cabo=.5)
-    luminaria(m, -5.0, 2.45, -8.5, cor=0xffe0a8, r=.22, cabo=.5)
-    # tapete da varanda
-    from lar import tapete
-    tapete(m, 2.45, -8.2, 3.2, 2.2, 0x56718f, 0xe6dccb, y=0.0, franja=False)
+    # vasos grandes nos cantos
+    vaso(m, -9.7, -9.5, 1.1, 0, 0, andar=0); vaso(m, 5.7, -9.5, 1.0, 0, 2, andar=0)
+    vaso(m, -9.7, -6.9, 1.0, 0, 1, andar=0); vaso(m, 5.7, -6.9, .9, 0, 0, andar=0)
+    vaso(m, -2.4, -6.75, .8, 0, 1, andar=0); vaso(m, 2.4, -6.75, .8, 0, 1, andar=0)
+    # cestas penduradas com flores e trepadeiras caindo
+    for x in (-7.6, -3.0, 1.2, 4.8):
+        y = 2.5; z = -9.2
+        m.torno(x, y, z, [(.04, .22), (.2, .1), (.24, 0), (.14, -.12), (0, -.12)], 0x8a6a40, 0, 12)
+        for sx, sz in ((.2, 0), (-.2, 0), (0, .2), (0, -.2)): m.caixa(x + sx * .5, y + .35, z + sz * .5, .01, .56, .01, 0x3a2c24)
+        for i in range(8): m.bola(x + R.uniform(-.2, .2), y + R.uniform(.02, .2), z + R.uniform(-.2, .2), R.uniform(.09, .15), R.choice([0x3f9a50, 0x55b060, 0x2f8048]), .071, 7, 4, .8)
+        for i in range(6): m.bola(x + R.uniform(-.2, .2), y + R.uniform(.1, .26), z + R.uniform(-.2, .2), .05, R.choice([0xff90b0, 0xffd860, 0xb090ff, 0xff7a6a]), .4, 5, 3)
+        for k in range(3):
+
+            xx = x + R.uniform(-.15, .15); zz = z + R.uniform(-.15, .15)
+            for j in range(int(R.uniform(3, 6))): m.bola(xx, y - .1 - j * .13, zz, .04, 0x4aa858, .071, 5, 3, .8)
+    # varal de luzinhas ao longo da viga da frente
+    n = 34
+    for i in range(n + 1):
+        t = i / n; x = -9.8 + 15.6 * t; y = 2.95 - .28 * math.sin(PI * ((i % 8) / 8.0))
+        m.caixa(x, y + .04, -9.62, .46, .012, .012, 0x3a2a24)
+        c = [0xffd890, 0xffb0a0, 0xa0e0ff, 0xd0ffa0][i % 4]
+        m.bola(x, y - .02, -9.62, .045, c, .8, 6, 4)
+        if i % 3 == 0: brilho(x, y - .02, -9.62, .5, B.C.mul(c, .18), False)
+    for x in (-8.2, -4.0, 0.0, 4.0): luz(x, 2.6, -9.0)
+    # guirlanda na porta, capacho e lanternas
+    for i in range(26):
+        a = i * 2 * PI / 26
+        m.bola(math.cos(a) * .36, 1.95 + math.sin(a) * .36, -6.36, .06, R.choice([0x3f8a44, 0x55a05a, 0x2f7342]), .071, 5, 3)
+    for c, (dx, dy) in zip((0xff7a6a, 0xffd860, 0xffffff, 0xff90b0), ((.36, 0), (-.25, .25), (-.1, -.36), (.2, .3))): m.bola(dx, 1.95 + dy, -6.4, .055, c, .4, 5, 3)
+    m.bola(0, 1.6, -6.38, .09, VERM, 0, 6, 4, .6)
+    tapete(m, 0, -7.2, 1.5, .9, 0x4a6a58, 0xe6dccb, y=0.0, franja=False)
+    for sx in (-1.45, 1.45):
+        m.caixa(sx, .35, -6.5, .26, .7, .26, 0x4a3a38); luminaria(m, sx, .72, -6.5, cor=0xffe0a8, r=.18, cabo=0)
+    # sinos de vento
+    m.torno(3.0, 2.55, -9.3, [(.1, 0), (.1, .03), (0, .03)], 0xc8a060, 0, 8)
+    for k in range(5):
+        a = k * 2 * PI / 5; m.torno(3.0 + math.cos(a) * .06, 2.2 - k % 2 * .08, -9.3 + math.sin(a) * .06, [(.012, 0), (.012, .3)], 0xd8d0e0, 0, 4)
+    luz(-3.5, 2.6, -4.0); luz(3.5, 2.6, -4.0)
+
+def interior_vazio():
+    """sem móveis (v90): só as luzes que iluminam os cômodos"""
+    for p in ((-3.5, 2.6, 0.0), (1.5, 2.6, 4.0), (-6.5, 2.6, 5.0), (-6.0, 6.0, 0.0), (0.5, 6.0, 4.5), (-5.0, 6.0, -3.0)): luz(*p)
 
 def tudo():
-    terreo()
+    interior_vazio()
+
     varanda_baixo()
-    andar2()
     B.C.dy = 0.0

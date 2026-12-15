@@ -161,9 +161,13 @@ def escada():
     # faixa lateral (cortina) escura embaixo, para fechar o vão sob a escada
     viga(m, (SX0 - .02, .12, SZ0), (SX0 - .02, UP - .05, SZ1), .05, .24, WOOD)
     # balaústres e corrimão do lado do salão (x = 4.1)
+    rise_ = rise
+    z0n = lambda i: SZ0 + i * run + .02
     for i in range(SN):
         zc = SZ0 + (i + .5) * run; top = (i + .5) * rise
-        bx(m, 4.085, 4.125, top, top + .92, zc - .02, zc + .02, 0xf2eadb)
+        m.torno(4.105, top, zc, [(0, 0), (.032, 0), (.03, .06), (.018, .12), (.026, .22), (.017, .4), (.017, .62), (.03, .7), (.03, .76), (.02, .8), (.02, .92), (0, .92)], 0xf2eadb, 0, 7)
+        bx(m, 4.55, 5.45, top + .012, top + .03, z0n(i) - .01, z0n(i) + .01, 0xd8b060)   # varão de latão do tapete
+        bx(m, 4.0, 4.04, top - rise_ - .09, top - .02, z0n(i) - .03, z0n(i) + .03, mix(WOOD, 0xffffff, .08))   # mão-francesa sob o degrau
     viga(m, (4.105, .95 + .08, SZ0 + .05), (4.105, UP + .95 - .02, SZ1 - .05), .085, .065, WOOD)
     # corrimão do lado da parede
     viga(m, (5.93, .86, SZ0 + .1), (5.93, UP + .86, SZ1 - .1), .04, .04, mix(WOOD, 0xffffff, .1))

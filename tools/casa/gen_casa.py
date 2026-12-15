@@ -34,11 +34,11 @@ class M:
                 if r1 > 0: s.tri(a,cc,d,c,e)
     def bola(s, x,y,z, r, c, e=0, seg=10, stk=6, sy=1):
         s.torno(x,y,z, [(max(0,r*math.cos((i/stk-.5)*PI)) if 0<i<stk else 0, r*sy*math.sin((i/stk-.5)*PI)) for i in range(stk+1)], c, e, seg)
-    def leque(s, p, u, w, r, cc, cb, seg=20):
+    def leque(s, p, u, w, r, cc, cb, seg=20, e=1):
         for i in range(seg):
             t, v = i*2*PI/seg, (i+1)*2*PI/seg
-            s.vert(p, cc, 1)
-            for a in (t,v): s.vert(tuple(p[k]+(u[k]*math.cos(a)+w[k]*math.sin(a))*r for k in range(3)), cb, 1)
+            s.vert(p, cc, e)
+            for a in (t,v): s.vert(tuple(p[k]+(u[k]*math.cos(a)+w[k]*math.sin(a))*r for k in range(3)), cb, e)
 
 def mul(c,f): return (min(255,int((c>>16&255)*f))<<16)|(min(255,int((c>>8&255)*f))<<8)|min(255,int((c&255)*f))
 
@@ -132,12 +132,12 @@ def viga(m,a,b,w,h,c,e=0):
     for (i0,j0),(i1,j1) in (((-1,-1),(1,-1)),((1,-1),(1,1)),((1,1),(-1,1)),((-1,1),(-1,-1))):
         m.quad(q(a,i0,j0),q(a,i1,j1),q(b,i1,j1),q(b,i0,j0),c,e)
     for p in (a,b): m.quad(q(p,-1,-1),q(p,1,-1),q(p,1,1),q(p,-1,1),c,e)
-def ilha(I,topo,fundo,seg=88):
+def ilha(I,topo,fundo,seg=88,fan=True):
     cx,cz=I[0],I[1]
     T=[i*2*PI/seg for i in range(seg)]
     def P(i,k,y):
         x,z=borda(I,T[i%seg],k); return (x,y,z)
-    for i in range(seg):
+    for i in range(seg if fan else 0):
         mundo.tri((cx,topo,cz),P(i+1,1,topo),P(i,1,topo),0x55a456)
     # aneis: (escala, profundidade, cor da faixa, irregularidade)
     an=[(1.0,0,None,0),(1.025,-.16,0x6cc062,0),(.99,-.34,0x3f8844,0),(.97,-.9,0x8a5a40,.02),(.93,-1.6,0x74483a,.03),
@@ -180,16 +180,12 @@ for I,y,l in ((SUP,-3.6,((2.8,1.5,0x50e0ff),(1.9,1.8,0xc070ff),(4.5,1.2,0xff70c0
     for t,h,c in l:
         x,z=borda(I,t,.94); cristal(x,y,z,h,c)
 # pedras flutuando
-for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(31,-2,-7,1.7),(29,1.5,11,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-30,-5,-2,2.0)):
+for x,y,z,r in ((-25,-1,-14,1.6),(-26,2.5,9,.9),(-5,-4,-25,1.4),(12,.8,-26,1.0),(31,-2,-7,1.7),(29,1.5,11,.8),(8,-5,22,1.5),(-14,-6,21,1.1),(-64,-6,6,2.0)):
     mundo.torno(x,y,z,[(0,-r*1.6),(r*.45,-r),(r*.8,-r*.5),(r,0)],0x5a4252,0,11,jit=.22)
     mundo.torno(x,y,z,[(r*1.04,-.05),(r*.6,.14*r),(0,.2*r)],0x4f9a50,0,11,jit=.18)
     if r>1.2: cristal(x+r*.2,y+.3,z,r*.5,R.choice([0x50e0ff,0xc070ff]))
 
 # ---------- cerca em volta das duas ilhas ----------
-def lampiao(x,y,z):
-    mundo.caixa(x,y+.06,z,.2,.05,.2,0x3a2830); mundo.caixa(x,y+.18,z,.13,.19,.13,0xffd890,1)
-    mundo.torno(x,y+.28,z,[(.15,0),(0,.12)],0x3a2830,0,4)
-    bri.leque((x,y+.18,z),(1,0,0),(0,1,0),.6,0x5a3a14,0,12); bri.leque((x,y+.18,z),(0,0,1),(0,1,0),.6,0x5a3a14,0,12)
 def cercar(I,topo,n):
     pts=[borda(I,t,.955) for t in beirada(I,n)]
     fora=lambda p: -9.3<p[1]<-6.2 and (p[0]>5 if I is SUP else p[0]<12)   # passagem da escada
@@ -205,24 +201,7 @@ def cercar(I,topo,n):
 # (cercas removidas a pedido: ilhas abertas)
 
 # ---------- quintal em volta da casa ----------
-def moita(x,y,z,k=1,flor=True):
-    for i in range(6):
-        mundo.bola(x+R.uniform(-.25,.25)*k,y+R.uniform(.08,.26)*k,z+R.uniform(-.25,.25)*k,R.uniform(.17,.27)*k,R.choice([0x3f9a50,0x55b060,0x2f8048]),0,8,5)
-    if flor:
-        c=R.choice([0xff90b0,0xffd860,0xffffff,0xb090ff])
-        for i in range(9):
-            a=R.uniform(0,2*PI); mundo.bola(x+math.cos(a)*.27*k,y+R.uniform(.22,.45)*k,z+math.sin(a)*.27*k,.045,c,.35,5,3)
-def arvore(x,y,z,k,cores):
-    col_ext(x,z,.3*k)
-    mundo.torno(x,y,z,[(.2*k,0),(.1*k,.3*k),(.08*k,1.2*k),(0,1.3*k)],0x6a4034,0,9)
-    for dx,dy,dz,r in ((0,1.65,0,.6),(-.35,1.4,.15,.42),(.38,1.45,-.1,.45),(.05,2.1,.05,.4),(.1,1.35,.35,.35)):
-        mundo.bola(x+dx*k,y+dy*k,z+dz*k,r*k,R.choice(cores),.05,10,6)
-def lago(x,y,z,r):
-    mundo.torno(x,y+.015,z,[(r,0),(0,.005)],0x50b8e0,.7,20)
-    for i in range(18):
-        a=i*2*PI/18; mundo.bola(x+math.cos(a)*r,y+.04,z+math.sin(a)*r,R.uniform(.11,.19),R.choice([0xb0a8b8,0x908898,0xc8c0cc]),0,7,4,.7)
-    for dx,dz in ((-.2,.2),(.3,-.15)): mundo.torno(x+dx,y+.035,z+dz,[(.16,0),(0,.004)],0x3f9a50,0,9)
-    mundo.bola(x-.2,y+.09,z+.2,.06,0xff90c0,.4,6,4)
+import detalhes; detalhes.aplicar(globals())
 G=TOPO
 for x,z,k in ((-11.2,-7.6,1.25),(-11.3,7.4,1.0),(7.2,4.6,1.15),(7.1,-3.4,.95),(-3.5,-11.2,.8),(1.5,9.4,.75)):
     arvore(x,G,z,k,[0x3f9a50,0x55b060,0x2f8048] if x<5 else [0xf8a8c8,0xf090b8,0xffc0d8])
@@ -242,24 +221,6 @@ for i in range(70):
 for k in range(5):
     z=2.75+k*.12; viga(mundo,(xb,G,z),(xb-.32,G-1.6-R.uniform(0,.8),z),.07,.03,R.choice([0x80d0ff,0xb0e8ff]),.85)
 # ---------- quintal ampliado: trilha da entrada, árvores, bancos, postes, lago e pedras ----------
-def laje(x,z,r=.34,y=None):
-    mundo.torno(x,(G if y is None else y),z,[(r,0),(r*.88,.045),(0,.05)],R.choice([0xb8b0c0,0xa89fb2,0xc4bccb]),0,9,jit=.12)
-def banco(x,z,ang=0,y=None):
-    y=G if y is None else y; co,si=math.cos(ang),math.sin(ang)
-    P=lambda lx,lz:(x+lx*co-lz*si,z+lx*si+lz*co)
-    mundo.caixa(x,y+.42,z,1.5,.07,.46,0x8a5a3c,0,ang)
-    for sx in (-.62,.62):
-        px,pz=P(sx,0); mundo.caixa(px,y+.2,pz,.09,.4,.42,0x4a3a38,0,ang)
-    bx_,bz_=P(0,-.2); mundo.caixa(bx_,y+.72,bz_,1.5,.3,.05,0x7a4a30,0,ang)
-    if abs(math.sin(ang))<.5: col_ext(x,z,.8,.3)
-    else: col_ext(x,z,.3,.8)
-def poste(x,z,y=None):
-    y=G if y is None else y
-    mundo.torno(x,y,z,[(.07,0),(.045,.1),(.035,1.5),(0,1.5)],0x3a3040,0,8)
-    lampiao(x,y+1.5,z); col_ext(x,z,.1)
-def pedra_grande(x,z,r,y=None):
-    y=G if y is None else y
-    mundo.bola(x,y+r*.35,z,r,R.choice([0x8a7a78,0x7a6c6c,0x9a8c88]),0,9,5,.7); col_ext(x,z,r*.85)
 # trilha de lajes da porta da frente até o fundo do jardim da frente
 for i in range(6):
     z=-10.7-i*.78; x=math.sin(i*.85)*.5
@@ -292,15 +253,10 @@ for x,z,k in ((21.2,-8.5,1.1),(21.4,-1.8,1.25),(20.4,5.6,1.15)):
     for i in range(2): moita(x+R.uniform(-.9,.9),-1.2,z+R.uniform(-.9,.9),.7)
 banco(13.3,6.4,PI,y=-1.2); poste(11.2,-3.0,y=-1.2); poste(11.2,3.0,y=-1.2)
 pedra_grande(19.8,1.6,.6,y=-1.2); pedra_grande(11.4,7.4,.55,y=-1.2)
-def tufos(I,y,n,evitar):
-    cx,cz,a,b=I; k=0
-    while k<n:
-        x,z=cx+R.uniform(-a,a),cz+R.uniform(-b,b)
-        if (abs((x-cx)/a)**EXP+abs((z-cz)/b)**EXP)>.8 or evitar(x,z): continue
-        k+=1
-        for j in range(3): mundo.torno(x+R.uniform(-.12,.12),y,z+R.uniform(-.12,.12),[(.028,0),(0,R.uniform(.09,.2))],0x3f8a44,0,3)
-        if k%3==0: mundo.caixa(x,y+.11,z,.015,.22,.015,0x3f8a44); mundo.bola(x,y+.24,z,.055,R.choice([0xff90b0,0xffd860,0xffffff,0xb090ff]),.3,6,4)
 tufos(SUP,G,1100,lambda x,z:-10.6<x<6.6 and -10.6<z<8.6)
+# ================= ILHA DA CACHOEIRA (tools/casa/cachoeira.py) =================
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cachoeira; cachoeira.construir(globals())
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lar; lar.construir(globals())
@@ -431,11 +387,11 @@ def exportar_kotlin():
             (-10.3,-1.15,-.2,6.5,-6.3,-6.0),(1.15,6.3,-.2,6.5,-6.3,-6.0),(-1.15,1.15,2.55,6.5,-6.3,-6.0),
             (-10.0,3.9,T0,UPY,-6.0,8.0),(3.9,6.0,T0,UPY,-6.0,-1.9),(3.9,6.0,T0,UPY,2.0,8.0),
             (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
-            (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,4.1,6.7)]
+            (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,4.1,6.7)] + list(CASC_CAM)
     # luzes: escolhe as mais espalhadas (distância maior no eixo vertical, para cobrir os dois andares)
     cand = sorted(set(LM.LUZES))
     esc = [cand[0]]
-    while len(esc) < 10 and len(esc) < len(cand):
+    while len(esc) < 12 and len(esc) < len(cand):
         melhor = max((c for c in cand if c not in esc), key=lambda c: min(math.dist((c[0], c[1]*2, c[2]), (e[0], e[1]*2, e[2])) for e in esc))
         esc.append(melhor)
     esc.append((13.3, -.5, 3.4))   # fogueira do jardim
@@ -450,6 +406,10 @@ def exportar_kotlin():
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.2ff, %.2ff' % tuple(o) for o in cam[i:i+2]) + ',\n')
         f.write('    )\n    /** x, y, z das luzes que o shader usa */\n    val LUZ = floatArrayOf(\n')
         for c in esc: f.write('        %.2ff, %.2ff, %.2ff,\n' % tuple(c))
+        f.write('    )\n    /** lagoas da ilha da cachoeira: cx, cz, raio, profundidade, suavidade */\n    val POCAS = floatArrayOf(\n')
+        for p in POCAS: f.write('        ' + ', '.join('%.2ff' % v for v in p) + ',\n')
+        f.write('    )\n    /** rio (linha poligonal): x, z, x, z... */\n    val RIO = floatArrayOf(\n')
+        for i in range(0, len(RIO), 4): f.write('        ' + ', '.join('%.3ff, %.3ff' % p for p in RIO[i:i+4]) + ',\n')
         f.write('    )\n}\n')
     print('obstáculos', len(obs), 'luzes', len(esc))
 

@@ -256,6 +256,14 @@ class SalaJogo(private val g: Game) {
         pendente = mv; lanceT = 0f; sel = -1
     }
 
+    /** o personagem está com os pés dentro da água? devolve a posição em out */
+    fun naAgua(out: FloatArray): Boolean {
+        val f = g.P.f
+        if (f.x > -28f || f.y > Casa.AGUA - 0.03f) return false
+        out[0] = f.x; out[1] = f.y; out[2] = f.z
+        return true
+    }
+
     fun tick(dt: Float) {
         while (true) { val c = cmds.poll() ?: break; c() }
         val f = g.P.f
@@ -428,13 +436,35 @@ class SalaGfx(ctx: Context) {
     private var versao = -1; private var movendo: Lance? = null
     private val pos = FloatArray(3)
 
+    /** quadros das ondinhas: três anéis que abrem e somem */
+    private val ondas: Array<Pair<FloatBuffer, Int>> = Array(8) { q ->
+        val m = Malha()
+        for (k in 0..2) {
+            val t = (k + q / 8f) / 3f
+            val r0 = 0.24f + t * 0.75f; val r1 = r0 + 0.035f
+            val v = ((1f - t) * 150).toInt()
+            val cor = ((v * 2 / 3) shl 16) or (v shl 8) or v
+            for (i in 0 until 24) {
+                val a = i * PI.toFloat() / 12f; val b = (i + 1) * PI.toFloat() / 12f
+                m.quad(floatArrayOf(cos(a) * r0, 0f, sin(a) * r0, cos(a) * r1, 0f, sin(a) * r1,
+                    cos(b) * r1, 0f, sin(b) * r1, cos(b) * r0, 0f, sin(b) * r0), cor, 1f)
+            }
+        }
+        m.buffer() to m.n / 10
+    }
+
     init {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); return s }
         prog = glCreateProgram()
-        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
-            "void main(){P=p+desl;N=n;C=c;gl_Position=m*vec4(P,1.);}"))
+        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
+            "void main(){vec3 q=p+desl;float a=c.a;" +
+            // folhagem balança, ponta do capim balança mais, vagalumes flutuam
+            "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
+            "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
+            "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
+            "P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc;" +
+            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
@@ -454,6 +484,12 @@ class SalaGfx(ctx: Context) {
             LUZES_GLSL +
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
             "if(sombra>.5&&abs(P.y)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
+            "if(abs(C.a-.53)<.006){if(P.y<0.){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
+            "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
+            "else{float q=vn(vec2(P.z*9.,(P.y-P.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
+            // cristais pulsam
+            "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+P.x+P.z);" +
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog)
@@ -590,7 +626,10 @@ class SalaGfx(ctx: Context) {
         val corta = 0f   // paredes sempre sólidas: a câmera é que chega mais perto
         glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
+        val seg = (((System.nanoTime() - t0) / 1_000_000L) % 628_318L) / 1000f
+        glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         ceu(cam)
+        glUniform1f(uni("tv"), seg)
         camada(CasaMalhas.MUNDO)
         for (i in 0..5) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], -1.2f, Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
@@ -606,7 +645,14 @@ class SalaGfx(ctx: Context) {
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
-        somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f); somar(false)
+        somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
+        // ondinhas em volta de quem está na água
+        if (j.naAgua(pos)) {
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+            val fase = ((seg * 9f).toInt() % ondas.size)
+            desenhar(ondas[fase].first, ondas[fase].second, pos[0], Casa.AGUA + 0.015f, pos[2])
+        }
+        somar(false)
     }
 }
 

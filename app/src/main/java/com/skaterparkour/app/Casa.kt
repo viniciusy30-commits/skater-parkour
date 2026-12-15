@@ -29,9 +29,46 @@ object Casa {
         return true
     }
 
+    // ilha da cachoeira (mesmos números de tools/casa/cachoeira.py)
+    private const val CCX = -41f; private const val CCZ = -1f; private const val CA = 13f; private const val CB = 12f
+    /** nível da água das lagoas e do rio */
+    const val AGUA = -0.12f
+    private const val RIO_W = 0.95f; private const val RIO_D = 0.30f
+    /** pedras para atravessar o rio: x, z */
+    private val PEDRAS = floatArrayOf(-38f, 0.7f, -37.9f, 1.5f, -37.8f, 2.3f, -37.7f, 3.1f)
+
+    private fun suave(t: Float): Float { val s = t.coerceIn(0f, 1f); return s * s * (3f - 2f * s) }
+
+    /** profundidade do chão (<= 0) na ilha da cachoeira: a mesma conta de leito() no gerador */
+    fun leito(x: Float, z: Float): Float {
+        if (x > -28f) return 0f
+        var d = 0f
+        val p = CasaDados.POCAS
+        var i = 0
+        while (i < p.size) { d = max(d, p[i + 3] * suave((p[i + 2] - hypot(x - p[i], z - p[i + 1])) / p[i + 4])); i += 5 }
+        val r = CasaDados.RIO
+        var m = Float.MAX_VALUE
+        i = 0
+        while (i + 3 < r.size) {
+            val ax = r[i]; val az = r[i + 1]; val dx = r[i + 2] - ax; val dz = r[i + 3] - az
+            val t = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-9f)).coerceIn(0f, 1f)
+            m = min(m, hypot(x - ax - t * dx, z - az - t * dz))
+            i += 2
+        }
+        d = max(d, RIO_D * suave((RIO_W - m) / 0.7f))
+        return -d
+    }
+
+    private fun chaoFora(x: Float, z: Float): Float {
+        if (x > -28f) return jardim(x)
+        var i = 0
+        while (i < PEDRAS.size) { if (hypot(x - PEDRAS[i], z - PEDRAS[i + 1]) < 0.36f) return 0.06f; i += 2 }
+        return leito(x, z)
+    }
+
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
-        var h = jardim(x)
+        var h = chaoFora(x, z)
         if (y.isNaN()) return h
         if (x >= SX0 - 0.05f && x <= SX1 && z >= SZ0 && z <= SZ1) { val s = degrau(z); if (s <= y + 0.35f) h = max(h, s) }
         if (UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
@@ -47,7 +84,8 @@ object Casa {
     private fun medidaIlha(x: Float, z: Float): Float = abs((x - ICX) / IA).pow(IEXP) + abs((z - ICZ) / IB).pow(IEXP)
     private val AREAS0 = arrayOf(
         floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f),      // passeio e escada de fora
-        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f))     // jardim da horta
+        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f),     // jardim da horta
+        floatArrayOf(-28.9f, -18.9f, -1.32f, -0.28f)) // ponte de corda até a cachoeira
     private val AREAS1 = arrayOf(
         floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
@@ -78,11 +116,21 @@ object Casa {
             // térreo: a ilha toda (paredes e móveis já seguram o resto), o passeio e o jardim
             val m = medidaIlha(f.x, f.z)
             var livre = m <= ILIM
+            // ilha da cachoeira (o penhasco, a oeste, é parede)
+            val mc = abs((f.x - CCX) / CA).pow(IEXP) + abs((f.z - CCZ) / CB).pow(IEXP)
+            if (mc <= ILIM && f.x >= -49.9f) livre = true
+            if (f.x < -49.9f) f.x = -49.9f
             for (a in AREAS0) if (f.x >= a[0] && f.x <= a[1] && f.z >= a[2] && f.z <= a[3]) livre = true
             if (!livre) {
                 val s = (ILIM / m).pow(1f / IEXP)
                 var bx = ICX + (f.x - ICX) * s; var bz = ICZ + (f.z - ICZ) * s
                 var melhor = (bx - f.x) * (bx - f.x) + (bz - f.z) * (bz - f.z)
+                if (mc > ILIM) {
+                    val sc = (ILIM / mc).pow(1f / IEXP)
+                    val px = (CCX + (f.x - CCX) * sc).coerceAtLeast(-49.9f); val pz = CCZ + (f.z - CCZ) * sc
+                    val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
+                    if (d < melhor) { melhor = d; bx = px; bz = pz }
+                }
                 for (a in AREAS0) {
                     val px = f.x.coerceIn(a[0], a[1]); val pz = f.z.coerceIn(a[2], a[3])
                     val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
