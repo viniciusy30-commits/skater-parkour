@@ -88,15 +88,29 @@ object Casa {
     private fun medidaIlha(x: Float, z: Float): Float = abs((x - ICX) / IA).pow(IEXP) + abs((z - ICZ) / IB).pow(IEXP)
     private val AREAS0 = arrayOf(
         floatArrayOf(5.6f, 10.9f, -8.5f, -7.0f),      // passeio e escada de fora
-        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f),     // jardim da horta
-        floatArrayOf(-28.9f, -18.9f, -1.32f, -0.28f)) // ponte de corda até a cachoeira
+        floatArrayOf(10.8f, 21.5f, -11.5f, 9.0f))     // jardim da horta (as ilhas não têm mais ponte: só as plataformas de impulso)
     private val AREAS1 = arrayOf(
         floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
         floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
         floatArrayOf(-9.95f, 5.95f, -9.75f, -6.3f))   // sacada
 
+    // ---- plataformas de impulso (pula-pula): PULAR em cima de uma lança o personagem até a plataforma da outra ilha ----
+    const val PAD_R = 1.7f           // raio em que o PULAR vira impulso
+    const val VOO_T = 1.7f           // tempo de voo entre as ilhas (s)
+    /** true enquanto o personagem voa entre as ilhas: o jogo não o prende às bordas */
+    @Volatile var voo = false
+    /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
+    fun padPerto(x: Float, z: Float): Int {
+        if (hypot(x - CasaDados.PAD_AX, z - CasaDados.PAD_AZ) < PAD_R) return 0
+        if (hypot(x - CasaDados.PAD_BX, z - CasaDados.PAD_BZ) < PAD_R) return 1
+        return -1
+    }
+    fun padDestinoX(i: Int) = if (i == 0) CasaDados.PAD_BX else CasaDados.PAD_AX
+    fun padDestinoZ(i: Int) = if (i == 0) CasaDados.PAD_BZ else CasaDados.PAD_AZ
+
     /** tira o personagem de dentro das paredes e dos móveis e não deixa passar das bordas */
     fun prender(f: Fighter) {
+        if (voo) return
         val cima = f.y > UP - 1f
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && f.x > SX0 - 0.1f && f.x < SX1 + 0.3f && f.z > SZ0 - 0.1f && f.z < SZ1 && f.y < degrau(f.z) - 0.7f) f.z = SZ1 + 0.2f

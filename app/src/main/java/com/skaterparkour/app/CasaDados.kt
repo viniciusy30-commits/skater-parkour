@@ -19,6 +19,10 @@ object CasaDados {
     const val RESP_Z = -12.000f
     const val MASK_OX = -66.000f
     const val MASK_OZ = -15.000f
+    const val PAD_AX = -30.900f
+    const val PAD_AZ = -1.000f
+    const val PAD_BX = -15.600f
+    const val PAD_BZ = 0.500f
     const val MASK_NX = 190
     const val MASK_NZ = 140
     /** x0, x1, z0, z1, andar (0 térreo/jardim, 1 andar de cima) */
@@ -84,16 +88,16 @@ object CasaDados {
     val LUZ = floatArrayOf(
         -67.40f, 3.00f, -1.00f,
         4.00f, 2.60f, -9.00f,
-        -24.00f, 1.20f, -0.80f,
+        -30.90f, 0.98f, -1.00f,
         -60.20f, 17.00f, -1.00f,
         -6.50f, 2.60f, 5.00f,
         -59.50f, 9.00f, -1.00f,
         -55.40f, 1.40f, -1.00f,
         -8.20f, 2.60f, -9.00f,
+        -15.60f, 0.98f, 0.50f,
         0.50f, 6.00f, 4.50f,
         -5.00f, 6.00f, -3.00f,
         -1.45f, 0.72f, -6.50f,
-        1.50f, 2.60f, 4.00f,
         13.30f, -0.50f, 3.40f,
     )
     /** lagoas da ilha da cachoeira: cx, cz, raio, profundidade, suavidade */

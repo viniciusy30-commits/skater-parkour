@@ -20,7 +20,9 @@ GSALA = -61.5       # a boca vira salão
 GFUNDO = -69.2      # parede do fundo do salão
 BOCA = 3.7          # meia largura da boca
 SALA = 5.6          # meia largura do salão
-RESP = (-35.0, -12.0)   # onde o personagem reaparece depois de nadar demais
+RESP = (-35.0, -12.0)
+PAD_A = (-30.9, -1.0)    # plataforma de impulso na ilha da cachoeira
+PAD_B = (-15.6, 0.5)    # a da ilha da casa (o personagem cai nela vindo de lá)   # onde o personagem reaparece depois de nadar demais
 MASK = (-66.0, -15.0, 190, 140)   # ox, oz, nx, nz da máscara d'água (célula 0,2)
 
 
@@ -62,7 +64,8 @@ def kotlin_consts():
     """linhas 'const val' para o CasaDados.kt"""
     cx, cz, a, b = CASC
     L = [('CCX', cx), ('CCZ', cz), ('CA', a), ('CB', b), ('PENH', PENH), ('GZ', PZ), ('BOCA', BOCA), ('SALA', SALA), ('GSALA', GSALA), ('GFUNDO', GFUNDO),
-         ('RIO_W', RIO_W), ('RIO_D', RIO_D), ('RIO_S', RIO_S), ('RESP_X', RESP[0]), ('RESP_Z', RESP[1]), ('MASK_OX', MASK[0]), ('MASK_OZ', MASK[1])]
+         ('RIO_W', RIO_W), ('RIO_D', RIO_D), ('RIO_S', RIO_S), ('RESP_X', RESP[0]), ('RESP_Z', RESP[1]), ('MASK_OX', MASK[0]), ('MASK_OZ', MASK[1]),
+         ('PAD_AX', PAD_A[0]), ('PAD_AZ', PAD_A[1]), ('PAD_BX', PAD_B[0]), ('PAD_BZ', PAD_B[1])]
     s = ''.join('    const val %s = %.3ff\n' % (n, v) for n, v in L)
     s += '    const val MASK_NX = %d\n    const val MASK_NZ = %d\n' % (MASK[2], MASK[3])
     return s
@@ -101,7 +104,7 @@ def construir(G):
         if x < XF + .6 and abs(z - PZ) < SALA + 1.6 and yb >= -.2: return mul(R.choice([0x6a6074, 0x74687e, 0x625a6c]), h)
         if yb < -.02:                                           # dentro d'água: areia clara -> azul profundo
             t = min(1.0, (-yb - .02) / 1.6)
-            return mul(mix(mix(0xe6d9a6, 0x7fb8b0, min(1.0, t * 3.0)), 0x2f5f8c, max(0.0, t - .35) / .65), h)
+            return mul(mix(mix(0xe6d9a6, 0x7fb8b0, min(1.0, t * 3.0)), 0x4f90b4, max(0.0, t - .35) / .65), h)
         n = math.sin(x * .23) * math.cos(z * .19) + .6 * math.sin(x * .61 + z * .47)
         verde = mix(0x5fae5a, 0x4d9d57, .5 + n * .3)
         if yb > -.02 and yb < 0.0: verde = mix(verde, 0xe6d9a6, .6)   # faixa de areia na margem
@@ -222,7 +225,7 @@ def construir(G):
     for _ in range(14): puff(-58.6, 13.4, PZ + R.uniform(-2.6, 2.6), R.uniform(.5, .9))
 
     # ---------------- pedras e plantas dentro d'água ----------------
-    ESTRATOS = [0x6e6072, 0x7c6c7c, 0x63566a, 0x877786, 0x72647a, 0x7a6a80]
+    ESTRATOS = [0x5d6f82, 0x6a7d90, 0x536579, 0x768a9c, 0x62768c, 0x6c8196]
     PEDRA = .03                                  # o shader dá textura e musgo
 
     def pedra_agua(x, z, r, em):
@@ -286,13 +289,13 @@ def construir(G):
             coluna(x, PZ + s * dz, r, 12.0, h, R.choice(ESTRATOS))
     # bico de pedra por onde o portal despeja
     BICO = 13.9
-    mundo.caixa(-59.85, BICO - .25, PZ, 3.5, .5, 6.0, 0x564a70, PEDRA)
-    mundo.caixa(-59.95, BICO - 1.05, PZ, 2.8, 1.1, 5.0, 0x4a3e62, PEDRA)
-    mundo.caixa(-60.2, BICO - 2.3, PZ, 2.4, 1.5, 4.0, 0x40365a, PEDRA)
+    mundo.caixa(-59.85, BICO - .25, PZ, 3.5, .5, 6.0, 0x4f6a82, PEDRA)
+    mundo.caixa(-59.95, BICO - 1.05, PZ, 2.8, 1.1, 5.0, 0x436078, PEDRA)
+    mundo.caixa(-60.2, BICO - 2.3, PZ, 2.4, 1.5, 4.0, 0x3a566e, PEDRA)
     for s in (-1, 1):
-        viga(mundo, (-61.2, BICO + .45, PZ + s * 2.15), (-58.3, BICO + .2, PZ + s * 3.15), .5, .62, 0x4a3e62, PEDRA)       # muretas do bico
+        viga(mundo, (-61.2, BICO + .45, PZ + s * 2.15), (-58.3, BICO + .2, PZ + s * 3.15), .5, .62, 0x436078, PEDRA)       # muretas do bico
         cristal(-58.7, BICO + .3, PZ + s * 3.25, .75, 0x70e0ff)
-        cristal(-60.0, BICO + .2, PZ + s * 2.7, .5, 0xc080ff)
+        cristal(-60.0, BICO + .2, PZ + s * 2.7, .5, 0xa8f0ff)
 
     # ---------------- a gruta secreta atrás da cortina d'água: grande e VAZIA ----------------
     ZB, ZS = BOCA + .55, SALA + .55
@@ -312,8 +315,8 @@ def construir(G):
         for z in np.arange(PZ - ZS - .6, PZ + ZS + .7, 1.1):
             alto = 5.5 + .9 * (1 - ((z - PZ) / (ZS + .6)) ** 2)                # mais alto no meio
             coluna(x + R.uniform(-.1, .1), z + R.uniform(-.1, .1), .95, alto + R.uniform(-.2, .15), 7.4, mul(R.choice(ESTRATOS), .8))
-    mundo.caixa(-66.2, 7.2, PZ, 10.4, .5, 2 * ZS + 2.6, 0x514860, PEDRA)       # laje que fecha o teto do salão
-    mundo.caixa(-60.0, 5.1, PZ, 3.8, .35, 2 * ZB + 1.2, 0x514860, PEDRA)       # e a da boca
+    mundo.caixa(-66.2, 7.2, PZ, 10.4, .5, 2 * ZS + 2.6, 0x45596e, PEDRA)       # laje que fecha o teto do salão
+    mundo.caixa(-60.0, 5.1, PZ, 3.8, .35, 2 * ZB + 1.2, 0x45596e, PEDRA)       # e a da boca
     for i in range(54):                                                         # estalactites do salão
         x, z = R.uniform(-68.8, -62.0), PZ + R.uniform(-5.0, 5.0)
         alto = 5.5 + .9 * (1 - ((z - PZ) / (ZS + .6)) ** 2); h = R.uniform(.3, 1.5) * (1.4 if i % 9 == 0 else 1.0)
@@ -325,7 +328,7 @@ def construir(G):
         lado = R.choice((-1, 1)); x = R.uniform(-68.6, -62.4); z = PZ + lado * R.uniform(SALA - .9, SALA - .2); h = R.uniform(.3, 1.1)
         mundo.torno(x, 0, z, [(R.uniform(.16, .3), -.1), (0, h)], R.choice(ESTRATOS), PEDRA, 6)
     # luz do salão: cristais nas paredes (nada no chão) e halos no piso
-    CORES = (0x50e0ff, 0xc070ff, 0xff70c0, 0x60ffc0)
+    CORES = (0x50e0ff, 0x70f0ff, 0x9af4ff, 0x60ffd8)
     for i, x in enumerate(np.linspace(-62.6, -68.4, 7)):
         for s in (-1, 1):
             c = CORES[(i + (s > 0)) % 4]; h = R.uniform(.8, 1.7)
@@ -347,51 +350,51 @@ def construir(G):
         ang = (i + .5) * 2 * PI / N
         if abs(ang - 1.5 * PI) < .6: continue                                   # embaixo fica a saída da água
         a, b = anel(i, PR + .28, .05), anel(i + .92, PR + .28, .05)
-        viga(mundo, a, b, .96, .84, mul(R.choice([0x4a3e62, 0x564a70, 0x40365a]), R.uniform(.92, 1.1)), PEDRA)
+        viga(mundo, a, b, .96, .84, mul(R.choice([0x436078, 0x4f6a82, 0x3a566e]), R.uniform(.92, 1.1)), PEDRA)
         viga(mundo, anel(i, PR - .02, .36), anel(i + 1, PR - .02, .36), .09, .11, 0x60e8ff, .85)     # fio de luz por dentro
         if i % 2 == 0 and abs(ang - 1.5 * PI) > .7:                             # runas
             x, y, z = anel(i + .46, PR + .3, .46)
-            c = 0x70f0ff if i % 4 == 0 else 0xd090ff
+            c = 0x70f0ff if i % 4 == 0 else 0xb8f8ff
             mundo.quad((x, y + .19, z), (x, y, z - .1), (x, y - .19, z), (x, y, z + .1), c, .85)
             bri.leque((x + .02, y, z), (0, 0, 1), (0, 1, 0), .4, mul(c, .35), 0, 10)
     for i in (1, 4, 7.5, 11, 14):                                               # pontas de cristal coroando o arco
         a = i * 2 * PI / N
         y, z = PY + math.sin(a) * (PR + .95), PZ + math.cos(a) * (PR + .95)
-        cristal(PX + .05, y, z, 1.4 if i == 7.5 else 1.0, 0x70e0ff if i == 7.5 else 0xc080ff)
-    bri.leque((PX + .15, PY, PZ), (0, 0, 1), (0, 1, 0), 7.0, 0x2a1458, 0, 40)
-    bri.leque((PX + .2, PY, PZ), (0, 0, 1), (0, 1, 0), 4.6, 0x14304a, 0, 40)
+        cristal(PX + .05, y, z, 1.4 if i == 7.5 else 1.0, 0x70e0ff if i == 7.5 else 0xa8f0ff)
+    bri.leque((PX + .15, PY, PZ), (0, 0, 1), (0, 1, 0), 7.0, 0x0e3a5a, 0, 40)
+    bri.leque((PX + .2, PY, PZ), (0, 0, 1), (0, 1, 0), 4.6, 0x14507a, 0, 40)
     for i in range(44):                                                         # estilhaços flutuando em volta
         a = R.uniform(-.2, PI + .2); rr = PR + R.uniform(1.1, 2.4)
         x, y, z = PX + R.uniform(.1, 1.0), PY + math.sin(a) * rr, PZ + math.cos(a) * rr
-        h = R.uniform(.1, .26); c = R.choice([0x80f0ff, 0xd0a0ff, 0xff90e0])
+        h = R.uniform(.1, .26); c = R.choice([0x80f0ff, 0xb8f8ff, 0x60d8ff])
         mundo.torno(x, y, z, [(0, -h), (h * .45, 0), (0, h)], c, VAG, 5)
         bri.leque((x, y, z), (0, 0, 1), (0, 1, 0), h * 2.6, mul(c, .25), 0, 8, VAG)
     LM.luz(PX + 1.0, PY - .6, PZ); LM.luz(XI + .6, 1.4, PZ); LM.luz(-59.5, 9.0, PZ)
 
-    # ---------------- ponte de corda ----------------
-    BX0, BX1, BZ = -19.2, -28.6, -.8
-    nt = 20
-    for i in range(nt):
-        x = BX0 + (BX1 - BX0) * (i + .5) / nt; w = abs(BX1 - BX0) / nt
-        mundo.caixa(x, -.05 - .06 * math.sin(PI * (i + .5) / nt), BZ, w * .92, .05, 1.35, mul(R.choice([0x9a6a46, 0xa87850, 0x8a5c3c]), R.uniform(.92, 1.08)))
-    for s in (-1, 1):
-        viga(mundo, (BX0, -.13, BZ + s * .62), (BX1, -.13, BZ + s * .62), .08, .1, 0x5a3a28)
-        for i in range(0, nt + 1, 2):
-            x = BX0 + (BX1 - BX0) * i / nt; sag = .1 * math.sin(PI * i / nt)
-            mundo.caixa(x, .45 - sag, BZ + s * .66, .07, .95, .07, 0x6b4230)
-            mundo.bola(x, .98 - sag, BZ + s * .66, .06, 0xd8b060, 0, 6, 4)
-            if i % 4 == 0: lampiao(x, 1.0 - sag, BZ + s * .66)
-        for h in (.5, .86):
-            pts = [(BX0 + (BX1 - BX0) * i / nt, h - .1 * math.sin(PI * i / nt), BZ + s * .66) for i in range(nt + 1)]
-            for a, b in zip(pts, pts[1:]): viga(mundo, a, b, .035, .035, 0xd8c8a0)
-    for i in range(0, nt + 1, 4):   # cristais pendurados sob a ponte
-        x = BX0 + (BX1 - BX0) * i / nt; cristal(x, -.3, BZ + (.4 if i % 8 else -.4), .45, R.choice([0x50e0ff, 0xc070ff, 0xff70c0]))
-    LM.luz(-24.0, 1.2, BZ)
+    # ---------------- plataformas de impulso (pula-pula): uma em cada ilha, de frente uma para a outra ----------------
+    def plataforma(px, pz, sinal):
+        """disco de pedra com anel d'água luminosa; sinal: +1 aponta para +x (rumo à casa), -1 para -x"""
+        mundo.torno(px, TOPO - .02, pz, [(1.8, 0), (1.8, .16), (1.55, .24), (1.55, .24)], 0x4f6a82, 0, 28, jit=.0)
+        mundo.torno(px, TOPO + .2, pz, [(1.55, 0), (1.55, .05), (1.1, .09), (0, .1)], 0x2fb8e8, .9, 28)             # disco que brilha
+        for rr, e in ((.9, .95), (.55, 1.0), (.24, 1.0)):                                                              # ondas em círculos
+            mundo.torno(px, TOPO + .24, pz, [(rr + .06, 0), (rr + .06, .02), (rr - .06, .02), (rr - .06, 0)], 0xd8fbff, e, 28)
+        for k in range(8):                                                                                              # cristais em volta
+            a = k * 2 * PI / 8 + .2
+            cristal(px + math.cos(a) * 1.98, TOPO, pz + math.sin(a) * 1.98, .55 + .25 * (k % 2), R.choice([0x70e0ff, 0x9af4ff, 0xb8f8ff]))
+        for k in range(3):                                                                                              # setas apontando para a outra ilha
+            ax = px + sinal * (.1 + k * .42 - .25)
+            a, b, c = (ax + sinal * .34, TOPO + .27, pz), (ax - sinal * .12, TOPO + .27, pz - .34), (ax - sinal * .12, TOPO + .27, pz + .34)
+            mundo.tri(a, b if sinal > 0 else c, c if sinal > 0 else b, 0xffffff, 1.0)
+        bri.leque((px, TOPO + .3, pz), (1, 0, 0), (0, 0, 1), 4.4, 0x1a6a9a, 0, 28)
+        bri.leque((px, TOPO + .3, pz), (1, 0, 0), (0, 1, 0), 2.4, 0x2a8ab8, 0, 20); bri.leque((px, TOPO + .3, pz), (0, 0, 1), (0, 1, 0), 2.4, 0x2a8ab8, 0, 20)
+        LM.luz(px, TOPO + 1.0, pz)
+    plataforma(PAD_A[0], PAD_A[1], +1)       # na ilha da cachoeira, apontando para a casa
+    plataforma(PAD_B[0], PAD_B[1], -1)       # na ilha da casa, apontando para a cachoeira
 
     # cristais embaixo da ilha
     for t in beirada(CASC, 16):
         x, z = borda(CASC, t, .8); y = TOPO - R.uniform(4, 10)
-        mundo.torno(x, y, z, [(0, 0), (.34, -.65), (0, -R.uniform(1.6, 3.0))], R.choice([0x50e0ff, 0xc070ff, 0xff70c0]), .85, 6)
+        mundo.torno(x, y, z, [(0, 0), (.34, -.65), (0, -R.uniform(1.6, 3.0))], R.choice([0x50e0ff, 0x70f0ff, 0x9af4ff]), .85, 6)
     UPY0 = 24.0
     G['CASC_CAM'] = [(-61.6, -58.4, 4.3, UPY0, PZ - BOCA, PZ + BOCA),
                      (-70.8, -61.5, 5.7, UPY0, PZ - SALA - .3, PZ + SALA + .3),

@@ -118,11 +118,11 @@ void main() {
         vec3 V = normalize(olho - P);
         float fres = pow(1. - max(dot(N, V), 0.), 3.);
         float d1 = smoothstep(0., .9, fundo), d2 = smoothstep(.7, 2.1, fundo);
-        vec3 raso = vec3(.56, .93, .84), meio = vec3(.08, .60, .78), fundoC = vec3(.02, .22, .52);
-        cor = mix(mix(raso, meio, d1), fundoC, d2);
+        vec3 raso = vec3(.55, .88, 1.), meio = vec3(.24, .70, .94), fundoC = vec3(.10, .50, .85);   // a paleta da cachoeira
+        cor = mix(mix(raso, meio, d1), fundoC, d2 * .8);
         float c1 = vn(pa * 3.1 + vec2(t * .33, 0.)), c2 = vn(pb * 3.5 - vec2(0., t * .29));
         float caus = pow(clamp(1. - abs(c1 - c2) * 1.6, 0., 1.), 5.);
-        cor += vec3(.55, .85, .75) * caus * .26 * (1. - d1 * .85);
+        cor += vec3(.7, .93, 1.) * caus * .2 * (1. - d1 * .7);
         vec3 ceu = mix(vec3(.50, .70, 1.), vec3(.92, .82, 1.), vn(p * .45 + t * .05));
         cor = mix(cor, ceu, clamp(fres * .85, 0., .66));
         cor += vec3(1., .96, .88) * pow(max(dot(reflect(-normalize(vec3(-.5, .8, .2)), N), V), 0.), 90.) * .8;
@@ -133,7 +133,7 @@ void main() {
         float aneis = smoothstep(.8, 1., sin(imp * 7. - t * 3.8)) * (1. - smoothstep(.8, 4.4, imp)) * .25;
         float branco = clamp(margem + espuma + aneis, 0., 1.);
         cor = mix(cor, vec3(.95, 1., 1.), branco * .85);
-        a = mix(.58, .93, smoothstep(.05, 1., fundo)) + fres * .08 + branco * .25;
+        a = mix(.28, .62, smoothstep(.05, 1.4, fundo)) + fres * .12 + branco * .3;
         a *= smoothstep(.01, .08, fundo);
     } else if (k < .35) {
         float s = D.x, v = D.y, batida = D.z;
@@ -163,12 +163,12 @@ void main() {
         vec2 g = vec2(q.x * cos(giro) - q.y * sin(giro), q.x * sin(giro) + q.y * cos(giro));
         float nuvem = vn(g * 4. + 11.) * .65 + vn(g * 9. + 5.) * .35;
         float braco = .5 + .5 * sin(ang * 3. + r * 10. - t * 3.2);
-        cor = mix(vec3(.1, .02, .3), vec3(.5, .18, .95), smoothstep(.2, .9, braco * .6 + nuvem * .6));
-        cor = mix(cor, vec3(.2, .85, 1.), smoothstep(.62, .85, nuvem) * braco);
-        cor += vec3(.7, .95, 1.) * pow(1. - clamp(r, 0., 1.), 2.2) * (.9 + .25 * sin(t * 4.));
-        cor += step(.985, h21(floor(g * 38.))) * (.5 + .5 * sin(t * 6. + r * 30.));
+        cor = mix(vec3(.02, .16, .42), vec3(.10, .55, .88), smoothstep(.2, .9, braco * .6 + nuvem * .6));
+        cor = mix(cor, vec3(.55, .93, 1.), smoothstep(.62, .85, nuvem) * braco);
+        cor += vec3(.75, .97, 1.) * pow(1. - clamp(r, 0., 1.), 2.2) * (.8 + .2 * sin(t * 3.));
+        cor += step(.985, h21(floor(g * 38.))) * (.4 + .4 * sin(t * 5. + r * 30.));
         float aro = smoothstep(.8, .98, r);
-        cor = mix(cor, vec3(.55, 1., 1.), aro * (.6 + .4 * vn(vec2(cos(ang), sin(ang)) * 5. + t * 2.)));
+        cor = mix(cor, vec3(.8, 1., 1.), aro * (.55 + .4 * vn(vec2(cos(ang), sin(ang)) * 5. + t * 2.)));
         a = .97;
     } else if (k < .55) {
         cor = vec3(.86, .97, 1.); a = .85;

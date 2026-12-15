@@ -196,7 +196,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun openSala() {
         openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
         P.f.x = 0f; P.f.y = 0f; P.f.z = 3.2f; P.f.yaw = PI.toFloat(); camYaw = 0f
-        sala = SalaJogo(this)
+        sala = SalaJogo(this); padEnd()
         Arena.pools = listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
     fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
@@ -454,6 +454,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val dt = dtReal
         t += dt
         Arena.naCasa = sala != null && mode == 3 && !viewer && !editing
+        if (padFly && (P.st != St.AIR || sala == null)) padEnd()   // saiu do voo entre as ilhas (água, queda...): volta a prender nas bordas
         if (viewer) { viewerStep(dt); return }
         if (editing) { ed?.step(dt); return }
         Arena.refY = P.f.y
@@ -685,7 +686,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             }
             Btn.DEFESA -> if (mode != 3 || combat) defend()
             Btn.ESQUIVA -> if (mode != 3 || combat) dodge()
-            Btn.PULAR -> if (P.st == St.SWIM) swimAction() else if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (!(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
+            Btn.PULAR -> if (P.st == St.SWIM) swimAction() else if (P.st == St.TRAV && skOn > 0) skWant = true else if (P.st == St.TRAV && ldOn > 0) ldWant = t + 0.5f else if (P.st == St.HANG) { if (wall != null) wallJump() else climbHang() } else if (padFly || !(mode == 3 && (wallRunPress() || barAgain() || trySwing()))) jump()
             Btn.AGACHAR -> if (P.st == St.SWIM) Unit else if (P.st == St.TRAV && skOn > 0) stiltDrop() else if (P.st == St.TRAV && ldOn > 0) ldSlide = t + 0.5f else if (P.st == St.WALLRUN) dropWallRun() else if (P.st == St.SWING) dropBar() else if (P.st == St.HANG) { if (wall != null) dropWall() else dropHang() } else if (mode == 3 && (tryWallDown() || tryLadder(top = true) || tryLedgeDown())) Unit else if (mode == 3 && (rampNear() || (glOn && glPhase == 0))) glSitWant = t + 0.7f else if (P.st == St.LOCO && P.spd > 3.8f) startSlide()
             Btn.PAUSA -> {}
             Btn.MIRA -> {
@@ -1116,7 +1117,40 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** primeiro nome que existe entre as opções */
     private fun firstOf(vararg n: String): String? = n.firstOrNull { gs.containsKey(it) }
 
+    // ---- plataformas de impulso entre as ilhas da casa: PULAR nelas lança até a outra; PULAR de novo no ar dá o mortal ----
+    private var padFly = false; private var padFlip = false
+    private fun padPress(): Boolean {
+        if (sala == null || !Arena.naCasa) return false
+        val f = P.f
+        if (padFly && P.st == St.AIR) {
+            if (!padFlip && f.has(BF_FLIP)) {
+                padFlip = true
+                val g = Arena.ground(f.x, f.z, f.y)
+                val left = ((vy + sqrt(max(0f, vy * vy + 18f * (f.y - g)))) / 9f).coerceAtLeast(0.55f)
+                playGs(BF_FLIP, 0.18f, speed = M.clamp(16f / 30f / (left - 0.12f), 0.65f, 1.3f), at = 10f / 30f)
+                audio.whoosh()
+            }
+            return true
+        }
+        if (P.st != St.LOCO && P.st != St.CROUCH) return false
+        val i = Casa.padPerto(f.x, f.z)
+        if (i < 0 || f.y > Arena.ground(f.x, f.z, f.y) + 0.3f) return false
+        val dx = Casa.padDestinoX(i) - f.x; val dz = Casa.padDestinoZ(i) - f.z
+        val T = Casa.VOO_T
+        f.yaw = atan2(dx, dz)
+        svx = dx / T; svz = dz / T; P.spd = hypot(svx, svz)
+        airKind = "Sprint"; airDir = "F"
+        P.set(St.AIR, t); airPhase = 1; vy = 4.5f * T; peakY = f.y
+        padFly = true; padFlip = false; Casa.voo = true
+        val n = "GS_Jump_F_Off_Run_${foot()}"
+        if (gs.containsKey(n)) playGs(n, 0.1f, at = 0.62f) else playGs("GS_Jump_Loop_Fall", 0.15f, loop = true)
+        audio.whoosh(); shake = max(shake, 0.2f)
+        return true
+    }
+    private fun padEnd() { padFly = false; padFlip = false; Casa.voo = false }
+
     private fun jump() {
+        if (padPress()) return
         if (mode == 3 && P.st == St.AIR && tryAirDive()) return
         if (P.st != St.LOCO && P.st != St.CROUCH) return
         if (mode == 3 && tryWall()) return
@@ -1260,7 +1294,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val a = P; val f = a.f
         if (f.gripW > 0f) f.gripW = max(0f, f.gripW - dt * 7f)   // mãos largando a barra
         if (airPhase < 2) {
-            if (moving && airDir == "F") {
+            if (moving && airDir == "F" && !padFly) {
                 f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 4f)
                 val want = max(hypot(svx, svz), 2.6f * m)
                 svx = M.lerp(svx, sin(moveYaw) * want, min(1f, dt * 3f)); svz = M.lerp(svz, cos(moveYaw) * want, min(1f, dt * 3f))
@@ -1273,12 +1307,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         if (airPhase == 1) {
             vy -= 9f * dt; f.y += vy * dt; peakY = max(peakY, f.y)
-            if (vy < 0.5f && tryCatch()) return
-            if (vy < 1.2f && airDir == "F" && tryAirClimb()) return
+            if (!padFly && vy < 0.5f && tryCatch()) return
+            if (!padFly && vy < 1.2f && airDir == "F" && tryAirClimb()) return
             val g = Arena.ground(f.x, f.z, f.y - min(0f, vy) * dt)
-            if (vy <= 0f && f.y <= g) { land(g); return }
-            if (f.name.startsWith(W_FALL)) { if (f.done) playGs(W_FALL + "Loop", 0.1f, loop = true) }
-            else if (f.name != "GS_Jump_Loop_Fall" && (f.done || vy < -4.5f)) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
+            if (vy <= 0f && f.y <= g) { if (padFly) { svx *= 0.35f; svz *= 0.35f }; land(g); return }
+            if (padFly && padFlip && f.name == BF_FLIP) { if (f.time * 30f >= 25f) playGs(BF_FALL, 0.3f, loop = true) }
+            else if (f.name.startsWith(W_FALL)) { if (f.done) playGs(W_FALL + "Loop", 0.1f, loop = true) }
+            else if (f.name != "GS_Jump_Loop_Fall" && f.name != BF_FALL && (f.done || vy < -4.5f)) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
             return
         }
         // no chão, terminando a aterrissagem
@@ -1294,6 +1329,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun land(g: Float) {
         val f = P.f
+        padEnd()
         val fall = peakY - g
         f.y = g
         val bars = t - barFreeT < 1.8f && barFreeT > 0f   // saindo da barra a queda é amortecida e segue correndo
