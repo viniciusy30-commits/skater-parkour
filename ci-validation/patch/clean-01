@@ -1,0 +1,29 @@
++        o[0] = mundoX(x, z); o[1] = TAMPO + sin(s * PI.toFloat()) * 0.14f; o[2] = mundoZ(x, z)
+@@ -135 +154 @@ class SalaJogo(private val g: Game) {
+-        ix = g.P.f.x; iz = g.P.f.z; k = 0f; fase = Fase.INDO
++        ix = localX(g.P.f.x, g.P.f.z); iz = localZ(g.P.f.x, g.P.f.z); k = 0f; fase = Fase.INDO
+@@ -169 +188,2 @@ class SalaJogo(private val g: Game) {
+-        val c = floor((x - VX) / VC + 1.5f).toInt(); val r = floor((z - VZ) / VC + 1.5f).toInt()
++        val lx = localX(x, z); val lz = localZ(x, z)
++        val c = floor((lx - VX) / VC + 1.5f).toInt(); val r = floor((lz - VZ) / VC + 1.5f).toInt()
+@@ -217 +237,5 @@ class SalaJogo(private val g: Game) {
+-        f.x = f.x.coerceIn(VX - 3.4f, VX + 3.4f); f.z = f.z.coerceIn(VZ - 3.2f, VZ + 3.2f)
++        // O vaso de chão em (-9.55, 1.6) tem colisão no retângulo oeste;
++        // mantenha a arena fora dele (Casa.prender não roda enquanto o jogo está ativo).
++        val lx = localX(f.x, f.z).coerceIn(VX - 2.6f, VX + 3.4f)
++        val lz = localZ(f.x, f.z).coerceIn(VZ - 3.2f, VZ + 3.2f)
++        f.x = mundoX(lx, lz); f.z = mundoZ(lx, lz)
+@@ -233,2 +257,3 @@ class SalaJogo(private val g: Game) {
+-        val col = floor((a[0] + (b[0] - a[0]) * t) / CASA + 4f).toInt()
+-        val lin = floor((a[2] + (b[2] - a[2]) * t) / CASA + 4f).toInt()
++        val wx = a[0] + (b[0] - a[0]) * t; val wz = a[2] + (b[2] - a[2]) * t
++        val col = floor(localX(wx, wz) / CASA + 4f).toInt()
++        val lin = floor(localZ(wx, wz) / CASA + 4f).toInt()
+@@ -274 +299 @@ class SalaJogo(private val g: Game) {
+-            it.x = 0f; it.y = Casa.BASE; it.z = -CADEIRA; it.yaw = 0f
++            it.x = mundoX(0f, -CADEIRA); it.y = Casa.BASE; it.z = mundoZ(0f, -CADEIRA); it.yaw = yawMundo(0f)
+@@ -281,2 +306,3 @@ class SalaJogo(private val g: Game) {
+-                val ex = f.x / 0.75f; val ez = f.z / 1.15f; val d = hypot(ex, ez)
+-                if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x /= d; f.z /= d }
++                val lx = localX(f.x, f.z); val lz = localZ(f.x, f.z)
++                val ex = lx / 0.75f; val ez = lz / 1.15f; val d = hypot(ex, ez)
