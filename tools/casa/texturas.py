@@ -123,8 +123,9 @@ def gerar(pasta):
     wx = x + (fbm(4, 4, x, y, 3) - 0.5) * 0.02; wy = y + (fbm(4, 4, x, y, 3) - 0.5) * 0.02
 
     # ---------- muralha: cantaria em fiadas, cada pedra com seu tom, veios suaves e quinas com luz
-    pal = np.array([(236, 232, 224), (228, 224, 226), (242, 232, 214), (220, 232, 230), (240, 224, 220), (232, 230, 222), (244, 240, 230)], float)
-    cor, dist = pintar_blocos(blocos(12, 130, 270, 0), pal, 11, 6, 0)
+    # Tijolos de pedra em tons próximos às escadas: creme, cinza quente e areia.
+    pal = np.array([(205, 195, 179), (195, 187, 177), (218, 207, 188), (190, 188, 183), (211, 198, 185), (203, 199, 190), (223, 213, 195)], float)
+    cor, dist = pintar_blocos(blocos(14, 100, 190, 0), pal, 7, 4, 0)
     cor *= (0.9 + 0.2 * fbm(6, 6, x, y, 4))[..., None]
     cor += ((fbm(40, 40, x, y, 2) - 0.5) * 22)[..., None]
     j = (1 - suave(dist, 1.0, 5.0))[..., None]
@@ -140,8 +141,37 @@ def gerar(pasta):
     cor = borrar(cor, 2)
     salvar(cor, 't_ilha_pedra.jpg', pasta)
 
-    # ---------- piso da praça (nome do arquivo mantido): paralelepípedos medievais de pedra, irregulares, com junta escura
-    salvar(paralelepipedo(x, y), 't_ilha_grama.jpg', pasta)
+    # ---------- piso da praça: opção 2 escolhida pelo jogador, pedra natural clara.
+    # A compressão é a mesma da amostra aprovada; a textura das escadas continua separada.
+    piso = pedra_natural_clara(x, y)
+    Image.fromarray(np.clip(piso, 0, 255).astype('uint8'), 'RGB').save(
+        os.path.join(pasta, 't_ilha_grama.jpg'), quality=94, subsampling=0)
+
+
+def pedra_natural_clara(x, y):
+    """Lajes naturais grandes, claras e periódicas, com juntas finas e sem sujeira."""
+    local = np.random.RandomState(23)
+    nx = ny = 7
+    X, Y = x * nx, y * ny
+    ix, iy = X.astype(int), Y.astype(int)
+    px = local.uniform(.28, .72, (ny, nx)); py = local.uniform(.28, .72, (ny, nx))
+    ids = local.uniform(-1, 1, (ny, nx))
+    d1 = np.full(x.shape, 10.0); d2 = d1.copy(); cor_id = np.zeros(x.shape)
+    for j in (-1, 0, 1):
+        for i in (-1, 0, 1):
+            a, b = (ix + i) % nx, (iy + j) % ny
+            d = np.hypot(ix + i + px[b, a] - X, iy + j + py[b, a] - Y)
+            m = d < d1
+            d2 = np.where(m, d1, np.minimum(d2, d))
+            cor_id = np.where(m, ids[b, a], cor_id)
+            d1 = np.minimum(d1, d)
+    junta = np.clip((5 - (d2 - d1) * N / nx) / 4, 0, 1)[..., None]
+    r = np.random.RandomState(17)
+    detalhe = (np.sin(2*np.pi*(2*x+y)+r.rand()*6) + np.sin(2*np.pi*(x-3*y)+r.rand()*6)
+               + np.cos(2*np.pi*(4*x+3*y)+r.rand()*6)) / 3 * 2.3
+    cor = np.empty((*x.shape, 3)); cor[:] = [211, 206, 195]
+    cor += cor_id[..., None] * 4 + detalhe[..., None]
+    return cor * (1 - junta) + np.array([171, 167, 159]) * junta
 
 
 def paralelepipedo(x, y):
@@ -152,8 +182,8 @@ def paralelepipedo(x, y):
     dome = suave(d, 0.0, 0.30)                                     # pedra abaulada
     junta = 1 - suave(d, 0.05, 0.17)                              # fenda entre pedras
     h = dome * (0.82 + 0.18 * fbm(60, 60, x, y, 2)) + 0.05 * fbm(30, 30, x, y, 3)
-    pal = np.array([(138, 133, 126), (151, 144, 134), (122, 120, 118), (160, 152, 138), (131, 126, 117),
-                    (145, 140, 136), (116, 112, 106), (156, 146, 128)], float)
+    pal = np.array([(153, 150, 145), (163, 156, 146), (140, 142, 143), (172, 163, 150), (150, 146, 139),
+                    (160, 157, 153), (137, 136, 132), (166, 156, 144)], float)
     idx = (q * 8).astype(int) % 8
     cor = pal[idx] * (0.9 + 0.2 * ((q * 91) % 1))[..., None]
     cor *= (0.88 + 0.24 * fbm(7, 7, x, y, 3))[..., None]                        # manchas largas

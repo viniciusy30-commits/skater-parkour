@@ -5,8 +5,16 @@ no meio e quintal espaçoso, ligada por pontes de arco-íris translúcidas à ca
 Uso: python3 tools/casa/gen_casa.py
 Vértice quantizado de 20 B (pos f32x3, normal i8x3+pad, cor/brilho u8x4), indexado. Camadas na ordem de CAMADAS."""
 import os, math, random, struct, gzip
+from contextlib import contextmanager
 import numpy as np
 R = random.Random(7); PI = math.pi
+
+@contextmanager
+def gzip_deterministico(path, compresslevel=6):
+    """GZIP sem timestamp/nome variável no cabeçalho: bytes reproduzíveis entre builds."""
+    with open(path, 'wb') as raw:
+        with gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=compresslevel, mtime=0) as gz:
+            yield gz
 
 CASAC = (-17.5, -4.0)   # v130: onde fica o centro da casa (era (-2, 1)): no canto oeste do terraço, com a frente virada para leste
 class M:
@@ -341,7 +349,7 @@ if __name__=="__main__":
     # int32 nvert, int32 nidx, vértices (20 B), índices uint32 little-endian.
     # v121: NUNCA nomear o asset *.gz: o aapt2 descompacta e guarda sem o .gz (casa.bin),
     # e o jogo procurava casa.bin.gz -> FileNotFoundException e crash ao entrar no mapa (v109-v120).
-    with gzip.open(os.path.join(raiz,'casa.binz'),'wb',compresslevel=6) as f:
+    with gzip_deterministico(os.path.join(raiz,'casa.binz'), compresslevel=6) as f:
         f.write(struct.pack('<i',len(CAMADAS)))
         for ci,m in enumerate(CAMADAS):
             partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]

@@ -82,10 +82,12 @@ tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(restoreClassi
 val gerarMapa = tasks.register<Exec>("gerarMapa") {
     workingDir = rootProject.projectDir
     commandLine("sh", "-c",
-        "if command -v python3 >/dev/null 2>&1; then " +
-        "python3 -c 'import numpy' 2>/dev/null || pip3 install --quiet numpy; " +
+        "set -eu; " +
+        "if ! command -v python3 >/dev/null 2>&1; then echo 'python3 nao encontrado: nao e seguro compilar com mapa possivelmente desatualizado' >&2; exit 1; fi; " +
+        "python3 -c 'import numpy' 2>/dev/null || { " +
+        "if ! command -v pip3 >/dev/null 2>&1; then echo 'numpy ausente e pip3 nao encontrado' >&2; exit 1; fi; " +
+        "pip3 install --quiet numpy; python3 -c 'import numpy'; }; " +
         "python3 tools/casa/gen_casa.py; " +
-        "else echo 'python3 nao encontrado: usando o casa.bin.gz que ja esta nos assets'; fi; " +
         "rm -f app/src/main/assets/g/casa.bin app/src/main/assets/g/casa.bin.gz")
 }
 tasks.named("preBuild") { dependsOn(gerarMapa) }

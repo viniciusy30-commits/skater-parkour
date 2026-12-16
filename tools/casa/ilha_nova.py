@@ -429,6 +429,62 @@ def _blocos(m, P, N, S, n, fechada, info, k, perto_escada):
         i = f + 1; b += 1
 
 
+def _alvenaria_pedra(mundo, P, N, S, info, fechada):
+    """revestimento de cantaria em fiadas irregulares, sem nichos que leiam como janelas"""
+    n = len(P); ncol = n if fechada else n - 1
+    runs = []
+    for i in range(ncol):
+        if i not in info: continue
+        top, bot, _ = info[i]
+        run = runs[-1] if runs and runs[-1][-1] == i - 1 else None
+        if run is None: runs.append([i])
+        else: run.append(i)
+    paleta = (0xbeb5a6, 0xc9c0b1, 0xada69a, 0xd2c8b7, 0xb5ada1, 0xc2b9aa)
+    PS = np.vstack((P, P[0])) if fechada else P
+    NS = np.vstack((N, N[0])) if fechada else N
+
+    def ponto(s, d, y):
+        x = float(np.interp(s, S, PS[:, 0])); z = float(np.interp(s, S, PS[:, 1]))
+        nx = float(np.interp(s, S, NS[:, 0])); nz = float(np.interp(s, S, NS[:, 1]))
+        ll = math.hypot(nx, nz) or 1.0
+        return (x + nx / ll * d, y, z + nz / ll * d)
+
+    for ri, idx in enumerate(runs):
+        s0, s1 = float(S[idx[0]]), float(S[idx[-1] + 1])
+        top = max(info[i][0] for i in idx)
+        bot = max(info[i][1] for i in idx)
+        if s1 - s0 < 0.55 or top - bot < 1.0: continue
+        y = bot + 0.08; row = 0
+        while y + 0.42 < top - 0.06:
+            hh = 0.78 + 0.2 * _h(ri, row, 301)
+            y1 = min(top - 0.06, y + hh)
+            shift = 0.85 if row % 2 else 0.0
+            s = s0 - shift
+            bi = 0
+            while s < s1:
+                width = 1.45 + 1.1 * _h(ri, row, bi + 302)
+                a, b = max(s, s0), min(s + width, s1)
+                ya, yb = y + 0.035, y1 - 0.035
+                if b - a > 0.34 and yb - ya > 0.28:
+                    inset = 0.035
+                    # pedra ligeiramente chanfrada, avançando pouco sobre a junta escura
+                    base_a, base_b = ponto(a, 0.018, ya), ponto(b, 0.018, ya)
+                    base_c, base_d = ponto(b, 0.018, yb), ponto(a, 0.018, yb)
+                    fa, fb = ponto(a + inset, 0.105, ya + inset), ponto(b - inset, 0.105, ya + inset)
+                    fc, fd = ponto(b - inset, 0.105, yb - inset), ponto(a + inset, 0.105, yb - inset)
+                    col = paleta[int(_h(ri, row, bi + 303) * len(paleta)) % len(paleta)]
+                    mcol = mulc(col, 0.88 + 0.18 * _h(ri, row, bi + 304))
+                    # A face extrudada deve apontar para fora: com a cadeia orientada
+                    # pelo normal direito, a ordem ao longo de s e depois de y aponta para dentro.
+                    mundo.quad(fa, fd, fc, fb, mcol, CORTICA)
+                    mundo.quad(base_a, fa, fb, base_b, mulc(col, 0.72), CORTICA)
+                    mundo.quad(base_b, base_c, fc, fb, mulc(col, 0.82), CORTICA)
+                    mundo.quad(base_c, base_d, fd, fc, mulc(col, 1.08), CORTICA)
+                    mundo.quad(base_d, base_a, fa, fd, mulc(col, 0.78), CORTICA)
+                s += width; bi += 1
+            y = y1; row += 1
+
+
 def paredes(I, mundo, bri, saida):
     """muralhas de pedra em todos os contornos + beiral; devolve o anel da base da silhueta"""
     import cidade
@@ -470,7 +526,8 @@ def paredes(I, mundo, bri, saida):
                         q = P[v] + N[v] * 0.35; cy = chao_y(*q); bots.append(SKIRT if cy is None else cy)
                 if silh and boca: pass
                 else: info[i] = (top, max(bots), silh)
-                verts = [[((P[v][0], y, P[v][1]), mulc(cidade.CORPO[k % 3], sh)) for y, sh in ((top, 1.05), (bot, 0.82))] for v, bot in zip((i, j), bots)]
+                junta = 0x77736c if k == 2 else cidade.CORPO[k % 3]
+                verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in ((top, 1.05), (bot, 0.82))] for v, bot in zip((i, j), bots)]
                 nr = len(verts[0]) - 1
                 for r in range(nr):
                     a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
@@ -486,11 +543,16 @@ def paredes(I, mundo, bri, saida):
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
                 pedra_ = 0xe4d8c0 if par else 0xd2c4aa
-                for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), 0x45b8b2, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
-                                                  ((-0.1, 0.016), (0.0, 0.03), 0xe8b85a, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
+                faixa_acento = 0xb6b0a5 if k == 2 else 0x45b8b2
+                filete = pedra_ if k == 2 else 0xe8b85a
+                for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
+                                                  ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
                     mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
-            cidade.muralha(mundo, P, N, n, info, perto_escada)
+            if k == 2:
+                _alvenaria_pedra(mundo, P, N, S, info, fechada)
+            else:
+                cidade.muralha(mundo, P, N, n, info, perto_escada)
             if k == 0 and fechada: saida['sil'] = (P, N, S, n)
 
 
@@ -554,8 +616,10 @@ def _lanterna(mundo, x, y, z, c=0x5fe8ff):
         _orbe(mundo, x + math.cos(q) * 0.55, y + 1.8 + 0.3 * (i % 2), z + math.sin(q) * 0.55, 0.05, c, 0.91)
 
 
-LAJES = (0xeadcbc, 0xe3d3b0, 0xeee0c4, 0xdfcea8, 0xe7d6b4)     # v133: lajes do caminho, arenito quente e claro (destaca do piso cinza)
-MEIOFIO = (0x5c5853, 0x67625c, 0x524f4b)                                      # meio-fio de ardósia escura
+# Caminho com lajes claras; o topo usa a textura natural do piso em escala maior.
+LAJES = (0xddd3c3, 0xd5cbbc, 0xe4dbcc, 0xcfc5b7, 0xdad0c1)
+MEIOFIO = (0xb6b0a5, 0xc3beb5, 0xaea99f)  # borda mineral discreta, sem o contraste da ardósia escura
+PISO_CAMINHO = 0.064  # canal próprio: textura natural do piso, repetição mais larga que nas praças
 PEDRAS = (0xe4ded2, 0xd9d3c7, 0xd3ccbf, 0xdfd8ca, 0xd0ccc2)     # arenito claro e neutro, um tom por pedra
 PEDRA_CLARA, PEDRA_ESC = 0xe4ded2, 0xcdc6b8
 MUSGO = (0x7fa860, 0x92b868, 0x6a9456)
@@ -750,7 +814,7 @@ def _laje(m, pol, alt, cor, k, y0=0.0):
         j = (i + 1) % n
         m.quad(a[i], a[j], b[j], b[i], mulc(cor, 0.6), PEDRA)
         m.quad(b[i], b[j], c[j], c[i], mulc(cor, 0.9), PEDRA)
-        _tri_cor(m, (c[i], c[j], (cx, alt + y0 + 0.025 * _h(k, 3), cz)), (cor, cor, mulc(cor, 1.08)), PEDRA)
+        _tri_cor(m, (c[i], c[j], (cx, alt + y0 + 0.025 * _h(k, 3), cz)), (cor, cor, mulc(cor, 1.08)), PISO_CAMINHO)
 
 
 def _trilha(mundo, curva):
@@ -774,7 +838,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
         v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (0x4d4741,) * 3, PEDRA)
+            _tri_cor(mundo, tuple(v[j] for j in t), (0x4d4741,) * 3, PISO_CAMINHO)
     # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
     for s_ in (-1, 1):
         u, k = 0.3, 0

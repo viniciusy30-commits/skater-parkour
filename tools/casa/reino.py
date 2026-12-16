@@ -17,8 +17,12 @@ ILHAS = [
 ]
 def _lobos(f1, f2, f3):
     return lambda p: 1.0 + .06 * math.sin(3 * p + f1) + .05 * math.sin(5 * p + f2) + .03 * math.sin(7 * p + f3)
+def _fase_estavel(nome, modulo):
+    """Hash estável: hash() do Python muda entre processos (PYTHONHASHSEED)."""
+    return sum((i + 1) * ord(c) for i, c in enumerate(nome)) % modulo
+
 for _nome, _I, _topo in ILHAS:
-    forma.registrar(_I, _lobos(hash(_nome) % 6, hash(_nome) % 4, hash(_nome) % 5), 3.8)
+    forma.registrar(_I, _lobos(_fase_estavel(_nome, 6), _fase_estavel(_nome, 4), _fase_estavel(_nome, 5)), 3.8)
 CRIS, ESTU, OBS = [I for _, I, _ in ILHAS]
 TOPO_CRIS, TOPO_ESTU, TOPO_OBS = [t for _, _, t in ILHAS]
 

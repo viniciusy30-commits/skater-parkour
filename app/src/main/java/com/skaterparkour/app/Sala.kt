@@ -498,10 +498,11 @@ class SalaGfx(ctx: Context) {
             "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
-            "if(abs(C.a-.047)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
+            "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
             "vec3 toon=mix(vec3(.76,.76,.93),vec3(1.07,1.03,.96),sol);" +
-            "if(C.a<.07){vec3 g=texture2D(tg,T.xz*.11,-.3).rgb;" +
+            // caminho da ilha: mesma pedra natural clara do piso, com placas maiores
+            "if(C.a<.07){float s=abs(C.a-.064)<.004?.055:.11;vec3 g=texture2D(tg,T.xz*s,-.3).rgb;" +
             "cor=g*C.rgb*toon*1.3*(.9+.2*vn(T.xz*.11+4.));}" +
             "else if(C.a<.1){float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
             "vec3 g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);" +
