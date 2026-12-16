@@ -26,3 +26,4 @@
 -            var t = alvo(f.x + frente * sx * 0.2f, TAMPO + 0.04f, f.z + frente * 0.3f)
 +            val playerX = localX(f.x, f.z)
 +            var t = alvoLocal(playerX + sx * 0.2f, TAMPO + 0.04f, playerZ + frente * 0.3f)
+@@ -410 +440,2 @@ class SalaJogo(private val g: Game) {
