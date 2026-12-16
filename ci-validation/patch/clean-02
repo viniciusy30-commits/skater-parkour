@@ -1,0 +1,24 @@
++                if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x = mundoX(lx / d, lz / d); f.z = mundoZ(lx / d, lz / d) }
+@@ -285,3 +311,3 @@ class SalaJogo(private val g: Game) {
+-                val r = hypot(f.x, f.z)
+-                perto = !velha && r < 2.2f
+-                pertoVelha = !velha && velhaK <= 0f && hypot(f.x - VX, f.z - VZ) < 3.6f
++                val px = localX(f.x, f.z); val pz = localZ(f.x, f.z)
++                perto = !velha && hypot(px, pz) < 2.2f
++                pertoVelha = !velha && velhaK <= 0f && hypot(px - VX, pz - VZ) < 3.6f
+@@ -293,3 +319,4 @@ class SalaJogo(private val g: Game) {
+-                f.x = ix * (1 - s); f.z = iz * (1 - s) + CADEIRA * s
+-                if (iz < 0.4f) f.x += sin(s * PI.toFloat()) * (if (ix < 0) -0.9f else 0.9f)
+-                f.y = Casa.BASE; f.yaw += M.angDiff(PI.toFloat(), f.yaw) * min(1f, dt * 9f)
++                var lx = ix * (1 - s); val lz = iz * (1 - s) + CADEIRA * s
++                if (iz < 0.4f) lx += sin(s * PI.toFloat()) * (if (ix < 0) -0.9f else 0.9f)
++                f.x = mundoX(lx, lz); f.z = mundoZ(lx, lz)
++                f.y = Casa.BASE; f.yaw += M.angDiff(yawMundo(PI.toFloat()), f.yaw) * min(1f, dt * 9f)
+@@ -300 +327 @@ class SalaJogo(private val g: Game) {
+-            Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = 0.75f; f.z = 1.15f } }
++            Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = mundoX(0.75f, 1.15f); f.z = mundoZ(0.75f, 1.15f) } }
+@@ -303 +330 @@ class SalaJogo(private val g: Game) {
+-        if (sentado) { f.y = Casa.BASE; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = 0f; f.z = CADEIRA; f.yaw = PI.toFloat() } }
++        if (sentado) { f.y = Casa.BASE; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = mundoX(0f, CADEIRA); f.z = mundoZ(0f, CADEIRA); f.yaw = yawMundo(PI.toFloat()) } }
+@@ -342 +369,3 @@ class SalaJogo(private val g: Game) {
+-        val frente = if (f.z > 0) -1f else 1f
