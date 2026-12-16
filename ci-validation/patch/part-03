@@ -1,0 +1,55 @@
+@@ -410 +440,2 @@ class SalaJogo(private val g: Game) {
+-                val alvo = floatArrayOf(VX, Casa.BASE + 10.5f, VZ + 3.2f, VX, Casa.BASE, VZ)
++                val origem = mundoP(VX, VZ); val camera = mundoP(VX, VZ + 3.2f)
++                val alvo = floatArrayOf(camera[0], Casa.BASE + 10.5f, camera[1], origem[0], Casa.BASE, origem[1])
+@@ -417 +448,2 @@ class SalaJogo(private val g: Game) {
+-        val cima = floatArrayOf(0f, Casa.BASE + 1.78f, 0.43f, 0f, TAMPO, 0.02f)
++        val posCam = mundoP(0f, 0.43f); val alvoTab = mundoP(0f, 0.02f)
++        val cima = floatArrayOf(posCam[0], Casa.BASE + 1.78f, posCam[1], alvoTab[0], TAMPO, alvoTab[1])
+@@ -576,0 +609 @@ class SalaGfx(ctx: Context) {
++        m.levarParaCasa()
+diff --git a/tools/casa/ilha_nova.py b/tools/casa/ilha_nova.py
+index f8e3556..230de15 100644
+--- a/tools/casa/ilha_nova.py
++++ b/tools/casa/ilha_nova.py
+@@ -605,2 +605,5 @@ def paredes(I, mundo, bri, saida):
+-                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else 0x45b8b2
+-                filete = pedra_ if k in (1, 2, 3) else 0xe8b85a
++                # No nível da ilha-base (k=0), os acentos turquesa e ouro
++                # formavam dois filetes contínuos junto à cerca. Usa a mesma
++                # pedra das faixas vizinhas; mantém o beiral, sem os traçados.
++                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else pedra_
++                filete = pedra_
+diff --git a/tools/casa/lar.py b/tools/casa/lar.py
+index 8577159..7ec3769 100644
+--- a/tools/casa/lar.py
++++ b/tools/casa/lar.py
+@@ -183 +183,3 @@ def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
+-    bx(m, x0, x1, y - .004, y, z0, z1, rejunte)
++    # O rejunte fica 2 mm abaixo das placas; antes a tampa do bx e cada placa
++    # ocupavam exatamente y, causando z-fighting em toda a área ladrilhada.
++    bx(m, x0, x1, y - .004, y - .002, z0, z1, rejunte)
+@@ -193,2 +195,21 @@ def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
+- def tapete(m, x, z, sx, sz, c1, c2, y=0.0, borda=.28, franja=True):
+-    """tapete com borda e miolo"""
++def tapete(m, x, z, sx, sz, c1, c2, y=0.0, borda=.28, franja=True, anti_zfight=False):
++    """Tapete. anti_zfight é reservado às peças interiores sobre o piso."""
++    if anti_zfight:
++        # Uma única caixa forma a base; motivos são faces superiores elevadas,
++        # evitando interfaces coincidentes entre caixas e com o piso estrutural.
++        y0 = y + .006
++        bx(m, x - sx / 2, x + sx / 2, y0, y0 + .012, z - sz / 2, z + sz / 2, c1)
++        def topo(x0, x1, z0, z1, yy, cor):
++            m.quad((x0, yy, z1), (x1, yy, z1), (x1, yy, z0), (x0, yy, z0), cor)
++        topo(x - sx / 2 + borda * .5, x + sx / 2 - borda * .5,
++             z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, y0 + .016, c2)
++        topo(x - sx / 2 + borda, x + sx / 2 - borda,
++             z - sz / 2 + borda, z + sz / 2 - borda, y0 + .020, mix(c1, c2, .45))
++        if franja:
++            for side in (-1, 1):
++                for k in range(int(sz / .12)):
++                    zz = z - sz / 2 + .06 + k * .12
++                    bx(m, x + side * (sx / 2 + .06) - .06, x + side * (sx / 2 + .06) + .06,
++                       y0, y0 + .006, zz - .02, zz + .02, c2)
++        return
++    # Mantém intacto o tapete de varanda/exterior.
