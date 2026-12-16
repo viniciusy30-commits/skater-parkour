@@ -23,10 +23,11 @@ CRAT = (22.0, 40.0, 15.0, 12.0, 2.6)   # cx, cz, raio, profundidade, suavidade (
 AGUA_Y = -0.12
 XR = -4.0                             # centro da escadaria reta (terraço -> ronda): fica onde era a horta, no lado oeste
 CELULA = 1.5                          # grade dos topos
-# Boca da cachoeira na parede externa do platô: abertura alta, com pedra acima.
-CASC_BOCA_Y = 16.0
-CASC_BOCA_ALT = (14.95, 17.05)
-CASC_BOCA_MEIA = 7.5
+# Boca rebaixada na muralha do platô; fica inteiramente abaixo do topo (y=18).
+# A calha desce do piso até essa abertura e continua como cortina d'água.
+CASC_BOCA_Y = 16.48
+CASC_BOCA_ALT = (14.65, 16.55)
+CASC_BOCA_MEIA = 2.55
 rnd = random.Random(122)
 
 
@@ -443,9 +444,8 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
         run = runs[-1] if runs and runs[-1][-1] == i - 1 else None
         if run is None: runs.append([i])
         else: run.append(i)
-    # Somente a parede da cachoeira recebe a pedra clara aprovada; preserve os demais níveis.
-    paleta = ((0xd0c6b7, 0xd8cebf, 0xc8beaf, 0xe0d6c7, 0xcfc5b6, 0xd5cbbb)
-              if abertura is not None else (0xbeb5a6, 0xc9c0b1, 0xada69a, 0xd2c8b7, 0xb5ada1, 0xc2b9aa))
+    # Paleta única em todos os níveis: variação somente entre blocos, sem trocar de cor por plataforma.
+    paleta = (0xbeb5a6, 0xc9c0b1, 0xada69a, 0xd2c8b7, 0xb5ada1, 0xc2b9aa)
     PS = np.vstack((P, P[0])) if fechada else P
     NS = np.vstack((N, N[0])) if fechada else N
 
@@ -557,7 +557,9 @@ def paredes(I, mundo, bri, saida):
                 else: info[i] = (top, max(bots), silh)
                 # Fundo claro de argamassa sob a cantaria; na boca, deixa um vão
                 # real entre ombreira e lintel em vez de pintar água sobre a parede.
-                junta = (0xb4aa9b if k == 2 else 0x77736c) if k in (1, 2) else cidade.CORPO[k % 3]
+                # Argamassa contínua e clara: a cantaria é relevo sobre esta face,
+                # então o fundo não deve ler como faixa escura quando pedra não cobre.
+                junta = 0xb8b1a5 if k in (1, 2, 3) else cidade.CORPO[k % 3]
                 if k == 2 and abertura is not None:
                     sa, sb = float(S[i]), float(S[i + 1])
                     cortes = sorted(set([sa, sb] + [x for x in (abertura[0] - abertura[1], abertura[0] + abertura[1]) if sa < x < sb]))
@@ -580,11 +582,11 @@ def paredes(I, mundo, bri, saida):
                             if min(yta - ya, ytb - yb) < 0.05: continue
                             a3 = (pa[0], ya, pa[1]); b3 = (pb[0], yb, pb[1])
                             c3 = (pb[0], ytb, pb[1]); d3 = (pa[0], yta, pa[1])
-                            ca, cb = mulc(junta, 0.82), mulc(junta, 1.05)
+                            ca = cb = mulc(junta, 1.0)
                             mundo.tri3(a3, b3, c3, (ca, ca, cb), CORTICA)
                             mundo.tri3(a3, c3, d3, (ca, cb, cb), CORTICA)
                 else:
-                    verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in ((top, 1.05), (bot, 0.82))] for v, bot in zip((i, j), bots)]
+                    verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in (((top, 1.0), (bot, 1.0)) if k in (1, 2, 3) else ((top, 1.05), (bot, 0.82)))] for v, bot in zip((i, j), bots)]
                     nr = len(verts[0]) - 1
                     for r in range(nr):
                         a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
@@ -600,12 +602,14 @@ def paredes(I, mundo, bri, saida):
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
                 pedra_ = 0xe4d8c0 if par else 0xd2c4aa
-                faixa_acento = 0xb6b0a5 if k in (1, 2) else 0x45b8b2
-                filete = pedra_ if k in (1, 2) else 0xe8b85a
+                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else 0x45b8b2
+                filete = pedra_ if k in (1, 2, 3) else 0xe8b85a
                 for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
                     mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
+            # Os panos vizinhos já partilham as mesmas arestas de contorno; não
+            # adicionar tiras verticais sobrepostas, que podem z-fightar na curva.
             if abertura is not None:
                 # Laje de pedra contínua sobre o vão, acompanhando a curva do muro.
                 PS = np.vstack((P, P[0])); NS = np.vstack((N, N[0]))
@@ -630,7 +634,7 @@ def paredes(I, mundo, bri, saida):
                     mundo.quad(boca_ponto(ss, -0.65, abertura[2]), boca_ponto(ss, 0.55, abertura[2]),
                                boca_ponto(ss, 0.55, abertura[3]), boca_ponto(ss, -0.65, abertura[3]), 0xa99f91, CORTICA)
                 _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura)
-            elif k in (1, 2):
+            elif k in (1, 2, 3):
                 _alvenaria_pedra(mundo, P, N, S, info, fechada)
             else:
                 cidade.muralha(mundo, P, N, n, info, perto_escada)
@@ -920,55 +924,30 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
             _tri_cor(mundo, tuple(v[j] for j in t), (0x4d4741,) * 3, PISO_CAMINHO)
-    # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
-    for s_ in (-1, 1):
-        u, k = 0.3, 0
-        while u < comp[-1] - 0.3:
-            c = 0.45 + 0.45 * _h(k, s_ + 4, 31)
-            a, b = u + 0.04, min(u + c - 0.04, comp[-1])
-            u += c; k += 1
-            if nb(*mundo_de(a, 0)) or nb(*mundo_de(b, 0)): continue
-            e = 0.26 + 0.12 * _h(k, s_ + 4, 32)
-            m = (a + b) / 2; va = s_ * larg(a); vb = s_ * larg(b); vm = s_ * larg(m)
-            pol = [mundo_de(a, va - s_ * 0.1), mundo_de(m, vm - s_ * 0.16), mundo_de(b, vb - s_ * 0.1),
-                   mundo_de(b, vb + s_ * e), mundo_de(m, vm + s_ * (e + 0.08)), mundo_de(a, va + s_ * e)]
-            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), MEIOFIO[k % 3], k, y0)
-            if _h(k, s_ + 4, 35) < 0.6:
-                pass
-            if _h(k, s_ + 4, 36) < 0.14:
-                pass
-    if ponte: _ponte(mundo)
-    # Opção 2: placas grandes de arenito claro, atravessadas de lado a lado.
-    # O fundo contínuo aparece só nas juntas finas; usa a mesma textura pétrea escolhida,
-    # em tom de sombra quente (sem abrir fendas verdes entre as placas).
+    # Opção 2: placas grandes de arenito claro, ocupando toda a largura do caminho.
+    # Sem pedrinhas laterais; cada placa é um prisma único, sem diagonais nem rachaduras internas.
     passo, folga = 3.6, 0.045
-    base_cor = 0xa5967b
-    placas = (0xe9ddc4, 0xe4d7bd, 0xede2cc, 0xdfd1b4, 0xe8dbc2)
+    base_cor = 0xb9aa91
+    placas = (0xe9ddc4, 0xe5d9c1, 0xeee3ce, 0xe2d6bf, 0xe9dcc5)
     for i in range(n - 1):
         a, b = comp[i], comp[i + 1]
         if nb(*P[i]) or nb(*P[i + 1]): continue
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
-        v = [(x, 0.03 + y0, z) for x, z in q]
+        v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
             _tri_cor(mundo, tuple(v[j] for j in t), (base_cor,) * 3, PISO_CAMINHO)
-    # Cada placa acompanha a curvatura do trajeto em trechos curtos, mantendo
-    # juntas transversais regulares e a largura existente da faixa.
+    # Uma face superior contínua por placa: junta transversal regular, sem malha aparente no interior.
     for k, u0 in enumerate(np.arange(0.0, comp[-1], passo)):
         u1 = min(float(u0) + passo, float(comp[-1]))
         if u1 - u0 < 0.65 or nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
         a, b = float(u0) + folga, u1 - folga
         if b <= a: continue
         inset = 0.045
+        wa, wb = max(0.25, larg(a) - inset), max(0.25, larg(b) - inset)
+        q = [mundo_de(a, -wa), mundo_de(b, -wb), mundo_de(b, wb), mundo_de(a, wa)]
         cor = placas[int(_h(k, 4, 52) * len(placas)) % len(placas)]
-        # Subdivisão longitudinal para que as laterais sigam a curva original,
-        # sem trocar o percurso por cordas retas entre placas.
-        us = list(np.arange(a, b, 0.5)) + [b]
-        for ua, ub in zip(us, us[1:]):
-            wa, wb = max(0.25, larg(ua) - inset), max(0.25, larg(ub) - inset)
-            q = [mundo_de(ua, -wa), mundo_de(ub, -wb), mundo_de(ub, wb), mundo_de(ua, wa)]
-            v = [(x, y0 + 0.105, z) for x, z in q]
-            for t in ((0, 1, 2), (0, 2, 3)):
-                _tri_cor(mundo, tuple(v[j] for j in t), (cor,) * 3, PISO_CAMINHO)
+        _bloco(mundo, q, [y0 + 0.035] * 4, [y0 + 0.14] * 4, cor)
+    if ponte: _ponte(mundo)
 
 
 def _penhasco(mundo, I, reta, curva):
@@ -1083,29 +1062,63 @@ def _cachoeira(mundo, agua, G):
     def pos(lat, d_off, y):             # d_off medido a partir da borda real, para fora
         t2, rr = lado(lat)
         return (CX + (rr + d_off) * math.cos(t2), y, CZ + (rr + d_off) * math.sin(t2))
-    # A água nasce diretamente no vão alto da muralha; não há rio sobre o platô.
-    def queda(larg, off, av, flare=0.3, dy=0.0):
+    # Calha rebaixada: parte do piso, desce até a boca baixa e cruza a muralha
+    # como um canal aberto, com fundo contínuo e laterais de pedra fechadas.
+    def canal_y(t): return 17.90 - 1.42 * suave(t)
+    def canal(t, sv):
+        meia = 0.68 + 1.67 * t
+        lat = sv * meia
+        t2, rr = lado(lat)
+        d = -17.5 + 18.3 * t
+        return (CX + (rr + d) * math.cos(t2), canal_y(t), CZ + (rr + d) * math.sin(t2))
+    _fita_f(agua, canal, 44, 0.2, 4.7, bat0=1.0)
+    for q in range(44):
+        t0, t1 = q / 44, (q + 1) / 44
+        d0, d1 = -17.5 + 18.3 * t0, -17.5 + 18.3 * t1
+        w0, w1 = 0.68 + 1.67 * t0, 0.68 + 1.67 * t1
+        yb0, yb1 = canal_y(t0) - 0.22, canal_y(t1) - 0.22
+        # Fundo fechado sob a água; elimina qualquer vista para o interior do canal.
+        f0 = (pos(-w0 - 0.12, d0, yb0), pos(w0 + 0.12, d0, yb0))
+        f1 = (pos(-w1 - 0.12, d1, yb1), pos(w1 + 0.12, d1, yb1))
+        mundo.quad(f0[0], f1[0], f1[1], f0[1], 0x8f877a, CORTICA)
+        for sign in (-1, 1):
+            il0, il1 = pos(sign * (w0 + 0.12), d0, yb0), pos(sign * (w1 + 0.12), d1, yb1)
+            ol0, ol1 = pos(sign * (w0 + 0.55), d0, yb0), pos(sign * (w1 + 0.55), d1, yb1)
+            teto0, teto1 = 18.12 - 1.54 * suave(t0), 18.12 - 1.54 * suave(t1)
+            it0, it1 = (il0[0], teto0, il0[2]), (il1[0], teto1, il1[2])
+            ot0, ot1 = (ol0[0], teto0, ol0[2]), (ol1[0], teto1, ol1[2])
+            # Faces interna, topo e externa: a seção é um U de pedra, não só pintura lateral.
+            mundo.quad(il0, il1, it1, it0, 0xaaa092, CORTICA)
+            mundo.quad(it0, it1, ot1, ot0, 0xc9c0b1, CORTICA)
+            mundo.quad(ol0, ol1, ot1, ot0, 0x9c9386, CORTICA)
+    # Fundo cego no lado interno da boca: fecha a vista do túnel, sem tampar a água à frente.
+    mundo.quad(pos(-2.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
+               pos(2.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
+               pos(2.42, -0.72, CASC_BOCA_ALT[1] - 0.03),
+               pos(-2.42, -0.72, CASC_BOCA_ALT[1] - 0.03), 0x514d49, CORTICA)
+    # A cortina nasce dentro da faixa livre da boca, já alinhada à queda.
+    def queda(larg, off, av, flare=0.16, dy=0.0):
         def f(t, sv):
             lat = sv * larg * (1 + flare * t ** 3)
             t2, rr = lado(lat)
             d = -0.25 + off + av * t
-            y = CASC_BOCA_Y + dy - (CASC_BOCA_Y + 0.2 + dy) * t * t
+            y = CASC_BOCA_Y + dy - (CASC_BOCA_Y + 0.28 + dy) * t * t
             return (CX + (rr + d) * math.cos(t2), y, CZ + (rr + d) * math.sin(t2))
         return f
-    _fita_f(agua, queda(6.9, 0.0, 3.5), 34, 0.2, 6.9)                 # cortina principal, alinhada à abertura
-    _fita_f(agua, queda(5.3, 0.55, 4.2, 0.35), 34, 0.2, 5.3)          # cortina da frente: dá volume e transparência
-    for lat, w in ((-6.2, 1.0), (-3.4, 1.1), (-1.0, 1.3), (1.6, 1.0), (4.0, 1.2), (6.3, 1.0)):
+    _fita_f(agua, queda(1.95, 0.0, 3.5, 0.15), 40, 0.2, 4.0)      # cortina principal contida na abertura
+    _fita_f(agua, queda(1.35, 0.38, 4.0, 0.12), 40, 0.2, 2.8)      # véu frontal estreito
+    for lat, w in ((-1.9, 0.38), (-0.95, 0.38), (0.0, 0.4), (0.95, 0.38), (1.9, 0.38)):
         def fil(t, sv, lat=lat, w=w):
             return _fil_pos(lat, w, t, sv)
-        _fita_f(agua, fil, 34, 0.3, w)                                   # filetes brilhantes na frente
-    for lat, w, av in ((-6.0, 1.0, 3.0), (6.0, 1.0, 3.0)):
+        _fita_f(agua, fil, 40, 0.3, w)                              # filetes brilhantes dentro da boca
+    for lat, w, av in ((-1.95, 0.34, 3.0), (1.95, 0.34, 3.0)):
         def lat_f(t, sv, lat=lat, w=w, av=av):
             t2, rr = lado(lat + sv * w)
             d = -0.25 + av * t
-            y = CASC_BOCA_Y - (CASC_BOCA_Y + 0.2) * t * t
+            y = CASC_BOCA_Y - (CASC_BOCA_Y + 0.28) * t * t
             return (CX + (rr + d) * math.cos(t2), y, CZ + (rr + d) * math.sin(t2))
-        _fita_f(agua, lat_f, 34, 0.2, w)                                 # cascatinhas dos lados
-    # Sem arco de pedras ou curso d'água no topo: a saída fica no vão da parede.
+        _fita_f(agua, lat_f, 40, 0.2, w)                             # filetes laterais dentro da abertura
+    # A calha em U alimenta a queda sem arco de pedras nem interior exposto.
     # rio até o fim do mundo: a água cai no espaço
     cx = CRAT[0]
     queda_fim = [(cx, AGUA_Y, RIO_FIM - 0.6)] + [(cx, AGUA_Y - 190 * t ** 2, RIO_FIM + 9 * math.sqrt(t)) for t in (i / 36 for i in range(1, 37))]
@@ -1140,7 +1153,7 @@ def _fil_pos(lat, w, t, sv):
     t2 = th + math.atan2(lat + sv * w, r)
     rr = _borda_c(t2)
     d = -0.25 + 4.6 * t
-    y = CASC_BOCA_Y - (CASC_BOCA_Y + 0.2) * t * t
+    y = CASC_BOCA_Y - (CASC_BOCA_Y + 0.28) * t * t
     return (44.0 + (rr + d) * math.cos(t2), y, 17.0 + (rr + d) * math.sin(t2))
 
 
@@ -1333,6 +1346,36 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _baixo(mundo, bri, saida)
     reta, curva = escadas()
     _degraus(mundo, reta); _degraus(mundo, curva)
+    import cercas_plataforma as CP
+    contornos = [cadeias(I.segs[k]) for k in range(4)]
+    _, rb, cb, sb = _queda()
+    casc_x, casc_z = 44.0 + cb * rb, 17.0 + sb * rb
+
+    # Só interromper a cerca onde cada escadaria desemboca no nível superior.
+    # Usar todos os degraus abria dezenas de metros de muro ao longo do traçado.
+    def bloquear_cerca(k, y, x, z):
+        if k == 1 and math.hypot(x-reta[-1][0], z-reta[-1][1]) < 2.25: return True
+        if k == 2 and math.hypot(x-curva[-1][0], z-curva[-1][1]) < 2.25: return True
+        if abs(z-PONTE_Z) < 3.0 and abs(x-CRAT[0]) < PONTE_M+1.8: return True
+        if k == 2 and math.hypot(x-casc_x, z-casc_z) < CASC_BOCA_MEIA+1.0: return True
+        return False
+
+    # Mesmas coordenadas de nos[-1] em _degraus(): os quatro pilares de
+    # extremidade já existentes recebem diretamente as duas extremidades da cerca.
+    ancoras_cerca = []
+    for degrau, nivel_cerca in ((reta[-1], HN[1]), (curva[-1], HN[2])):
+        dx, dz = degrau[2], degrau[3]
+        fim_x = degrau[0] + dx * degrau[4] / 2
+        fim_z = degrau[1] + dz * degrau[4] / 2
+        lado_x, lado_z = -dz, dx
+        desloc_lado = degrau[5] / 2 + 0.25
+        for sinal in (-1, 1):
+            ancoras_cerca.append((fim_x + lado_x * sinal * desloc_lado,
+                                  fim_z + lado_z * sinal * desloc_lado,
+                                  nivel_cerca))
+    runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
+    CP.construir_cercas(mundo, runs, cor=_cor, pedra=PEDRA, pedra_esc=PEDRA_ESC,
+                        pedra_clara=PEDRA_CLARA, bola_cor=PEDRAS[1], anchors=ancoras_cerca)
     _trilha(mundo, curva)
     _trilha_terraco(mundo)
     _vegetacao(mundo, I, reta, curva)
