@@ -1,0 +1,32 @@
++        fun alvoLocal(x: Float, y: Float, z: Float) = alvo(mundoX(x, z), y, mundoZ(x, z))
++        val playerZ = localZ(f.x, f.z)
++        val frente = if (playerZ > 0) -1f else 1f
+@@ -347 +376 @@ class SalaJogo(private val g: Game) {
+-        val ativa = l != null && (quemMove == 1) == (f.z > 0)
++        val ativa = l != null && (quemMove == 1) == (playerZ > 0)
+@@ -355 +384 @@ class SalaJogo(private val g: Game) {
+-        val dist = if (ativa) ((mao[2] - f.z) * frente).coerceIn(0.3f, 1f) else 0.3f
++        val dist = if (ativa) ((localZ(mao[0], mao[2]) - playerZ) * frente).coerceIn(0.3f, 1f) else 0.3f
+@@ -362 +391,2 @@ class SalaJogo(private val g: Game) {
+-            var t = alvo(f.x + frente * sx * 0.2f, TAMPO + 0.04f, f.z + frente * 0.3f)
++            val playerX = localX(f.x, f.z)
++            var t = alvoLocal(playerX + sx * 0.2f, TAMPO + 0.04f, playerZ + frente * 0.3f)
+@@ -410 +440,2 @@ class SalaJogo(private val g: Game) {
+-                val alvo = floatArrayOf(VX, Casa.BASE + 10.5f, VZ + 3.2f, VX, Casa.BASE, VZ)
++                val origem = mundoP(VX, VZ); val camera = mundoP(VX, VZ + 3.2f)
++                val alvo = floatArrayOf(camera[0], Casa.BASE + 10.5f, camera[1], origem[0], Casa.BASE, origem[1])
+@@ -417 +448,2 @@ class SalaJogo(private val g: Game) {
+-        val cima = floatArrayOf(0f, Casa.BASE + 1.78f, 0.43f, 0f, TAMPO, 0.02f)
++        val posCam = mundoP(0f, 0.43f); val alvoTab = mundoP(0f, 0.02f)
++        val cima = floatArrayOf(posCam[0], Casa.BASE + 1.78f, posCam[1], alvoTab[0], TAMPO, alvoTab[1])
+@@ -576,0 +609 @@ class SalaGfx(ctx: Context) {
++        m.levarParaCasa()
+diff --git a/tools/casa/ilha_nova.py b/tools/casa/ilha_nova.py
+index f8e3556..230de15 100644
+--- a/tools/casa/ilha_nova.py
++++ b/tools/casa/ilha_nova.py
+@@ -605,2 +605,5 @@ def paredes(I, mundo, bri, saida):
+-                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else 0x45b8b2
+-                filete = pedra_ if k in (1, 2, 3) else 0xe8b85a
++                # No nível da ilha-base (k=0), os acentos turquesa e ouro
++                # formavam dois filetes contínuos junto à cerca. Usa a mesma
