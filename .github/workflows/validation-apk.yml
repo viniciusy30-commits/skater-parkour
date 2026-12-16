@@ -1,0 +1,57 @@
+name: APK validation only
+on:
+  push:
+    branches: [ci/apk-validation-local-20261216]
+    paths:
+      - '.validation_payload/**'
+      - '.github/workflows/validation-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Reconstruct and verify complete local files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, io, tarfile
+          payload = ''.join(p.read_text().strip() for p in sorted(Path('.validation_payload').glob('part_*.txt')))
+          archive = base64.b64decode(payload, validate=True)
+          assert hashlib.sha256(archive).hexdigest() == 'e689ac38d63a3320cb49729df52b8e90b854f634cc86359f38e587a80fb3012b', 'payload archive hash mismatch'
+          with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as t:
+              t.extractall('.')
+          expected = {
+              'app/src/main/java/com/skaterparkour/app/Game.kt': '6dc9ad2983a67ad4531e28926c7f0a3e647e0ef41a7ba6a51cdaf54da86b94d1',
+              'app/src/main/java/com/skaterparkour/app/Sala.kt': 'a2b47747987b5b03fb4b5de5c665105a31e3b1e6f1d784d07390d2d7fb0e11ad',
+              'tools/casa/ilha_nova.py': '5e27c9798813ee8d30226b21a596fdc6b5b0ce4acf2382d65c104b23a92b1ad6',
+              'tools/casa/lar.py': '6998df6dede5070dd469a2464cc5a8a7072c3a21bce16217e844540c3198dad8',
+              'tools/casa/lar_mobilia.py': 'd21bf4a3d5db4b4c79d93f79482122eb360e5f69a40e7e8ade2384c5aa7fccb6',
+          }
+          for name, digest in expected.items():
+              actual = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+              assert actual == digest, f'{name} hash mismatch: {actual}'
+              print(f'OK {name} {actual}')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-validacao-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
