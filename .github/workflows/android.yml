@@ -1,36 +1,52 @@
-name: Build APK
+name: APK validation (no release)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - '.github/workflows/android.yml'
-  workflow_run:
-    workflows: ["Unpack and commit"]
-    types: [completed]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/ci/apk-validation-5changes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          fetch-depth: 0
+
+      - name: Guard branch and apply the five test edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/ci/apk-validation-5changes"
+          base=$(cat ci-validation/BASE)
+          git cat-file -e "$base^{commit}"
+          git merge-base --is-ancestor "$base" HEAD
+          cat ci-validation/patch/part-* > /tmp/current-changes.patch
+          git apply --check /tmp/current-changes.patch
+          git apply /tmp/current-changes.patch
+          expected=$(printf '%s\n' \
+            app/src/main/java/com/skaterparkour/app/Game.kt \
+            app/src/main/java/com/skaterparkour/app/Sala.kt \
+            tools/casa/ilha_nova.py \
+            tools/casa/lar.py \
+            tools/casa/lar_mobilia.py | sort)
+          actual=$(git diff --name-only | sort)
+          test "$actual" = "$expected"
+          {
+            echo '### Test-only Android build'
+            echo "Base: $base"
+            echo 'Edits: 5 current local changes; library not included.'
+            echo 'This artifact is validation-only; no release is published.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Aceitar licencas do Android SDK
+      - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - uses: gradle/actions/setup-gradle@v4
@@ -40,18 +56,12 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Renomear APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk NeonDrift.apk
+      - name: Name validation APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk NeonDrift-validation.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NeonDrift-APK
-          path: NeonDrift.apk
-
-      - name: Publicar versao (o app baixa daqui)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ github.run_number }}
-          name: Neon Drift v${{ github.run_number }}
-          files: NeonDrift.apk
-          make_latest: true
+          name: NeonDrift-validation-${{ github.run_number }}
+          path: NeonDrift-validation.apk
+          if-no-files-found: error
+          retention-days: 7
