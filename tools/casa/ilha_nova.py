@@ -21,7 +21,7 @@ HN = [0.0, BASE, TOPO, PICO]        # altura de cada nível
 SKIRT = -2.2                          # onde a parede da borda vira o cone de baixo
 CRAT = (22.0, 40.0, 15.0, 12.0, 2.6)   # cx, cz, raio, profundidade, suavidade (igual a POCAS em gen_casa.py)
 AGUA_Y = -0.12
-XR = -20.0                            # centro da escadaria reta (terraço -> ronda): fica onde era a horta, no lado oeste
+XR = -4.0                             # centro da escadaria reta (terraço -> ronda): fica onde era a horta, no lado oeste
 CELULA = 1.5                          # grade dos topos
 rnd = random.Random(122)
 
@@ -686,15 +686,15 @@ def _catmull(W, n=14):
     return out
 
 
-PORTA_Z = -10.7          # onde o caminho encosta no alpendre da frente (a porta fica em x=0, virada para o norte)
+PORTA = (-6.4, -2.0)      # onde o caminho encosta no alpendre da frente (v130: a casa fica no canto oeste, porta virada para leste)
 
 
 def _caminho_terraco():
-    """do topo da escadaria (oeste) contornando a casa pelo lado do jardim até a porta da frente: uma curva larga, bem redonda"""
+    """do topo da escadaria, em curva suave, até a porta da frente (a casa fica no canto oeste, de frente para leste)"""
     reta, _ = escadas()
     cx, cz, dx, dz, l, _, _ = reta[-1]
     topo = (cx + dx * (l / 2 + 0.9), cz + dz * (l / 2 + 0.9))
-    W = [(topo[0], topo[1] + 4.0), topo, (XR, 4.0), (XR + 1.5, -7.0), (-15.5, -14.5), (-10.0, -19.0), (-4.2, -19.8), (0.1, -15.8), (0.0, PORTA_Z), (0.0, PORTA_Z + 3.0)]
+    W = [(XR, topo[1] + 1.2), topo, (XR + 0.2, 10.5), (-1.5, 5.0), (-1.2, 0.5), (-3.5, PORTA[1]), (PORTA[0] + 0.4, PORTA[1]), PORTA]
     return _catmull(W, 16)
 
 
@@ -1022,8 +1022,8 @@ def _magia(mundo, col_ext, G, reta, curva):
     pts = _caminho(curva)
     TERR = _caminho_terraco()
     def livre(x, z, folga=0.0):
-        if -12 - folga < x < 9 + folga and -9 - folga < z < 11 + folga: return False          # casa
-        if -4.2 < x < 4.2 and 8.6 < z < 15.2: return False                                      # horta
+        if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
+        if 5.4 < x < 12.6 and -8.8 < z < -3.2: return False                                      # horta
         if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
         if math.hypot(x - CRAT[0], z - CRAT[1]) < CRAT[2] + 0.5 + folga: return False
         if _perto_caminho(x, z, pts) < 2.8 + folga: return False
@@ -1255,7 +1255,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # horta ao ar livre no terraço (6 canteiros com borda de madeira)
     for bx in (-2.2, 0.0, 2.2):
         for bz in (-1.5, 1.5):
-            x, z = 0.0 + bx, 11.6 + bz
+            x, z = 9.0 + bx, -6.0 + bz
             mundo.caixa(x, BASE + 0.2, z, 1.8, 0.4, 1.15, 0x8a6444)
             mundo.caixa(x, BASE + 0.42, z, 1.6, 0.05, 0.95, 0x4a3428)
             CANTEIROS.append((x, z, BASE + 0.46))

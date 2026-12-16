@@ -184,8 +184,8 @@ void main() {
         vec3 vis = normalize(olho - P);
         float fr = pow(1. - clamp(vis.y, 0., 1.), 3.);
         float prof = smoothstep(.05, 2.6, fundo);
-        cor = mix(vec3(.60, .88, .84), vec3(.22, .62, .76), smoothstep(.0, .55, prof));
-        cor = mix(cor, vec3(.10, .40, .66), smoothstep(.45, 1., prof));
+        cor = mix(vec3(.52, .81, .92), vec3(.38, .73, .90), smoothstep(.0, .55, prof));   // v129: mesma cor azul-clara da cachoeira (rio, lagoa e queda combinam)
+        cor = mix(cor, vec3(.20, .52, .80), smoothstep(.45, 1., prof) * .5);
         cor += vec3(.70, .95, .98) * caust * (.14 + .12 * (1. - prof));
         cor = mix(cor, vec3(.82, .93, 1.), fr * .38);
         float brilho = smoothstep(.80, .95, vn(p * 2.2 + vec2(t * .45, t * .3)));

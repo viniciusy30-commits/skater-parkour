@@ -31,6 +31,11 @@ object Casa {
     private const val SX0 = 4.0f; private const val SX1 = 6.0f; private const val SZ0 = -3.9f; private const val SZ1 = 2.0f
     /** raio do corpo contra paredes e móveis */
     private const val RAIO = 0.17f
+    // v130: a casa foi girada 90 graus e levada para o canto oeste (frente para leste). A lógica de dentro da casa segue no
+    // referencial original dela (lx, lz); OBS, CAM e AREAS1 já vêm no mundo.
+    private const val CAX = -17.5f; private const val CAZ = -4.0f
+    private fun lx(x: Float, z: Float): Float = z - CAZ - 2f
+    private fun lz(x: Float, z: Float): Float = 1f + CAX - x
 
     /** plataformas andáveis (x0, x1, z0, z1, y): milhares de entradas, vêm de assets/g/plataformas.bin
      *  (gerado por tools/casa/gen_casa.py). Como literal no CasaDados.kt estourava o limite de
@@ -51,7 +56,8 @@ object Casa {
     private fun degrau(z: Float): Float = BASE + 3.4f * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
 
     /** existe piso do andar de cima em (x, z)? quartos, corredor e sacada; o vão da escada é vazado */
-    private fun pisoCima(x: Float, z: Float): Boolean {
+    private fun pisoCima(wx: Float, wz: Float): Boolean {
+        val x = lx(wx, wz); val z = lz(wx, wz)
         if (z < -6.3f) return x > -10.3f && x < 6.3f && z > -10f      // sacada
         if (x < -10f || x > 6f || z > 8f) return false
         if (x > SX0 && z > -2f && z < 1.9f) return false              // vão da escada
@@ -139,13 +145,14 @@ object Casa {
         if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
         var h = chaoFora(x, z, y)
         if (y.isNaN()) return h
-        if (x >= SX0 - 0.05f && x <= SX1 && z >= SZ0 && z <= SZ1) { val s = degrau(z); if (s <= y + 0.35f) h = max(h, s) }
+        val ax = lx(x, z); val az = lz(x, z)
+        if (ax >= SX0 - 0.05f && ax <= SX1 && az >= SZ0 && az <= SZ1) { val s = degrau(az); if (s <= y + 0.35f) h = max(h, s) }
         if (!lunar && UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
         return h
     }
 
     /** x, y: o personagem está dentro da casca da casa, já no andar de cima? (o telhado sai da frente da câmera) */
-    fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean = !lunar && y > UP - 1f && x > -10.5f && x < 6.5f && z > -10.5f && z < 8.5f
+    fun noAndarDeCima(x: Float, y: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return !lunar && y > UP - 1f && a > -10.5f && a < 6.5f && b > -10.5f && b < 8.5f }
 
     // ilha de cima (superelipse, igual à do gerador) e áreas extras do térreo
     private const val ICX = CasaDados.HCX; private const val ICZ = CasaDados.HCZ; private const val IEXP = 4.5f
@@ -167,9 +174,9 @@ object Casa {
     private fun medidaCach(x: Float, z: Float): Float = medidaTab(CasaDados.FORMA_CACH, CCX, CCZ, x, z)
     private val AREAS0 = emptyArray<FloatArray>()
     private val AREAS1 = arrayOf(
-        floatArrayOf(-9.7f, 5.7f, -5.7f, 7.7f),       // andar de cima (quartos, corredor, escritório)
-        floatArrayOf(-6.3f, -3.7f, -6.35f, -5.65f),   // porta de vidro da sacada
-        floatArrayOf(-9.95f, 5.95f, -9.75f, -6.3f))   // sacada
+        floatArrayOf(-24.2f, -10.8f, -11.7f, 3.7f),       // andar de cima (quartos, corredor, escritório)
+        floatArrayOf(-10.85f, -10.15f, -8.3f, -5.7f),     // porta de vidro da sacada
+        floatArrayOf(-10.2f, -6.75f, -11.95f, 3.95f))     // sacada
 
     // ---- portais de chão: pisar em um leva o personagem ao outro (ver Game.portalTick) ----
     const val PAD_R = 0.95f          // raio do portal de chão: pisou dentro, teletransporta
@@ -185,13 +192,14 @@ object Casa {
     /** v107: pulo lançado da sacada do andar de cima. Enquanto está no ar, a borda da sacada não o prende (dá para saltar da varanda) */
     @Volatile var saida = false
     /** em cima da sacada (andar de cima, do lado de fora da porta de vidro)? */
-    fun naSacada(x: Float, y: Float, z: Float): Boolean = y > UP - 1f && z < -6.4f && x > -10.4f && x < 6.4f
+    fun naSacada(x: Float, y: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return y > UP - 1f && b < -6.4f && a > -10.4f && a < 6.4f }
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
-        return x > -11f && x < 7f && z > -7f && z < 9f   // casca da casa
+        val a = lx(x, z); val b = lz(x, z)
+        return a > -11f && a < 7f && b > -7f && b < 9f   // casca da casa
     }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
     fun padPerto(x: Float, z: Float): Int {
@@ -207,9 +215,10 @@ object Casa {
     fun prender(f: Fighter) {
         if (voo) return
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
-        val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && f.x > -11f && f.x < 7f && f.z > -10.4f && f.z < 8.8f
+        val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
+        val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
-        if (!cima && f.x > SX0 - 0.1f && f.x < SX1 + 0.3f && f.z > SZ0 - 0.1f && f.z < SZ1 && f.y < degrau(f.z) - 0.7f) f.z = SZ1 + 0.2f
+        if (!cima && fa > SX0 - 0.1f && fa < SX1 + 0.3f && fb > SZ0 - 0.1f && fb < SZ1 && f.y < degrau(fb) - 0.7f) f.x = 1f + CAX - (SZ1 + 0.2f)
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
         if (f.y < max(piso, AGUA - 1.3f) + 0.6f) {
@@ -258,8 +267,8 @@ object Casa {
 
     /** o ponto (x, z) está dentro da casca da casa (paredes incluídas)? */
     /** perto da casa (com folga): aqui o pulo é o normal, para não subir pelo teto nem cair no andar de cima */
-    fun pertoDaCasa(x: Float, z: Float): Boolean = x > -12f && x < 8.5f && z > -8.2f && z < 10.2f
-    fun dentro(x: Float, z: Float): Boolean = x > -10.4f && x < 6.4f && z > -6.4f && z < 8.4f
+    fun pertoDaCasa(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
+    fun dentro(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -10.4f && a < 6.4f && b > -6.4f && b < 8.4f }
 
     /**
      * câmera: que fração (0..1) do caminho de A até B dá para percorrer antes de bater em parede, laje, telhado ou escada

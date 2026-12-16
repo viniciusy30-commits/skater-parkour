@@ -8,10 +8,14 @@ import os, math, random, struct, gzip
 import numpy as np
 R = random.Random(7); PI = math.pi
 
+CASAC = (-17.5, -4.0)   # v130: onde fica o centro da casa (era (-2, 1)): no canto oeste do terraço, com a frente virada para leste
 class M:
+    ROT = False   # v130: liga durante a construção da casa: gira 90 graus (a frente, antes ao norte, passa a olhar para leste) e leva o centro (-2, 1) para CASAC
     def __init__(s): s.v = []; s.raw = []; s.dx = s.dy = s.dz = 0.0   # raw: arrays numpy (n,10) prontos (ilha Meshy 800k)   # deslocamento da seção em construção (a cachoeira é afastada em x)
     def vert(s, p, c, e, n=(0,1,0)):
-        s.v.append((p[0] + s.dx, p[1] + s.dy, p[2] + s.dz, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
+        px, pz = p[0], p[2]
+        if M.ROT: px, pz, n = CASAC[0] - (pz - 1.0), CASAC[1] + (px + 2.0), (-n[2], n[1], n[0])
+        s.v.append((px + s.dx, p[1] + s.dy, pz + s.dz, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
     def tri(s, a, b, c_, col, e=0):
         n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
         for p in (a,b,c_): s.vert(p, col, e, tuple(n))
@@ -238,7 +242,10 @@ moita, tufos, pedra_grande = _stub   # de volta ao chão liso da ilha da casa
 # ================= A CASA (dois andares, em tools/casa/lar*.py) =================
 import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 set_dy(BASE)
-import lar; lar.construir(globals())
+import lar, lar_moveis as _LM0
+_n_luz = len(_LM0.LUZES)
+M.ROT = True; lar.construir(globals()); M.ROT = False
+_LM0.LUZES[_n_luz:] = [(round(CASAC[0] - (z - 1.0), 2), y, round(CASAC[1] + x + 2.0, 2)) for x, y, z in _LM0.LUZES[_n_luz:]]
 
 # ================= O REINO: pontes de arco-íris, cristais, estufa e observatório (tools/casa/reino.py) =================
 set_dy(0.0)
@@ -272,24 +279,26 @@ def exportar_kotlin():
     """CasaDados.kt: colisões, luzes, pontes e ilhas do reino (o jogo não precisa ler arquivo nenhum)"""
     import lar_base as LB, lar_moveis as LM
     # obstáculos da casa: x0, x1, z0, z1, andar, teto (o teto é a altura acima da qual a caixa não segura mais)
-    obs = [(a, b, c, d, e, BASE + (6.2 if e else 2.8)) for a, b, c, d, e in LB.C.col]
+    rb = lambda a, b, c, d: (CASAC[0] - (d - 1.0), CASAC[0] - (c - 1.0), CASAC[1] + a + 2.0, CASAC[1] + b + 2.0)      # caixa x0,x1,z0,z1 girada 90 graus
+    rc = lambda a, b, y0, y1, c, d: (CASAC[0] - (d - 1.0), CASAC[0] - (c - 1.0), y0, y1, CASAC[1] + a + 2.0, CASAC[1] + b + 2.0)   # sólido x0,x1,y0,y1,z0,z1
+    obs = [(*rb(a, b, c, d), e, BASE + (6.2 if e else 2.8)) for a, b, c, d, e in LB.C.col]
     # paredes de fora (térreo): a porta da frente fica livre entre x=-1,15 e 1,15; chaminé por fora
     for b in ((-10.3,-10.0,-6.3,8.3),(6.0,6.3,-6.3,8.3),(-10.3,6.3,8.0,8.3),(-10.3,-1.15,-6.3,-6.0),(1.15,6.3,-6.3,-6.0),(6.3,7.7,1.1,3.5)):
-        obs.append((*b, 0, BASE + 6.6))
+        obs.append((*rb(*b), 0, BASE + 6.6))
     obs += [(round(a,2),round(b,2),round(c,2),round(d,2),e,round(t,2)) for a,b,c,d,e,t in COLX]
     # sólidos de câmera: paredes de fora, lajes, forro, telhado, chaminé + os de dentro (lar_interior), tudo BASE acima
     UPY, T0, T1 = 3.4, 3.1, 6.4
-    cam = [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in LB.C.camw]
-    cam += [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in
+    cam = [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in (rc(*q) for q in LB.C.camw)]
+    cam += [(a, b, c + BASE, d + BASE, e, f) for a, b, c, d, e, f in (rc(*q) for q in
             [(-10.3,-10.0,-.2,6.5,-6.3,8.3),(6.0,6.3,-.2,6.5,-6.3,8.3),(-10.3,6.3,-.2,6.5,8.0,8.3),
              (-10.3,-1.15,-.2,6.5,-6.3,-6.0),(1.15,6.3,-.2,6.5,-6.3,-6.0),(-1.15,1.15,2.55,6.5,-6.3,-6.0),
              (-10.0,3.9,T0,UPY,-6.0,8.0),(3.9,6.0,T0,UPY,-6.0,-1.9),(3.9,6.0,T0,UPY,2.0,8.0),
              (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
-             (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,1.1,3.5)]]
+             (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,1.1,3.5)])]
     cam += [(a+CASC_DX,b+CASC_DX,c,d,e+CASC_DZ,f+CASC_DZ) for a,b,c,d,e,f in CASC_CAM] + list(REINO_CAM)
     # luzes: as mais espalhadas, metade dentro da casa (dois andares) e metade pelo reino
     cand = sorted(set(LM.LUZES))
-    dentro = [c for c in cand if -10.5 < c[0] < 6.5 and -6.5 < c[2] < 8.5 and c[1] > BASE - 1]
+    dentro = [c for c in cand if -10.5 < c[2] - CASAC[1] - 2.0 < 6.5 and -6.5 < 1.0 + CASAC[0] - c[0] < 8.5 and c[1] > BASE - 1]
     fora = [c for c in cand if c not in dentro]
     def espalhar(pool, n, esc):
         pool = [c for c in pool if c not in esc]
