@@ -126,7 +126,7 @@ def lareira(x_parede, z0, z1):
 
 def tapete_(m, x, z, sx, sz, c1, c2, y=0.0):
     from lar import tapete
-    tapete(m, x, z, sx, sz, c1, c2, y=y)
+    tapete(m, x, z, sx, sz, c1, c2, y=y, anti_zfight=True)
 
 # =================================================================== TÉRREO
 def terreo():

@@ -195,7 +195,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     @Volatile var sala: SalaJogo? = null
     fun openSala() {
         openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
-        P.f.x = 0f; P.f.y = Casa.BASE; P.f.z = 3.2f;   // nasce dentro de casa, no alto do reino P.f.yaw = PI.toFloat(); camYaw = 0f
+        P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
+        P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
         sala = SalaJogo(this); padEnd()
         Arena.pools = listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }

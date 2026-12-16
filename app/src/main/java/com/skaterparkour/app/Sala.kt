@@ -19,9 +19,16 @@ private const val CASA = 0.085f
 private const val TAMPO = Casa.BASE + 0.74f   // a casa fica no alto do reino (BASE)
 private const val CADEIRA = 0.68f
 // jogo da velha desenhado no chão da sala
-private const val VX = -5.5f
+private const val VX = -6.2f
 private const val VZ = 0.5f
 private const val VC = 1.3f
+// Coordenadas locais dos jogos (x,z) -> mundo: a casa gira 90° e fica em (-17.5,-4).
+private fun mundoX(x: Float, z: Float) = -16.5f - z
+private fun mundoZ(x: Float, z: Float) = x - 2f
+private fun localX(x: Float, z: Float) = z + 2f
+private fun localZ(x: Float, z: Float) = -16.5f - x
+private fun mundoP(x: Float, z: Float) = floatArrayOf(mundoX(x, z), mundoZ(x, z))
+private fun yawMundo(yaw: Float) = yaw - PI.toFloat() / 2f
 private val LINHAS = arrayOf(intArrayOf(0, 1, 2), intArrayOf(3, 4, 5), intArrayOf(6, 7, 8), intArrayOf(0, 3, 6), intArrayOf(1, 4, 7), intArrayOf(2, 5, 8), intArrayOf(0, 4, 8), intArrayOf(2, 4, 6))
 private fun vencedor(t: IntArray): IntArray? { for (l in LINHAS) if (t[l[0]] != 0 && t[l[0]] == t[l[1]] && t[l[1]] == t[l[2]]) return l; return null }
 
@@ -84,6 +91,17 @@ class Malha {
         for (i in 0..8) { val a = (i / 8f - 0.5f) * PI.toFloat(); p[i * 2] = cos(a); p[i * 2 + 1] = sin(a) }
         torno(x, y, z, p, r, c, e, 12)
     }
+    /** Aplica a rotação/translação da casa aos vértices e normais do mobiliário dinâmico. */
+    fun levarParaCasa() {
+        var i = 0
+        while (i < n) {
+            val x = a[i]; val z = a[i + 2]
+            val nx = a[i + 3]; val nz = a[i + 5]
+            a[i] = -16.5f - z; a[i + 2] = x - 2f
+            a[i + 3] = -nz; a[i + 5] = nx
+            i += 10
+        }
+    }
     fun buffer(): FloatBuffer = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a, 0, n); position(0) }
 }
 
@@ -125,14 +143,15 @@ class SalaJogo(private val g: Game) {
     fun posPeca(o: FloatArray) {
         val l = fila.firstOrNull() ?: return
         val s = suave(((lanceT - 0.45f) / 0.65f).coerceIn(0f, 1f))
-        o[0] = l.ax + (l.bx - l.ax) * s; o[1] = TAMPO + sin(s * PI.toFloat()) * 0.14f; o[2] = l.az + (l.bz - l.az) * s
+        val x = l.ax + (l.bx - l.ax) * s; val z = l.az + (l.bz - l.az) * s
+        o[0] = mundoX(x, z); o[1] = TAMPO + sin(s * PI.toFloat()) * 0.14f; o[2] = mundoZ(x, z)
     }
 
     private fun suave(x: Float) = x * x * (3 - 2 * x)
 
     fun sentar() {
         if (fase != Fase.ANDANDO || !perto) return
-        ix = g.P.f.x; iz = g.P.f.z; k = 0f; fase = Fase.INDO
+        ix = localX(g.P.f.x, g.P.f.z); iz = localZ(g.P.f.x, g.P.f.z); k = 0f; fase = Fase.INDO
         val f = g.P.f
         f.play(if (f.has("GS_Walk_Loop_F")) "GS_Walk_Loop_F" else "GS_Stand_Idle_Loop", 0.2f, loop = true)
         f.lockXZ = true
@@ -166,7 +185,8 @@ class SalaJogo(private val g: Game) {
     private var pcComeca = false
 
     private fun celulaDe(x: Float, z: Float): Int {
-        val c = floor((x - VX) / VC + 1.5f).toInt(); val r = floor((z - VZ) / VC + 1.5f).toInt()
+        val lx = localX(x, z); val lz = localZ(x, z)
+        val c = floor((lx - VX) / VC + 1.5f).toInt(); val r = floor((lz - VZ) / VC + 1.5f).toInt()
         return if (c in 0..2 && r in 0..2) r * 3 + c else -1
     }
     fun entrarVelha() { if (fase != Fase.ANDANDO || !pertoVelha || velha) return; velha = true; novaVelha(false) }
@@ -214,7 +234,11 @@ class SalaJogo(private val g: Game) {
         val nc = if (velha) celulaDe(f.x, f.z) else -1
         if (nc != celula) { celula = nc; versao++ }
         if (!velha) return
-        f.x = f.x.coerceIn(VX - 3.4f, VX + 3.4f); f.z = f.z.coerceIn(VZ - 3.2f, VZ + 3.2f)
+        // O vaso de chão em (-9.55, 1.6) tem colisão no retângulo oeste;
+        // mantenha a arena fora dele (Casa.prender não roda enquanto o jogo está ativo).
+        val lx = localX(f.x, f.z).coerceIn(VX - 2.6f, VX + 3.4f)
+        val lz = localZ(f.x, f.z).coerceIn(VZ - 3.2f, VZ + 3.2f)
+        f.x = mundoX(lx, lz); f.z = mundoZ(lx, lz)
         if (pcPensa >= 0f) { pcPensa -= dt; if (pcPensa < 0f) { pcPensa = -1f; if (fimVelha == 0) jogaPc() } }
         status = when {
             fimVelha == 1 -> "Você ganhou!"; fimVelha == -1 -> "O computador ganhou"; fimVelha == 2 -> "Empate"
@@ -230,8 +254,9 @@ class SalaJogo(private val g: Game) {
         Matrix.multiplyMV(b, 0, invVP, 0, floatArrayOf(nx, ny, 1f, 1f), 0)
         for (i in 0..2) { a[i] /= a[3]; b[i] /= b[3] }
         val t = (TAMPO + 0.02f - a[1]) / (b[1] - a[1])
-        val col = floor((a[0] + (b[0] - a[0]) * t) / CASA + 4f).toInt()
-        val lin = floor((a[2] + (b[2] - a[2]) * t) / CASA + 4f).toInt()
+        val wx = a[0] + (b[0] - a[0]) * t; val wz = a[2] + (b[2] - a[2]) * t
+        val col = floor(localX(wx, wz) / CASA + 4f).toInt()
+        val lin = floor(localZ(wx, wz) / CASA + 4f).toInt()
         if (col !in 0..7 || lin !in 0..7) return
         val q = lin * 8 + col
         val lance = m.legais().filter { XadrezMotor.de(it) == sel && XadrezMotor.para(it) == q }.maxByOrNull { XadrezMotor.promo(it) }
@@ -271,36 +296,38 @@ class SalaJogo(private val g: Game) {
         val f = g.P.f
         val o = outro ?: Fighter(Skel(f.skel.md, f.skel.anims), false).also {
             outro = it; it.play("GS_Stand_Idle_Loop", 0f, loop = true); it.lockXZ = true
-            it.x = 0f; it.y = Casa.BASE; it.z = -CADEIRA; it.yaw = 0f
+            it.x = mundoX(0f, -CADEIRA); it.y = Casa.BASE; it.z = mundoZ(0f, -CADEIRA); it.yaw = yawMundo(0f)
             it.ajuste = { sk -> posar(it, sk, 1f, m.lado == -1) }
         }
         o.update(dt); o.pose()
         when (fase) {
             Fase.ANDANDO -> {
                 // não atravessa a mesa nem as cadeiras, e não some no vazio
-                val ex = f.x / 0.75f; val ez = f.z / 1.15f; val d = hypot(ex, ez)
-                if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x /= d; f.z /= d }
+                val lx = localX(f.x, f.z); val lz = localZ(f.x, f.z)
+                val ex = lx / 0.75f; val ez = lz / 1.15f; val d = hypot(ex, ez)
+                if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x = mundoX(lx / d, lz / d); f.z = mundoZ(lx / d, lz / d) }
                 Casa.prender(f)
                 canteiro = if (velha) -1 else Horta.perto(f.x, f.z)
-                val r = hypot(f.x, f.z)
-                perto = !velha && r < 2.2f
-                pertoVelha = !velha && velhaK <= 0f && hypot(f.x - VX, f.z - VZ) < 3.6f
+                val px = localX(f.x, f.z); val pz = localZ(f.x, f.z)
+                perto = !velha && hypot(px, pz) < 2.2f
+                pertoVelha = !velha && velhaK <= 0f && hypot(px - VX, pz - VZ) < 3.6f
                 status = ""
             }
             Fase.INDO -> {   // anda até a frente da cadeira, contornando a mesa
                 k = min(1f, k + dt / 0.9f)
                 val s = suave(k)
-                f.x = ix * (1 - s); f.z = iz * (1 - s) + CADEIRA * s
-                if (iz < 0.4f) f.x += sin(s * PI.toFloat()) * (if (ix < 0) -0.9f else 0.9f)
-                f.y = Casa.BASE; f.yaw += M.angDiff(PI.toFloat(), f.yaw) * min(1f, dt * 9f)
+                var lx = ix * (1 - s); val lz = iz * (1 - s) + CADEIRA * s
+                if (iz < 0.4f) lx += sin(s * PI.toFloat()) * (if (ix < 0) -0.9f else 0.9f)
+                f.x = mundoX(lx, lz); f.z = mundoZ(lx, lz)
+                f.y = Casa.BASE; f.yaw += M.angDiff(yawMundo(PI.toFloat()), f.yaw) * min(1f, dt * 9f)
                 if (k >= 1f) { k = 0f; fase = Fase.SENTANDO; f.play("GS_Stand_Idle_Loop", 0.25f, loop = true); f.ajuste = { sk -> posar(f, sk, suave(k), m.lado == 1) } }
             }
             Fase.SENTANDO -> { k = min(1f, k + dt / 1.0f); if (k >= 1f) fase = Fase.SENTADO }
             Fase.SENTADO -> jogo(dt)
-            Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = 0.75f; f.z = 1.15f } }
+            Fase.LEVANTANDO -> { k = max(0f, k - dt / 0.8f); if (k <= 0f) { fase = Fase.ANDANDO; f.ajuste = null; f.lockXZ = false; f.x = mundoX(0.75f, 1.15f); f.z = mundoZ(0.75f, 1.15f) } }
         }
         velhaTick(dt)
-        if (sentado) { f.y = Casa.BASE; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = 0f; f.z = CADEIRA; f.yaw = PI.toFloat() } }
+        if (sentado) { f.y = Casa.BASE; f.vx = 0f; f.vz = 0f; f.vy = 0f; if (fase != Fase.INDO) { f.x = mundoX(0f, CADEIRA); f.z = mundoZ(0f, CADEIRA); f.yaw = yawMundo(PI.toFloat()) } }
     }
 
     private fun jogo(dt: Float) {
@@ -339,12 +366,14 @@ class SalaJogo(private val g: Game) {
             val dx = wx - f.x; val dz = wz - f.z
             return floatArrayOf(c * dx - s * dz, wy - f.y, s * dx + c * dz)
         }
-        val frente = if (f.z > 0) -1f else 1f
+        fun alvoLocal(x: Float, y: Float, z: Float) = alvo(mundoX(x, z), y, mundoZ(x, z))
+        val playerZ = localZ(f.x, f.z)
+        val frente = if (playerZ > 0) -1f else 1f
         sk.local(md.node("Hips"), p)
         sk.shift(-p[0] * w, (0.56f - p[1]) * w, (-0.02f - p[2]) * w)
         // a mão ativa é a do lado de quem está jogando
         val l = fila.firstOrNull()
-        val ativa = l != null && (quemMove == 1) == (f.z > 0)
+        val ativa = l != null && (quemMove == 1) == (playerZ > 0)
         val mao = FloatArray(3)
         var peso = 0f
         if (ativa) {
@@ -352,14 +381,15 @@ class SalaJogo(private val g: Game) {
             peso = if (lanceT < 0.45f) suave(lanceT / 0.45f) else if (lanceT < 1.15f) 1f else suave(((1.45f - lanceT) / 0.3f).coerceIn(0f, 1f))
         }
         // inclina o tronco para alcançar as casas mais distantes
-        val dist = if (ativa) ((mao[2] - f.z) * frente).coerceIn(0.3f, 1f) else 0.3f
+        val dist = if (ativa) ((localZ(mao[0], mao[2]) - playerZ) * frente).coerceIn(0.3f, 1f) else 0.3f
         val coluna = md.node("Spine")
         if (coluna >= 0) { sk.local(coluna, p); sk.rotate(coluna, p.copyOf(), 1f, 0f, 0f, (0.14f + (dist - 0.3f) * 0.75f * peso) * w) }
         for ((lado, sx) in listOf("Left" to 1f, "Right" to -1f)) {
             val pe = floatArrayOf(sx * 0.14f, 0.09f, 0.42f)
             sk.reach(md.node(lado + "UpLeg"), md.node(lado + "Leg"), md.node(lado + "Foot"), pe[0], pe[1], pe[2], w)
             // descanso: mãos na beirada da mesa
-            var t = alvo(f.x + frente * sx * 0.2f, TAMPO + 0.04f, f.z + frente * 0.3f)
+            val playerX = localX(f.x, f.z)
+            var t = alvoLocal(playerX + sx * 0.2f, TAMPO + 0.04f, playerZ + frente * 0.3f)
             if (lado == "Right" && ativa) {
                 val a = alvo(mao[0], mao[1] + 0.1f, mao[2])
                 t = FloatArray(3) { t[it] + (a[it] - t[it]) * peso }
@@ -407,14 +437,16 @@ class SalaJogo(private val g: Game) {
             if (velhaK > 0f) {   // jogo da velha: a câmera afasta e sobe, olhando o tabuleiro de cima
                 if (velhaK >= 1f) g.camYaw = 0f else g.camYaw += M.angDiff(0f, g.camYaw) * 0.15f
                 val s = suave(velhaK)
-                val alvo = floatArrayOf(VX, Casa.BASE + 10.5f, VZ + 3.2f, VX, Casa.BASE, VZ)
+                val origem = mundoP(VX, VZ); val camera = mundoP(VX, VZ + 3.2f)
+                val alvo = floatArrayOf(camera[0], Casa.BASE + 10.5f, camera[1], origem[0], Casa.BASE, origem[1])
                 for (i in 0..5) cam[i] += (alvo[i] - cam[i]) * s
             } else camCasa(cam)
             return
         }
         if (fase == Fase.INDO) { cam.copyInto(camDe); return }
         val s = suave(k)
-        val cima = floatArrayOf(0f, Casa.BASE + 1.78f, 0.43f, 0f, TAMPO, 0.02f)
+        val posCam = mundoP(0f, 0.43f); val alvoTab = mundoP(0f, 0.02f)
+        val cima = floatArrayOf(posCam[0], Casa.BASE + 1.78f, posCam[1], alvoTab[0], TAMPO, alvoTab[1])
         val de = if (fase == Fase.SENTADO) cima else camDe
         for (i in 0..5) cam[i] = de[i] + (cima[i] - de[i]) * s
     }
@@ -574,6 +606,7 @@ class SalaGfx(ctx: Context) {
             m.caixa(VX, Casa.BASE + 0.018f, VZ + i * VC * 1f, VC * 3f + 0.08f, 0.03f, 0.07f, tinta)
             m.caixa(VX + i * VC, Casa.BASE + 0.018f, VZ, 0.07f, 0.03f, VC * 3f + 0.08f, tinta)
         }
+        m.levarParaCasa()
         fixa = m.buffer(); nFixa = m.n / 10
     }
 

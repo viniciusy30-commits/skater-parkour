@@ -180,7 +180,9 @@ def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x
             x += w
 
 def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
-    bx(m, x0, x1, y - .004, y, z0, z1, rejunte)
+    # O rejunte fica 2 mm abaixo das placas; antes a tampa do bx e cada placa
+    # ocupavam exatamente y, causando z-fighting em toda a área ladrilhada.
+    bx(m, x0, x1, y - .004, y - .002, z0, z1, rejunte)
     i = 0; x = x0
     while x < x1 - 1e-3:
         w = min(lado, x1 - x); j = 0; z = z0
@@ -190,17 +192,38 @@ def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
             z += d; j += 1
         x += w; i += 1
 
-def tapete(m, x, z, sx, sz, c1, c2, y=0.0, borda=.28, franja=True):
-    """tapete com borda e miolo"""
+def tapete(m, x, z, sx, sz, c1, c2, y=0.0, borda=.28, franja=True, anti_zfight=False):
+    """Tapete. anti_zfight é reservado às peças interiores sobre o piso."""
+    if anti_zfight:
+        # Uma única caixa forma a base; motivos são faces superiores elevadas,
+        # evitando interfaces coincidentes entre caixas e com o piso estrutural.
+        y0 = y + .006
+        bx(m, x - sx / 2, x + sx / 2, y0, y0 + .012, z - sz / 2, z + sz / 2, c1)
+        def topo(x0, x1, z0, z1, yy, cor):
+            m.quad((x0, yy, z1), (x1, yy, z1), (x1, yy, z0), (x0, yy, z0), cor)
+        topo(x - sx / 2 + borda * .5, x + sx / 2 - borda * .5,
+             z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, y0 + .016, c2)
+        topo(x - sx / 2 + borda, x + sx / 2 - borda,
+             z - sz / 2 + borda, z + sz / 2 - borda, y0 + .020, mix(c1, c2, .45))
+        if franja:
+            for side in (-1, 1):
+                for k in range(int(sz / .12)):
+                    zz = z - sz / 2 + .06 + k * .12
+                    bx(m, x + side * (sx / 2 + .06) - .06, x + side * (sx / 2 + .06) + .06,
+                       y0, y0 + .006, zz - .02, zz + .02, c2)
+        return
+    # Mantém intacto o tapete de varanda/exterior.
     bx(m, x - sx / 2, x + sx / 2, y, y + .012, z - sz / 2, z + sz / 2, c1)
-    bx(m, x - sx / 2 + borda * .5, x + sx / 2 - borda * .5, y + .012, y + .016, z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, c2)
-
-    bx(m, x - sx / 2 + borda, x + sx / 2 - borda, y + .016, y + .02, z - sz / 2 + borda, z + sz / 2 - borda, mix(c1, c2, .45))
+    bx(m, x - sx / 2 + borda * .5, x + sx / 2 - borda * .5, y + .012, y + .016,
+       z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, c2)
+    bx(m, x - sx / 2 + borda, x + sx / 2 - borda, y + .016, y + .02,
+       z - sz / 2 + borda, z + sz / 2 - borda, mix(c1, c2, .45))
     if franja:
-        for s in (-1, 1):
+        for side in (-1, 1):
             for k in range(int(sz / .12)):
                 zz = z - sz / 2 + .06 + k * .12
-                bx(m, x + s * (sx / 2 + .06) - .06, x + s * (sx / 2 + .06) + .06, y, y + .006, zz - .02, zz + .02, c2)
+                bx(m, x + side * (sx / 2 + .06) - .06, x + side * (sx / 2 + .06) + .06,
+                   y, y + .006, zz - .02, zz + .02, c2)
 
 def pisos_forros():
     R = B.C.R; mundo = B.C.mundo; and2 = B.C.andar2; mul = B.C.mul

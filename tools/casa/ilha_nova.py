@@ -602,8 +602,9 @@ def paredes(I, mundo, bri, saida):
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
                 pedra_ = 0xe4d8c0 if par else 0xd2c4aa
-                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else 0x45b8b2
-                filete = pedra_ if k in (1, 2, 3) else 0xe8b85a
+                # Remover os filetes turquesa e dourado da plataforma da casa.
+                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else pedra_
+                filete = pedra_
                 for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
