@@ -54,46 +54,76 @@ def salvar(img, nome, pasta):
 
 
 def gerar(pasta):
+    """estilo anime: manchas chapadas e macias, sem grão realista"""
     y, x = np.mgrid[0:N, 0:N] / N
-    wx = x + (fbm(8, 8, x, y) - 0.5) * 0.06; wy = y + (fbm(8, 8, x, y) - 0.5) * 0.06
-    # casca: placas compridas na vertical, separadas por fendas fundas, com veios finos
-    d, q = celulas(9, 3, wx % 1, wy % 1); d2, q2 = celulas(26, 9, wx % 1, wy % 1)
-    veio = np.abs(fbm(48, 5, wx % 1, wy % 1) - 0.5)
-    h = np.clip(d * 2.6, 0, 1) ** 0.5 * (0.7 + 0.3 * q) + 0.35 * np.clip(d2 * 3, 0, 1) + 0.9 * veio + 0.2 * fbm(64, 64, x, y)
-    tom = np.clip(h * 0.42 + (q - 0.5) * 0.3 + (fbm(5, 5, x, y) - 0.5) * 0.5, 0, 1)
-    cor = rampa(tom, [(24, 13, 14), (66, 40, 30), (122, 82, 52), (176, 132, 86)])
-    cor *= (0.45 + 0.85 * luz(h, 5.0))[..., None] * np.clip(d * 7 + 0.35, 0, 1)[..., None]
-    musgo = np.clip((fbm(7, 7, x, y) - 0.64) * 6, 0, 1) * np.clip(d * 4, 0, 1)
-    cor = cor * (1 - musgo[..., None]) + rampa(fbm(90, 90, x, y), [(30, 66, 34), (74, 128, 48), (148, 186, 80)]) * musgo[..., None]
+
+    wx = x + (fbm(6, 6, x, y, 3) - 0.5) * 0.07; wy = y + (fbm(6, 6, x, y, 3) - 0.5) * 0.07
+    def degrau(v, e=0.03): return np.clip((v + e) / (2 * e), 0, 1)[..., None]
+    # rocha pintada: camadas horizontais, facetas com quina de luz, sombra arroxeada e musgo escorrido
+    wob = (fbm(3, 3, x, y, 3) - 0.5) * 0.12
+    faixa = ((y + wob) * 6) % 1
+    idx = (np.floor((y + wob) * 6).astype(int)) % 6
+    tons = np.array([(206, 160, 112), (222, 184, 130), (188, 138, 108), (230, 198, 146), (200, 152, 110), (214, 170, 122)], float)
+    cor = tons[idx].copy()
+    d, q = celulas(11, 3, wx % 1, (y + wob * 0.6) % 1)
+    cor *= (0.88 + 0.24 * q)[..., None]
+    quina = (1 - degrau(np.roll(d, -10, 0) - 0.07, 0.025)) * degrau(d - 0.07, 0.02)
+    cor += quina * np.array([34, 30, 20])
+    fenda = 1 - degrau(d - 0.035, 0.014)
+    cor = cor * (1 - fenda * 0.45) + np.array([112, 72, 100]) * fenda * 0.45
+    sombra = np.clip((faixa - 0.62) / 0.38, 0, 1)[..., None]
+    cor = cor * (1 - sombra * 0.3) + np.array([128, 86, 118]) * sombra * 0.3
+    cor += (1 - degrau(faixa - 0.09, 0.03)) * np.array([30, 28, 20])
+    cor += degrau(fbm(30, 4, wx % 1, y, 3) - 0.6, 0.02) * 10
+    cor -= degrau(fbm(22, 3, wx % 1, y, 3) - 0.66, 0.015) * 16
+    musgo = degrau(fbm(5, 4, wx % 1, wy % 1, 4) - 0.66, 0.02)
+    tom = rampa(fbm(16, 16, x, y, 3), [(82, 130, 70), (128, 172, 76), (172, 196, 92)])
+    cor = cor * (1 - musgo) + tom * musgo
     salvar(cor, 't_ilha_casca.jpg', pasta)
-    # pedra: granito facetado com trincas, líquen e grão
-    d, q = celulas(6, 6, wx % 1, wy % 1)
-    h = fbm(6, 6, x, y, 6) * 1.6 + np.clip(d * 3, 0, 1) * 0.5 + 0.18 * ruido(256, 256, x, y)
-    cor = rampa(np.clip(fbm(4, 4, x, y) * 1.3 - 0.15 + (q - 0.5) * 0.35, 0, 1), [(100, 96, 122), (150, 138, 148), (182, 170, 162)])
-    cor *= (0.5 + 0.75 * luz(h, 7.0))[..., None] * (0.55 + 0.45 * np.clip(d * 14, 0, 1))[..., None]
-    cor += ((ruido(340, 340, x, y) - 0.5) * 55)[..., None]
-    lq = np.clip((fbm(9, 9, x, y) - 0.6) * 8, 0, 1)[..., None]
-    cor = cor * (1 - lq * 0.7) + np.array([98, 142, 92]) * lq * 0.7
+    # pedra pintada à mão: manchas quentes e frias, quinas lascadas com luz, trincas finas e um pouco de líquen
+    v = fbm(4, 4, wx % 1, wy % 1, 4)
+    cor = rampa(np.clip((v - 0.5) * 2.0 + 0.5, 0, 1), [(186, 182, 196), (214, 206, 198), (236, 228, 208), (250, 242, 220)])
+    for (nx, ny, forca) in ((5, 5, 1.0), (11, 11, 0.5)):
+        d, q = celulas(nx, ny, wx % 1, wy % 1)
+        cor += ((q - 0.5) * 22 * forca)[..., None]                               # facetas
+        trinca = (1 - degrau(d - 0.022, 0.012)) * degrau(fbm(6, 6, x, y, 3) - 0.52, 0.04)
+        luzinha = (1 - degrau(np.roll(d, 7, 0) - 0.03, 0.015)) * degrau(fbm(6, 6, x, y, 3) - 0.52, 0.04)
+        cor += luzinha * 26 * forca
+        cor = cor * (1 - trinca * 0.8 * forca) + np.array([122, 104, 120]) * trinca * 0.8 * forca
+    pinta = degrau(fbm(48, 48, x, y, 2) - 0.68, 0.015)
+    cor -= pinta * np.array([26, 30, 24])
+    liquen = degrau(fbm(7, 7, wy % 1, wx % 1, 4) - 0.66, 0.015)
+    cor = cor * (1 - liquen * 0.7) + np.array([166, 190, 122]) * liquen * 0.7
     salvar(cor, 't_ilha_pedra.jpg', pasta)
-    # grama: milhares de folhas pintadas uma a uma sobre terra escura, com flores miúdas
-    g = rampa(fbm(6, 6, x, y), [(34, 72, 30), (62, 112, 38)])
-    def risco(px, py, ang, comp, c):
-        for k in range(comp):
-            t = k / comp
-            ix = (px + (np.cos(ang) * k).astype(int)) % N; iy = (py + (np.sin(ang) * k).astype(int)) % N
-            g[iy, ix] = c * (0.62 + 0.6 * t)
-            g[iy, (ix + 1) % N] = c * (0.5 + 0.55 * t)
-    for camada, (qt, comp) in enumerate(((9000, 22), (8000, 18), (6000, 15))):
-        px = rng.randint(0, N, qt); py = rng.randint(0, N, qt); ang = -np.pi / 2 + rng.randn(qt) * 0.9
-        cores = np.array([(70, 128, 36), (104, 166, 46), (140, 190, 54), (58, 134, 70), (166, 196, 70)], float)
-        c = cores[rng.randint(0, 5, qt)] * (0.8 + 0.15 * camada)
-        risco(px, py, ang, comp, c)
-    for _ in range(330):
-        px, py = rng.randint(4, N - 4, 2); c = [(255, 244, 250), (255, 170, 222), (150, 222, 255), (255, 226, 110)][rng.randint(4)]
-        for dx, dy in ((3, 0), (-3, 0), (0, 3), (0, -3)):
-            g[py + dy - 1:py + dy + 2, px + dx - 1:px + dx + 2] = c
-        g[py - 1:py + 2, px - 1:px + 2] = (255, 200, 60)
-    g *= (0.82 + 0.36 * fbm(5, 5, x, y))[..., None]
+    # grama pintada: manchas macias verde-azulado → verde-limão, tufos de lâminas com base escura e ponta clara
+    v = fbm(3, 3, wx % 1, wy % 1, 4)
+    g = rampa(np.clip((v - 0.5) * 2.4 + 0.5, 0, 1), [(78, 146, 82), (102, 168, 70), (128, 186, 68), (168, 200, 74)])
+    def laminas(n, comp0, comp1, quantas):
+        for _ in range(n):
+            cx, cy = rng.randint(0, N, 2)
+            base = g[cy, cx].copy()
+            for b in range(quantas):
+                px = cx + rng.randint(-9, 10); py = cy + rng.randint(-4, 5)
+                ang = -1.5708 + (rng.rand() - 0.5) * 1.5
+                comp = rng.randint(comp0, comp1); curva = (rng.rand() - 0.5) * 0.04
+                for k in range(comp):
+                    t_ = k / comp
+                    a = ang + curva * k
+                    ix = int(px + np.cos(a) * k); iy = int(py + np.sin(a) * k)
+                    r = max(1, int(round(3.2 * (1 - t_))))
+                    cor_ = base * (0.82 + 0.34 * t_) + np.array([22, 20, -8]) * t_ * t_
+                    g[np.ix_(np.arange(iy - 1, iy + 2) % N, np.arange(ix - r // 1, ix + r) % N)] = cor_
+    laminas(1500, 12, 24, 4)
+    laminas(350, 22, 36, 5)
+    for _ in range(45):
+        px, py = rng.randint(16, N - 16, 2); c = [(255, 250, 236), (255, 226, 120), (214, 224, 255)][rng.randint(3)]
+        for _f in range(3):
+            fx = px + rng.randint(-8, 9); fy = py + rng.randint(-8, 9)
+            yy, xx = np.ogrid[-4:5, -4:5]
+            alvo = g[(fy + yy) % N, (fx + xx) % N]
+            alvo[(xx * xx + yy * yy) <= 12] = c
+            alvo[(xx * xx + yy * yy) <= 2] = (240, 170, 44)
+            g[(fy + yy) % N, (fx + xx) % N] = alvo
     salvar(g, 't_ilha_grama.jpg', pasta)
 
 

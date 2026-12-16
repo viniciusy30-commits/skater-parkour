@@ -497,16 +497,21 @@ class SalaGfx(ctx: Context) {
             "cor*=.72+.3*e1+.2*e2+.12*e3;" +
             "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
-            // ilha: texturas pintadas (grama, casca do penhasco, pedra)
-            "if(abs(C.a-.047)<.004){vec3 g=mix(texture2D(tg,P.xz*.21).rgb,texture2D(tg,P.xz*.053+.37).rgb,.35);" +
-            "cor=g*luz*(.55+C.g*.95);cor=mix(cor,cor*vec3(.7,1.,1.3),smoothstep(.55,.85,vn(P.xz*.11+4.)));}" +
-            "if(abs(C.a-.094)<.004){float w=an.x/(an.x+an.z+.001);w=smoothstep(.3,.7,w);" +
-            "vec3 g=mix(texture2D(tc,vec2(P.x,-P.y)*.12).rgb,texture2D(tc,vec2(P.z,-P.y)*.12+.5).rgb,w);" +
-            "cor=g*luz*clamp(dot(C.rgb,vec3(.3,.59,.11))*2.9,.55,1.5);" +
-            "float veio=1.-smoothstep(0.,.03,abs(vn(vec2((P.x+P.z)*.45,P.y*.3)+21.)-.5));" +
-            "cor+=vec3(.2,.7,1.)*veio*smoothstep(.6,.8,vn(vec2((P.x+P.z)*.2,P.y*.17)))*(.45+.3*sin(tf*1.4-P.y*.8));}" +
-            "if(abs(C.a-.11)<.004){vec3 g=texture2D(tp,(an.y>.6?P.xz:vec2(an.x>an.z?P.z:P.x,-P.y))*.27).rgb;" +
-            "cor=C.rgb*g*luz*1.75;}" +
+            // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
+            "if(abs(C.a-.047)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
+            "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
+            "vec3 toon=mix(vec3(.66,.64,.95),vec3(1.13,1.07,.95),sol);" +
+            "if(C.a<.07){vec3 g=texture2D(tg,P.xz*.16).rgb;vec3 g2=texture2D(tg,vec2(P.z,-P.x)*.037+.31).rgb;" +
+            "g*=mix(vec3(1.),g2/vec3(.46,.68,.29),.45);cor=g*toon*(.6+C.g*.62);" +
+            "cor=mix(cor,cor*vec3(1.2,1.1,.68),smoothstep(.5,.8,vn(P.xz*.09+4.)));" +
+            "cor=mix(cor,cor*vec3(.8,.95,1.12),smoothstep(.55,.85,vn(P.xz*.06+19.)));}" +
+            "else if(C.a<.1){float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
+            "vec3 g=mix(texture2D(tc,vec2(P.x,-P.y)*.1).rgb,texture2D(tc,vec2(P.z,-P.y)*.1+.5).rgb,w);" +
+            "cor=g*toon*clamp(dot(C.rgb,vec3(.3,.59,.11))*1.9,.7,1.25);" +
+            "cor=mix(cor,cor*vec3(.75,.72,1.05),1.-smoothstep(-2.,7.,P.y));" +
+            "cor=mix(cor,texture2D(tg,P.xz*.16).rgb*toon,smoothstep(.45,.75,n.y));}" +
+            "else{vec3 g=texture2D(tp,(an.y>.6?P.xz:vec2(an.x>an.z?P.z:P.x,P.y))*.23).rgb;cor=C.rgb*g*toon*1.25;}" +
+            "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.25,.45,.7)*aro*.3*step(.07,C.a);}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
             "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +

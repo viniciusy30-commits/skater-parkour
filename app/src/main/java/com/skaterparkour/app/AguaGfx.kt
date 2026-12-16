@@ -18,7 +18,7 @@ class AguaGfx {
 
     /** caixa de cada camada de água (x0, x1, y0, y1, z0, z1): fora do campo de visão a camada nem é desenhada */
     private val CAIXAS = arrayOf(
-        floatArrayOf(-104f, 86f, -14f, 20f, -84f, 84f),          // lagoas, rio e lagos de todas as ilhas do reino
+        floatArrayOf(-104f, 86f, -500f, 20f, -84f, 96f),          // lagoas, rio e lagos de todas as ilhas do reino
         floatArrayOf(-104f, 86f, -500f, 8f, -84f, 84f),         // as quedas das bordas, que descem até o infinito
         floatArrayOf(-18f, -12.5f, -0.5f, 4.5f, -2.2f, 3.2f))  // portal de chão da ilha da casa
 
@@ -171,44 +171,34 @@ void main() {
     vec3 cor; float a;
     float desce = 1. - smoothstep(-24., -320., P.y);      // a queda da borda some devagar: vai até o infinito
     if (k < .15) {
-        // rio e lagoas: ondas por senos (sem ruído), ondulação que corre a favor da correnteza, listras de fluxo e brilho
+        // água estilo anime: cor em degradê, malha de espuma que corre com a correnteza
         float fundo = D.x, imp = D.y;
-        vec2 p = P.xz;
         vec2 fl = (C.rg * 2. - 1.) * 1.15;
-        float fm = length(fl);
-        vec2 d1 = fm > .05 ? fl / fm : vec2(.8, .6);
+        vec2 d1 = length(fl) > .05 ? normalize(fl) : vec2(0., 1.);
         vec2 d2 = vec2(-d1.y, d1.x);
-        float f1 = dot(p, d1) * 2.7 - t * (1.1 + fm * 1.3);
-        float f2 = dot(p, d1 * .8 + d2 * .6) * 5.3 - t * 1.9;
-        float f3 = dot(p, d1 * .6 - d2 * .8) * 7.9 + t * 1.4;
-        vec2 gr = d1 * cos(f1) * .11 + (d1 * .8 + d2 * .6) * cos(f2) * .075 + (d1 * .6 - d2 * .8) * cos(f3) * .045;
-        vec3 N = normalize(vec3(-gr.x, 1., -gr.y));
-        vec3 V = normalize(olho - P);
-
-        float fres = pow(1. - max(dot(N, V), 0.), 3.);
-        float d1d = smoothstep(0., .9, fundo), d2d = smoothstep(.7, 1.9, fundo);
-        vec3 raso = vec3(.60, .93, .95), meio = vec3(.20, .72, .92), fundoC = vec3(.06, .40, .80);
-        cor = mix(mix(raso, meio, d1d), fundoC, d2d * .85);
-        float c1 = vn(p * 3.1 + vec2(t * .33, 0.)), c2 = vn(p * 3.5 - vec2(0., t * .29));
-        float caus = pow(clamp(1. - abs(c1 - c2) * 1.6, 0., 1.), 5.);
-        cor += vec3(.7, .93, 1.) * caus * .22 * (1. - d1d * .6);
-        // listras claras que escorrem pelo rio
-        float lis = vn(vec2(dot(p, d2) * 4.2, dot(p, d1) * .9 - t * (.9 + fm * 1.4)));
-        cor += vec3(.75, .95, 1.) * smoothstep(.66, .9, lis) * clamp(fm * 1.4, 0., 1.) * .26;
-        vec3 ceu = mix(vec3(.50, .70, 1.), vec3(.92, .82, 1.), .5 + .5 * sin(p.x * .45 + p.y * .0 + t * .05));
-        cor = mix(cor, ceu, clamp(fres * .85, 0., .62));
-        cor += vec3(1., .96, .88) * pow(max(dot(reflect(-normalize(vec3(-.5, .8, .2)), N), V), 0.), 70.) * .9;
-        float onda_m = .5 + .5 * sin(fundo * 38. - t * 1.4 + sin(p.x * 3. + p.y * 2.) * 3.);
-        float margem = (1. - smoothstep(.05, .22, fundo)) * (.35 + .4 * onda_m);
-        float espuma = 0.;
-        float perto = 1. - smoothstep(.2, 3.4, imp);
-        if (perto > .02) {
-            espuma = perto * smoothstep(.45, .8, vn(p * 4. + vec2(-t * 1.5, t * .3)) * .6 + vn(p * 9. - t * 1.1) * .4 + perto * .35);
-            espuma += smoothstep(.8, 1., sin(imp * 7. - t * 3.8)) * (1. - smoothstep(.8, 4.4, imp)) * .25;
+        vec2 p = P.xz - d1 * t * 1.7;
+        vec2 q = p * .85 + vec2(vn(p * 1.3 + t * .4), vn(p * 1.3 - t * .35)) * .65;
+        vec2 ci = floor(q), cf = fract(q);
+        float m1 = 8., m2 = 8.;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = vec2(h21(ci + g), h21(ci + g + 17.3));
+            float d = length(g + .5 + .4 * sin(t * 1.6 + o * 6.28) - cf);
+            if (d < m1) { m2 = m1; m1 = d; } else if (d < m2) { m2 = d; }
         }
+        float linha = 1. - smoothstep(.03, .11, m2 - m1);
+        cor = mix(vec3(.38, .93, .88), vec3(.08, .46, .86), smoothstep(.1, 2.6, fundo));
+        cor = mix(cor, cor * .84, step(.55, m1));
+        cor = mix(cor, vec3(.78, .99, 1.), linha * .6);
+        float risco = smoothstep(.68, .76, vn(vec2(dot(P.xz, d2) * 2.6, dot(p, d1) * .45)));
+        cor = mix(cor, vec3(1.), risco * .65);
+        float margem = 1. - step(.42 + .18 * sin(dot(P.xz, vec2(2.3, 1.9)) + t * 3.), fundo);
+        float perto = 1. - smoothstep(1., 6.5, imp);
+        float espuma = step(.62 - perto * .4, vn(P.xz * 2.2 + vec2(t * 1.7, -t * 2.1))) * step(.04, perto);
+        espuma += step(.86, sin(imp * 3.2 - t * 5.)) * (1. - smoothstep(4., 12., imp));
         float branco = clamp(margem + espuma, 0., 1.);
-        cor = mix(cor, vec3(.95, 1., 1.), branco * .85);
-        a = mix(.30, .66, smoothstep(.05, 1.4, fundo)) + fres * .12 + branco * .3;
+        cor = mix(cor, vec3(.97, 1., 1.), branco);
+        a = mix(.66, .9, smoothstep(.1, 2., fundo)) + branco * .2;
         a *= smoothstep(.01, .08, fundo);
     } else if (k < .35) {
         // cortinas d'água: só dois ruídos por pixel
@@ -221,21 +211,15 @@ void main() {
         float espuma = smoothstep(.55, .8, fio + batida * .3);
         float borda = 1. - abs(s);
         float corte = smoothstep(0., .22, borda + (n2 - .5) * .3);
+        float faixa = step(.52, n1), fio2 = step(.66, n2);
+
         if (k < .25) {
-            // mesma água do rio: no topo da queda a cor e a transparência são as do rio e só depois vão ficando mais claras e rajadas
-            vec3 rioC = vec3(.20, .72, .92);
-            float lab = 1. - smoothstep(0., 3.4, v);
-            vec3 azul = mix(mix(vec3(.12, .58, .90), rioC, .45), vec3(.62, .92, 1.), smoothstep(.3, .7, fio));
-            azul = mix(azul, rioC, lab * .85);
-            espuma *= 1. - lab * .6;
-            cor = mix(azul, vec3(.95, .99, 1.), espuma * .8);
-            cor += vec3(.6, .85, 1.) * smoothstep(.82, 1., n2) * .25;
-            cor = mix(cor, vec3(1.), batida * batida * .6);
-            a = corte * clamp(.52 + fio * .26 + espuma * .2 + batida * .2, 0., .93);
-            a = mix(a, corte * .64, lab);
+            cor = mix(vec3(.14, .60, .93), vec3(.45, .85, .99), faixa);
+            cor = mix(cor, vec3(.97, 1., 1.), max(fio2, max(step(.78, abs(s)), batida * espuma)));
+            a = corte * .94;
         } else {
-            cor = mix(vec3(.7, .92, 1.), vec3(1.), espuma);
-            a = corte * clamp(smoothstep(.5, .78, fio + batida * .25) * .8 + n2 * .1, 0., .85);
+            cor = vec3(.95, 1., 1.);
+            a = corte * max(fio2, batida * faixa) * .8;
         }
         cor = mix(vec3(.80, .92, 1.), cor, desce);
         a *= desce;

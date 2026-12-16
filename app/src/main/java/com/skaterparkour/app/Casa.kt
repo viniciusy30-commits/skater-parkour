@@ -66,7 +66,7 @@ object Casa {
 
     /** a água da ilha da cachoeira como piscina de nado: máscara onde o chão fica abaixo do nível */
     fun piscina(): Pool {
-        val cel = 0.2f; val ox = CasaDados.MASK_OX; val oz = CasaDados.MASK_OZ; val nx = CasaDados.MASK_NX; val nz = CasaDados.MASK_NZ
+        val cel = 0.2f; val ox = 4f; val oz = 22f; val nx = 180; val nz = 300
         val bits = BooleanArray(nx * nz) { i -> leito(ox + (i % nx + 0.5f) * cel, oz + (i / nx + 0.5f) * cel) < AGUA - 0.02f }
         return Pool("cachoeira", ox, ox + nx * cel, oz, oz + nz * cel, floatArrayOf(0f, RIO_D, 1f, RIO_D), AGUA,
             respawnX = CasaDados.RESP_X, respawnZ = CasaDados.RESP_Z, mask = WaterMask(ox, oz, cel, nx, nz, bits), fundo = { x, z -> leito(x, z) })
@@ -76,22 +76,13 @@ object Casa {
 
     /** profundidade do chão (<= 0) na ilha da cachoeira: a mesma conta de leito() no gerador */
     fun leito(x: Float, z: Float): Float {
-        var d = 0f
-        val p = CasaDados.POCAS
-        var i = 0
-        while (i < p.size) { d = max(d, p[i + 3] * suave((p[i + 2] - hypot(x - p[i], z - p[i + 1])) / p[i + 4])); i += 5 }
-        val r = CasaDados.RIO
-        var m = Float.MAX_VALUE
-        i = 0
-        while (i + 3 < r.size) {
-            val ax = r[i]; val az = r[i + 1]; val dx = r[i + 2] - ax; val dz = r[i + 3] - az
-            val t = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-9f)).coerceIn(0f, 1f)
-            m = min(m, hypot(x - ax - t * dx, z - az - t * dz))
-            i += 2
-        }
-        d = max(d, RIO_D * suave((RIO_W - m) / RIO_S) * (1f - 0.45f * suave((z - CasaDados.ZF0) / (CasaDados.ZF1 - CasaDados.ZF0))))
+        // cratera funda + rio reto até a borda (mesma conta de tools/casa/ilha_nova.py)
+        var d = 12f * suave((15f - hypot(x - 22f, z - 40f)) / 2.6f)
+        if (z > 40f && z < RIO_FIM) d = max(d, 1.8f * suave((3.8f - abs(x - 22f)) / 1.2f))
         return -d
     }
+    private const val RIO_FIM = 76.70f
+    fun naAgua(x: Float, z: Float): Boolean = hypot(x - 22f, z - 40f) < 15.5f || (abs(x - 22f) < 3.8f && z > 40f && z < RIO_FIM)
 
     // ilhas novas do reino (CRIS, ESTU, OBS): centro e altura do topo em CasaDados.ILHAS, contorno em FORMA_*
     private val FORMAS = arrayOf(CasaDados.FORMA_CRIS, CasaDados.FORMA_ESTU, CasaDados.FORMA_OBS)
@@ -139,7 +130,7 @@ object Casa {
         // degrau de até 1 m: os degraus da escadaria espiral do modelo são altos
         val pl = alturaPlataforma(x, z)
         if (pl > VAZIO && (y.isNaN() || pl <= y + 1.0f)) h = max(h, pl)
-        if (pl <= VAZIO && hypot(x - 22f, z - 40f) < 15.5f) h = max(h, leito(x, z))   // fundo da cratera (nado)
+        if (naAgua(x, z) && (pl <= VAZIO || (!y.isNaN() && y < pl - 0.8f))) h = max(h, leito(x, z))   // fundo da cratera (nado)
         return h
     }
 
@@ -199,7 +190,7 @@ object Casa {
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
         if (alturaPlataforma(x, z) > VAZIO) return true
-        if (hypot(x - 22f, z - 40f) < 15.5f) return true   // cratera/lagoa
+        if (naAgua(x, z)) return true   // cratera/lagoa
         return x > -11f && x < 7f && z > -7f && z < 9f   // casca da casa
     }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
@@ -215,7 +206,8 @@ object Casa {
     /** tira o personagem de dentro das paredes e dos móveis e não deixa passar das bordas */
     fun prender(f: Fighter) {
         if (voo) return
-        val cima = f.y > UP - 1f && !lunar
+        // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
+        val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && f.x > -11f && f.x < 7f && f.z > -10.4f && f.z < 8.8f
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && f.x > SX0 - 0.1f && f.x < SX1 + 0.3f && f.z > SZ0 - 0.1f && f.z < SZ1 && f.y < degrau(f.z) - 0.7f) f.z = SZ1 + 0.2f
         val piso = altura(f.x, f.z, f.y)
@@ -237,7 +229,7 @@ object Casa {
         if (!cima) {
             // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
             val pl = alturaPlataforma(f.x, f.z)
-            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || (pl <= VAZIO && hypot(f.x - 22f, f.z - 40f) < 15.5f)
+            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || (naAgua(f.x, f.z) && (pl <= VAZIO || f.y < pl - 0.8f))
             if (!livre && noAr) return
             if (!livre) {
                 val p = plataformas
