@@ -1,0 +1,42 @@
+diff --git a/app/src/main/java/com/skaterparkour/app/Game.kt b/app/src/main/java/com/skaterparkour/app/Game.kt
+index be733b1..7d25d1c 100644
+--- a/app/src/main/java/com/skaterparkour/app/Game.kt
++++ b/app/src/main/java/com/skaterparkour/app/Game.kt
+@@ -198 +198,2 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
+-        P.f.x = 0f; P.f.y = Casa.BASE; P.f.z = 3.2f;   // nasce dentro de casa, no alto do reino P.f.yaw = PI.toFloat(); camYaw = 0f
++        P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
++        P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
+diff --git a/app/src/main/java/com/skaterparkour/app/Sala.kt b/app/src/main/java/com/skaterparkour/app/Sala.kt
+index 8913ce0..e6fcf02 100644
+--- a/app/src/main/java/com/skaterparkour/app/Sala.kt
++++ b/app/src/main/java/com/skaterparkour/app/Sala.kt
+@@ -22 +22 @@ private const val CADEIRA = 0.68f
+-private const val VX = -5.5f
++private const val VX = -6.2f
+@@ -24,0 +25,7 @@ private const val VC = 1.3f
++// Coordenadas locais dos jogos (x,z) -> mundo: a casa gira 90° e fica em (-17.5,-4).
++private fun mundoX(x: Float, z: Float) = -16.5f - z
++private fun mundoZ(x: Float, z: Float) = x - 2f
++private fun localX(x: Float, z: Float) = z + 2f
++private fun localZ(x: Float, z: Float) = -16.5f - x
++private fun mundoP(x: Float, z: Float) = floatArrayOf(mundoX(x, z), mundoZ(x, z))
++private fun yawMundo(yaw: Float) = yaw - PI.toFloat() / 2f
+@@ -86,0 +94,11 @@ class Malha {
++    /** Aplica a rotação/translação da casa aos vértices e normais do mobiliário dinâmico. */
++    fun levarParaCasa() {
++        var i = 0
++        while (i < n) {
++            val x = a[i]; val z = a[i + 2]
++            val nx = a[i + 3]; val nz = a[i + 5]
++            a[i] = -16.5f - z; a[i + 2] = x - 2f
++            a[i + 3] = -nz; a[i + 5] = nx
++            i += 10
++        }
++    }
+@@ -128 +146,2 @@ class SalaJogo(private val g: Game) {
+-        o[0] = l.ax + (l.bx - l.ax) * s; o[1] = TAMPO + sin(s * PI.toFloat()) * 0.14f; o[2] = l.az + (l.bz - l.az) * s
++        val x = l.ax + (l.bx - l.ax) * s; val z = l.az + (l.bz - l.az) * s
++        o[0] = mundoX(x, z); o[1] = TAMPO + sin(s * PI.toFloat()) * 0.14f; o[2] = mundoZ(x, z)
+@@ -135 +154 @@ class SalaJogo(private val g: Game) {
+-        ix = g.P.f.x; iz = g.P.f.z; k = 0f; fase = Fase.INDO
++        ix = localX(g.P.f.x, g.P.f.z); iz = localZ(g.P.f.x, g.P.f.z); k = 0f; fase = Fase.INDO
