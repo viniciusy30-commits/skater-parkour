@@ -1,6 +1,3 @@
--    bx(m, x - sx / 2 + borda * .5, x + sx / 2 - borda * .5, y + .012, y + .016, z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, c2)
--
--    bx(m, x - sx / 2 + borda, x + sx / 2 - borda, y + .016, y + .02, z - sz / 2 + borda, z + sz / 2 - borda, mix(c1, c2, .45))
 +    bx(m, x - sx / 2 + borda * .5, x + sx / 2 - borda * .5, y + .012, y + .016,
 +       z - sz / 2 + borda * .5, z + sz / 2 - borda * .5, c2)
 +    bx(m, x - sx / 2 + borda, x + sx / 2 - borda, y + .016, y + .02,
