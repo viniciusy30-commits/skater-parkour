@@ -15,8 +15,8 @@ object CasaDados {
     const val RIO_W = 4.200f
     const val RIO_D = 1.900f
     const val RIO_S = 2.300f
-    const val RESP_X = 2.000f
-    const val RESP_Z = 34.000f
+    const val RESP_X = -20.000f
+    const val RESP_Z = 31.500f
     const val MASK_OX = 4.000f
     const val MASK_OZ = 22.000f
     const val ZF0 = 11.902f
@@ -118,17 +118,17 @@ object CasaDados {
     const val PLATAFORMAS_N = 1230
     /** canteiros da estufa: x, z, y */
     val CANTEIROS = floatArrayOf(
-        -22.20f, -2.50f, 9.46f,
-        -22.20f, 0.50f, 9.46f,
-        -20.00f, -2.50f, 9.46f,
-        -20.00f, 0.50f, 9.46f,
-        -17.80f, -2.50f, 9.46f,
-        -17.80f, 0.50f, 9.46f,
+        -2.20f, 10.10f, 9.46f,
+        -2.20f, 13.10f, 9.46f,
+        0.00f, 10.10f, 9.46f,
+        0.00f, 13.10f, 9.46f,
+        2.20f, 10.10f, 9.46f,
+        2.20f, 13.10f, 9.46f,
     )
     /** pontos de pouso do resgate (casa, cachoeira, cristais, estufa, observatório): x, z */
     val RESGATE = floatArrayOf(
         -2.00f, -12.00f,
-        2.00f, 34.00f,
+        -20.00f, 31.50f,
         6.00f, 60.00f,
         -16.00f, 44.00f,
         48.00f, 58.00f,

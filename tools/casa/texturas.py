@@ -53,78 +53,125 @@ def salvar(img, nome, pasta):
     Image.fromarray(np.clip(img, 0, 255).astype('u1')).save(os.path.join(pasta, nome), quality=90)
 
 
-def gerar(pasta):
-    """estilo anime: manchas chapadas e macias, sem grão realista"""
-    y, x = np.mgrid[0:N, 0:N] / N
+def suave(v, a, b):
+    t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
-    wx = x + (fbm(6, 6, x, y, 3) - 0.5) * 0.07; wy = y + (fbm(6, 6, x, y, 3) - 0.5) * 0.07
-    def degrau(v, e=0.03): return np.clip((v + e) / (2 * e), 0, 1)[..., None]
-    # rocha pintada: camadas horizontais, facetas com quina de luz, sombra arroxeada e musgo escorrido
-    wob = (fbm(3, 3, x, y, 3) - 0.5) * 0.12
-    faixa = ((y + wob) * 6) % 1
-    idx = (np.floor((y + wob) * 6).astype(int)) % 6
-    tons = np.array([(206, 160, 112), (222, 184, 130), (188, 138, 108), (230, 198, 146), (200, 152, 110), (214, 170, 122)], float)
-    cor = tons[idx].copy()
-    d, q = celulas(11, 3, wx % 1, (y + wob * 0.6) % 1)
-    cor *= (0.88 + 0.24 * q)[..., None]
-    quina = (1 - degrau(np.roll(d, -10, 0) - 0.07, 0.025)) * degrau(d - 0.07, 0.02)
-    cor += quina * np.array([34, 30, 20])
-    fenda = 1 - degrau(d - 0.035, 0.014)
-    cor = cor * (1 - fenda * 0.45) + np.array([112, 72, 100]) * fenda * 0.45
-    sombra = np.clip((faixa - 0.62) / 0.38, 0, 1)[..., None]
-    cor = cor * (1 - sombra * 0.3) + np.array([128, 86, 118]) * sombra * 0.3
-    cor += (1 - degrau(faixa - 0.09, 0.03)) * np.array([30, 28, 20])
-    cor += degrau(fbm(30, 4, wx % 1, y, 3) - 0.6, 0.02) * 10
-    cor -= degrau(fbm(22, 3, wx % 1, y, 3) - 0.66, 0.015) * 16
-    musgo = degrau(fbm(5, 4, wx % 1, wy % 1, 4) - 0.66, 0.02)
-    tom = rampa(fbm(16, 16, x, y, 3), [(82, 130, 70), (128, 172, 76), (172, 196, 92)])
-    cor = cor * (1 - musgo) + tom * musgo
+
+def borrar(img, r):
+    """desfoque gaussiano periódico (a textura continua sem emenda); tira o serrilhado que 'treme' na tela"""
+    k = np.exp(-0.5 * (np.arange(-3 * r, 3 * r + 1) / r) ** 2); k /= k.sum()
+    o = np.zeros_like(img)
+    for i_, w in enumerate(k):
+        o += w * np.roll(img, i_ - 3 * r, 1)
+    img = o; o = np.zeros_like(img)
+    for i_, w in enumerate(k):
+        o += w * np.roll(img, i_ - 3 * r, 0)
+    return o
+
+
+def blocos(linhas, minw, maxw, folga):
+    """tijolos de pedra em fiadas: lista de (x0, x1, y0, y1) que fecha a textura sem emenda"""
+    alt = rng.uniform(0.8, 1.25, linhas); alt = alt / alt.sum() * N
+    out = []; y = 0.0
+    for j in range(linhas):
+        n = max(2, int(N / rng.uniform(minw, maxw))); larg = rng.uniform(0.7, 1.3, n); larg = larg / larg.sum() * N
+        x = rng.uniform(0, N)
+        for w in larg:
+            out.append((x, x + w, y, y + alt[j]))
+            x += w
+        y += alt[j]
+    return out
+
+
+def pintar_blocos(lista, paleta, bisel, junta, sombra_base):
+    """desenha cada pedra com cor própria, quina clara em cima, sombra embaixo e junta macia (sem rachadura)"""
+    y, x = np.mgrid[0:N, 0:N].astype(float)
+    cor = np.zeros((N, N, 3)); id_ = np.zeros((N, N)); dist = np.full((N, N), 999.0)
+    for (x0, x1, y0, y1) in lista:
+        for dx in (-N, 0, N):
+            xa, xb = x0 + dx, x1 + dx
+            if xb < 0 or xa > N: continue
+            ia, ib = max(0, int(xa) - 1), min(N, int(xb) + 2); ja, jb = max(0, int(y0) - 1), min(N, int(y1) + 2)
+            if ib <= ia or jb <= ja: continue
+            gx = x[ja:jb, ia:ib]; gy = y[ja:jb, ia:ib]
+            u = (gx - xa) / (xb - xa); v = (gy - y0) / (y1 - y0)
+            dentro = (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
+            if not dentro.any(): continue
+            d = np.minimum.reduce([gx - xa, xb - gx, gy - y0, y1 - gy])
+            # cantos arredondados
+            cx = np.clip(np.minimum(gx - xa, xb - gx), 0, 12); cy = np.clip(np.minimum(gy - y0, y1 - gy), 0, 12)
+            d = np.where((cx < 12) & (cy < 12), np.minimum(d, 12 - np.hypot(12 - cx, 12 - cy) + 0.0), d)
+            c = paleta[rng.randint(len(paleta))] * rng.uniform(0.94, 1.06)
+            # leve degradê: mais claro em cima, mais escuro embaixo
+            grad = 1.04 - 0.1 * v
+            m = dentro
+            sub = cor[ja:jb, ia:ib]; sd = dist[ja:jb, ia:ib]; si = id_[ja:jb, ia:ib]
+            sub[m] = (c[None, :] * grad[m][:, None])
+            sd[m] = d[m]; si[m] = rng.rand()
+    bis = suave(dist, 0, bisel)[..., None]
+    topo = np.roll(dist, 6, 0)                                              # luz de cima: borda de cima clareia
+    quina = (1 - suave(dist, 0, bisel * 1.2)) * suave(np.roll(dist, -7, 0) - dist, -2, 6)
+    cor = cor * (0.8 + 0.2 * bis) + np.array([20, 18, 14]) * (1 - bis) * 0.6
+    j = 1 - suave(dist, 0.5, junta)
+    cor = cor * (1 - j[..., None] * 0.34) + np.array([92, 80, 76]) * j[..., None] * 0.34
+    return cor, dist
+
+
+def gerar(pasta):
+    """estilo Genshin: cores suaves e pouco saturadas, formas grandes e limpas, quinas com luz, nada de trinca fininha"""
+    y, x = np.mgrid[0:N, 0:N] / N
+    wx = x + (fbm(4, 4, x, y, 3) - 0.5) * 0.02; wy = y + (fbm(4, 4, x, y, 3) - 0.5) * 0.02
+
+    # ---------- paredão: pedra em fiadas, bege-acinzentada com luz quente, musgo macio no alto das pedras
+    pal = np.array([(200, 184, 160), (186, 170, 150), (210, 194, 168), (176, 162, 146), (194, 176, 154), (204, 188, 166), (182, 168, 152)], float)
+    lista = blocos(7, 150, 300, 0)
+    cor, dist = pintar_blocos(lista, pal, 14, 5, 0)
+    mancha = fbm(5, 5, x, y, 4)
+    cor *= (0.93 + 0.14 * mancha)[..., None]
+    cor += (fbm(3, 3, wy % 1, wx % 1, 3) - 0.5)[..., None] * np.array([18, 14, 8])         # manchas quentes/frias bem largas
+    # musgo: só em cima de algumas pedras (perto da borda de cima), bordas macias
+    topo_ = suave(np.roll(dist, -10, 0) - dist, -1, 9) * (1 - suave(dist, 3, 28))
+    musgo = suave(fbm(4, 4, x, y, 4), 0.50, 0.66) * np.clip(topo_ * 1.4 + 0.2 * suave(fbm(6, 6, y, x, 3), 0.55, 0.7), 0, 1)
+    verde = rampa(fbm(7, 7, x, y, 3), [(112, 148, 92), (140, 170, 98), (164, 188, 112)])
+    cor = cor * (1 - musgo[..., None] * 0.8) + verde * musgo[..., None] * 0.8
+    cor = borrar(cor, 1)
     salvar(cor, 't_ilha_casca.jpg', pasta)
-    # pedra pintada à mão: manchas quentes e frias, quinas lascadas com luz, trincas finas e um pouco de líquen
-    v = fbm(4, 4, wx % 1, wy % 1, 4)
-    cor = rampa(np.clip((v - 0.5) * 2.0 + 0.5, 0, 1), [(186, 182, 196), (214, 206, 198), (236, 228, 208), (250, 242, 220)])
-    for (nx, ny, forca) in ((5, 5, 1.0), (11, 11, 0.5)):
-        d, q = celulas(nx, ny, wx % 1, wy % 1)
-        cor += ((q - 0.5) * 22 * forca)[..., None]                               # facetas
-        trinca = (1 - degrau(d - 0.022, 0.012)) * degrau(fbm(6, 6, x, y, 3) - 0.52, 0.04)
-        luzinha = (1 - degrau(np.roll(d, 7, 0) - 0.03, 0.015)) * degrau(fbm(6, 6, x, y, 3) - 0.52, 0.04)
-        cor += luzinha * 26 * forca
-        cor = cor * (1 - trinca * 0.8 * forca) + np.array([122, 104, 120]) * trinca * 0.8 * forca
-    pinta = degrau(fbm(48, 48, x, y, 2) - 0.68, 0.015)
-    cor -= pinta * np.array([26, 30, 24])
-    liquen = degrau(fbm(7, 7, wy % 1, wx % 1, 4) - 0.66, 0.015)
-    cor = cor * (1 - liquen * 0.7) + np.array([166, 190, 122]) * liquen * 0.7
+
+    # ---------- pedra clara das escadas, ponte, muretas e pilares: lisa, uniforme, SEM trincas (multiplica a cor do vértice)
+    v = fbm(3, 3, wx % 1, wy % 1, 3)
+    cor = rampa(np.clip((v - 0.5) * 1.6 + 0.5, 0, 1), [(214, 210, 204), (228, 224, 214), (238, 233, 220)])
+    cor += ((fbm(9, 9, x, y, 3) - 0.5) * 10)[..., None]                                   # nuvens suaves
+    pontos = suave(fbm(24, 24, x, y, 2), 0.64, 0.74)                                       # pintas bem discretas e macias
+    cor -= pontos[..., None] * np.array([10, 11, 12])
+    cor = borrar(cor, 2)
     salvar(cor, 't_ilha_pedra.jpg', pasta)
-    # grama pintada: manchas macias verde-azulado → verde-limão, tufos de lâminas com base escura e ponta clara
+
+    # ---------- grama pintada: manchas macias amareladas e azul-esverdeadas, poucas lâminas e de baixo contraste
     v = fbm(3, 3, wx % 1, wy % 1, 4)
-    g = rampa(np.clip((v - 0.5) * 2.4 + 0.5, 0, 1), [(78, 146, 82), (102, 168, 70), (128, 186, 68), (168, 200, 74)])
-    def laminas(n, comp0, comp1, quantas):
+    g = rampa(np.clip((v - 0.5) * 2.2 + 0.5, 0, 1), [(100, 150, 96), (122, 168, 92), (146, 184, 94), (172, 198, 108)])
+    g += (fbm(7, 7, y, x, 3) - 0.5)[..., None] * np.array([14, 10, 4])
+    def laminas(n, comp0, comp1, quantas, claro):
         for _ in range(n):
-            cx, cy = rng.randint(0, N, 2)
-            base = g[cy, cx].copy()
+            cx, cy = rng.randint(0, N, 2); base = g[cy, cx].copy()
             for b in range(quantas):
                 px = cx + rng.randint(-9, 10); py = cy + rng.randint(-4, 5)
-                ang = -1.5708 + (rng.rand() - 0.5) * 1.5
-                comp = rng.randint(comp0, comp1); curva = (rng.rand() - 0.5) * 0.04
+                ang = -1.5708 + (rng.rand() - 0.5) * 1.3; comp = rng.randint(comp0, comp1); curva = (rng.rand() - 0.5) * 0.03
                 for k in range(comp):
-                    t_ = k / comp
-                    a = ang + curva * k
-                    ix = int(px + np.cos(a) * k); iy = int(py + np.sin(a) * k)
-                    r = max(1, int(round(3.2 * (1 - t_))))
-                    cor_ = base * (0.82 + 0.34 * t_) + np.array([22, 20, -8]) * t_ * t_
-                    g[np.ix_(np.arange(iy - 1, iy + 2) % N, np.arange(ix - r // 1, ix + r) % N)] = cor_
-    laminas(1500, 12, 24, 4)
-    laminas(350, 22, 36, 5)
-    for _ in range(45):
-        px, py = rng.randint(16, N - 16, 2); c = [(255, 250, 236), (255, 226, 120), (214, 224, 255)][rng.randint(3)]
+                    t_ = k / comp; a = ang + curva * k
+                    ix = int(px + np.cos(a) * k); iy = int(py + np.sin(a) * k); r = max(1, int(round(3.4 * (1 - t_))))
+                    cor_ = base * (0.9 + 0.12 * t_) + np.array([10, 9, 0]) * t_ * claro
+                    g[np.ix_(np.arange(iy - 1, iy + 2) % N, np.arange(ix - r, ix + r) % N)] = cor_
+    laminas(520, 14, 26, 3, 1.0); laminas(120, 22, 34, 3, 1.4)
+    for _ in range(26):
+        px, py = rng.randint(16, N - 16, 2); c = [(252, 248, 236), (250, 226, 150), (222, 228, 250)][rng.randint(3)]
         for _f in range(3):
-            fx = px + rng.randint(-8, 9); fy = py + rng.randint(-8, 9)
-            yy, xx = np.ogrid[-4:5, -4:5]
+            fx = px + rng.randint(-8, 9); fy = py + rng.randint(-8, 9); yy, xx = np.ogrid[-4:5, -4:5]
             alvo = g[(fy + yy) % N, (fx + xx) % N]
-            alvo[(xx * xx + yy * yy) <= 12] = c
-            alvo[(xx * xx + yy * yy) <= 2] = (240, 170, 44)
+            alvo[(xx * xx + yy * yy) <= 12] = c; alvo[(xx * xx + yy * yy) <= 2] = (236, 176, 70)
             g[(fy + yy) % N, (fx + xx) % N] = alvo
+    g = borrar(g, 1)
     salvar(g, 't_ilha_grama.jpg', pasta)
+    print('media grama', [round(float(m) / 255, 3) for m in g.reshape(-1, 3).mean(0)])
 
 
 if __name__ == '__main__':

@@ -21,6 +21,7 @@ HN = [0.0, BASE, TOPO, PICO]        # altura de cada nível
 SKIRT = -2.2                          # onde a parede da borda vira o cone de baixo
 CRAT = (22.0, 40.0, 15.0, 12.0, 2.6)   # cx, cz, raio, profundidade, suavidade (igual a POCAS em gen_casa.py)
 AGUA_Y = -0.12
+XR = -20.0                            # centro da escadaria reta (terraço -> ronda): fica onde era a horta, no lado oeste
 CELULA = 1.5                          # grade dos topos
 rnd = random.Random(122)
 
@@ -263,7 +264,7 @@ def normais(P, fechada):
 # ================================================================ malhas
 GRAMA, CORTICA, PEDRA = 0.047, 0.094, 0.11
 CASCA = [0xb8916c, 0xa67f62, 0xc7a278, 0x96705e, 0xbd9670, 0xa98468]
-VERDE_A = 0x4f9d2c; VERDE_B = 0x82c940
+VERDE_A = 0x5f9a42; VERDE_B = 0x8cbf56
 
 
 def cor_grama(x, z, k=0):
@@ -297,7 +298,7 @@ def desloc(s, y, k, A=0.62):
     return A * 1.35 * prof, prof
 
 
-ROCHA = (0xc9a878, 0xbb9670, 0xd6b98a, 0xae8a6e, 0xc7a27c)
+ROCHA = (0xc7ac86, 0xb9a07e, 0xd0b894, 0xad9279, 0xc3a98a)
 
 
 def _camadas(sv, top, bot, nb, k):
@@ -403,7 +404,7 @@ def _blocos(m, P, N, S, n, fechada, info, k, perto_escada):
                 baixo = [pt(c, d, y0, l) for c, d, l, _ in xs]
                 ombro = [pt(c, d, y1 - 0.22 + h, l) for c, d, l, h in xs]
                 cima = [pt(c, d * 0.55, y1 + h, l) for c, d, l, h in xs]
-                escuro = mixc(mulc(cor, 0.72), 0x6c5478, 0.4)
+                escuro = mixc(mulc(cor, 0.74), 0x7a6670, 0.3)
                 for u in range(4):
                     luz = (0.86, 1.05, 0.95, 0.76)[u]
                     a0, a1 = mulc(escuro, luz), mulc(cor, luz * 1.06)
@@ -505,8 +506,8 @@ def _borda2(th):
 def escadas():
     """lista de degraus (cx, cz, dirx, dirz, comprimento, largura, altura). Direção = sentido da subida"""
     z = 0.0
-    while nivel(2.0, z) >= 1: z += 0.1
-    reta = [(2.0, z - 0.2 + (19 - i + 0.5) * 0.7, 0.0, -1.0, 0.8, 3.0, (i + 1) * 0.45) for i in range(20)]
+    while nivel(XR, z) >= 1: z += 0.1
+    reta = [(XR, z - 0.2 + (19 - i + 0.5) * 0.7, 0.0, -1.0, 0.8, 3.0, (i + 1) * 0.45) for i in range(20)]
     pts = []
     for t in np.linspace(math.radians(88), math.radians(-8), 41):
         r = _borda2(t) + 1.7
@@ -551,9 +552,9 @@ def _lanterna(mundo, x, y, z, c=0x5fe8ff):
         _orbe(mundo, x + math.cos(q) * 0.55, y + 1.8 + 0.3 * (i % 2), z + math.sin(q) * 0.55, 0.05, c, 0.91)
 
 
-PEDRAS = (0xe6dcc6, 0xd6cdbb, 0xcfc3ae, 0xdfd0b6, 0xc9c6bb)     # arenito claro, um tom por pedra
-PEDRA_CLARA, PEDRA_ESC = 0xe6dcc6, 0xaaa08f
-MUSGO = (0x7fae45, 0x93bd4c, 0x689a3e)
+PEDRAS = (0xe4ded2, 0xd9d3c7, 0xd3ccbf, 0xdfd8ca, 0xd0ccc2)     # arenito claro e neutro, um tom por pedra
+PEDRA_CLARA, PEDRA_ESC = 0xe4ded2, 0xcdc6b8
+MUSGO = (0x7fa860, 0x92b868, 0x6a9456)
 
 
 def _cor(*k):
@@ -614,7 +615,7 @@ def _degraus(mundo, lista):
             lw = w * pe / soma; vm = v + lw / 2; v += lw
             av = 0.05 + 0.03 * _h(i, j, 12)        # beirada irregular
             x, z = cx + lx * vm - dx * av, cz + lz * vm - dz * av
-            mundo.caixa(x, h - 0.07, z, l + 0.04, 0.14, lw - 0.035, _cor(i, j, 13), PEDRA, ang)
+            mundo.caixa(x, h - 0.07, z, l + 0.04, 0.14, lw - 0.004, _cor(i, j, 13), PEDRA, ang)
             mundo.caixa(x - dx * (l / 2 + 0.02), h - 0.035, z - dz * (l / 2 + 0.02), 0.07, 0.07, lw - 0.07, 0xf3ecd9, PEDRA, ang)
         for j in range(2):                          # grama nos cantos e em algumas juntas
             if _h(i, j, 14) < 0.55:
@@ -630,7 +631,7 @@ def _degraus(mundo, lista):
                 y1 = y + 0.9
                 ult = y1 >= min(topo) - 0.25
                 sai = 0.4 + 0.1 * _h(i, f, s_ + 9)      # cada pedra salta um pouco diferente
-                junta = lambda u, v, k: (u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k)
+                junta = lambda u, v, k: (u[0] + (v[0] - u[0]) * k * 0.2, u[1] + (v[1] - u[1]) * k * 0.2)
                 _bloco(mundo, [junta(c(p, 0), c(q, 0), 0.04), junta(c(q, 0), c(p, 0), 0.04),
                                junta(c(q, sai), c(p, sai), 0.04), junta(c(p, sai), c(q, sai), 0.04)], [y + 0.07] * 4,
                        topo if ult else [y1] * 4, _cor(i, f, s_ + 3))
@@ -672,6 +673,35 @@ def _caminho(curva):
     return pts + [b]
 
 
+def _catmull(W, n=14):
+    """curva suave que passa por todos os pontos W (Catmull-Rom centrípeta simplificada); W[0] e W[-1] são só direção"""
+    out = []
+    for i in range(1, len(W) - 2):
+        p0, p1, p2, p3 = W[i - 1], W[i], W[i + 1], W[i + 2]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    out.append(W[-2])
+    return out
+
+
+PORTA_Z = -10.7          # onde o caminho encosta no alpendre da frente (a porta fica em x=0, virada para o norte)
+
+
+def _caminho_terraco():
+    """do topo da escadaria (oeste) contornando a casa pelo lado do jardim até a porta da frente: uma curva larga, bem redonda"""
+    reta, _ = escadas()
+    cx, cz, dx, dz, l, _, _ = reta[-1]
+    topo = (cx + dx * (l / 2 + 0.9), cz + dz * (l / 2 + 0.9))
+    W = [(topo[0], topo[1] + 4.0), topo, (XR, 4.0), (XR + 1.5, -7.0), (-15.5, -14.5), (-10.0, -19.0), (-4.2, -19.8), (0.1, -15.8), (0.0, PORTA_Z), (0.0, PORTA_Z + 3.0)]
+    return _catmull(W, 16)
+
+
+def _trilha_terraco(mundo):
+    _faixa(mundo, _caminho_terraco(), BASE, False)
+
+
 def _na_ponte(x, z):
     return abs(x - CRAT[0]) < PONTE_M and abs(z - PONTE_Z) < 4
 
@@ -693,7 +723,7 @@ def _ponte(mundo):
         _bloco(mundo, q(z - 1.9, z + 1.9), [y - 0.45 for y in ys], [y - 0.03 for y in ys], PEDRA_ESC)
         larg = [-1.85, -0.75 + 0.35 * (i % 2), 0.45 + 0.35 * (i % 2), 1.85]
         for j, (za, zb) in enumerate(zip(larg, larg[1:])):
-            _bloco(mundo, q(z + za + 0.02, z + zb - 0.02), [y - 0.1 for y in ys], [y + 0.04 for y in ys], _cor(i, j, 21))
+            _bloco(mundo, q(z + za + 0.002, z + zb - 0.002), [y - 0.1 for y in ys], [y + 0.04 for y in ys], _cor(i, j, 21))
         for s_, (za, zb) in enumerate(((z - 2.25, z - 1.85), (z + 1.85, z + 2.25))):
             _bloco(mundo, q(za, zb), [y - 0.6 for y in ys], [y + 0.2 for y in ys], _cor(i, s_, 22))
             _bloco(mundo, q(za - 0.03, zb + 0.03), [y + 0.78 for y in ys], [y + 0.98 for y in ys], _cor(i // 2, s_, 23))
@@ -714,21 +744,25 @@ def _perto_caminho(x, z, pts):
     return d
 
 
-def _laje(m, pol, alt, cor, k):
+def _laje(m, pol, alt, cor, k, y0=0.0):
     """laje esculpida: lateral, chanfro e topo levemente abaulado"""
     cx = sum(p[0] for p in pol) / len(pol); cz = sum(p[1] for p in pol) / len(pol)
-    def anel(e, y): return [(cx + (x - cx) * e, y, cz + (z - cz) * e) for x, z in pol]
+    def anel(e, y): return [(cx + (x - cx) * e, y + y0, cz + (z - cz) * e) for x, z in pol]
     a, b, c = anel(0.95, 0.0), anel(0.93, alt * 0.75), anel(0.82, alt)
     n = len(pol)
     for i in range(n):
         j = (i + 1) % n
         m.quad(a[i], a[j], b[j], b[i], mulc(cor, 0.6), PEDRA)
         m.quad(b[i], b[j], c[j], c[i], mulc(cor, 0.9), PEDRA)
-        _tri_cor(m, (c[i], c[j], (cx, alt + 0.025 * _h(k, 3), cz)), (cor, cor, mulc(cor, 1.08)), PEDRA)
+        _tri_cor(m, (c[i], c[j], (cx, alt + y0 + 0.025 * _h(k, 3), cz)), (cor, cor, mulc(cor, 1.08)), PEDRA)
 
 
 def _trilha(mundo, curva):
-    pts = _caminho(curva)
+    _faixa(mundo, _caminho(curva), 0.0, True)
+
+
+def _faixa(mundo, pts, y0=0.0, ponte=True):
+    nb = _na_ponte if ponte else (lambda x, z: False)
     P = reamostrar(pts, 0.5, False); N = normais(P, False); n = len(P)
     comp = np.concatenate([[0], np.cumsum(np.hypot(*(P[1:] - P[:-1]).T))])
     def larg(u):      # meia largura: abre em curva até abraçar os pilares da escada
@@ -740,9 +774,9 @@ def _trilha(mundo, curva):
         return (float(x + nx * v), float(z + nz * v))
     for i in range(n - 1):     # chão de grama por baixo das juntas
         a, b = comp[i], comp[i + 1]
-        if _na_ponte(*P[i]) or _na_ponte(*P[i + 1]): continue
+        if nb(*P[i]) or nb(*P[i + 1]): continue
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
-        v = [(x, 0.025, z) for x, z in q]
+        v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
             _tri_cor(mundo, tuple(v[j] for j in t), (0x6fae3c,) * 3, GRAMA)
     # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
@@ -752,17 +786,17 @@ def _trilha(mundo, curva):
             c = 0.45 + 0.45 * _h(k, s_ + 4, 31)
             a, b = u + 0.04, min(u + c - 0.04, comp[-1])
             u += c; k += 1
-            if _na_ponte(*mundo_de(a, 0)) or _na_ponte(*mundo_de(b, 0)): continue
+            if nb(*mundo_de(a, 0)) or nb(*mundo_de(b, 0)): continue
             e = 0.26 + 0.12 * _h(k, s_ + 4, 32)
             m = (a + b) / 2; va = s_ * larg(a); vb = s_ * larg(b); vm = s_ * larg(m)
             pol = [mundo_de(a, va - s_ * 0.1), mundo_de(m, vm - s_ * 0.16), mundo_de(b, vb - s_ * 0.1),
                    mundo_de(b, vb + s_ * e), mundo_de(m, vm + s_ * (e + 0.08)), mundo_de(a, va + s_ * e)]
-            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), _cor(k, s_ + 4, 34), k)
+            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), _cor(k, s_ + 4, 34), k, y0)
             if _h(k, s_ + 4, 35) < 0.6:
-                x, z = mundo_de(b, vb + s_ * (e + 0.08)); _tufo(mundo, x, 0.02, z, k, 1.2)
+                x, z = mundo_de(b, vb + s_ * (e + 0.08)); _tufo(mundo, x, 0.02 + y0, z, k, 1.2)
             if _h(k, s_ + 4, 36) < 0.14:
-                x, z = mundo_de(m, vm + s_ * (e + 0.3)); _florzinha(mundo, x, 0.09, z, k)
-    _ponte(mundo)
+                x, z = mundo_de(m, vm + s_ * (e + 0.3)); _florzinha(mundo, x, 0.09 + y0, z, k)
+    if ponte: _ponte(mundo)
     # lajes irregulares encaixadas (Voronoi no plano do caminho), separadas por juntas de grama
     sem = []
     for i in range(int(comp[-1] / 0.9) + 1):
@@ -770,7 +804,7 @@ def _trilha(mundo, curva):
             u = i * 0.9 + 0.45 * (j % 2) + (_h(i, j, 1) - 0.5) * 0.45
             sem.append((u, v * larg(u) / 1.7 * 1.08 + (_h(i, j, 2) - 0.5) * 0.4))
     for k, (su, sv) in enumerate(sem):
-        if su < 0.35 or su > comp[-1] - 0.35 or _na_ponte(*mundo_de(su, sv)): continue
+        if su < 0.35 or su > comp[-1] - 0.35 or nb(*mundo_de(su, sv)): continue
         w = larg(su) - 0.17
         pol = [(su - 1.3, -w), (su + 1.3, -w), (su + 1.3, w), (su - 1.3, w)]
         for ou, ov in sem[max(0, k - 9):k + 10]:
@@ -790,11 +824,11 @@ def _trilha(mundo, curva):
         red = []
         for a, b in zip(pol, pol[1:] + pol[:1]):
             red += [(a[0] * 0.78 + b[0] * 0.22, a[1] * 0.78 + b[1] * 0.22), (a[0] * 0.22 + b[0] * 0.78, a[1] * 0.22 + b[1] * 0.78)]
-        _laje(mundo, [mundo_de(u, v) for u, v in red], 0.085 + 0.035 * _h(k, 6), _cor(k, 4), k)
+        _laje(mundo, [mundo_de(u, v) for u, v in red], 0.085 + 0.035 * _h(k, 6), _cor(k, 4), k, y0)
         for j in range(0, len(red), 2):
             if _h(k, j, 41) < 0.2:
                 u, v = red[j]
-                x, z = mundo_de(cu + (u - cu) * 1.22, cv + (v - cv) * 1.22); _tufo(mundo, x, 0.03, z, k + j, 0.75)
+                x, z = mundo_de(cu + (u - cu) * 1.22, cv + (v - cv) * 1.22); _tufo(mundo, x, 0.03 + y0, z, k + j, 0.75)
 
 
 def _penhasco(mundo, I, reta, curva):
@@ -854,15 +888,27 @@ def _fita(agua, pts, larg, tipo):
     """fita de água: pts = [(x, y, z)]; lado perpendicular à direção geral"""
     dx, dz = pts[-1][0] - pts[0][0], pts[-1][2] - pts[0][2]; l = math.hypot(dx, dz)
     sx, sz = -dz / l, dx / l
-    cor = int(min(1, larg / 3) * 255) << 16
+    nq = len(pts) - 1
+    def f(t, s):
+        i = min(nq - 1, int(t * nq + 1e-9)); u = t * nq - i
+        p = tuple(pts[i][k] + (pts[i + 1][k] - pts[i][k]) * u for k in range(3))
+        return (p[0] + sx * s * larg, p[1], p[2] + sz * s * larg)
+    _fita_f(agua, f, nq, tipo, larg)
+
+
+def _fita_f(agua, f, n, tipo, larg, bat0=0.8):
+    """fita de água genérica: f(t, s) -> (x, y, z), t de 0 a 1 ao longo da água e s de -1 a 1 de lado a lado.
+    O 'larg' só dá a frequência dos filetes no shader (R = larg / 8); o 'bat' liga a espuma no fim do trecho."""
+    cor = int(min(1, larg / 8) * 255) << 16
     v = 0.0
-    for i, (a, b) in enumerate(zip(pts, pts[1:])):
-        d = math.dist(a, b); nq = len(pts) - 1
-        def V(p, s, vv, bat): agua.vert((p[0] + sx * s * larg, p[1], p[2] + sz * s * larg), cor, tipo, (s, vv, bat))
-        ba, bb = suave((i / nq - 0.8) * 5), suave(((i + 1) / nq - 0.8) * 5)
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        d = math.dist(f(t0, 0), f(t1, 0))
+        ba, bb = suave((t0 - bat0) * 5), suave((t1 - bat0) * 5)
+        def V(t, s, vv, bat): agua.vert(f(t, s), cor, tipo, (s, vv, bat))
         for s0, s1 in ((-1, 0), (0, 1)):
-            V(a, s0, v, ba); V(a, s1, v, ba); V(b, s1, v + d, bb)
-            V(a, s0, v, ba); V(b, s1, v + d, bb); V(b, s0, v + d, bb)
+            V(t0, s0, v, ba); V(t0, s1, v, ba); V(t1, s1, v + d, bb)
+            V(t0, s0, v, ba); V(t1, s1, v + d, bb); V(t1, s0, v + d, bb)
         v += d
 
 
@@ -876,51 +922,114 @@ def _impacto():
     return 44 + c * (r + 3.2), 17 + s * (r + 3.2)
 
 
+_BORDA_CACHE = {}
+
+
+def _borda_c(th):
+    k = round(th, 4)
+    if k not in _BORDA_CACHE: _BORDA_CACHE[k] = _borda2(k)
+    return _BORDA_CACHE[k]
+
+
 def _cachoeira(mundo, agua, G):
+    """v128: cachoeira de verdade. Um rio largo vem do fundo do platô, abre em leque, passa o beiral (que acompanha a borda
+    curva do platô) e despenca em véus sobrepostos: cortina principal, cortina da frente, filetes brilhantes e cascatinhas
+    nas laterais, com névoa e espuma grande na lagoa."""
     th, r, c, s = _queda()
-    P = lambda d, y, lat=0.0: (44 + c * d - s * lat, y, 17 + s * d + c * lat)
-    nasc = r - 9.0
-    _fita(agua, [P(nasc + (r - nasc) * i / 10, TOPO + 0.09) for i in range(11)], 3.0, 0.2)
-    curva = lambda lat, av: [P(r + av * t, TOPO + 0.09 - (TOPO + 0.2) * t * t, lat) for t in (i / 30 for i in range(31))]
-    _fita(agua, curva(0.0, 3.4), 3.0, 0.2)
-    for lat in (-3.2, 3.2): _fita(agua, curva(lat, 2.9), 1.3, 0.2)
-    for lat, av, w in ((-1.6, 3.8, 1.2), (1.8, 3.7, 1.0), (0.0, 4.0, 1.6)): _fita(agua, curva(lat, av), w, 0.3)
-    for i in range(14):          # pedras lisas nas margens do riacho
-        d = nasc + (r - nasc) * (i % 7) / 7
-        x, _, z = P(d, 0, 3.8 if i < 7 else -3.8)
-        mundo.bola(x, TOPO + 0.1, z, 0.55 + 0.4 * _h(i, 7), PEDRA_CLARA, PEDRA, 9, 5, 0.65)
-    for i in range(9):           # nascente: arco de pedras grandes
-        x, _, z = P(nasc - 0.5 - 1.2 * math.sin(i * PI / 8), 0, (i - 4) * 0.95)
-        mundo.bola(x, TOPO + 0.3, z, 1.0 + 0.6 * math.sin(i * PI / 8), 0xd4c8c4, PEDRA, 9, 6, 1.1)
+    CX, CZ = 44.0, 17.0
+    def lado(lat):                      # ângulo e raio da borda do platô para um deslocamento lateral
+        t2 = th + math.atan2(lat, r)
+        return t2, _borda_c(t2)
+    def pos(lat, d_off, y):             # d_off medido a partir da borda real, para fora
+        t2, rr = lado(lat)
+        return (CX + (rr + d_off) * math.cos(t2), y, CZ + (rr + d_off) * math.sin(t2))
+    comp = 15.0
+    # rio no alto do platô: estreito na nascente, abrindo em leque até a borda
+    def rio(t, sv):
+        w = 3.0 + 5.0 * suave(t * 1.1)
+        lat = sv * w
+        t2 = th + math.atan2(lat, r - comp * (1 - t))
+        rr = _borda_c(t2) - comp * (1 - t) * 1.0 + 0.45 * t
+        return (CX + rr * math.cos(t2), TOPO + 0.09, CZ + rr * math.sin(t2))
+    _fita_f(agua, rio, 14, 0.2, 8.0, bat0=2.0)
+    def queda(larg, off, av, flare=0.3, dy=0.0):
+        def f(t, sv):
+            lat = sv * larg * (1 + flare * t ** 3)
+            t2, rr = lado(lat)
+            d = 0.45 + off + av * t
+            return (CX + (rr + d) * math.cos(t2), TOPO + 0.09 + dy - (TOPO + 0.2 + dy) * t * t, CZ + (rr + d) * math.sin(t2))
+        return f
+    _fita_f(agua, queda(8.0, 0.0, 3.5), 34, 0.2, 8.0)                 # cortina principal (16 m de largura)
+    _fita_f(agua, queda(6.4, 0.55, 4.2, 0.35), 34, 0.2, 6.4)          # cortina da frente: dá volume e transparência
+    for lat, w in ((-6.2, 1.0), (-3.4, 1.1), (-1.0, 1.3), (1.6, 1.0), (4.0, 1.2), (6.3, 1.0)):
+        def fil(t, sv, lat=lat, w=w):
+            return _fil_pos(lat, w, t, sv)
+        _fita_f(agua, fil, 34, 0.3, w)                                   # filetes brilhantes na frente
+    for lat, w, av in ((-10.2, 1.3, 3.0), (10.3, 1.3, 3.0)):
+        def lat_f(t, sv, lat=lat, w=w, av=av):
+            t2, rr = lado(lat + sv * w)
+            d = 0.45 + av * t
+            return (CX + (rr + d) * math.cos(t2), TOPO + 0.09 - (TOPO + 0.2) * t * t, CZ + (rr + d) * math.sin(t2))
+        _fita_f(agua, lat_f, 34, 0.2, w)                                 # cascatinhas dos lados
+    P = lambda d, y, lat=0.0: (CX + c * d - s * lat, y, CZ + s * d + c * lat)
+    for i in range(22):          # pedras lisas nas margens do rio
+        d = r - comp + comp * (i % 11) / 11 * 0.95
+        sgn = 1 if i < 11 else -1
+        wlat = 3.0 + 5.0 * suave((d - (r - comp)) / comp * 1.1) + 0.9
+        x, _, z = P(d, 0, sgn * wlat)
+        mundo.bola(x, TOPO + 0.1, z, 0.5 + 0.45 * _h(i, 7), PEDRA_CLARA, PEDRA, 9, 5, 0.65)
+    for i in range(11):          # nascente: arco de pedras grandes
+        x, _, z = P(r - comp - 0.5 - 1.3 * math.sin(i * PI / 10), 0, (i - 5) * 1.0)
+        mundo.bola(x, TOPO + 0.3, z, 1.0 + 0.6 * math.sin(i * PI / 10), 0xd4ccc6, PEDRA, 9, 6, 1.1)
     # rio até o fim do mundo: a água cai no espaço
     cx = CRAT[0]
-    queda = [(cx, AGUA_Y, RIO_FIM - 0.6)] + [(cx, AGUA_Y - 190 * t ** 2, RIO_FIM + 9 * math.sqrt(t)) for t in (i / 36 for i in range(1, 37))]
-    _fita(agua, queda, 3.5, 0.2)
-    _fita(agua, [(x, y, z + 0.4) for x, y, z in queda], 2.2, 0.3)
+    queda_fim = [(cx, AGUA_Y, RIO_FIM - 0.6)] + [(cx, AGUA_Y - 190 * t ** 2, RIO_FIM + 9 * math.sqrt(t)) for t in (i / 36 for i in range(1, 37))]
+    _fita(agua, queda_fim, 3.5, 0.2)
+    _fita(agua, [(x, y, z + 0.4) for x, y, z in queda_fim], 2.2, 0.3)
     ix, iz = _impacto()
-
-    for i in range(240):
-        a = i * 2.4; rr = 3.8 * _h(i, 41)
-        g = (ix + math.cos(a) * rr, AGUA_Y + 0.1, iz + math.sin(a) * rr)
-        for dx, dy in ((-0.1, 0), (0.1, 0), (0, 0.2)):
-            agua.vert((g[0] + dx, g[1] + dy, g[2]), 0xf4ffff, 0.5, (_h(i, 42), math.cos(a) * 2.2, math.sin(a) * 2.2))
-    for i in range(70):
-        x, z = ix + (_h(i, 43) - 0.5) * 9, iz + (_h(i, 44) - 0.5) * 6
+    ux, uz = -s, c                                               # direção lateral
+    # respingos: gotas que sobem e caem numa área larga na base
+    for i in range(620):
+        a = i * 2.399; rr = 7.5 * math.sqrt(_h(i, 41))
+        lat = (_h(i, 46) - 0.5) * 19
+        g = (ix + c * (rr * 0.45) + ux * lat * (0.55 + 0.45 * _h(i, 47)), AGUA_Y + 0.1, iz + s * (rr * 0.45) + uz * lat * (0.55 + 0.45 * _h(i, 47)))
+        tam = 0.11 + 0.1 * _h(i, 48)
+        for dx, dy in ((-tam, 0), (tam, 0), (0, tam * 2)):
+            agua.vert((g[0] + dx, g[1] + dy, g[2]), 0xf4ffff, 0.5, (_h(i, 42), math.cos(a) * 3.2, math.sin(a) * 3.2))
+    # névoa: duas lâminas cruzadas por nuvem, subindo da base e se abrindo
+    for i in range(120):
+        lat = (_h(i, 43) - 0.5) * 21; fr = -1.2 + 5.0 * _h(i, 44)
+        x, z = ix + c * fr + ux * lat, iz + s * fr + uz * lat
+        tam = 1.9 + 1.7 * _h(i, 49)
         q = ((-1, -1), (1, -1), (1, 1), (-1, 1))
         for k in (0, 1, 2, 0, 2, 3):
-            a, b = q[k]
-            agua.vert((x + a * 1.6, AGUA_Y + 1.0 + b * 1.6, z), 0xe4f6ff, 0.6, (a, b, _h(i, 45)))
+            a_, b_ = q[k]
+            agua.vert((x + a_ * tam, AGUA_Y + 0.6 + b_ * tam, z), 0xe8f6ff, 0.6, (a_, b_, _h(i, 45)))
+        for k in (0, 1, 2, 0, 2, 3):
+            a_, b_ = q[k]
+            agua.vert((x, AGUA_Y + 0.6 + b_ * tam, z + a_ * tam), 0xe8f6ff, 0.6, (a_, b_, _h(i, 50)))
+
+
+def _fil_pos(lat, w, t, sv):
+    th, r, c, s = _queda()
+    t2 = th + math.atan2(lat + sv * w, r)
+    rr = _borda_c(t2)
+    d = 0.45 + 0.7 + 4.6 * t
+    return (44.0 + (rr + d) * math.cos(t2), TOPO + 0.09 - (TOPO + 0.2) * t * t, 17.0 + (rr + d) * math.sin(t2))
 
 
 def _magia(mundo, col_ext, G, reta, curva):
     pts = _caminho(curva)
+    TERR = _caminho_terraco()
     def livre(x, z, folga=0.0):
         if -12 - folga < x < 9 + folga and -9 - folga < z < 11 + folga: return False          # casa
-        if -24 < x < -16 and -5 < z < 3: return False                                          # horta
+        if -4.2 < x < 4.2 and 8.6 < z < 15.2: return False                                      # horta
+        if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
         if math.hypot(x - CRAT[0], z - CRAT[1]) < CRAT[2] + 0.5 + folga: return False
         if _perto_caminho(x, z, pts) < 2.8 + folga: return False
         if abs(x - CRAT[0]) < 4.6 + folga and z > 40: return False
         return all(math.hypot(x - d[0], z - d[1]) > 3.0 + folga for d in reta + curva)
+    def y_terraco(x, z): return _perto_caminho(x, z, TERR) if nivel(x, z) == 1 else 99.0
     def borda(x, z, k): return any(nivel(x + a, z + b) != k for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
     r = random.Random(9); tufos = cogu = flor = vaga = 0
     for i in range(16000):
@@ -935,7 +1044,7 @@ def _magia(mundo, col_ext, G, reta, curva):
                 mundo.tri3((x + math.cos(a) * 0.1, y, z + math.sin(a) * 0.1), (x - math.sin(a) * 0.07, y, z + math.cos(a) * 0.07),
                            (x + math.cos(a) * 0.24, y + h, z + math.sin(a) * 0.24), (mulc(c, 0.8), mulc(c, 0.9), mulc(c, 1.35)), 0.14)
         elif flor < 420:
-            flor += 1; c = (0xff8ad8, 0x8ad8ff, 0xc79aff, 0xfff0a0)[i % 4]
+            flor += 1; c = (0xf2a8d8, 0xa6d6f0, 0xcbb0f2, 0xf6ecb4)[i % 4]
             mundo.tri((x - 0.015, y, z), (x + 0.015, y, z), (x, y + 0.28, z), 0x3f8a3a, 0.071)
             for j in range(5):      # flor de cinco pétalas
                 a0 = j * 2 * PI / 5 + i
@@ -950,7 +1059,7 @@ def _magia(mundo, col_ext, G, reta, curva):
         if k < 0 or cogu >= 55 or not livre(x, z, 0.8): continue
         viz = max(nivel(x + 1.6, z), nivel(x - 1.6, z), nivel(x, z + 1.6), nivel(x, z - 1.6))
         if viz <= k or max(nivel(x + 0.7, z), nivel(x - 0.7, z), nivel(x, z + 0.7), nivel(x, z - 0.7)) > k: continue
-        cogu += 1; y = HN[k]; c = (0x45e0ff, 0xb66bff, 0xff6fc8)[cogu % 3]
+        cogu += 1; y = HN[k]; c = (0x7cd2e6, 0xb69be6, 0xee9cc6)[cogu % 3]
         for j in range(3):
             mx, mz, h = x + math.cos(j * 2.3) * 0.4 * j / 2, z + math.sin(j * 2.3) * 0.4 * j / 2, r.uniform(0.3, 0.8) * (1 - j * 0.2)
             mundo.torno(mx, y, mz, [(0.09, 0), (0.06, h)], 0xe8dcf0, 0.3, 6)
@@ -1136,6 +1245,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     reta, curva = escadas()
     _degraus(mundo, reta); _degraus(mundo, curva)
     _trilha(mundo, curva)
+    _trilha_terraco(mundo)
     _vegetacao(mundo, I, reta, curva)
     _penhasco(mundo, I, reta, curva)
     _agua(agua, I)
@@ -1145,7 +1255,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # horta ao ar livre no terraço (6 canteiros com borda de madeira)
     for bx in (-2.2, 0.0, 2.2):
         for bz in (-1.5, 1.5):
-            x, z = -20.0 + bx, -1.0 + bz
+            x, z = 0.0 + bx, 11.6 + bz
             mundo.caixa(x, BASE + 0.2, z, 1.8, 0.4, 1.15, 0x8a6444)
             mundo.caixa(x, BASE + 0.42, z, 1.6, 0.05, 0.95, 0x4a3428)
             CANTEIROS.append((x, z, BASE + 0.46))

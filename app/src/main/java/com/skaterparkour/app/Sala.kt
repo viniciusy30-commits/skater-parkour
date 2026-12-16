@@ -465,59 +465,60 @@ class SalaGfx(ctx: Context) {
     init {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
         prog = glCreateProgram()
-        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N;varying vec4 C;" +
-            "void main(){vec3 q=p+desl;float a=c.a;" +
+        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N,T;varying vec4 C;" +
+            "void main(){vec3 q=p+desl;T=q;float a=c.a;" +
             // folhagem balança, ponta do capim balança mais, vagalumes flutuam
             "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
             "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
-            "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
+            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
+            "float luzinha(vec3 l){float k=max(0.,1.-length(T-l)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
             "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
             "void main(){" +
             "vec3 n=normalize(N);vec3 v=olho-P;float dist=length(v);if(dot(n,v)<0.)n=-n;" +
-            "vec3 an=abs(n);vec2 uv=(an.y>.6)?P.xz:((an.x>an.z)?P.zy:P.xy);" +
-            "float fade=1.-smoothstep(9.,34.,dist);" +
-            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.17+(g2-.5)*.11)*fade;}" +
+            "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
+            "float fade=1.-smoothstep(6.,22.,dist);" +
+            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
             "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
-            "if(an.y<.5&&P.y>8.5&&P.y<15.4){float ay=P.y-9.-3.4*floor((P.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
+            "if(an.y<.5&&T.y>8.5&&T.y<15.4){float ay=T.y-9.-3.4*floor((T.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
             "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
             "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
             LUZES_GLSL +
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
-            "if(sombra>.5&&abs(P.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(P.xz*vec2(1.,.7))));" +
+            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
-            "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((P.x+P.z)*.9,P.y*5.5));float e2=vn(uv*9.+1.3);float e3=vn(uv*2.3+7.);" +
-            "cor*=.72+.3*e1+.2*e2+.12*e3;" +
-            "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
-            "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
+            "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((T.x+T.z)*.5,T.y*2.4));float e2=vn(uv*3.5+1.3);float e3=vn(uv*1.3+7.);" +
+            "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));" +
+            "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
+            "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
             "if(abs(C.a-.047)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
-            "vec3 toon=mix(vec3(.66,.64,.95),vec3(1.13,1.07,.95),sol);" +
-            "if(C.a<.07){vec3 g=texture2D(tg,P.xz*.16).rgb;vec3 g2=texture2D(tg,vec2(P.z,-P.x)*.037+.31).rgb;" +
-            "g*=mix(vec3(1.),g2/vec3(.46,.68,.29),.45);cor=g*toon*(.6+C.g*.62);" +
-            "cor=mix(cor,cor*vec3(1.2,1.1,.68),smoothstep(.5,.8,vn(P.xz*.09+4.)));" +
-            "cor=mix(cor,cor*vec3(.8,.95,1.12),smoothstep(.55,.85,vn(P.xz*.06+19.)));}" +
+            "vec3 toon=mix(vec3(.76,.76,.93),vec3(1.07,1.03,.96),sol);" +
+            "if(C.a<.07){vec3 g=texture2D(tg,T.xz*.16).rgb;vec3 g2=texture2D(tg,vec2(T.z,-T.x)*.037+.31).rgb;" +
+            "g*=mix(vec3(1.),g2/vec3(.525,.684,.373),.35);cor=g*toon*(.74+C.g*.4);" +
+            "cor=mix(cor,cor*vec3(1.08,1.04,.82),smoothstep(.5,.8,vn(T.xz*.09+4.)));" +
+            "cor=mix(cor,cor*vec3(.9,.97,1.05),smoothstep(.55,.85,vn(T.xz*.06+19.)));}" +
             "else if(C.a<.1){float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
-            "vec3 g=mix(texture2D(tc,vec2(P.x,-P.y)*.1).rgb,texture2D(tc,vec2(P.z,-P.y)*.1+.5).rgb,w);" +
-            "cor=g*toon*clamp(dot(C.rgb,vec3(.3,.59,.11))*1.9,.7,1.25);" +
-            "cor=mix(cor,cor*vec3(.75,.72,1.05),1.-smoothstep(-2.,7.,P.y));" +
-            "cor=mix(cor,texture2D(tg,P.xz*.16).rgb*toon,smoothstep(.45,.75,n.y));}" +
-            "else{vec3 g=texture2D(tp,(an.y>.6?P.xz:vec2(an.x>an.z?P.z:P.x,P.y))*.23).rgb;cor=C.rgb*g*toon*1.25;}" +
-            "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.25,.45,.7)*aro*.3*step(.07,C.a);}" +
+            "vec3 g=mix(texture2D(tc,vec2(T.x,-T.y)*.085,.7).rgb,texture2D(tc,vec2(T.z,-T.y)*.085+.5,.7).rgb,w);" +
+            "cor=g*toon*clamp(dot(C.rgb,vec3(.3,.59,.11))*1.9,.8,1.15);" +
+            "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));" +
+            "cor=mix(cor,texture2D(tg,T.xz*.16).rgb*toon*.95,smoothstep(.45,.75,n.y));}" +
+            "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
+            "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
-            "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
+            "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(T.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(T.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
-            "else{float q=vn(vec2(P.z*9.,(P.y-P.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
+            "else{float q=vn(vec2(T.z*9.,(T.y-T.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
             // cristais pulsam
-            "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+P.x+P.z);" +
+            "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+T.x+T.z);" +
+            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }

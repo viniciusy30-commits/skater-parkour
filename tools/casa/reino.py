@@ -30,7 +30,7 @@ TOPOS = [-50.0, 9.0, 18.0]
 PONTES = []   # ilha única: sem pontes, os andares se ligam por escadarias
 PLATAFORMAS = []    # x0, x1, z0, z1, y (degraus e mirantes: o jogo anda em cima)
 CANTEIROS = []      # x, z, y dos seis canteiros da estufa (plantar/colher)
-RESGATE = [(-2.0, -12.0), (2.0, 34.0), (6.0, 60.0), (-16.0, 44.0), (48.0, 58.0)]   # terraco, pe da escadinha, borda da cratera, baixo oeste/leste
+RESGATE = [(-2.0, -12.0), (-20.0, 31.5), (6.0, 60.0), (-16.0, 44.0), (48.0, 58.0)]   # terraco, pe da escadinha, borda da cratera, baixo oeste/leste
 
 
 def suave(t):
