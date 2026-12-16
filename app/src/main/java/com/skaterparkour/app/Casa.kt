@@ -295,36 +295,36 @@ object Casa {
     }
 }
 
-/** seis canteiros; o que foi plantado fica salvo e cresce mesmo com o jogo fechado */
+/** Canteiros ativos no mapa (zero quando a horta foi removida). */
 object Horta {
     val NOMES = arrayOf("cenoura", "tomate", "abóbora")
     private const val CRESCE = 60_000L
-    val tipo = IntArray(6)
-    private val quando = LongArray(6)
+    private val quantidade = CasaDados.CANTEIROS.size / 3
+    val tipo = IntArray(quantidade)
+    private val quando = LongArray(quantidade)
     @Volatile var colhidos = 0; private set
     private var prefs: SharedPreferences? = null
-    // os seis canteiros ficam dentro da estufa (ilha norte do reino)
-    val x = FloatArray(6) { CasaDados.CANTEIROS[it * 3] }
-    val z = FloatArray(6) { CasaDados.CANTEIROS[it * 3 + 1] }
-    val y = FloatArray(6) { CasaDados.CANTEIROS[it * 3 + 2] }
+    val x = FloatArray(quantidade) { CasaDados.CANTEIROS[it * 3] }
+    val z = FloatArray(quantidade) { CasaDados.CANTEIROS[it * 3 + 1] }
+    val y = FloatArray(quantidade) { CasaDados.CANTEIROS[it * 3 + 2] }
 
     fun abrir(c: Context) {
         val p = c.getSharedPreferences("horta", Context.MODE_PRIVATE); prefs = p
-        for (i in 0..5) { tipo[i] = p.getInt("t$i", 0); quando[i] = p.getLong("q$i", 0L) }
+        for (i in tipo.indices) { tipo[i] = p.getInt("t$i", 0); quando[i] = p.getLong("q$i", 0L) }
         colhidos = p.getInt("colhidos", 0)
     }
     private fun salvar() {
         val e = prefs?.edit() ?: return
-        for (i in 0..5) { e.putInt("t$i", tipo[i]); e.putLong("q$i", quando[i]) }
+        for (i in tipo.indices) { e.putInt("t$i", tipo[i]); e.putLong("q$i", quando[i]) }
         e.putInt("colhidos", colhidos).apply()
     }
     /** -1 vazio, 0 broto, 1 pronto */
     fun fase(i: Int) = if (quando[i] == 0L) -1 else if (System.currentTimeMillis() - quando[i] < CRESCE) 0 else 1
     fun falta(i: Int) = ((CRESCE - (System.currentTimeMillis() - quando[i])) / 1000L + 1).coerceIn(1L, 60L)
-    fun plantar(i: Int, t: Int) { if (i in 0..5 && fase(i) < 0) { tipo[i] = t; quando[i] = System.currentTimeMillis(); salvar() } }
-    fun colher(i: Int) { if (i in 0..5 && fase(i) == 1) { quando[i] = 0L; colhidos++; salvar() } }
+    fun plantar(i: Int, t: Int) { if (i in tipo.indices && fase(i) < 0) { tipo[i] = t; quando[i] = System.currentTimeMillis(); salvar() } }
+    fun colher(i: Int) { if (i in tipo.indices && fase(i) == 1) { quando[i] = 0L; colhidos++; salvar() } }
     fun perto(px: Float, pz: Float): Int {
-        for (i in 0..5) if (abs(px - x[i]) < 1.6f && abs(pz - z[i]) < 1.3f) return i
+        for (i in x.indices) if (abs(px - x[i]) < 1.6f && abs(pz - z[i]) < 1.3f) return i
         return -1
     }
 }

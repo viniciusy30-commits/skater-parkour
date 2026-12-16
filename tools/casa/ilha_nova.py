@@ -526,7 +526,8 @@ def paredes(I, mundo, bri, saida):
                         q = P[v] + N[v] * 0.35; cy = chao_y(*q); bots.append(SKIRT if cy is None else cy)
                 if silh and boca: pass
                 else: info[i] = (top, max(bots), silh)
-                junta = 0x77736c if k == 2 else cidade.CORPO[k % 3]
+                # Os dois níveis da plataforma usam cantaria neutra e coerente.
+                junta = 0x77736c if k in (1, 2) else cidade.CORPO[k % 3]
                 verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in ((top, 1.05), (bot, 0.82))] for v, bot in zip((i, j), bots)]
                 nr = len(verts[0]) - 1
                 for r in range(nr):
@@ -543,13 +544,13 @@ def paredes(I, mundo, bri, saida):
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
                 pedra_ = 0xe4d8c0 if par else 0xd2c4aa
-                faixa_acento = 0xb6b0a5 if k == 2 else 0x45b8b2
-                filete = pedra_ if k == 2 else 0xe8b85a
+                faixa_acento = 0xb6b0a5 if k in (1, 2) else 0x45b8b2
+                filete = pedra_ if k in (1, 2) else 0xe8b85a
                 for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
                     mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
-            if k == 2:
+            if k in (1, 2):
                 _alvenaria_pedra(mundo, P, N, S, info, fechada)
             else:
                 cidade.muralha(mundo, P, N, n, info, perto_escada)
@@ -857,38 +858,37 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
             if _h(k, s_ + 4, 36) < 0.14:
                 pass
     if ponte: _ponte(mundo)
-    # lajes irregulares encaixadas (Voronoi no plano do caminho), separadas por juntas de grama
-    sem = []
-    for i in range(int(comp[-1] / 0.9) + 1):
-        for j, v in enumerate((-1.0, 0.0, 1.0)):
-            u = i * 0.9 + 0.45 * (j % 2) + (_h(i, j, 1) - 0.5) * 0.45
-            sem.append((u, v * larg(u) / 1.7 * 1.08 + (_h(i, j, 2) - 0.5) * 0.4))
-    for k, (su, sv) in enumerate(sem):
-        if su < 0.35 or su > comp[-1] - 0.35 or nb(*mundo_de(su, sv)): continue
-        w = larg(su) - 0.17
-        pol = [(su - 1.3, -w), (su + 1.3, -w), (su + 1.3, w), (su - 1.3, w)]
-        for ou, ov in sem[max(0, k - 9):k + 10]:
-            if (ou, ov) == (su, sv): continue
-            d = lambda p: (p[0] - (su + ou) / 2) * (ou - su) + (p[1] - (sv + ov) / 2) * (ov - sv)
-            out = []
-            for a, b in zip(pol, pol[1:] + pol[:1]):
-                da, db = d(a), d(b)
-                if da <= 0: out.append(a)
-                if (da <= 0) != (db <= 0): t = da / (da - db); out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
-            pol = out
-            if len(pol) < 3: break
-        if len(pol) < 3: continue
-        cu = sum(p[0] for p in pol) / len(pol); cv = sum(p[1] for p in pol) / len(pol)
-        # encolhe (junta larga) e arredonda os cantos
-        pol = [(cu + (u - cu) * 0.9, cv + (v - cv) * 0.9) for u, v in pol]
-        red = []
-        for a, b in zip(pol, pol[1:] + pol[:1]):
-            red += [(a[0] * 0.78 + b[0] * 0.22, a[1] * 0.78 + b[1] * 0.22), (a[0] * 0.22 + b[0] * 0.78, a[1] * 0.22 + b[1] * 0.78)]
-        _laje(mundo, [mundo_de(u, v) for u, v in red], 0.085 + 0.035 * _h(k, 6), LAJES[int(_h(k, 4) * len(LAJES)) % len(LAJES)], k, y0)
-        for j in range(0, len(red), 2):
-            if _h(k, j, 41) < 0.2:
-                u, v = red[j]
-                x, z = mundo_de(cu + (u - cu) * 1.22, cv + (v - cv) * 1.22); _tufo(mundo, x, 0.03 + y0, z, k + j, 0.75)
+    # Opção 2: placas grandes de arenito claro, atravessadas de lado a lado.
+    # O fundo contínuo aparece só nas juntas finas; usa a mesma textura pétrea escolhida,
+    # em tom de sombra quente (sem abrir fendas verdes entre as placas).
+    passo, folga = 3.6, 0.045
+    base_cor = 0xa5967b
+    placas = (0xe9ddc4, 0xe4d7bd, 0xede2cc, 0xdfd1b4, 0xe8dbc2)
+    for i in range(n - 1):
+        a, b = comp[i], comp[i + 1]
+        if nb(*P[i]) or nb(*P[i + 1]): continue
+        q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
+        v = [(x, 0.03 + y0, z) for x, z in q]
+        for t in ((0, 1, 2), (0, 2, 3)):
+            _tri_cor(mundo, tuple(v[j] for j in t), (base_cor,) * 3, PISO_CAMINHO)
+    # Cada placa acompanha a curvatura do trajeto em trechos curtos, mantendo
+    # juntas transversais regulares e a largura existente da faixa.
+    for k, u0 in enumerate(np.arange(0.0, comp[-1], passo)):
+        u1 = min(float(u0) + passo, float(comp[-1]))
+        if u1 - u0 < 0.65 or nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
+        a, b = float(u0) + folga, u1 - folga
+        if b <= a: continue
+        inset = 0.045
+        cor = placas[int(_h(k, 4, 52) * len(placas)) % len(placas)]
+        # Subdivisão longitudinal para que as laterais sigam a curva original,
+        # sem trocar o percurso por cordas retas entre placas.
+        us = list(np.arange(a, b, 0.5)) + [b]
+        for ua, ub in zip(us, us[1:]):
+            wa, wb = max(0.25, larg(ua) - inset), max(0.25, larg(ub) - inset)
+            q = [mundo_de(ua, -wa), mundo_de(ub, -wb), mundo_de(ub, wb), mundo_de(ua, wa)]
+            v = [(x, y0 + 0.105, z) for x, z in q]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                _tri_cor(mundo, tuple(v[j] for j in t), (cor,) * 3, PISO_CAMINHO)
 
 
 def _penhasco(mundo, I, reta, curva):
@@ -1271,12 +1271,12 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _trilha_terraco(mundo)
     _vegetacao(mundo, I, reta, curva)
     import cidade
-    cidade.piso_decorado(mundo, [_caminho(curva), _caminho_terraco()], reta + curva)
+    # Rosáceas de piso removidas a pedido; mantém caminhos e escadas inalterados.
     _agua(agua, I)
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
     PLATAFORMAS += plataformas(reta, curva)
-    import jardim; jardim.construir(G, CANTEIROS)
+    # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]
     mundo.torno(px, PICO, pz, [(0.2, 0), (0.15, 1.3), (0, 1.3)], 0x6a5238, 0, 8)
