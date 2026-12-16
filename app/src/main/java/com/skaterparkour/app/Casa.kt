@@ -356,12 +356,14 @@ class CasaMalhas(c: Context) {
             val pedaco = ByteArray(1 shl 20)
             val direto = ByteBuffer.allocateDirect(pedaco.size).order(ByteOrder.nativeOrder())
             fun subir(alvo: Int, bytes: Int) {
-                glBufferData(alvo, bytes, ByteBuffer.allocateDirect(0), GL_STATIC_DRAW)
+                // null = só aloca na GPU; buffer vazio com size>0 lança
+                // IllegalArgumentException remaining() < size (tela vermelha v121)
+                glBufferData(alvo, bytes, null, GL_STATIC_DRAW)
                 var falta = bytes; var pos = 0
                 while (falta > 0) {
                     val k = min(falta, pedaco.size)
                     s.readFully(pedaco, 0, k)
-                    direto.clear(); direto.put(pedaco, 0, k); direto.position(0)
+                    direto.clear(); direto.put(pedaco, 0, k); direto.flip()
                     glBufferSubData(alvo, pos, k, direto)
                     pos += k; falta -= k
                 }
