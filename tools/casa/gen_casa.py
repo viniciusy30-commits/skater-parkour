@@ -231,7 +231,7 @@ agua3=M()  # o portal de chão da ilha da casa
 _stub = (moita, tufos, pedra_grande); moita, tufos, pedra_grande = _orig_det
 set_off(CASC_DX,0.0,CASC_DZ)
 import cachoeira
-POCAS = [(22.0, 40.0, 15.0, 4.2, 4.0)]   # cratera da ilha do Meshy
+POCAS = [(22.0, 40.0, 15.0, 3.4, 2.8)]   # cratera (igual a CRAT em ilha_nova.py)
 RIO = [(22.0, 40.0), (22.0, 41.0)]   # sem rio na ilha do Meshy (so a lagoa da cratera)
 CASC = cachoeira.CASC; CASC_CAM = []
 moita, tufos, pedra_grande = _stub   # de volta ao chão liso da ilha da casa

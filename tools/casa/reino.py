@@ -77,7 +77,7 @@ def construir(G):
     import lar_moveis as LM
     G['REINO_CAM'] = []
     CAM = G['REINO_CAM']
-    import ilha_unica; ilha_unica.construir(G, PLATAFORMAS, CANTEIROS)
+    import ilha_nova; ilha_nova.construir(G, PLATAFORMAS, CANTEIROS)
     def orb(x, y, z, r, c):
         mundo.bola(x, y, z, r, c, .95, 8, 5)
         bri.leque((x, y, z), (1, 0, 0), (0, 1, 0), r * 4.2, mul(c, .3), 0, 12)

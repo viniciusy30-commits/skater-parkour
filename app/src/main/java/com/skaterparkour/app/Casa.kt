@@ -139,7 +139,7 @@ object Casa {
         // degrau de até 1 m: os degraus da escadaria espiral do modelo são altos
         val pl = alturaPlataforma(x, z)
         if (pl > VAZIO && (y.isNaN() || pl <= y + 1.0f)) h = max(h, pl)
-        if (hypot(x - 22f, z - 40f) < 17f) h = max(h, leito(x, z))   // fundo da cratera (nado)
+        if (pl <= VAZIO && hypot(x - 22f, z - 40f) < 15.5f) h = max(h, leito(x, z))   // fundo da cratera (nado)
         return h
     }
 
@@ -199,7 +199,7 @@ object Casa {
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
         if (alturaPlataforma(x, z) > VAZIO) return true
-        if (hypot(x - 22f, z - 40f) < 17f) return true   // cratera/lagoa
+        if (hypot(x - 22f, z - 40f) < 15.5f) return true   // cratera/lagoa
         return x > -11f && x < 7f && z > -7f && z < 9f   // casca da casa
     }
     /** 0 = plataforma da cachoeira, 1 = plataforma da casa, -1 = não está em nenhuma */
@@ -237,7 +237,7 @@ object Casa {
         if (!cima) {
             // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
             val pl = alturaPlataforma(f.x, f.z)
-            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || hypot(f.x - 22f, f.z - 40f) < 17f
+            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || (pl <= VAZIO && hypot(f.x - 22f, f.z - 40f) < 15.5f)
             if (!livre && noAr) return
             if (!livre) {
                 val p = plataformas
