@@ -24,7 +24,7 @@ jobs:
           import base64, hashlib, io, tarfile
           payload = ''.join(p.read_text().strip() for p in sorted(Path('.validation_payload').glob('part_*.txt')))
           archive = base64.b64decode(payload, validate=True)
-          assert hashlib.sha256(archive).hexdigest() == 'e689ac38d63a3320cb49729df52b8e90b854f634cc86359f38e587a80fb3012b', 'payload archive hash mismatch'
+          assert hashlib.sha256(archive).hexdigest() == 'cd70fcfe3cd74fb9a3e439d9c7a62f5176207813c80563db8064ce150f51709a', 'payload archive hash mismatch'
           with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as t:
               t.extractall('.')
           expected = {
