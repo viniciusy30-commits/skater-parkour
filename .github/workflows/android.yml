@@ -23,9 +23,9 @@ jobs:
           base=$(cat ci-validation/BASE)
           git cat-file -e "$base^{commit}"
           git merge-base --is-ancestor "$base" HEAD
-          for p in ci-validation/patch/clean-*; do cat "$p"; done > /tmp/current-changes.patch
-          git apply --check /tmp/current-changes.patch
-          git apply /tmp/current-changes.patch
+          cat ci-validation/patch/part-* > /tmp/current-changes.patch
+          git apply --check --unidiff-zero /tmp/current-changes.patch
+          git apply --unidiff-zero /tmp/current-changes.patch
           expected=$(printf '%s\n' \
             app/src/main/java/com/skaterparkour/app/Game.kt \
             app/src/main/java/com/skaterparkour/app/Sala.kt \
