@@ -1,0 +1,67 @@
+name: APK validation (no release)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/ci/apk-validation-5changes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Guard branch and apply the five test edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/ci/apk-validation-5changes"
+          base=$(cat ci-validation/BASE)
+          git cat-file -e "$base^{commit}"
+          git merge-base --is-ancestor "$base" HEAD
+          cat ci-validation/patch/part-* > /tmp/current-changes.patch
+          git apply --check /tmp/current-changes.patch
+          git apply /tmp/current-changes.patch
+          expected=$(printf '%s\n' \
+            app/src/main/java/com/skaterparkour/app/Game.kt \
+            app/src/main/java/com/skaterparkour/app/Sala.kt \
+            tools/casa/ilha_nova.py \
+            tools/casa/lar.py \
+            tools/casa/lar_mobilia.py | sort)
+          actual=$(git diff --name-only | sort)
+          test "$actual" = "$expected"
+          {
+            echo '### Test-only Android build'
+            echo "Base: $base"
+            echo 'Edits: 5 current local changes; library not included.'
+            echo 'This artifact is validation-only; no release is published.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Name validation APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk NeonDrift-validation.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NeonDrift-validation-${{ github.run_number }}
+          path: NeonDrift-validation.apk
+          if-no-files-found: error
+          retention-days: 7
