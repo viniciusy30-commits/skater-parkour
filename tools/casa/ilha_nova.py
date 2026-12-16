@@ -27,7 +27,7 @@ CELULA = 1.5                          # grade dos topos
 # A calha desce do piso até essa abertura e continua como cortina d'água.
 CASC_BOCA_Y = 16.48
 CASC_BOCA_ALT = (14.65, 16.55)
-CASC_BOCA_MEIA = 2.55
+CASC_BOCA_MEIA = 7.5
 rnd = random.Random(122)
 
 
@@ -608,6 +608,33 @@ def paredes(I, mundo, bri, saida):
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
                     mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
+            # Fechar cada ponta de um trecho de parede realmente desenhado,
+            # não apenas as pontas da polilinha. Os contornos do terreno são
+            # ciclos fechados; ainda assim, a seleção por nível pode interromper
+            # uma parede no meio do ciclo (p.ex. junto a uma junção/escada).
+            # A tampa é uma face transversal: ela fecha a espessura no fim do
+            # pano, mas não substitui um painel que atravesse uma distância entre
+            # dois extremos desencontrados.
+            if k in (1, 2, 3):
+                def fechar_ponta(idx, v):
+                    cap_top, _, silh_cap = info[idx]
+                    if silh_cap: return
+                    q = P[v] + N[v] * 0.35
+                    cy = chao_y(float(q[0]), float(q[1]))
+                    cap_bot = SKIRT if cy is None else cy
+                    if cap_top - cap_bot < 0.05: return
+                    px, pz = float(P[v][0]), float(P[v][1])
+                    nx, nz = float(N[v][0]), float(N[v][1])
+                    def cap_pt(off, yy): return (px + nx * off, yy, pz + nz * off)
+                    mundo.quad(cap_pt(-0.38, cap_bot), cap_pt(0.38, cap_bot),
+                               cap_pt(0.38, cap_top), cap_pt(-0.38, cap_top),
+                               0xb8b1a5, CORTICA)
+                for idx in tuple(info):
+                    prev = idx - 1 if idx > 0 else (ncol - 1 if fechada else None)
+                    nxt = idx + 1 if idx + 1 < ncol else (0 if fechada else None)
+                    if prev not in info: fechar_ponta(idx, idx)
+                    v_end = (idx + 1) % n
+                    if nxt not in info: fechar_ponta(idx, v_end)
             # Os panos vizinhos já partilham as mesmas arestas de contorno; não
             # adicionar tiras verticais sobrepostas, que podem z-fightar na curva.
             if abertura is not None:
@@ -639,6 +666,159 @@ def paredes(I, mundo, bri, saida):
             else:
                 cidade.muralha(mundo, P, N, n, info, perto_escada)
             if k == 0 and fechada: saida['sil'] = (P, N, S, n)
+
+    # Painéis curtos de ligação entre contornos vizinhos. As âncoras são
+    # coordenadas do modelo medido; cada uma é projetada na polilinha REAL que
+    # este gerador desenha, e as cotas verticais vêm da mesma regra de paredes.
+    # São três junções de borda (não passagens): dois encontros 1↔2 e um 2↔3.
+    def ancorar_parede(nivel_muro, alvo):
+        melhor = None
+        for cadeia, fech in cadeias(I.segs[nivel_muro]):
+            if len(cadeia) < 5: continue
+            pp = reamostrar(cadeia, 0.5, fech)
+            nn = normais(pp, fech)
+            nc = len(pp) if fech else len(pp) - 1
+            for ii in range(nc):
+                jj = (ii + 1) % len(pp)
+                a, b = pp[ii], pp[jj]
+                v = b - a
+                t = min(1.0, max(0.0, float(np.dot(np.asarray(alvo) - a, v) / (np.dot(v, v) or 1.0))))
+                q = a + t * v
+                erro = float(np.linalg.norm(np.asarray(alvo) - q))
+                # Só aceitar segmentos que paredes() efetivamente desenha.
+                meio = (a + b) * 0.5
+                nm = nn[ii] + nn[jj]
+                nm /= math.hypot(*nm) or 1.0
+                if nivel(*(meio - nm * 0.35)) != nivel_muro or nivel(*(meio + nm * 0.35)) < 0:
+                    continue
+                if melhor is None or erro < melhor[0]:
+                    # A cota inferior reproduz bots[] do segmento de parede.
+                    def bot(vv):
+                        ch = chao_y(*(pp[vv] + nn[vv] * 0.35))
+                        return SKIRT if ch is None else float(ch)
+                    base = bot(ii) * (1.0 - t) + bot(jj) * t
+                    nor = nn[ii] * (1.0 - t) + nn[jj] * t
+                    nor /= math.hypot(*nor) or 1.0
+                    melhor = (erro, q.copy(), float(base), float(HN[nivel_muro]), nor.copy())
+        if melhor is None or melhor[0] > 0.06:
+            raise RuntimeError(f'Âncora sem parede nível {nivel_muro}: {alvo}; erro={None if melhor is None else melhor[0]:.3f}m')
+        return melhor
+
+    def distancia_segmentos(a, b, c, d):
+        # Distância 2D entre segmentos, incluindo cruzamentos.
+        def ponto_segmento(p, x, y):
+            v = y - x
+            t = min(1.0, max(0.0, float(np.dot(p - x, v) / (np.dot(v, v) or 1.0))))
+            return float(np.linalg.norm(p - (x + t * v)))
+        # Caso os segmentos se cruzem (orientações com sinais opostos).
+        def orient(x, y, z):
+            u, v = y - x, z - x
+            return float(u[0] * v[1] - u[1] * v[0])
+        def em_segmento(x, p, y):
+            return (min(x[0], y[0]) - 1e-10 <= p[0] <= max(x[0], y[0]) + 1e-10 and
+                    min(x[1], y[1]) - 1e-10 <= p[1] <= max(x[1], y[1]) + 1e-10)
+        o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+        if o1 * o2 < 0 and o3 * o4 < 0: return 0.0
+        if (abs(o1) < 1e-10 and em_segmento(a, c, b) or
+            abs(o2) < 1e-10 and em_segmento(a, d, b) or
+            abs(o3) < 1e-10 and em_segmento(c, a, d) or
+            abs(o4) < 1e-10 and em_segmento(c, b, d)):
+            return 0.0
+        return min(ponto_segmento(a, c, d), ponto_segmento(b, c, d),
+                   ponto_segmento(c, a, b), ponto_segmento(d, a, b))
+
+    def distancia_cachoeira(a, b):
+        # Amostra a calha de pedra e a cortina d'água; inclui sua largura real.
+        th, rb, cb, sb = _queda()
+        melhor = float('inf')
+        def testa(t, meia, d):
+            nonlocal melhor
+            pontas = []
+            for lat in (-meia, meia):
+                t2 = th + math.atan2(lat, rb)
+                rr = _borda_c(t2)
+                pontas.append(np.array((44.0 + (rr + d) * math.cos(t2),
+                                        17.0 + (rr + d) * math.sin(t2))))
+            melhor = min(melhor, distancia_segmentos(a, b, pontas[0], pontas[1]))
+        for t in np.linspace(0.0, 1.0, 81):
+            meia = 0.68 + 1.67 * t + 4.55 * suave((t - 0.72) / 0.28) + 0.55
+            testa(t, meia, -17.5 + 18.3 * t)
+            # Cortina principal (a mais larga); o véu frontal fica dentro dela.
+            larg = 6.9 * (1.0 + 0.3 * t ** 3)
+            testa(t, larg, -0.25 + 3.5 * t)
+        return melhor
+
+    # P1–P3: duas pontas de nível 1 para o contorno 2, e a junção 2–3.
+    # As coordenadas do segundo encontro 1–2 vêm da ponta medida e da sua
+    # projeção sobre o contorno 2; a primeira e a última repetem as âncoras
+    # observadas no levantamento anterior.
+    ligacoes = (
+        (1, (30.6879096, 0.63998054), 2, (30.889, 0.956), '1-2 leste'),
+        (1, (22.32437267, 12.91142522), 2, (23.01277037, 13.07545337), '1-2 norte'),
+        (2, (27.012, 4.084), 3, (27.66654762, 4.66654762), '2-3 pilar'),
+    )
+    reta, curva = escadas()
+    trilhas_protegidas = (_caminho_terraco(), _caminho(curva))
+    for nivel_a, alvo_a, nivel_b, alvo_b, nome in ligacoes:
+        aa = ancorar_parede(nivel_a, alvo_a)
+        bb = ancorar_parede(nivel_b, alvo_b)
+        if aa[0] > 0.06 or bb[0] > 0.06:
+            raise RuntimeError(f'Âncora fora da muralha em {nome}')
+        a, b = aa[1], bb[1]
+        vao = float(np.linalg.norm(b - a))
+        if not 0.20 <= vao <= 1.0:
+            raise RuntimeError(f'Vão inesperado em {nome}: {vao:.3f}m')
+        # O painel é um prisma estreito, com cotas inferior/superior próprias
+        # em cada ponta. Sobrepõe 4 cm às tampas para não deixar junta visível.
+        u = (b - a) / vao
+        nvec = np.array((-u[1], u[0]))
+        ext = 0.04
+        half = 0.055
+        pa, pb_ = a - u * ext, b + u * ext
+        def canto(p, side, y):
+            return (float(p[0] + side * nvec[0] * half), float(y),
+                    float(p[1] + side * nvec[1] * half))
+        ba, bbott = aa[2], bb[2]
+        ta, tb = aa[3], bb[3]
+        am, ap = canto(pa, -1, ba), canto(pa, 1, ba)
+        bm, bp = canto(pb_, -1, bbott), canto(pb_, 1, bbott)
+        at_m, at_p = canto(pa, -1, ta), canto(pa, 1, ta)
+        bt_m, bt_p = canto(pb_, -1, tb), canto(pb_, 1, tb)
+        pedra_painel = 0xc2b9aa
+        mundo.quad(am, at_m, bt_m, bm, pedra_painel, CORTICA)
+        mundo.quad(ap, bp, bt_p, at_p, mulc(pedra_painel, 0.92), CORTICA)
+        mundo.quad(am, ap, at_p, at_m, mulc(pedra_painel, 0.82), CORTICA)
+        mundo.quad(bm, bt_m, bt_p, bp, mulc(pedra_painel, 0.82), CORTICA)
+        mundo.quad(at_m, at_p, bt_p, bt_m, 0xd2c8b7, CORTICA)
+        mundo.quad(am, bm, bp, ap, mulc(pedra_painel, 0.72), CORTICA)
+
+        # Cobertura geométrica: o painel acompanha o piso local, sem flutuar nem
+        # ficar enterrado acima dele; e deve ficar fora das escadas e da calha.
+        for t in np.linspace(0.0, 1.0, 17):
+            centro = a * (1.0 - t) + b * t
+            baixo = ba * (1.0 - t) + bbott * t
+            cima = ta * (1.0 - t) + tb * t
+            for lado in (-half, 0.0, half):
+                p = centro + nvec * lado
+                ch = chao_y(float(p[0]), float(p[1]))
+                if ch is not None and not (baixo - 0.06 <= ch <= cima + 0.06):
+                    raise RuntimeError(f'Painel {nome} não cobre o piso em t={t:.2f}, lado={lado:+.3f}: '
+                                       f'chão={ch}, painel={baixo:.2f}..{cima:.2f}')
+        # Limite conservador: distância dos degraus menos o raio circunscrito
+        # de cada pisada; e afastamento da faixa completa da cachoeira.
+        folga_escada = float('inf')
+        for deg in reta + curva:
+            c = np.array((deg[0], deg[1])); dvec = b - a
+            t = min(1.0, max(0.0, float(np.dot(c - a, dvec) / (np.dot(dvec, dvec) or 1.0))))
+            dcenter = float(np.linalg.norm(c - (a + t * dvec)))
+            folga_escada = min(folga_escada, dcenter - math.hypot(deg[4] / 2, deg[5] / 2))
+        folga_agua = distancia_cachoeira(a, b)
+        folga_trilha = min(
+            distancia_segmentos(a, b, np.asarray(c), np.asarray(d))
+            for trilha in trilhas_protegidas for c, d in zip(trilha, trilha[1:]))
+        if folga_escada < 2.0 or folga_agua < 1.0 or folga_trilha < 2.0:
+            raise RuntimeError(f'Painel {nome} invade escada/água/caminho: '
+                               f'escada={folga_escada:.2f}m, água={folga_agua:.2f}m, caminho={folga_trilha:.2f}m')
 
 
 # ================================================================ resto da ilha
@@ -831,15 +1011,24 @@ def _catmull(W, n=14):
     return out
 
 
-PORTA = (-6.4, -2.0)      # onde o caminho encosta no alpendre da frente (v130: a casa fica no canto oeste, porta virada para leste)
+# Centro do patamar frontal da casa no referencial da ilha. A transformação
+# de gen_casa.py leva a soleira (z local=-10.23, x local=0) a x=-6.27,
+# z=-2; este ponto cai dentro da laje de entrada, não fora da varanda.
+PORTA = (-6.4, -2.0)
 
 
 def _caminho_terraco():
-    """do topo da escadaria, em curva suave, até a porta da frente (a casa fica no canto oeste, de frente para leste)"""
+    """Liga a borda real do último degrau ao centro da laje de entrada."""
     reta, _ = escadas()
     cx, cz, dx, dz, l, _, _ = reta[-1]
-    topo = (cx + dx * (l / 2 + 0.9), cz + dz * (l / 2 + 0.9))
-    W = [(XR, topo[1] + 1.2), topo, (XR + 0.2, 10.5), (-1.5, 5.0), (-1.2, 0.5), (-3.5, PORTA[1]), (PORTA[0] + 0.4, PORTA[1]), PORTA]
+    # A borda de chegada é a extremidade superior do degrau; antes havia
+    # um avanço artificial de 0,9 m que deixava o caminho afastado da escada.
+    topo = (cx + dx * l / 2, cz + dz * l / 2)
+    # _catmull usa W[1] e W[-2] como extremos; W[0]/W[-1] só dão tangentes.
+    # O extremo final acompanha a laje frontal, cujo intervalo em x é [-6.62,-5.92]
+    # e em z [-3.6,-0.4] após a rotação/translação de gen_casa.py.
+    W = [(XR, topo[1] + 1.2), topo, (XR + 0.2, 10.5), (-1.5, 5.0), (-1.2, 0.5),
+         (-3.5, PORTA[1]), PORTA, (PORTA[0] - 0.5, PORTA[1])]
     return _catmull(W, 16)
 
 
@@ -908,45 +1097,53 @@ def _trilha(mundo, curva):
 
 def _faixa(mundo, pts, y0=0.0, ponte=True):
     nb = _na_ponte if ponte else (lambda x, z: False)
-    P = reamostrar(pts, 0.5, False); N = normais(P, False); n = len(P)
+    P = reamostrar(pts, 0.4, False); N = normais(P, False); n = len(P)
     comp = np.concatenate([[0], np.cumsum(np.hypot(*(P[1:] - P[:-1]).T))])
-    def larg(u):      # meia largura: abre em curva até abraçar os pilares da escada
-        d = min(u, comp[-1] - u)
-        return 1.7 + 0.55 * (1 - suave(min(1.0, d / 6.0)))
+    meia_largura = 1.5  # 3,0 m, igual à largura das escadas
+
     def mundo_de(u, v):
         x = np.interp(u, comp, P[:, 0]); z = np.interp(u, comp, P[:, 1])
         nx = np.interp(u, comp, N[:, 0]); nz = np.interp(u, comp, N[:, 1])
-        return (float(x + nx * v), float(z + nz * v))
-    for i in range(n - 1):     # chão de grama por baixo das juntas
-        a, b = comp[i], comp[i + 1]
-        if nb(*P[i]) or nb(*P[i + 1]): continue
-        q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
-        v = [(x, 0.025 + y0, z) for x, z in q]
-        for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (0x4d4741,) * 3, PISO_CAMINHO)
-    # Opção 2: placas grandes de arenito claro, ocupando toda a largura do caminho.
-    # Sem pedrinhas laterais; cada placa é um prisma único, sem diagonais nem rachaduras internas.
-    passo, folga = 3.6, 0.045
-    base_cor = 0xb9aa91
-    placas = (0xe9ddc4, 0xe5d9c1, 0xeee3ce, 0xe2d6bf, 0xe9dcc5)
+        nl = math.hypot(nx, nz) or 1.0
+        return (float(x + nx / nl * v), float(z + nz / nl * v))
+
+    # O rejunte é o próprio tom do piso do nível, não uma faixa escura pintada.
+    nivel_piso = 1 if y0 >= BASE * 0.5 else 0
     for i in range(n - 1):
         a, b = comp[i], comp[i + 1]
         if nb(*P[i]) or nb(*P[i + 1]): continue
-        q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
-        v = [(x, 0.025 + y0, z) for x, z in q]
+        q = [mundo_de(a, -meia_largura), mundo_de(b, -meia_largura),
+             mundo_de(b, meia_largura), mundo_de(a, meia_largura)]
+        v = [(x, y0 + 0.006, z) for x, z in q]
+        cols = [cor_grama(x, z, nivel_piso) for x, _, z in v]
         for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (base_cor,) * 3, PISO_CAMINHO)
-    # Uma face superior contínua por placa: junta transversal regular, sem malha aparente no interior.
-    for k, u0 in enumerate(np.arange(0.0, comp[-1], passo)):
-        u1 = min(float(u0) + passo, float(comp[-1]))
-        if u1 - u0 < 0.65 or nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
-        a, b = float(u0) + folga, u1 - folga
-        if b <= a: continue
-        inset = 0.045
-        wa, wb = max(0.25, larg(a) - inset), max(0.25, larg(b) - inset)
-        q = [mundo_de(a, -wa), mundo_de(b, -wb), mundo_de(b, wb), mundo_de(a, wa)]
+            _tri_cor(mundo, tuple(v[j] for j in t), tuple(cols[j] for j in t), PISO_CAMINHO)
+
+    # Lajes claras, regulares e largas como os degraus; intervalos igualmente
+    # distribuídos evitam uma sobra minúscula ou uma junta aberta no destino.
+    passo, junta = 2.2, 0.03
+    n_lajes = max(1, int(round(comp[-1] / passo)))
+    limites = np.linspace(0.0, float(comp[-1]), n_lajes + 1)
+    placas = (0xe9ddc4, 0xe5d9c1, 0xeee3ce, 0xe2d6bf, 0xe9dcc5)
+    y_base, y_topo, chanfro = y0 + 0.008, y0 + 0.032, 0.035
+    for k, (u0, u1) in enumerate(zip(limites, limites[1:])):
+        if nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
+        a = float(u0) + (0.0 if k == 0 else junta / 2)
+        b = float(u1) - (0.0 if k == n_lajes - 1 else junta / 2)
+        if b - a <= 2 * chanfro: continue
+        wa = meia_largura - chanfro
+        wb = meia_largura - chanfro
+        base_q = [mundo_de(a, -meia_largura), mundo_de(b, -meia_largura),
+                  mundo_de(b, meia_largura), mundo_de(a, meia_largura)]
+        topo_q = [mundo_de(a + chanfro, -wa), mundo_de(b - chanfro, -wb),
+                  mundo_de(b - chanfro, wb), mundo_de(a + chanfro, wa)]
+        base = [(x, y_base, z) for x, z in base_q]
+        topo = [(x, y_topo, z) for x, z in topo_q]
         cor = placas[int(_h(k, 4, 52) * len(placas)) % len(placas)]
-        _bloco(mundo, q, [y0 + 0.035] * 4, [y0 + 0.14] * 4, cor)
+        for j in range(4):
+            k1 = (j + 1) % 4
+            mundo.quad(base[j], base[k1], topo[k1], topo[j], mulc(cor, 0.96), PISO_CAMINHO)
+        mundo.quad(topo[0], topo[1], topo[2], topo[3], mulc(cor, 1.04), PISO_CAMINHO)
     if ponte: _ponte(mundo)
 
 
@@ -1065,8 +1262,12 @@ def _cachoeira(mundo, agua, G):
     # Calha rebaixada: parte do piso, desce até a boca baixa e cruza a muralha
     # como um canal aberto, com fundo contínuo e laterais de pedra fechadas.
     def canal_y(t): return 17.90 - 1.42 * suave(t)
+    def canal_meia(t):
+        # Alarga o canal nos metros finais para a água atravessar a parede
+        # com a mesma largura da cortina, sem uma quebra estreita na boca.
+        return 0.68 + 1.67 * t + 4.55 * suave((t - 0.72) / 0.28)
     def canal(t, sv):
-        meia = 0.68 + 1.67 * t
+        meia = canal_meia(t)
         lat = sv * meia
         t2, rr = lado(lat)
         d = -17.5 + 18.3 * t
@@ -1075,7 +1276,7 @@ def _cachoeira(mundo, agua, G):
     for q in range(44):
         t0, t1 = q / 44, (q + 1) / 44
         d0, d1 = -17.5 + 18.3 * t0, -17.5 + 18.3 * t1
-        w0, w1 = 0.68 + 1.67 * t0, 0.68 + 1.67 * t1
+        w0, w1 = canal_meia(t0), canal_meia(t1)
         yb0, yb1 = canal_y(t0) - 0.22, canal_y(t1) - 0.22
         # Fundo fechado sob a água; elimina qualquer vista para o interior do canal.
         f0 = (pos(-w0 - 0.12, d0, yb0), pos(w0 + 0.12, d0, yb0))
@@ -1092,12 +1293,12 @@ def _cachoeira(mundo, agua, G):
             mundo.quad(it0, it1, ot1, ot0, 0xc9c0b1, CORTICA)
             mundo.quad(ol0, ol1, ot1, ot0, 0x9c9386, CORTICA)
     # Fundo cego no lado interno da boca: fecha a vista do túnel, sem tampar a água à frente.
-    mundo.quad(pos(-2.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
-               pos(2.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
-               pos(2.42, -0.72, CASC_BOCA_ALT[1] - 0.03),
-               pos(-2.42, -0.72, CASC_BOCA_ALT[1] - 0.03), 0x514d49, CORTICA)
+    mundo.quad(pos(-7.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
+               pos(7.42, -0.72, CASC_BOCA_ALT[0] + 0.03),
+               pos(7.42, -0.72, CASC_BOCA_ALT[1] - 0.03),
+               pos(-7.42, -0.72, CASC_BOCA_ALT[1] - 0.03), 0x514d49, CORTICA)
     # A cortina nasce dentro da faixa livre da boca, já alinhada à queda.
-    def queda(larg, off, av, flare=0.16, dy=0.0):
+    def queda(larg, off, av, flare=0.3, dy=0.0):
         def f(t, sv):
             lat = sv * larg * (1 + flare * t ** 3)
             t2, rr = lado(lat)
@@ -1105,13 +1306,13 @@ def _cachoeira(mundo, agua, G):
             y = CASC_BOCA_Y + dy - (CASC_BOCA_Y + 0.28 + dy) * t * t
             return (CX + (rr + d) * math.cos(t2), y, CZ + (rr + d) * math.sin(t2))
         return f
-    _fita_f(agua, queda(1.95, 0.0, 3.5, 0.15), 40, 0.2, 4.0)      # cortina principal contida na abertura
-    _fita_f(agua, queda(1.35, 0.38, 4.0, 0.12), 40, 0.2, 2.8)      # véu frontal estreito
-    for lat, w in ((-1.9, 0.38), (-0.95, 0.38), (0.0, 0.4), (0.95, 0.38), (1.9, 0.38)):
+    _fita_f(agua, queda(6.9, 0.0, 3.5), 34, 0.2, 6.9)             # cortina principal: largura recuperada
+    _fita_f(agua, queda(5.3, 0.55, 4.2, 0.35), 34, 0.2, 5.3)     # véu frontal amplo
+    for lat, w in ((-6.2, 1.0), (-3.4, 1.1), (-1.0, 1.3), (1.6, 1.0), (4.0, 1.2), (6.3, 1.0)):
         def fil(t, sv, lat=lat, w=w):
             return _fil_pos(lat, w, t, sv)
         _fita_f(agua, fil, 40, 0.3, w)                              # filetes brilhantes dentro da boca
-    for lat, w, av in ((-1.95, 0.34, 3.0), (1.95, 0.34, 3.0)):
+    for lat, w, av in ((-6.0, 1.0, 3.0), (6.0, 1.0, 3.0)):
         def lat_f(t, sv, lat=lat, w=w, av=av):
             t2, rr = lado(lat + sv * w)
             d = -0.25 + av * t
