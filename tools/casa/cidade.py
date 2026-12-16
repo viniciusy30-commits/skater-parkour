@@ -6,7 +6,7 @@ import ilha_nova as I_
 
 PI = math.pi
 # tons (o shader multiplica a textura de pedra por estas cores)
-PISO = (0xeeeae2, 0xf6e6e4, 0xe2f2ee, 0xf8efd8)      # pérola, pérola rosada, pérola turquesa, champanhe
+PISO = (0xd9d4cb, 0xdcd6cc, 0xd6d3cd, 0xddd8ce)      # pérola, pérola rosada, pérola turquesa, champanhe
 CORPO = (0xece4d8, 0xe4e2e0, 0xf2e9da)
 RODAPE, PILAR, CORNIJA = 0xa9c4c6, 0xf4efe4, 0xfaf4e4
 FRISO, ENTALHE, NICHO, MOLDURA, OURO = 0x45b8b2, 0xf8ecd0, 0x3598a4, 0xf0e2c2, 0xe8b85a
@@ -192,16 +192,16 @@ def rosacea_piso(m, x, z, y, r, k):
         for i in range(seg):
             a, b = i * 2 * PI / seg, (i + 1) * 2 * PI / seg
             m.quad(p(a, r0, h), p(b, r0, h), p(b, r1, h), p(a, r1, h), c0 if i % 2 else c1, I_.PEDRA)
-    anel(r * 0.86, r, 0x52bcb6, 0x6fd0c8, 0.014)
-    anel(r * 0.62, r * 0.86, 0xf4efe6, 0xf2e2dc, 0.012)
+    anel(r * 0.86, r, 0x7b766d, 0x6f6a62, 0.014)
+    anel(r * 0.62, r * 0.86, 0xb9b09c, 0xada48f, 0.012)
 
-    anel(r * 0.55, r * 0.62, OURO, OURO, 0.016)
-    anel(0.0, r * 0.55, 0x6fd4cc, 0x5cc6c0, 0.012, 32)
+    anel(r * 0.55, r * 0.62, 0x8d8268, 0x8d8268, 0.016)
+    anel(0.0, r * 0.55, 0x5f5c58, 0x55524e, 0.012, 32)
     for i in range(8):
         a = i * PI / 4 + k * 0.2; longo = r * (0.84 if i % 2 == 0 else 0.6)
-        for lado, cor in ((-1, 0xf09ab0), (1, 0xfff2d0)):
+        for lado, cor in ((-1, 0x9a907a), (1, 0xc8bea6)):
             m.tri((x, y + 0.03, z), p(a + lado * 0.32, r * 0.24, 0.026), p(a, longo, 0.022), cor, I_.PEDRA)
-    anel(0.0, r * 0.12, OURO, 0xc89a48, 0.034, 16)
+    anel(0.0, r * 0.12, 0x8d8268, 0x7a7058, 0.034, 16)
 
 
 def piso_decorado(m, caminhos, degraus):

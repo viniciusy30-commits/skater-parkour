@@ -554,6 +554,8 @@ def _lanterna(mundo, x, y, z, c=0x5fe8ff):
         _orbe(mundo, x + math.cos(q) * 0.55, y + 1.8 + 0.3 * (i % 2), z + math.sin(q) * 0.55, 0.05, c, 0.91)
 
 
+LAJES = (0xeadcbc, 0xe3d3b0, 0xeee0c4, 0xdfcea8, 0xe7d6b4)     # v133: lajes do caminho, arenito quente e claro (destaca do piso cinza)
+MEIOFIO = (0x5c5853, 0x67625c, 0x524f4b)                                      # meio-fio de ardósia escura
 PEDRAS = (0xe4ded2, 0xd9d3c7, 0xd3ccbf, 0xdfd8ca, 0xd0ccc2)     # arenito claro e neutro, um tom por pedra
 PEDRA_CLARA, PEDRA_ESC = 0xe4ded2, 0xcdc6b8
 MUSGO = (0x7fa860, 0x92b868, 0x6a9456)
@@ -772,7 +774,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
         v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (0xb9a47c,) * 3, PEDRA)
+            _tri_cor(mundo, tuple(v[j] for j in t), (0x4d4741,) * 3, PEDRA)
     # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
     for s_ in (-1, 1):
         u, k = 0.3, 0
@@ -785,7 +787,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
             m = (a + b) / 2; va = s_ * larg(a); vb = s_ * larg(b); vm = s_ * larg(m)
             pol = [mundo_de(a, va - s_ * 0.1), mundo_de(m, vm - s_ * 0.16), mundo_de(b, vb - s_ * 0.1),
                    mundo_de(b, vb + s_ * e), mundo_de(m, vm + s_ * (e + 0.08)), mundo_de(a, va + s_ * e)]
-            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), (0xe8b85a, 0x45b8b2, 0xf0c878)[k % 3], k, y0)
+            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), MEIOFIO[k % 3], k, y0)
             if _h(k, s_ + 4, 35) < 0.6:
                 pass
             if _h(k, s_ + 4, 36) < 0.14:
@@ -818,7 +820,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         red = []
         for a, b in zip(pol, pol[1:] + pol[:1]):
             red += [(a[0] * 0.78 + b[0] * 0.22, a[1] * 0.78 + b[1] * 0.22), (a[0] * 0.22 + b[0] * 0.78, a[1] * 0.22 + b[1] * 0.78)]
-        _laje(mundo, [mundo_de(u, v) for u, v in red], 0.085 + 0.035 * _h(k, 6), _cor(k, 4), k, y0)
+        _laje(mundo, [mundo_de(u, v) for u, v in red], 0.085 + 0.035 * _h(k, 6), LAJES[int(_h(k, 4) * len(LAJES)) % len(LAJES)], k, y0)
         for j in range(0, len(red), 2):
             if _h(k, j, 41) < 0.2:
                 u, v = red[j]

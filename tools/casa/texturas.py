@@ -140,38 +140,33 @@ def gerar(pasta):
     cor = borrar(cor, 2)
     salvar(cor, 't_ilha_pedra.jpg', pasta)
 
-    # ---------- piso da praça: paralelepípedos em leque (nome do arquivo mantido)
-    salvar(borrar(leques(x * N, y * N), 1), 't_ilha_grama.jpg', pasta)
+    # ---------- piso da praça (nome do arquivo mantido): paralelepípedos medievais de pedra, irregulares, com junta escura
+    salvar(paralelepipedo(x, y), 't_ilha_grama.jpg', pasta)
 
 
-def leques(px, py):
-    """calçamento em leques sobrepostos, periódico: 4 leques de largura, 16 fiadas"""
-    R, H = 128.0, 64.0
-    lin = np.full(px.shape, -99); cx = np.zeros(px.shape); cy = np.zeros(px.shape); col = np.zeros(px.shape, int)
-    for j in range(-3, 19):
-        desl = (j % 2) * R
-        i = np.round((px - desl) / (2 * R)); c = i * 2 * R + desl
-        m = np.hypot(px - c, py - j * H) <= R * 1.06
-        m &= lin == -99                      # a fiada de cima cobre a de baixo
-        lin[m] = j; cx[m] = c[m]; cy[m] = j * H; col[m] = (i[m].astype(int) % 4)
-    r = np.hypot(px - cx, py - cy); ang = np.arctan2(py - cy, px - cx)
-    rw = R * 1.06 / 5
-    anel = np.clip((r / rw).astype(int), 0, 4)
-    nseg = np.array([3, 7, 12, 17, 22])[anel]
-    u = (ang + math.pi) / (2 * math.pi) * nseg * 2
-    seg = np.floor(u).astype(int)
-
-    d = np.minimum(np.minimum(r - anel * rw, (anel + 1) * rw - r), np.minimum(u - seg, seg + 1 - u) * (math.pi / nseg) * np.maximum(r, 10))
-    tab = rng.rand(16, 4, 5, 48)
-    q = tab[lin % 16, col, anel, seg % 48]
-    pal = np.array([(232, 228, 222), (240, 234, 224), (218, 232, 232), (242, 232, 214), (236, 224, 228), (222, 238, 232)], float)
-    cor = pal[(q * 6).astype(int) % 6] * (0.9 + 0.2 * ((q * 37) % 1))[..., None]
-    cor[anel == 4] = cor[anel == 4] * np.array([0.82, 1.0, 0.99])          # arco de fora em tom quente
-    cor[anel == 0] = np.array([236, 200, 120])                               # miolo dourado
-    cor *= (0.82 + 0.18 * suave(d, 1.0, 8.0))[..., None]
-    cor += (np.roll(suave(d, 2.0, 7.0), 4, 0) - suave(d, 2.0, 7.0))[..., None] * -20
-    j_ = (1 - suave(d, 0.8, 3.4))[..., None]
-    return cor * (1 - j_ * 0.8) + np.array([168, 146, 112]) * j_ * 0.8
+def paralelepipedo(x, y):
+    """pedras arredondadas e desencontradas (Voronoi periódico), cada uma com tom cinza/bege/ardósia, quina clara em cima,
+    junta escura com um fiozinho de musgo apagado e grão fino. Sem cor berrante."""
+    d, q = celulas(17, 17, x, y)                                   # d = distância até a fissura, q = id da pedra
+    d = d * 17.0 * 0.5
+    dome = suave(d, 0.0, 0.30)                                     # pedra abaulada
+    junta = 1 - suave(d, 0.05, 0.17)                              # fenda entre pedras
+    h = dome * (0.82 + 0.18 * fbm(60, 60, x, y, 2)) + 0.05 * fbm(30, 30, x, y, 3)
+    pal = np.array([(138, 133, 126), (151, 144, 134), (122, 120, 118), (160, 152, 138), (131, 126, 117),
+                    (145, 140, 136), (116, 112, 106), (156, 146, 128)], float)
+    idx = (q * 8).astype(int) % 8
+    cor = pal[idx] * (0.9 + 0.2 * ((q * 91) % 1))[..., None]
+    cor *= (0.88 + 0.24 * fbm(7, 7, x, y, 3))[..., None]                        # manchas largas
+    cor += ((fbm(70, 70, x, y, 2) - 0.5) * 26)[..., None]                       # grão
+    cor -= (suave(fbm(26, 26, x, y, 2), 0.62, 0.78) * 16)[..., None]            # pintas escuras
+    L = luz(h, 14.0)
+    cor *= (0.62 + 0.62 * L)[..., None]                                          # relevo iluminado
+    cor *= (0.80 + 0.20 * suave(d, 0.0, 0.16))[..., None]                       # borda mais escura
+    musgo = suave(fbm(12, 12, x, y, 3), 0.55, 0.8) * junta
+    mort = np.array([58, 53, 47], float)[None, None, :] * (1 - musgo[..., None]) + np.array([66, 70, 48], float) * musgo[..., None]
+    mort = mort * (0.9 + 0.2 * fbm(40, 40, x, y, 2))[..., None]
+    cor = cor * (1 - junta[..., None]) + mort * junta[..., None]
+    return borrar(cor, 1)
 
 
 if __name__ == '__main__':

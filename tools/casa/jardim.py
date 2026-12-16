@@ -44,11 +44,11 @@ def construir(G, CANTEIROS):
 
     # caminhos de pérola com filete dourado: porta -> fonte -> estufa, e fonte -> gazebo
     for x0, x1, z0, z1 in ((-.8, 9.0, -4.8, -3.2), (15.0, 19.0, -4.8, -3.2), (11.2, 12.8, -12.0, -7.0)):
-        laje(x0, x1, z0, z1, .02, PEROLA)
+        laje(x0, x1, z0, z1, .02, 0xe3d3b0)
         if x1 - x0 > 2:
-            for z in (z0, z1 - .1): laje(x0, x1, z, z + .1, .03, OURO)
+            for z in (z0, z1 - .1): laje(x0, x1, z, z + .1, .03, 0x5c5853)
         else:
-            for x in (x0, x1 - .1): laje(x, x + .1, z0, z1, .03, OURO)
+            for x in (x0, x1 - .1): laje(x, x + .1, z0, z1, .03, 0x5c5853)
     # gramados floridos entre os caminhos
     for gx0, gz0, rx, rz in ((5.0, -10.5, 3.2, 3.0), (5.2, 1.5, 3.4, 2.6), (18.8, -12.2, 3.4, 3.0), (19.8, 1.6, 3.8, 2.6)):
         for i in range(28):
@@ -61,10 +61,10 @@ def construir(G, CANTEIROS):
             m.caixa(x, y + .08, z, .02, .14, .02, 0x4f9a52); flor(x, y + .16, z, r.uniform(.05, .09))
     # praça redonda com mosaico
     cx, cz = 12.0, -4.0
-    anel(cx, cz, 2.9, 3.2, OURO, .032)
-    anel(cx, cz, 2.3, 2.9, PEROLA, .03, alt=CREME)
-    anel(cx, cz, 2.0, 2.3, TURQ, .034, alt=0x7fdcd2)
-    anel(cx, cz, 0.0, 2.0, CREME, .028)
+    anel(cx, cz, 2.9, 3.2, 0x5c5853, .032)
+    anel(cx, cz, 2.3, 2.9, 0xe3d3b0, .03, alt=0xd9c9a4)
+    anel(cx, cz, 2.0, 2.3, 0x6a6762, .034, alt=0x5f5c58)
+    anel(cx, cz, 0.0, 2.0, 0xd2c3a0, .028)
     # fonte de três andares com coração de cristal
     m.torno(cx, y, cz, [(1.45, 0), (1.55, .42), (1.38, .46), (1.3, .24), (0, .24)], PEROLA, 0, 24)
     anel(cx, cz, 0, 1.33, 0x6fe0e0, .36, 24)
