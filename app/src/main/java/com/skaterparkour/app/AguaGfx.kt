@@ -18,7 +18,7 @@ class AguaGfx {
 
     /** caixa de cada camada de água (x0, x1, y0, y1, z0, z1): fora do campo de visão a camada nem é desenhada */
     private val CAIXAS = arrayOf(
-        floatArrayOf(-104f, 86f, -6f, 8f, -84f, 84f),          // lagoas, rio e lagos de todas as ilhas do reino
+        floatArrayOf(-104f, 86f, -14f, 20f, -84f, 84f),          // lagoas, rio e lagos de todas as ilhas do reino
         floatArrayOf(-104f, 86f, -500f, 8f, -84f, 84f),         // as quedas das bordas, que descem até o infinito
         floatArrayOf(-18f, -12.5f, -0.5f, 4.5f, -2.2f, 3.2f))  // portal de chão da ilha da casa
 

@@ -435,6 +435,11 @@ class SalaGfx(ctx: Context) {
     private val foco = FloatArray(3)
     private val t0 = System.nanoTime()
     private var prog = 0
+    private val texIlha = IntArray(3)
+    private fun amarrarIlha() {
+        for (k in 0..2) { glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k]) }
+        glActiveTexture(GL_TEXTURE0)
+    }
     private var fixa: FloatBuffer? = null; private var nFixa = 0
     private var movel: FloatBuffer? = null; private var nMovel = 0
     private var versao = -1; private var movendo: Lance? = null
@@ -468,7 +473,7 @@ class SalaGfx(ctx: Context) {
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;" +
+            "varying vec3 P,N;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(P-l)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
@@ -492,6 +497,16 @@ class SalaGfx(ctx: Context) {
             "cor*=.72+.3*e1+.2*e2+.12*e3;" +
             "cor=mix(cor,vec3(.2,.42,.22)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(P.xz*2.6)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,P.y));}" +
+            // ilha: texturas pintadas (grama, casca do penhasco, pedra)
+            "if(abs(C.a-.047)<.004){vec3 g=mix(texture2D(tg,P.xz*.21).rgb,texture2D(tg,P.xz*.053+.37).rgb,.35);" +
+            "cor=g*luz*(.55+C.g*.95);cor=mix(cor,cor*vec3(.7,1.,1.3),smoothstep(.55,.85,vn(P.xz*.11+4.)));}" +
+            "if(abs(C.a-.094)<.004){float w=an.x/(an.x+an.z+.001);w=smoothstep(.3,.7,w);" +
+            "vec3 g=mix(texture2D(tc,vec2(P.x,-P.y)*.12).rgb,texture2D(tc,vec2(P.z,-P.y)*.12+.5).rgb,w);" +
+            "cor=g*luz*clamp(dot(C.rgb,vec3(.3,.59,.11))*2.9,.55,1.5);" +
+            "float veio=1.-smoothstep(0.,.03,abs(vn(vec2((P.x+P.z)*.45,P.y*.3)+21.)-.5));" +
+            "cor+=vec3(.2,.7,1.)*veio*smoothstep(.6,.8,vn(vec2((P.x+P.z)*.2,P.y*.17)))*(.45+.3*sin(tf*1.4-P.y*.8));}" +
+            "if(abs(C.a-.11)<.004){vec3 g=texture2D(tp,(an.y>.6?P.xz:vec2(an.x>an.z?P.z:P.x,-P.y))*.27).rgb;" +
+            "cor=C.rgb*g*luz*1.75;}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
             "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(P.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(P.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
@@ -501,6 +516,19 @@ class SalaGfx(ctx: Context) {
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }
+        // texturas da ilha, nas unidades 6, 7 e 8
+        glUseProgram(prog); glGenTextures(3, texIlha, 0)
+        for ((k, nome) in arrayOf("grama", "casca", "pedra").withIndex()) {
+            glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k])
+            val bmp = ctx.assets.open("g/t_ilha_$nome.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
+            android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0); bmp.recycle()
+            glGenerateMipmap(GL_TEXTURE_2D)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
+            glUniform1i(glGetUniformLocation(prog, arrayOf("tg", "tc", "tp")[k]), 6 + k)
+        }
+        glActiveTexture(GL_TEXTURE0)
     }
 
     private fun montar(j: SalaJogo) {
@@ -630,7 +658,7 @@ class SalaGfx(ctx: Context) {
         }
         glClearColor(0.022f, 0.016f, 0.06f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
-        glUseProgram(prog)
+        glUseProgram(prog); amarrarIlha()
         glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, vp, 0)
         glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
         j.foco(foco)
@@ -671,7 +699,7 @@ class SalaGfx(ctx: Context) {
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         glBindVertexArray(0)
         agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
-        glUseProgram(prog)
+        glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
