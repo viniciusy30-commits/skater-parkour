@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Texturas sem emenda da ilha (grama, casca de penhasco, pedra), geradas por código com relevo iluminado."""
-import numpy as np, os
+import numpy as np, os, math
 from PIL import Image
 N = 1024
 rng = np.random.RandomState(7)
@@ -122,20 +122,14 @@ def gerar(pasta):
     y, x = np.mgrid[0:N, 0:N] / N
     wx = x + (fbm(4, 4, x, y, 3) - 0.5) * 0.02; wy = y + (fbm(4, 4, x, y, 3) - 0.5) * 0.02
 
-    # ---------- paredão: pedra em fiadas, bege-acinzentada com luz quente, musgo macio no alto das pedras
-    pal = np.array([(200, 184, 160), (186, 170, 150), (210, 194, 168), (176, 162, 146), (194, 176, 154), (204, 188, 166), (182, 168, 152)], float)
-    lista = blocos(7, 150, 300, 0)
-    cor, dist = pintar_blocos(lista, pal, 14, 5, 0)
-    mancha = fbm(5, 5, x, y, 4)
-    cor *= (0.93 + 0.14 * mancha)[..., None]
-    cor += (fbm(3, 3, wy % 1, wx % 1, 3) - 0.5)[..., None] * np.array([18, 14, 8])         # manchas quentes/frias bem largas
-    # musgo: só em cima de algumas pedras (perto da borda de cima), bordas macias
-    topo_ = suave(np.roll(dist, -10, 0) - dist, -1, 9) * (1 - suave(dist, 3, 28))
-    musgo = suave(fbm(4, 4, x, y, 4), 0.50, 0.66) * np.clip(topo_ * 1.4 + 0.2 * suave(fbm(6, 6, y, x, 3), 0.55, 0.7), 0, 1)
-    verde = rampa(fbm(7, 7, x, y, 3), [(112, 148, 92), (140, 170, 98), (164, 188, 112)])
-    cor = cor * (1 - musgo[..., None] * 0.8) + verde * musgo[..., None] * 0.8
-    cor = borrar(cor, 1)
-    salvar(cor, 't_ilha_casca.jpg', pasta)
+    # ---------- muralha: cantaria em fiadas, cada pedra com seu tom, veios suaves e quinas com luz
+    pal = np.array([(216, 206, 190), (196, 186, 178), (228, 214, 188), (188, 184, 190), (214, 190, 172), (204, 200, 186), (232, 222, 204)], float)
+    cor, dist = pintar_blocos(blocos(12, 130, 270, 0), pal, 11, 6, 0)
+    cor *= (0.9 + 0.2 * fbm(6, 6, x, y, 4))[..., None]
+    cor += ((fbm(40, 40, x, y, 2) - 0.5) * 22)[..., None]
+    j = (1 - suave(dist, 1.0, 5.0))[..., None]
+    cor = cor * (1 - j * 0.45) + np.array([96, 84, 92]) * j * 0.45
+    salvar(borrar(cor, 1), 't_ilha_casca.jpg', pasta)
 
     # ---------- pedra clara das escadas, ponte, muretas e pilares: lisa, uniforme, SEM trincas (multiplica a cor do vértice)
     v = fbm(3, 3, wx % 1, wy % 1, 3)
@@ -146,32 +140,38 @@ def gerar(pasta):
     cor = borrar(cor, 2)
     salvar(cor, 't_ilha_pedra.jpg', pasta)
 
-    # ---------- grama pintada: manchas macias amareladas e azul-esverdeadas, poucas lâminas e de baixo contraste
-    v = fbm(3, 3, wx % 1, wy % 1, 4)
-    g = rampa(np.clip((v - 0.5) * 2.2 + 0.5, 0, 1), [(100, 150, 96), (122, 168, 92), (146, 184, 94), (172, 198, 108)])
-    g += (fbm(7, 7, y, x, 3) - 0.5)[..., None] * np.array([14, 10, 4])
-    def laminas(n, comp0, comp1, quantas, claro):
-        for _ in range(n):
-            cx, cy = rng.randint(0, N, 2); base = g[cy, cx].copy()
-            for b in range(quantas):
-                px = cx + rng.randint(-9, 10); py = cy + rng.randint(-4, 5)
-                ang = -1.5708 + (rng.rand() - 0.5) * 1.3; comp = rng.randint(comp0, comp1); curva = (rng.rand() - 0.5) * 0.03
-                for k in range(comp):
-                    t_ = k / comp; a = ang + curva * k
-                    ix = int(px + np.cos(a) * k); iy = int(py + np.sin(a) * k); r = max(1, int(round(3.4 * (1 - t_))))
-                    cor_ = base * (0.9 + 0.12 * t_) + np.array([10, 9, 0]) * t_ * claro
-                    g[np.ix_(np.arange(iy - 1, iy + 2) % N, np.arange(ix - r, ix + r) % N)] = cor_
-    laminas(520, 14, 26, 3, 1.0); laminas(120, 22, 34, 3, 1.4)
-    for _ in range(26):
-        px, py = rng.randint(16, N - 16, 2); c = [(252, 248, 236), (250, 226, 150), (222, 228, 250)][rng.randint(3)]
-        for _f in range(3):
-            fx = px + rng.randint(-8, 9); fy = py + rng.randint(-8, 9); yy, xx = np.ogrid[-4:5, -4:5]
-            alvo = g[(fy + yy) % N, (fx + xx) % N]
-            alvo[(xx * xx + yy * yy) <= 12] = c; alvo[(xx * xx + yy * yy) <= 2] = (236, 176, 70)
-            g[(fy + yy) % N, (fx + xx) % N] = alvo
-    g = borrar(g, 1)
-    salvar(g, 't_ilha_grama.jpg', pasta)
-    print('media grama', [round(float(m) / 255, 3) for m in g.reshape(-1, 3).mean(0)])
+    # ---------- piso da praça: paralelepípedos em leque (nome do arquivo mantido)
+    salvar(borrar(leques(x * N, y * N), 1), 't_ilha_grama.jpg', pasta)
+
+
+def leques(px, py):
+    """calçamento em leques sobrepostos, periódico: 4 leques de largura, 16 fiadas"""
+    R, H = 128.0, 64.0
+    lin = np.full(px.shape, -99); cx = np.zeros(px.shape); cy = np.zeros(px.shape); col = np.zeros(px.shape, int)
+    for j in range(-3, 19):
+        desl = (j % 2) * R
+        i = np.round((px - desl) / (2 * R)); c = i * 2 * R + desl
+        m = np.hypot(px - c, py - j * H) <= R * 1.06
+        m &= lin == -99                      # a fiada de cima cobre a de baixo
+        lin[m] = j; cx[m] = c[m]; cy[m] = j * H; col[m] = (i[m].astype(int) % 4)
+    r = np.hypot(px - cx, py - cy); ang = np.arctan2(py - cy, px - cx)
+    rw = R * 1.06 / 5
+    anel = np.clip((r / rw).astype(int), 0, 4)
+    nseg = np.array([3, 7, 12, 17, 22])[anel]
+    u = (ang + math.pi) / (2 * math.pi) * nseg * 2
+    seg = np.floor(u).astype(int)
+
+    d = np.minimum(np.minimum(r - anel * rw, (anel + 1) * rw - r), np.minimum(u - seg, seg + 1 - u) * (math.pi / nseg) * np.maximum(r, 10))
+    tab = rng.rand(16, 4, 5, 48)
+    q = tab[lin % 16, col, anel, seg % 48]
+    pal = np.array([(188, 190, 204), (206, 202, 204), (174, 180, 196), (214, 204, 192), (196, 184, 196), (184, 198, 196)], float)
+    cor = pal[(q * 6).astype(int) % 6] * (0.9 + 0.2 * ((q * 37) % 1))[..., None]
+    cor[anel == 4] = cor[anel == 4] * np.array([1.12, 0.93, 0.82])          # arco de fora em tom quente
+    cor[anel == 0] = np.array([232, 208, 160])                               # miolo dourado
+    cor *= (0.82 + 0.18 * suave(d, 1.0, 8.0))[..., None]
+    cor += (np.roll(suave(d, 2.0, 7.0), 4, 0) - suave(d, 2.0, 7.0))[..., None] * -20
+    j_ = (1 - suave(d, 0.8, 3.4))[..., None]
+    return cor * (1 - j_ * 0.8) + np.array([88, 80, 96]) * j_ * 0.8
 
 
 if __name__ == '__main__':

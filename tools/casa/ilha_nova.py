@@ -268,9 +268,10 @@ VERDE_A = 0x5f9a42; VERDE_B = 0x8cbf56
 
 
 def cor_grama(x, z, k=0):
-    t = vn(x * 0.07, z * 0.07, 1) * 0.7 + vn(x * 0.31, z * 0.31, 2) * 0.3
-    c = mixc(VERDE_A, VERDE_B, t)
-    return mulc(c, 0.93 + 0.14 * vn(x * 0.9, z * 0.9, 3) + (0.05 if k >= 2 else 0.0))
+    """cor do piso de pedra (o nome antigo ficou): um tom por nível, com manchas largas"""
+    import cidade
+    t = vn(x * 0.09, z * 0.09, 1) * 0.7 + vn(x * 0.31, z * 0.31, 2) * 0.3
+    return mulc(cidade.PISO[max(0, min(3, k))], 0.9 + 0.18 * t)
 
 
 def _orienta(a, b, c):
@@ -362,9 +363,9 @@ def _arbusto(m, x, y, z, r, k):
 
 
 def _rochedo(m, x, y, z, r, k):
-    cor = ROCHA[k % len(ROCHA)]
-    m.torno(x, y - 0.1, z, [(r, 0), (r * 1.08, r * 0.38), (r * 0.72, r * 0.95), (0, r * 1.05)], cor, CORTICA, 7, 1.15, 0.85, 0.16)
-    m.bola(x, y + r * 0.86, z, r * 0.62, 0x6fae3c, GRAMA, 8, 4, 0.28)
+    """floreira de cantaria com um arbusto aparado"""
+    m.torno(x, y, z, [(r * 0.8, 0), (r, r * 0.12), (r * 0.82, r * 0.3), (r * 1.05, r * 0.75), (r * 1.15, r * 0.9), (r * 0.9, r * 0.9), (0, r * 0.78)], 0xd6c8ae, PEDRA, 8)
+    _arbusto(m, x, y + r * 0.6, z, r * 0.8, k)
 
 
 def _blocos(m, P, N, S, n, fechada, info, k, perto_escada):
@@ -429,7 +430,8 @@ def _blocos(m, P, N, S, n, fechada, info, k, perto_escada):
 
 
 def paredes(I, mundo, bri, saida):
-    """paredes de casca de árvore em todos os contornos + beiral de grama; devolve o anel da base da silhueta"""
+    """muralhas de pedra em todos os contornos + beiral; devolve o anel da base da silhueta"""
+    import cidade
     sil = None
     deg = [(d[0], d[1]) for l in escadas() for d in l]
     def perto_escada(p): return any(math.hypot(p[0] - a, p[1] - b) < 3.0 for a, b in deg)
@@ -468,7 +470,7 @@ def paredes(I, mundo, bri, saida):
                         q = P[v] + N[v] * 0.35; cy = chao_y(*q); bots.append(SKIRT if cy is None else cy)
                 if silh and boca: pass
                 else: info[i] = (top, max(bots), silh)
-                verts = [[((P[v][0], y, P[v][1]), mulc(0x8a6468, sh)) for y, sh in ((top, 1.05), (bot, 0.75))] for v, bot in zip((i, j), bots)]
+                verts = [[((P[v][0], y, P[v][1]), mulc(cidade.CORPO[k % 3], sh)) for y, sh in ((top, 1.05), (bot, 0.82))] for v, bot in zip((i, j), bots)]
                 nr = len(verts[0]) - 1
                 for r in range(nr):
                     a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
@@ -479,16 +481,16 @@ def paredes(I, mundo, bri, saida):
                     saida.setdefault('ring0', {})[i] = verts[0][nr][0]
                     saida['ring0'][j] = verts[1][nr][0]
                     saida.setdefault('ring0c', {})[i] = verts[0][nr][1]; saida['ring0c'][j] = verts[1][nr][1]
-                # beiral de grama + capim
+                # beiral de cantaria + faixa clara no piso junto à borda
                 if silh and boca: continue
-                A0 = (P[i][0], top + 0.01, P[i][1]); A1 = (P[j][0], top + 0.01, P[j][1])
-                B0 = (P[i][0] + N[i][0] * 0.30, top - 0.07, P[i][1] + N[i][1] * 0.30); B1 = (P[j][0] + N[j][0] * 0.30, top - 0.07, P[j][1] + N[j][1] * 0.30)
-                C0 = (P[i][0] + N[i][0] * 0.20, top - 0.48, P[i][1] + N[i][1] * 0.20); C1 = (P[j][0] + N[j][0] * 0.20, top - 0.48, P[j][1] + N[j][1] * 0.20)
-                g1 = cor_grama(M[0], M[1], k); g2 = mulc(g1, 0.78); g3 = mulc(g1, 0.55)
-                mundo.tri3(A0, A1, B1, (g1, g1, g2), GRAMA); mundo.tri3(A0, B1, B0, (g1, g2, g2), GRAMA)
-                mundo.tri3(B0, B1, C1, (g2, g2, g3), GRAMA); mundo.tri3(B0, C1, C0, (g2, g3, g3), GRAMA)
-                _franja(mundo, P, N, i, j, top, k)
-            _blocos(mundo, P, N, S, n, fechada, info, k, perto_escada)
+                def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
+                par = int(S[i] / 1.0) % 2
+                pedra_ = 0xe4d8c0 if par else 0xd2c4aa
+                for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), 0x7d6e7c, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
+                                                  ((-0.1, 0.016), (0.0, 0.03), 0x8f7f86, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
+                                                  ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
+                    mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
+            cidade.muralha(mundo, P, N, n, info, perto_escada)
             if k == 0 and fechada: saida['sil'] = (P, N, S, n)
 
 
@@ -562,15 +564,7 @@ def _cor(*k):
 
 
 def _tufo(m, x, y, z, k, t=1.0):
-    """tufo de grama: lâminas finas abertas em leque"""
-    for j in range(6):
-        a = j * 1.05 + _h(k, j) * 2
-        h = (0.13 + 0.13 * _h(k, j, 3)) * t
-        ca, sa = math.cos(a), math.sin(a)
-        p0 = (x - sa * 0.035 * t, y, z + ca * 0.035 * t); p1 = (x + sa * 0.035 * t, y, z - ca * 0.035 * t)
-        p2 = (x + ca * h * 0.6, y + h, z + sa * h * 0.6)
-        m.tri(p0, p1, p2, MUSGO[j % 3], 0.12)
-        m.tri(p1, p0, p2, MUSGO[j % 3], 0.12)
+    """v131: cidade de pedra, sem tufos de grama"""
 
 
 def _florzinha(m, x, y, z, k):
@@ -778,7 +772,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
         v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (0x6fae3c,) * 3, GRAMA)
+            _tri_cor(mundo, tuple(v[j] for j in t), (0x6b5a60,) * 3, PEDRA)
     # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
     for s_ in (-1, 1):
         u, k = 0.3, 0
@@ -791,11 +785,11 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
             m = (a + b) / 2; va = s_ * larg(a); vb = s_ * larg(b); vm = s_ * larg(m)
             pol = [mundo_de(a, va - s_ * 0.1), mundo_de(m, vm - s_ * 0.16), mundo_de(b, vb - s_ * 0.1),
                    mundo_de(b, vb + s_ * e), mundo_de(m, vm + s_ * (e + 0.08)), mundo_de(a, va + s_ * e)]
-            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), _cor(k, s_ + 4, 34), k, y0)
+            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), (0xb9795f, 0xa96d5a, 0xc48a68)[k % 3], k, y0)
             if _h(k, s_ + 4, 35) < 0.6:
-                x, z = mundo_de(b, vb + s_ * (e + 0.08)); _tufo(mundo, x, 0.02 + y0, z, k, 1.2)
+                pass
             if _h(k, s_ + 4, 36) < 0.14:
-                x, z = mundo_de(m, vm + s_ * (e + 0.3)); _florzinha(mundo, x, 0.09 + y0, z, k)
+                pass
     if ponte: _ponte(mundo)
     # lajes irregulares encaixadas (Voronoi no plano do caminho), separadas por juntas de grama
     sem = []
@@ -1037,33 +1031,6 @@ def _magia(mundo, col_ext, G, reta, curva):
         k = nivel(x, z)
         if k < 0 or borda(x, z, k) or not livre(x, z): continue
         y = HN[k]
-        if tufos < 1300:
-            tufos += 1; c = cor_grama(x, z)
-            for j in range(3):
-                a = j * 2.1 + i; h = r.uniform(0.18, 0.42)
-                mundo.tri3((x + math.cos(a) * 0.1, y, z + math.sin(a) * 0.1), (x - math.sin(a) * 0.07, y, z + math.cos(a) * 0.07),
-                           (x + math.cos(a) * 0.24, y + h, z + math.sin(a) * 0.24), (mulc(c, 0.8), mulc(c, 0.9), mulc(c, 1.35)), 0.14)
-        elif flor < 420:
-            flor += 1; c = (0xf2a8d8, 0xa6d6f0, 0xcbb0f2, 0xf6ecb4)[i % 4]
-            mundo.tri((x - 0.015, y, z), (x + 0.015, y, z), (x, y + 0.28, z), 0x3f8a3a, 0.071)
-            for j in range(5):      # flor de cinco pétalas
-                a0 = j * 2 * PI / 5 + i
-                p = lambda q, rr, h: (x + math.cos(q) * rr, y + h, z + math.sin(q) * rr)
-                mundo.tri((x, y + 0.28, z), p(a0 - 0.55, 0.13, 0.33), p(a0, 0.17, 0.31), c, 0.3)
-                mundo.tri((x, y + 0.28, z), p(a0, 0.17, 0.31), p(a0 + 0.55, 0.13, 0.33), c, 0.3)
-            mundo.bola(x, y + 0.31, z, 0.045, 0xffd040, 0.4, 6, 3)
-    # moitas de cogumelos luminosos ao pé dos penhascos
-    for i in range(9000):
-        x, z = r.uniform(-34, 80), r.uniform(-26, 78)
-        k = nivel(x, z)
-        if k < 0 or cogu >= 55 or not livre(x, z, 0.8): continue
-        viz = max(nivel(x + 1.6, z), nivel(x - 1.6, z), nivel(x, z + 1.6), nivel(x, z - 1.6))
-        if viz <= k or max(nivel(x + 0.7, z), nivel(x - 0.7, z), nivel(x, z + 0.7), nivel(x, z - 0.7)) > k: continue
-        cogu += 1; y = HN[k]; c = (0x7cd2e6, 0xb69be6, 0xee9cc6)[cogu % 3]
-        for j in range(3):
-            mx, mz, h = x + math.cos(j * 2.3) * 0.4 * j / 2, z + math.sin(j * 2.3) * 0.4 * j / 2, r.uniform(0.3, 0.8) * (1 - j * 0.2)
-            mundo.torno(mx, y, mz, [(0.09, 0), (0.06, h)], 0xe8dcf0, 0.3, 6)
-            mundo.torno(mx, y + h, mz, [(h * 0.5, -0.04), (h * 0.36, h * 0.22), (0, h * 0.34)], c, 0.75, 9)
     # vagalumes
     for i in range(3000):
         x, z = r.uniform(-34, 80), r.uniform(-26, 78)
@@ -1091,7 +1058,7 @@ def _topos(mundo, I):
             for x, y, z in pts:
                 if y > -0.05: cols.append(cor_grama(x, z)); continue
                 u = math.atan2(z - CRAT[1], x - CRAT[0]) * 19
-                c = mulc(CASCA[int(_h(math.floor(u), 2) * 6) % 6], 0.6 + 0.5 * vn(u * 2, y * 0.8))
+                c = mulc((0xc9b196, 0xa99aa6, 0x93a3ad)[int(_h(math.floor(u), 2) * 3) % 3], 0.75 + 0.35 * vn(u * 2, y * 0.8))
                 cols.append(mixc(c, 0x1b2a55, suave(-y / 13)))
             _tri_cor(mundo, pts, cols, GRAMA if min(p[1] for p in pts) > -0.3 else CORTICA)
 
@@ -1202,18 +1169,7 @@ def _vegetacao(m, I, reta, curva):
         if -12 - f < x < 8 + f and -8 - f < z < 10 + f: return False
         return all(math.hypot(x - a, z - b) > 2.6 + f for a, b in degraus)
 
-    # moitas de capim, agrupadas em manchas
     feitas = 0
-    for i in range(9000):
-        x = -40 + 100 * _h(i, 81); z = -30 + 105 * _h(i, 82)
-        if vn(x * 0.17, z * 0.17, 83) < 0.52 or not livre(x, z, 0.0): continue
-        g = cor_grama(x, z, 0); alto = 0.22 + 0.3 * _h(i, 84)
-        for j in range(7):
-            a = j * 0.9 + i; d = 0.05 + 0.1 * _h(i, j, 85)
-            _folha(m, (x + math.cos(a) * d, 0.0, z + math.sin(a) * d), (math.cos(a) * 0.45, 1.0, math.sin(a) * 0.45),
-                   alto * (0.7 + 0.5 * _h(i, j, 86)), 0.085, mulc(g, 0.85), mixc(g, 0xdcee72, 0.55), 0.071)
-        feitas += 1
-        if feitas >= 620: break
     # arbustos e rochedos encostados nos paredões
     usados = []
     for n in range(1, 4):
@@ -1247,7 +1203,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _trilha(mundo, curva)
     _trilha_terraco(mundo)
     _vegetacao(mundo, I, reta, curva)
-    _penhasco(mundo, I, reta, curva)
+    import cidade
+    cidade.piso_decorado(mundo, [_caminho(curva), _caminho_terraco()], reta + curva)
     _agua(agua, I)
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)

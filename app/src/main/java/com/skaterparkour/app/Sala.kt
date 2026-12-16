@@ -501,15 +501,13 @@ class SalaGfx(ctx: Context) {
             "if(abs(C.a-.047)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
             "vec3 toon=mix(vec3(.76,.76,.93),vec3(1.07,1.03,.96),sol);" +
-            "if(C.a<.07){vec3 g=texture2D(tg,T.xz*.16).rgb;vec3 g2=texture2D(tg,vec2(T.z,-T.x)*.037+.31).rgb;" +
-            "g*=mix(vec3(1.),g2/vec3(.525,.684,.373),.35);cor=g*toon*(.74+C.g*.4);" +
-            "cor=mix(cor,cor*vec3(1.08,1.04,.82),smoothstep(.5,.8,vn(T.xz*.09+4.)));" +
-            "cor=mix(cor,cor*vec3(.9,.97,1.05),smoothstep(.55,.85,vn(T.xz*.06+19.)));}" +
+            "if(C.a<.07){vec3 g=texture2D(tg,T.xz*.11,-.3).rgb;" +
+            "cor=g*C.rgb*toon*1.3*(.9+.2*vn(T.xz*.11+4.));}" +
             "else if(C.a<.1){float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
-            "vec3 g=mix(texture2D(tc,vec2(T.x,-T.y)*.085,.7).rgb,texture2D(tc,vec2(T.z,-T.y)*.085+.5,.7).rgb,w);" +
-            "cor=g*toon*clamp(dot(C.rgb,vec3(.3,.59,.11))*1.9,.8,1.15);" +
-            "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));" +
-            "cor=mix(cor,texture2D(tg,T.xz*.16).rgb*toon*.95,smoothstep(.45,.75,n.y));}" +
+            "vec3 g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);" +
+            "g=mix(g,texture2D(tc,T.xz*.15).rgb,step(.75,an.y));" +
+            "cor=g*C.rgb*toon*1.28;" +
+            "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
             "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
             "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
