@@ -1,0 +1,50 @@
+name: Apply verified house changes
+on:
+  push:
+    branches: [ci/apk-validation-local-20261216]
+    paths: ['.github/workflows/apply-casa.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: Reconstruct verified source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, io, tarfile
+          payload = ''.join(p.read_text().strip() for p in sorted(Path('.validation_payload').glob('part_*.txt')))
+          archive = base64.b64decode(payload, validate=True)
+          assert hashlib.sha256(archive).hexdigest() == 'cd70fcfe3cd74fb9a3e439d9c7a62f5176207813c80563db8064ce150f51709a'
+          expected = {
+            'app/src/main/java/com/skaterparkour/app/Game.kt': '6dc9ad2983a67ad4531e28926c7f0a3e647e0ef41a7ba6a51cdaf54da86b94d1',
+            'app/src/main/java/com/skaterparkour/app/Sala.kt': 'a2b47747987b5b03fb4b5de5c665105a31e3b1e6f1d784d07390d2d7fb0e11ad',
+            'tools/casa/ilha_nova.py': '5e27c9798813ee8d30226b21a596fdc6b5b0ce4acf2382d65c104b23a92b1ad6',
+            'tools/casa/lar.py': '6998df6dede5070dd469a2464cc5a8a7072c3a21bce16217e844540c3198dad8',
+            'tools/casa/lar_mobilia.py': 'd21bf4a3d5db4b4c79d93f79482122eb360e5f69a40e7e8ade2384c5aa7fccb6',
+          }
+          with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as t:
+              assert set(t.getnames()) == set(expected)
+              for name, digest in expected.items():
+                  data = t.extractfile(name).read()
+                  assert hashlib.sha256(data).hexdigest() == digest
+                  Path(name).write_bytes(data)
+                  print('Verified', name)
+          PY
+          python3 -m py_compile tools/casa/ilha_nova.py tools/casa/lar.py tools/casa/lar_mobilia.py
+          rm -rf tools/casa/__pycache__
+      - name: Commit verified source and remove staging files
+        run: |
+          set -e
+          git config user.name 'entrega-bot'
+          git config user.email 'entrega-bot@users.noreply.github.com'
+          git add app/src/main/java/com/skaterparkour/app/Game.kt app/src/main/java/com/skaterparkour/app/Sala.kt tools/casa/ilha_nova.py tools/casa/lar.py tools/casa/lar_mobilia.py
+          git rm -r .validation_payload .github/workflows/validation-apk.yml .github/workflows/apply-casa.yml
+          git diff --cached --check
+          git commit -m 'Aplicar ajustes parciais da Minha Casa'
+          git push origin HEAD:ci/apk-validation-local-20261216
