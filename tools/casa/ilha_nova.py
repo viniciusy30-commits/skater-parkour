@@ -486,8 +486,8 @@ def paredes(I, mundo, bri, saida):
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
                 pedra_ = 0xe4d8c0 if par else 0xd2c4aa
-                for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), 0x7d6e7c, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
-                                                  ((-0.1, 0.016), (0.0, 0.03), 0x8f7f86, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
+                for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), 0x45b8b2, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
+                                                  ((-0.1, 0.016), (0.0, 0.03), 0xe8b85a, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
                     mundo.quad(pb(i, d0, top + y0), pb(j, d0, top + y0), pb(j, d1, top + y1), pb(i, d1, top + y1), c, br)
             cidade.muralha(mundo, P, N, n, info, perto_escada)
@@ -526,7 +526,7 @@ def escadas():
 
 
 def _pedra(v):
-    return mulc(0x9d948a, 0.82 + 0.3 * v)
+    return mulc(0xd9d2c6, 0.88 + 0.2 * v)
 
 
 def _bloco(m, pts_base, y0, y1, cor, e=PEDRA):
@@ -632,7 +632,7 @@ def _degraus(mundo, lista):
                 if ult: break
                 y = y1; f += 1
             _bloco(mundo, [c(p, -0.07), c(q, -0.07), c(q, 0.52), c(p, 0.52)], topo, [t + 0.19 for t in topo], _cor(i, 77, s_ + 3))
-            _bloco(mundo, [c(p, -0.02), c(q, -0.02), c(q, 0.36), c(p, 0.36)], [0] * 4, [t - 0.02 for t in topo], 0x6f665c)
+            _bloco(mundo, [c(p, -0.02), c(q, -0.02), c(q, 0.36), c(p, 0.36)], [0] * 4, [t - 0.02 for t in topo], 0xb8ac98)
             if _h(i, s_ + 3, 16) < 0.7:
                 x, z = c(q, 0.62); _tufo(mundo, x, max(0.0, p[4] - 40), z, i + 90, 1.5)
             if _h(i, s_ + 3, 15) < 0.3:
@@ -772,7 +772,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         q = [mundo_de(a, -larg(a)), mundo_de(b, -larg(b)), mundo_de(b, larg(b)), mundo_de(a, larg(a))]
         v = [(x, 0.025 + y0, z) for x, z in q]
         for t in ((0, 1, 2), (0, 2, 3)):
-            _tri_cor(mundo, tuple(v[j] for j in t), (0x6b5a60,) * 3, PEDRA)
+            _tri_cor(mundo, tuple(v[j] for j in t), (0xb9a47c,) * 3, PEDRA)
     # bordas: pedras roliças de tamanhos diferentes, com tufos e flores
     for s_ in (-1, 1):
         u, k = 0.3, 0
@@ -785,7 +785,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
             m = (a + b) / 2; va = s_ * larg(a); vb = s_ * larg(b); vm = s_ * larg(m)
             pol = [mundo_de(a, va - s_ * 0.1), mundo_de(m, vm - s_ * 0.16), mundo_de(b, vb - s_ * 0.1),
                    mundo_de(b, vb + s_ * e), mundo_de(m, vm + s_ * (e + 0.08)), mundo_de(a, va + s_ * e)]
-            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), (0xb9795f, 0xa96d5a, 0xc48a68)[k % 3], k, y0)
+            _laje(mundo, pol, 0.12 + 0.09 * _h(k, s_ + 4, 33), (0xe8b85a, 0x45b8b2, 0xf0c878)[k % 3], k, y0)
             if _h(k, s_ + 4, 35) < 0.6:
                 pass
             if _h(k, s_ + 4, 36) < 0.14:
@@ -1013,11 +1013,12 @@ def _fil_pos(lat, w, t, sv):
 
 
 def _magia(mundo, col_ext, G, reta, curva):
+    import jardim
     pts = _caminho(curva)
     TERR = _caminho_terraco()
     def livre(x, z, folga=0.0):
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
-        if 5.4 < x < 12.6 and -8.8 < z < -3.2: return False                                      # horta
+        if nivel(x, z) == 1 and jardim.dentro(x, z, folga): return False                          # jardim
         if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
         if math.hypot(x - CRAT[0], z - CRAT[1]) < CRAT[2] + 0.5 + folga: return False
         if _perto_caminho(x, z, pts) < 2.8 + folga: return False
@@ -1209,13 +1210,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
     PLATAFORMAS += plataformas(reta, curva)
-    # horta ao ar livre no terraço (6 canteiros com borda de madeira)
-    for bx in (-2.2, 0.0, 2.2):
-        for bz in (-1.5, 1.5):
-            x, z = 9.0 + bx, -6.0 + bz
-            mundo.caixa(x, BASE + 0.2, z, 1.8, 0.4, 1.15, 0x8a6444)
-            mundo.caixa(x, BASE + 0.42, z, 1.6, 0.05, 0.95, 0x4a3428)
-            CANTEIROS.append((x, z, BASE + 0.46))
+    import jardim; jardim.construir(G, CANTEIROS)
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]
     mundo.torno(px, PICO, pz, [(0.2, 0), (0.15, 1.3), (0, 1.3)], 0x6a5238, 0, 8)

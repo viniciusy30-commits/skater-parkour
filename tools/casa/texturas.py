@@ -123,12 +123,12 @@ def gerar(pasta):
     wx = x + (fbm(4, 4, x, y, 3) - 0.5) * 0.02; wy = y + (fbm(4, 4, x, y, 3) - 0.5) * 0.02
 
     # ---------- muralha: cantaria em fiadas, cada pedra com seu tom, veios suaves e quinas com luz
-    pal = np.array([(216, 206, 190), (196, 186, 178), (228, 214, 188), (188, 184, 190), (214, 190, 172), (204, 200, 186), (232, 222, 204)], float)
+    pal = np.array([(236, 232, 224), (228, 224, 226), (242, 232, 214), (220, 232, 230), (240, 224, 220), (232, 230, 222), (244, 240, 230)], float)
     cor, dist = pintar_blocos(blocos(12, 130, 270, 0), pal, 11, 6, 0)
     cor *= (0.9 + 0.2 * fbm(6, 6, x, y, 4))[..., None]
     cor += ((fbm(40, 40, x, y, 2) - 0.5) * 22)[..., None]
     j = (1 - suave(dist, 1.0, 5.0))[..., None]
-    cor = cor * (1 - j * 0.45) + np.array([96, 84, 92]) * j * 0.45
+    cor = cor * (1 - j * 0.45) + np.array([150, 140, 128]) * j * 0.45
     salvar(borrar(cor, 1), 't_ilha_casca.jpg', pasta)
 
     # ---------- pedra clara das escadas, ponte, muretas e pilares: lisa, uniforme, SEM trincas (multiplica a cor do vértice)
@@ -164,14 +164,14 @@ def leques(px, py):
     d = np.minimum(np.minimum(r - anel * rw, (anel + 1) * rw - r), np.minimum(u - seg, seg + 1 - u) * (math.pi / nseg) * np.maximum(r, 10))
     tab = rng.rand(16, 4, 5, 48)
     q = tab[lin % 16, col, anel, seg % 48]
-    pal = np.array([(188, 190, 204), (206, 202, 204), (174, 180, 196), (214, 204, 192), (196, 184, 196), (184, 198, 196)], float)
+    pal = np.array([(232, 228, 222), (240, 234, 224), (218, 232, 232), (242, 232, 214), (236, 224, 228), (222, 238, 232)], float)
     cor = pal[(q * 6).astype(int) % 6] * (0.9 + 0.2 * ((q * 37) % 1))[..., None]
-    cor[anel == 4] = cor[anel == 4] * np.array([1.12, 0.93, 0.82])          # arco de fora em tom quente
-    cor[anel == 0] = np.array([232, 208, 160])                               # miolo dourado
+    cor[anel == 4] = cor[anel == 4] * np.array([0.82, 1.0, 0.99])          # arco de fora em tom quente
+    cor[anel == 0] = np.array([236, 200, 120])                               # miolo dourado
     cor *= (0.82 + 0.18 * suave(d, 1.0, 8.0))[..., None]
     cor += (np.roll(suave(d, 2.0, 7.0), 4, 0) - suave(d, 2.0, 7.0))[..., None] * -20
     j_ = (1 - suave(d, 0.8, 3.4))[..., None]
-    return cor * (1 - j_ * 0.8) + np.array([88, 80, 96]) * j_ * 0.8
+    return cor * (1 - j_ * 0.8) + np.array([168, 146, 112]) * j_ * 0.8
 
 
 if __name__ == '__main__':

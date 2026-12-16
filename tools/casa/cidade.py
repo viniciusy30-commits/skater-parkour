@@ -6,10 +6,10 @@ import ilha_nova as I_
 
 PI = math.pi
 # tons (o shader multiplica a textura de pedra por estas cores)
-PISO = (0xc4cadb, 0xe3c2ac, 0xbdd0c6, 0xddcba2)      # ardósia azulada, rosa terracota, verde pedra, areia dourada
-CORPO = (0xc9b196, 0xbfa592, 0xd0bb9c)
-RODAPE, PILAR, CORNIJA = 0x8d8496, 0xd9ccb4, 0xece2ce
-FRISO, ENTALHE, NICHO, MOLDURA, OURO = 0x9a665e, 0xead9b4, 0x667590, 0xdfd0b2, 0xd9ab5c
+PISO = (0xeeeae2, 0xf6e6e4, 0xe2f2ee, 0xf8efd8)      # pérola, pérola rosada, pérola turquesa, champanhe
+CORPO = (0xece4d8, 0xe4e2e0, 0xf2e9da)
+RODAPE, PILAR, CORNIJA = 0xa9c4c6, 0xf4efe4, 0xfaf4e4
+FRISO, ENTALHE, NICHO, MOLDURA, OURO = 0x45b8b2, 0xf8ecd0, 0x3598a4, 0xf0e2c2, 0xe8b85a
 
 
 class Parede:
@@ -192,20 +192,21 @@ def rosacea_piso(m, x, z, y, r, k):
         for i in range(seg):
             a, b = i * 2 * PI / seg, (i + 1) * 2 * PI / seg
             m.quad(p(a, r0, h), p(b, r0, h), p(b, r1, h), p(a, r1, h), c0 if i % 2 else c1, I_.PEDRA)
-    anel(r * 0.86, r, 0x8f7f86, 0x7a6c78, 0.014)
-    anel(r * 0.62, r * 0.86, 0xe8d9b8, 0xd2bd98, 0.012)
+    anel(r * 0.86, r, 0x52bcb6, 0x6fd0c8, 0.014)
+    anel(r * 0.62, r * 0.86, 0xf4efe6, 0xf2e2dc, 0.012)
 
     anel(r * 0.55, r * 0.62, OURO, OURO, 0.016)
-    anel(0.0, r * 0.55, 0x5f6c86, 0x55617a, 0.012, 32)
+    anel(0.0, r * 0.55, 0x6fd4cc, 0x5cc6c0, 0.012, 32)
     for i in range(8):
         a = i * PI / 4 + k * 0.2; longo = r * (0.84 if i % 2 == 0 else 0.6)
-        for lado, cor in ((-1, 0xc4745c), (1, 0xead8b0)):
+        for lado, cor in ((-1, 0xf09ab0), (1, 0xfff2d0)):
             m.tri((x, y + 0.03, z), p(a + lado * 0.32, r * 0.24, 0.026), p(a, longo, 0.022), cor, I_.PEDRA)
     anel(0.0, r * 0.12, OURO, 0xc89a48, 0.034, 16)
 
 
 def piso_decorado(m, caminhos, degraus):
     """espalha rosáceas onde há praça livre, longe de caminhos, escadas, casa e lagoa"""
+    import jardim
     feitas = []
     for i in range(9000):
         x = -40 + 104 * I_._h(i, 201); z = -30 + 108 * I_._h(i, 202)
@@ -213,6 +214,7 @@ def piso_decorado(m, caminhos, degraus):
         k = I_.nivel(x, z)
         if k < 0 or any(I_.nivel(x + math.cos(a) * (r + 0.8), z + math.sin(a) * (r + 0.8)) != k for a in np.linspace(0, 2 * PI, 16)): continue
         if -33 - r < x < 8 + r and -15 - r < z < 11 + r: continue
+        if k == 1 and jardim.dentro(x, z, r): continue
         if math.hypot(x - I_.CRAT[0], z - I_.CRAT[1]) < I_.CRAT[2] + r + 1 or (abs(x - I_.CRAT[0]) < 4.5 + r and z > 40 - r): continue
         if any(I_._perto_caminho(x, z, c) < r + 2.4 for c in caminhos): continue
         if any(math.hypot(x - d[0], z - d[1]) < r + 2.0 for d in degraus): continue
