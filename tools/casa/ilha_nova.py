@@ -1599,7 +1599,6 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
     PLATAFORMAS += plataformas(reta, curva)
-    BIB.finalizar(mundo)          # v136: limpa o miolo da casca antiga e abre o vão das portas
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]

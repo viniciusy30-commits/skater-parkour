@@ -227,8 +227,7 @@ def _pisos(m):
         box(m, x - 0.5, x + 0.5, F1 - LAJE - 0.4, F1 - LAJE, MEZ_Z - 0.9, MEZ_Z + 0.1, 0xbfb29a)
         _col(x - 0.35, x + 0.35, MEZ_Z - 0.75, MEZ_Z - 0.05, 0.0, F1 - LAJE)
     # cercado do mezanino, com o vão da escada
-    g0, g1 = ESC_X - ESC_LARG / 2, ESC_X + ESC_LARG / 2
-    for a, b in ((x0, g0), (g1, x1)):
+    for a, b in ((x0, CX + R(0.0) - ESC_W - 0.15),):
         n = max(2, int((b - a) / 0.45))
         for k in range(n + 1):
             x = a + (b - a) * k / n
@@ -242,19 +241,79 @@ def _pisos(m):
         box(m, x - 0.2, x + 0.2, TETO - 0.45, TETO - 0.02, CZ - meia, CZ + meia, 0x6a4a30)
 
 
+# ---------------------------------------------------------------- escada curva encostada na parede leste
+ESC_TH0, ESC_N, ESC_W = math.radians(66), 29, 2.7
+
+
+def _th_topo():
+    return math.asin(-1.0 / (R(0.0) - 1.4))
+
+
+def _viga(m, p, q, w, h, c, e=0.0):
+    """barra inclinada contínua de p até q (p, q: centro da face de baixo)"""
+    dx, dz = q[0] - p[0], q[2] - p[2]; l = math.hypot(dx, dz) or 1.0
+    nx, nz = -dz / l * w / 2, dx / l * w / 2
+    A = [(p[0] + nx, p[1], p[2] + nz), (p[0] - nx, p[1], p[2] - nz), (p[0] - nx, p[1] + h, p[2] - nz), (p[0] + nx, p[1] + h, p[2] + nz)]
+    B = [(q[0] + nx, q[1], q[2] + nz), (q[0] - nx, q[1], q[2] - nz), (q[0] - nx, q[1] + h, q[2] - nz), (q[0] + nx, q[1] + h, q[2] + nz)]
+    for i in range(4):
+        j = (i + 1) % 4
+        m.quad(A[i], A[j], B[j], B[i], c, e)
+    m.quad(A[0], A[1], A[2], A[3], c, e); m.quad(B[0], B[1], B[2], B[3], c, e)
+
+
 def _escada(m):
-    g0, g1 = ESC_X - ESC_LARG / 2, ESC_X + ESC_LARG / 2
-    for i in range(1, NDEG + 1):
-        h = SUB * i; z0 = MEZ_Z + (NDEG - i) * PISADA; z1 = z0 + PISADA
-        box(m, g0, g1, max(0.0, h - 0.6), h - 0.08, z0, z1, 0xcfc6b4)
-        box(m, g0, g1, h - 0.08, h, z0, z1 + 0.06, 0x8d6039)
-        box(m, ESC_X - 0.6, ESC_X + 0.6, h, h + 0.006, z0, z1, 0x7a2f3a)
-        _plat(g0, g1, z0 - 0.12, z1 + 0.12, h)
-        _col(g0, g1, z0, z1, 0.0, h - 0.5)
-        for x in (g0 - 0.1, g1 + 0.1):
-            box(m, x - 0.04, x + 0.04, h - 0.4, h + 0.95, z0 + 0.2, z0 + 0.3, 0x5a3e28)
-            box(m, x - 0.08, x + 0.08, h + 0.95, h + 1.07, z0, z1 + 0.02, 0x7a5233)
-            _col(x - 0.08, x + 0.08, z0, z1, h - 0.6, h + 1.1)
+    top = _th_topo(); dth = (ESC_TH0 - top) / ESC_N; sub = F1 / ESC_N
+    def P(th, dr, y):                                   # dr: quanto para dentro a partir da parede
+        return pol(th, R(th) - dr, y)
+    ant = None
+    for i in range(ESC_N):
+        a, b = ESC_TH0 - i * dth, ESC_TH0 - (i + 1) * dth
+        h = sub * (i + 1); o, n = 0.05, 0.05 + ESC_W
+        base = max(0.0, h - 0.75)
+        # piso de madeira, espelho claro e passadeira vinho com filete dourado
+        m.quad(P(a, o, h), P(b, o, h), P(b, n + 0.1, h), P(a, n + 0.1, h), 0x8d6039)
+        m.quad(P(a, 0.7, h + 0.008), P(b, 0.7, h + 0.008), P(b, n - 0.55, h + 0.008), P(a, n - 0.55, h + 0.008), 0x7a2f3a)
+        for d in (0.72, n - 0.62):
+            m.quad(P(a, d, h + 0.014), P(b, d, h + 0.014), P(b, d + 0.07, h + 0.014), P(a, d + 0.07, h + 0.014), 0xd8b45a)
+        m.quad(P(a, o, h - sub), P(a, n, h - sub), P(a, n, h), P(a, o, h), 0xe4dccb)
+        m.quad(P(a, n, base), P(b, n, base), P(b, n, h), P(a, n, h), 0x6b4426)     # lateral de madeira
+        m.quad(P(a, o, base), P(b, o, base), P(b, n, base), P(a, n, base), 0x5a3a24)
+        # nichos com livros debaixo da escada
+        th = (a + b) / 2; ang = th + math.pi / 2; comp = (R(th) - n) * dth
+        if base > 0.05:
+            c = P(th, n + 0.02, 0); obox(m, c[0], base / 2, c[2], comp + 0.04, base, 0.1, 0x3b2616, ang)
+            for k in range(int(base / 0.62)):
+                yb = 0.12 + k * 0.62
+                c = P(th, n + 0.12, 0); obox(m, c[0], yb - 0.03, c[2], comp, 0.06, 0.2, 0x8a5a36, ang)
+                for j in range(3):
+                    hh = 0.3 + 0.2 * _h(i, k, j)
+                    c = P(th + (j - 1) * dth * 0.3, n + 0.11, 0)
+                    obox(m, c[0], yb + hh / 2, c[2], comp * 0.26, hh, 0.16, LIVROS[(i * 5 + k * 3 + j) % len(LIVROS)], ang)
+        for d in (0.6, 1.45, 2.3):                                             # colisão e apoio dos pés
+            c = P(th, d, 0); meio = 0.52
+            _plat(c[0] - meio, c[0] + meio, c[2] - meio, c[2] + meio, h)
+        c = P(th, n - 0.5, 0)
+        if h > 1.4: _col(c[0] - 0.4, c[0] + 0.4, c[2] - 0.4, c[2] + 0.4, 0.0, h - 1.2)
+        # guarda-corpo do lado de dentro: balaústres torneados e corrimão contínuo
+        c = P(th, n - 0.05, h)
+        m.torno(c[0], h, c[2], [(0.07, 0), (0.035, 0.12), (0.075, 0.42), (0.03, 0.75), (0.05, 1.0)], 0x5a3e28, 0.0, 8)
+        _col(c[0] - 0.14, c[0] + 0.14, c[2] - 0.14, c[2] + 0.14, h - 0.3, h + 1.1)
+        r0, r1 = P(a, n - 0.05, h - sub / 2 + 1.0), P(b, n - 0.05, h + sub / 2 + 1.0)
+        _viga(m, r0, r1, 0.17, 0.12, 0x7a5233)
+        _viga(m, (r0[0], r0[1] + 0.12, r0[2]), (r1[0], r1[1] + 0.12, r1[2]), 0.09, 0.03, 0xc79a48)
+        _viga(m, P(a, n + 0.02, h - sub / 2 - 0.06), P(b, n + 0.02, h + sub / 2 - 0.06), 0.06, 0.09, 0xc79a48)
+        if i % 7 == 3:                                                          # arandelas na parede
+            c = P(th, 0.18, 0); obox(m, c[0], h + 1.9, c[2], 0.3, 0.45, 0.18, 0x6a4a30, ang)
+            c = P(th, 0.38, 0); _IN._orbe(m, c[0], h + 2.25, c[2], 0.17, 0xffd890, 0.95); D.luzes.append((round(c[0], 2), round(h + 2.25, 2), round(c[2], 2)))
+        elif i % 4 == 1:                                                        # quadros subindo junto
+            c = P(th, 0.1, 0); obox(m, c[0], h + 2.3, c[2], 1.0, 1.25, 0.08, 0xc79a48, ang)
+            c = P(th, 0.16, 0); obox(m, c[0], h + 2.3, c[2], 0.82, 1.07, 0.05, (0x2f5d7a, 0x4a6b3a, 0x5b3f6e)[i % 3], ang)
+            c = P(th, 0.2, 0); obox(m, c[0], h + 2.05, c[2], 0.82, 0.45, 0.03, 0x39503a, ang)
+            _IN._orbe(m, c[0], h + 2.55, c[2], 0.09, 0xfff0c0, 0.6)
+    for th, y in ((ESC_TH0, sub), (top, F1)):                                   # pilares de início e de chegada
+        c = P(th, ESC_W, 0)
+        m.torno(c[0], y - sub, c[2], [(0.22, 0), (0.16, 0.2), (0.14, 1.15), (0.22, 1.25), (0.0, 1.35)], 0x6a4529, 0.0, 10)
+        _IN._orbe(m, c[0], y - sub + 1.6, c[2], 0.2, 0xffe2a8, 0.95)
 
 
 # ---------------------------------------------------------------- portas
@@ -295,54 +354,440 @@ def _perto_porta(th, r, y0, y1):
     return False
 
 
-def _estantes_parede(m, y0, alt, filtro):
-    larg = 2.3
-    n = int(2 * math.pi * 20.5 / (larg + 0.15))
+def _estante(m, x, z, a, y0, alt, larg, seed, dep=0.9, escada=False):
+    """estante gigante de madeira entalhada. (x, z): centro da face de trás; a: ângulo da tangente (o lado de dentro é (-sen a, cos a))"""
+    ci = (-math.sin(a), math.cos(a)); t = (math.cos(a), math.sin(a))
+    def put(u, d, yc, sx, sy, sz, cor):
+        obox(m, x + t[0] * u + ci[0] * d, yc, z + t[1] * u + ci[1] * d, sx, sy, sz, cor, a)
+    escura, media, clara, latao = 0x3b2616, 0x6b4426, 0x8a5a36, 0xc79a48
+    put(0, 0.03, y0 + alt / 2, larg, alt, 0.06, escura)                       # fundo
+    for lado in (-1, 1):
+        u = lado * (larg / 2 - 0.14)
+        put(u, dep / 2, y0 + alt / 2, 0.28, alt, dep, media)                   # pilastras
+        put(u, dep / 2, y0 + 0.17, 0.42, 0.34, dep + 0.1, clara)               # base
+        put(u, dep / 2, y0 + alt - 0.12, 0.42, 0.24, dep + 0.1, clara)         # capitel
+        put(u, dep + 0.03, y0 + alt / 2, 0.05, alt - 0.7, 0.05, latao)         # friso de latão
+    nl = max(3, int(alt / 0.95)); vao = (alt - 0.55) / nl
+    for k in range(nl + 1):
+        yb = y0 + 0.32 + k * vao
+        put(0, dep / 2 + 0.03, yb, larg - 0.56, 0.07, dep - 0.06, 0x7a4f2e)
+    for k in range(nl):
+        yb = y0 + 0.32 + k * vao + 0.035
+        u = -(larg / 2 - 0.28) + 0.05; j = 0
+        fim = larg / 2 - 0.28 - 0.05
+        while u < fim - 0.1:
+            w = min(0.1 + 0.2 * _h(seed, k, j), fim - u)
+            hh = min(vao - 0.14, vao * (0.5 + 0.42 * _h(j, seed, k + 9)))
+            dp = 0.5 + 0.2 * _h(k, j, seed + 3)
+            cor = LIVROS[int(_h(k, j, seed) * 97) % len(LIVROS)]
+            put(u + w / 2, dep - 0.1 - dp / 2, yb + hh / 2, w * 0.92, hh, dp, cor)
+            if _h(j, k, seed + 5) < 0.42:                                      # lombada com faixa dourada
 
+                put(u + w / 2, dep - 0.095, yb + hh * (0.55 + 0.25 * _h(j, k, seed + 7)), w * 0.94, 0.03, 0.012, 0xd9b45e)
+            u += w + 0.012; j += 1
+    put(0, dep / 2 + 0.05, y0 + alt + 0.14, larg + 0.1, 0.28, dep + 0.2, clara)    # cornija
+    put(0, dep / 2 + 0.08, y0 + alt + 0.34, larg + 0.24, 0.12, dep + 0.34, media)
+    put(0, dep / 2 + 0.05, y0 + alt + 0.46, larg - 0.3, 0.14, dep + 0.1, escura)
+    put(0, dep + 0.1, y0 + alt * 0.8, larg - 0.35, 0.045, 0.045, latao)           # trilho da escada
+    if escada:
+        for lado in (-1, 1):
+            put(-0.2 + lado * 0.32, dep + 0.34, y0 + alt * 0.4, 0.06, alt * 0.8, 0.06, 0x7a5233)
+        for k in range(int(alt * 0.8 / 0.42)):
+            put(-0.2, dep + 0.34, y0 + 0.3 + k * 0.42, 0.7, 0.05, 0.07, 0x9a6b43)
+        put(-0.2, dep + 0.22, y0 + alt * 0.8, 0.8, 0.07, 0.07, latao)
+    if seed % 3 == 0:
+        px, pz = x + t[0] * (larg / 2 - 0.14) + ci[0] * (dep + 0.15), z + t[1] * (larg / 2 - 0.14) + ci[1] * (dep + 0.15)
+        _IN._orbe(m, px, y0 + alt - 0.55, pz, 0.15, 0xffe2a8, 0.95)
+        D.luzes.append((round(px, 2), round(y0 + alt - 0.55, 2), round(pz, 2)))
+
+
+def _estantes_parede(m, y0, alt, filtro):
+    larg = 2.9
+    n = int(2 * math.pi * (R(0.0) - 1.0) / (larg + 0.12))
     for i in range(n):
         th = 2 * math.pi * i / n
-        r = R(th) - 0.3
-        x, z = CX + r * math.cos(th), CZ + r * math.sin(th)
-        if _perto_porta(th, r, y0, y0 + alt) or not filtro(x, z) or i % (n // 20) == 0: continue
-        ang = th + math.pi / 2
-        t = (math.cos(ang), math.sin(ang)); ci = (-math.cos(th), -math.sin(th))
-        def pos(u, d): return x + t[0] * u + ci[0] * d, z + t[1] * u + ci[1] * d
-        px, pz = pos(0, -0.2); obox(m, px, y0 + alt / 2, pz, larg, alt, 0.06, 0x4f3420, ang)
-        for u in (-larg / 2, larg / 2):
-            px, pz = pos(u, 0); obox(m, px, y0 + alt / 2, pz, 0.09, alt, 0.48, 0x7a5233, ang)
-        nl = int(alt / 0.75); vao = alt / nl
-        for k in range(nl + 1):
-            px, pz = pos(0, 0); obox(m, px, y0 + k * vao + 0.03, pz, larg, 0.07, 0.48, 0x6a4529, ang)
-        for k in range(nl):
-            u = -larg / 2 + 0.1; j = 0
-            while u < larg / 2 - 0.2:
-                w = 0.13 + 0.2 * _h(i, k, j)
-                w = min(w, larg / 2 - 0.08 - u)
-                hh = vao * (0.55 + 0.33 * _h(j, i, k + 9))
-                px, pz = pos(u + w / 2, 0.02)
-                obox(m, px, y0 + k * vao + 0.065 + hh / 2, pz, w * 0.9, hh, 0.32, LIVROS[int(_h(k, j, i) * 97) % len(LIVROS)], ang)
-                u += w; j += 1
+        meio = (larg / 2 + 0.15) / R(th)
+        e0, e1 = pol(th - meio, R(th - meio) - 0.1, 0), pol(th + meio, R(th + meio) - 0.1, 0)
+        a = math.atan2(e1[2] - e0[2], e1[0] - e0[0])                           # alinhada à parede de verdade
+        ci = (-math.sin(a), math.cos(a))
+        x, z = (e0[0] + e1[0]) / 2, (e0[2] + e1[2]) / 2
+        recuo = 0.0                                                            # nenhum ponto das costas atravessa a parede
+        for k in range(13):
+            q = pol(th - meio + meio * k / 6, R(th - meio + meio * k / 6) - 0.1, 0)
+            recuo = max(recuo, (q[0] - x) * ci[0] + (q[2] - z) * ci[1])
+        if recuo > 0.6: continue
+        x, z = x + ci[0] * recuo, z + ci[1] * recuo
+        r = math.hypot(x - CX, z - CZ)
+        if _perto_porta(th, R(th), y0, y0 + alt) or not filtro(x, z): continue
+        if i % 8 == 3:                                                          # painel de tapeçaria entre as estantes
+            ci = (-math.cos(th), -math.sin(th))
+            for dd, cc, ww, hh in ((0.04, 0x4a1f2a, 2.4, alt * 0.8), (0.07, 0x8e3b32, 2.0, alt * 0.7), (0.1, 0xd9b45e, 1.5, 0.12)):
+                obox(m, x + ci[0] * dd, y0 + alt * 0.45 + (alt * 0.2 if dd > 0.09 else 0), z + ci[1] * dd, ww, hh, 0.04, cc, a)
+            continue
+
+        _estante(m, x, z, a, y0, alt, larg, i * 7 + int(y0), escada=(i % 5 == 0 and y0 < 1.0))
+        for u in (-0.75, 0.75):                                                 # não dá para atravessar a estante
+            px, pz = x + math.cos(a) * u - math.sin(a) * 0.45, z + math.sin(a) * u + math.cos(a) * 0.45
+            _col(px - 0.7, px + 0.7, pz - 0.6, pz + 0.6, y0, y0 + alt)
+
+
+def _poltrona(m, x, z, y0, ang):
+    """poltrona de leitura (ang: direção para onde olha quem senta)"""
+    co, si = math.cos(ang), math.sin(ang)
+    P = lambda lx, lz: (x + lx * co - lz * si, z + lx * si + lz * co)
+    obox(m, x, y0 + 0.22, z, 0.9, 0.3, 0.9, 0x5a3a24, ang)
+    obox(m, x, y0 + 0.46, z, 0.8, 0.2, 0.8, 0x7a2f3a, ang)
+    px, pz = P(0, 0.4); obox(m, px, y0 + 0.85, pz, 0.9, 0.9, 0.2, 0x6a2a36, ang)
+    for s in (-1, 1):
+        px, pz = P(s * 0.46, 0.0); obox(m, px, y0 + 0.55, pz, 0.14, 0.4, 0.9, 0x5a3a24, ang)
+    _col(x - 0.5, x + 0.5, z - 0.5, z + 0.5, y0, y0 + 1.0)
+
+
+# ---------------------------------------------------------------- decoração viva
+def _local(m, x, z, ang, y0=0.0):
+    """devolve b(lx, y, lz, sx, sy, sz, cor, giro, brilho) no referencial do móvel; lz aponta para a frente"""
+    co, si = math.cos(ang), math.sin(ang)
+    P = lambda lx, lz: (x + lx * co - lz * si, z + lx * si + lz * co)
+    def b(lx, y, lz, sx, sy, sz, cor, giro=0.0, e=0.0):
+        px, pz = P(lx, lz); m.caixa(px, y0 + y, pz, sx, sy, sz, cor, e, ang + giro)
+    return b, P
+
+
+def _colr(x, z, r, y0, h):
+    _col(x - r, x + r, z - r, z + r, y0, y0 + h)
+
+
+def _tapete(m, x, z, y, r, c1, c2, c3=0xd8b45a):
+    for i, (rr, c) in enumerate(((r, c3), (r - 0.14, c1), (r * 0.72, c3), (r * 0.67, c2), (r * 0.3, c3), (r * 0.24, c1))):
+        yy = y + 0.004 * i
+        for k in range(36):
+            a, b = 2 * math.pi * k / 36, 2 * math.pi * (k + 1) / 36
+            m.tri((x, yy, z), (x + rr * math.cos(a), yy, z + rr * math.sin(a)), (x + rr * math.cos(b), yy, z + rr * math.sin(b)), c)
+
+
+def _vela(m, x, y, z, h=0.22):
+    m.torno(x, y, z, [(0.07, 0), (0.07, 0.02), (0.028, 0.03), (0.028, h), (0.0, h)], 0xf2e6c8, 0.0, 6)
+    _IN._orbe(m, x, y + h + 0.07, z, 0.045, 0xffc860, 0.98)
+
+
+def _pilha(m, x, y, z, n, seed):
+    for k in range(n):
+        m.caixa(x, y + 0.05 + 0.1 * k, z, 0.42 - 0.02 * k, 0.09, 0.3, LIVROS[(seed + k * 5) % len(LIVROS)], 0.0, _h(seed, k) * 0.9)
+        m.caixa(x, y + 0.05 + 0.1 * k, z, 0.38 - 0.02 * k, 0.06, 0.31, 0xf2ead8, 0.0, _h(seed, k) * 0.9)
+
+
+def _folhas(m, x, y, z, r, k):
+    for i in range(9):
+        a = i * 2.4 + k; d = r * (0.25 + 0.7 * _h(i, k)); yy = y + r * 0.55 * (_h(k, i) - 0.5)
+        rr = r * (0.38 + 0.22 * _h(i, i, k))
+        m.torno(x + d * math.cos(a), yy - rr * 0.6, z + d * math.sin(a), [(0.0, 0), (rr * 0.85, rr * 0.25), (rr, rr * 0.65), (rr * 0.6, rr * 1.05), (0.0, rr * 1.25)],
+                (0x4f8a3c, 0x3f7a35, 0x67a046, 0x2f6a36)[(i + k) % 4], 0.0, 7)
+
+
+def _planta(m, x, y, z, k, alta=1.0):
+    m.torno(x, y, z, [(0.22, 0), (0.34, 0.5), (0.38, 0.55), (0.3, 0.58), (0.0, 0.56)], 0xb5653c, 0.0, 12)
+    _folhas(m, x, y + 0.6 + 0.45 * alta, z, 0.5, k)
+    if alta > 0.6: _folhas(m, x, y + 0.6 + 1.0 * alta, z, 0.36, k + 3)
+    _colr(x, z, 0.35, y, 1.0)
+
+
+def _cipo(m, x, y, z, n, k):
+    for i in range(n):
+        px = x + 0.05 * math.sin(i * 1.7 + k)
+        m.caixa(px, y - 0.14 * i - 0.07, z, 0.025, 0.14, 0.025, 0x3f6a30)
+        m.caixa(px + (0.07 if i % 2 else -0.07), y - 0.14 * i - 0.08, z, 0.13, 0.07, 0.05, (0x5a9440, 0x437c34)[i % 2], 0.0, i * 0.8)
+
+
+def _livro_voando(m, x, y, z, a, cor):
+    b, P = _local(m, x, z, a, y)
+    for s in (-1, 1):
+        b(s * 0.19, 0.05, 0, 0.38, 0.03, 0.5, cor); b(s * 0.17, 0.085, 0, 0.32, 0.035, 0.45, 0xf8f0da)
+    for i in range(3):
+        px, pz = P(0.25 * (i - 1), -0.4 - 0.2 * i); _IN._orbe(m, px, y - 0.15 * i, pz, 0.035, 0xffe9a0, 0.98)
+
+
+def _arvore(m, x, z):
+    """a árvore viva no meio do salão: banco redondo, lanternas e livros voando em volta"""
+    _tapete(m, x, z, 0.04, 4.4, 0x2f5a46, 0x7a2f3a)
+    m.torno(x, 0.0, z, [(1.75, 0), (1.75, 0.42), (1.9, 0.46), (1.9, 0.56), (1.15, 0.58), (1.15, 0.5), (1.0, 0.5)], 0x7a4f2e, 0.0, 24)   # banco-canteiro
+    m.torno(x, 0.45, z, [(1.05, 0), (0.0, 0.12)], 0x3f6a30, 0.0, 24)
+    m.torno(x, 0.4, z, [(0.85, 0), (0.5, 0.5), (0.36, 1.6), (0.42, 2.8), (0.3, 3.9), (0.18, 5.2), (0.05, 6.4)], 0x6a4a30, 0.0, 11)
+    for i in range(6):
+        a = i * 1.05 + 0.3; y = 3.0 + 0.45 * (i % 3); d = 2.1 + 0.5 * (i % 2)
+        fim = (x + d * math.cos(a), y + 1.5, z + d * math.sin(a))
+        _viga(m, (x, y, z), fim, 0.2, 0.18, 0x6a4a30)
+        _folhas(m, fim[0], fim[1] + 0.3, fim[2], 1.25, i)
+        box(m, fim[0] - 0.012, fim[0] + 0.012, fim[1] - 1.3, fim[1], fim[2] - 0.012, fim[2] + 0.012, 0x3a2e24)
+        _IN._orbe(m, fim[0], fim[1] - 1.45, fim[2], 0.17, (0xffd890, 0x8ff0e0, 0xffb0d0)[i % 3], 0.95)
+    for i, (dx, dy, dz, r) in enumerate(((0, 6.8, 0, 1.7), (0.9, 5.7, 0.6, 1.2), (-1.0, 5.9, -0.5, 1.3))):
+        _folhas(m, x + dx, dy, z + dz, r, i + 7)
+    D.luzes.append((round(x, 2), 3.6, round(z + 2.0, 2)))
+    for i in range(7):
+        a = i * 0.9; _livro_voando(m, x + 3.2 * math.cos(a), 2.6 + 0.55 * (i % 4), z + 3.2 * math.sin(a), a + 1.2, LIVROS[(i * 3) % len(LIVROS)])
+    for i in range(34):                                                        # vaga-lumes
+        a = i * 2.39; r = 1.2 + 2.6 * _h(i, 3)
+        _IN._orbe(m, x + r * math.cos(a), 1.3 + 4.5 * _h(i, 9), z + r * math.sin(a), 0.035, 0xfff2a0, 0.98)
+    for i in range(3):
+        a = 1.1 + 2.1 * i; _pilha(m, x + 1.5 * math.cos(a), 0.56, z + 1.5 * math.sin(a), 3, i * 4)
+    _colr(x, z, 1.55, 0.0, 6.0)
+
+
+def _lareira(m):
+    th = math.pi / 2
+    x, z = CX, CZ + min(R(th + d) for d in (-0.12, -0.06, 0.0, 0.06, 0.12)) - 0.15
+    b, P = _local(m, x, z, math.pi, 0.0)                                       # de frente para o salão
+    pedra, clara = 0x8e857a, 0xc9bfae
+    b(0, 0.12, 1.1, 5.2, 0.24, 1.9, 0x6e665e)
+    for s in (-1, 1):
+        for k in range(6): b(s * 1.75, 0.45 + 0.42 * k, 0.6, 0.9 - 0.08 * (k % 2), 0.4, 1.0, pedra if k % 2 else 0x9d9488)
+    b(0, 1.5, 0.12, 2.7, 2.6, 0.2, 0x241c18)
+    b(0, 2.95, 0.65, 4.7, 0.42, 1.2, clara); b(0, 3.23, 0.72, 5.0, 0.16, 1.4, 0x6a4529)
+    for k in range(5): b(0, 3.6 + 0.9 * k, 0.4, 3.6 - 0.35 * k, 0.9, 0.7, pedra if k % 2 else 0x968d82)
+    for i, (lx, s) in enumerate(((-0.55, 0.3), (0.05, 0.42), (0.6, 0.27), (-0.2, 0.22), (0.35, 0.3))):
+        px, pz = P(lx, 0.6)
+        m.torno(px, 0.45, pz, [(s * 0.6, 0), (s * 0.45, s * 1.2), (0.0, s * 3.2)], (0xff7a20, 0xffa82a, 0xffd050)[i % 3], 0.97, 7)
+    for g in (0.35, -0.35): b(0, 0.36, 0.62, 1.5, 0.18, 0.18, 0x4a2e1c, g)
+    D.luzes.append((round(x, 2), 1.1, round(z - 1.3, 2)))
+    for k, lx in enumerate((-2.0, -1.6, 1.7)): px, pz = P(lx, 0.9); _vela(m, px, 3.31, pz, 0.3 + 0.08 * k)
+    b(0, 4.45, 0.82, 1.9, 1.5, 0.1, 0xc79a48); b(0, 4.45, 0.89, 1.66, 1.26, 0.06, 0x2c4a62)
+    b(-0.35, 4.2, 0.93, 0.5, 0.55, 0.03, 0x2e2a30); b(-0.35, 4.6, 0.93, 0.34, 0.3, 0.03, 0x2e2a30)   # retrato de um gato
+    for s in (-1, 1): b(-0.35 + s * 0.12, 4.8, 0.93, 0.09, 0.14, 0.03, 0x2e2a30); b(-0.35 + s * 0.08, 4.63, 0.95, 0.05, 0.04, 0.02, 0xffd040, 0.0, 0.9)
+    _col(x - 2.6, x + 2.6, z - 1.3, z + 0.2, 0.0, 3.3)
+    # sofá para dois, mesinha com chá e tapete
+    _tapete(m, x, z - 4.0, 0.04, 2.9, 0x7a2f3a, 0x2f4a62)
+    _sofa(m, x, z - 5.4, 0.04, 0.0, 0x2f5a52)
+    _mesinha(m, x, z - 3.5, 0.04)
+    for s in (-1, 1): _poltrona(m, x + s * 2.7, z - 3.4, 0.04, s * math.pi / 2)
+    _pilha(m, x + 3.0, 0.0, z - 1.0, 6, 2); _pilha(m, x - 3.0, 0.0, z - 1.2, 4, 9)
+
+
+def _sofa(m, x, z, y0, ang, cor):
+    """sofá de dois lugares; frente = +lz"""
+    b, P = _local(m, x, z, ang, y0)
+    esc = _mulc(cor, 0.75)
+    b(0, 0.25, 0, 2.3, 0.3, 0.95, esc); b(0, 0.78, -0.42, 2.3, 0.8, 0.22, cor); b(0, 1.2, -0.42, 1.9, 0.12, 0.26, cor)
+    for s in (-1, 1):
+        b(s * 0.52, 0.47, 0.06, 1.0, 0.18, 0.8, _mulc(cor, 1.12)); b(s * 1.18, 0.55, 0, 0.24, 0.45, 1.0, esc)
+        b(s * 0.72, 0.75, -0.2, 0.45, 0.4, 0.16, (0xd8b45a, 0x9a4b3a)[s > 0], s * 0.25)
+        for t in (-1, 1): b(s * 1.1, 0.05, t * 0.4, 0.1, 0.1, 0.1, 0x3a2418)
+    _colr(x, z, 0.9, y0, 1.1)
+
+
+def _mesinha(m, x, z, y0):
+    m.torno(x, y0, z, [(0.3, 0), (0.08, 0.06), (0.08, 0.42), (0.75, 0.44), (0.75, 0.52), (0.0, 0.52)], 0x6a4529, 0.0, 16)
+    y = y0 + 0.52
+    m.torno(x, y, z, [(0.07, 0), (0.17, 0.09), (0.15, 0.2), (0.05, 0.24), (0.04, 0.29), (0.0, 0.3)], 0xe8eef0, 0.0, 12)
+    m.caixa(x + 0.19, y + 0.14, z, 0.16, 0.04, 0.04, 0xe8eef0, 0.0, -0.3)
+    for s in (-1, 1): m.torno(x + s * 0.4, y, z + 0.12, [(0.1, 0), (0.05, 0.02), (0.08, 0.11), (0.0, 0.09)], (0xe89ab0, 0x8fc0e8)[s > 0], 0.0, 10)
+    _vela(m, x, y, z - 0.45)
+    _colr(x, z, 0.6, y0, 0.55)
+
+
+def _globo(m, x, z, y0, r=1.0):
+    m.torno(x, y0, z, [(0.75, 0), (0.65, 0.12), (0.14, 0.2), (0.11, 0.85), (0.3, 0.95), (0.0, 1.0)], 0x5a3a24, 0.0, 14)
+    cy = y0 + 1.05 + r
+    for j in range(10):
+        for i in range(18):
+            def V(ii, jj):
+                a, b = 2 * math.pi * ii / 18, math.pi * jj / 10 - math.pi / 2
+                return (x + r * math.cos(b) * math.cos(a), cy + r * math.sin(b), z + r * math.cos(b) * math.sin(a))
+            terra = _h(i // 3, j // 2, 5) < 0.42 and 1 <= j <= 8
+            m.quad(V(i, j), V(i + 1, j), V(i + 1, j + 1), V(i, j + 1), (0x8aa050 if (i + j) % 2 else 0xa89454) if terra else (0x2f6a90 if (i + j) % 2 else 0x357498))
+    for k in range(20):                                                        # meridiano de latão
+        a, b = 2 * math.pi * k / 20, 2 * math.pi * (k + 1) / 20; rr = r + 0.14
+        _viga(m, (x + rr * math.cos(a), cy + rr * math.sin(a), z), (x + rr * math.cos(b), cy + rr * math.sin(b), z), 0.07, 0.07, 0xc79a48)
+    _colr(x, z, r, y0, 2.8)
+
+
+def _telescopio(m, x, z, y0, ang):
+    b, P = _local(m, x, z, ang, y0)
+    for i in range(3):
+        a = i * 2.09
+        _viga(m, (x + 0.5 * math.cos(a), y0, z + 0.5 * math.sin(a)), (x, y0 + 1.15, z), 0.07, 0.07, 0x6a4529)
+    p0, p1 = P(0, -0.6), P(0, 0.8)
+    _viga(m, (p0[0], y0 + 1.05, p0[1]), (p1[0], y0 + 1.7, p1[1]), 0.22, 0.22, 0xc79a48)
+    for t in (0.0, 0.5, 0.95):
+        px, pz = P(0, -0.6 + 1.4 * t); m.caixa(px, y0 + 1.16 + 0.65 * t, pz, 0.3, 0.3, 0.09, 0x8a6a2c, 0.0, ang)
+    _colr(x, z, 0.5, y0, 1.7)
+
+
+def _ficheiro(m, x, z, ang):
+    """gaveteiro de fichas com coisas em cima; frente = +lz"""
+    b, P = _local(m, x, z, ang)
+    b(0, 0.72, 0, 2.2, 1.3, 0.7, 0x6b4426); b(0, 1.41, 0, 2.36, 0.08, 0.82, 0x9a6b43); b(0, 0.04, 0, 2.1, 0.08, 0.6, 0x2f1d12)
+    for i in range(6):
+        for j in range(4):
+            b(-0.9 + 0.36 * i, 0.3 + 0.3 * j, 0.36, 0.32, 0.25, 0.03, 0x8a5a36); b(-0.9 + 0.36 * i, 0.3 + 0.3 * j, 0.39, 0.1, 0.05, 0.03, 0xd8b45a)
+    px, pz = P(-0.7, 0); _pilha(m, px, 1.45, pz, 4, 3)
+    px, pz = P(0.7, 0); _vela(m, px, 1.45, pz, 0.3)
+    px, pz = P(0.1, 0); m.torno(px, 1.45, pz, [(0.12, 0), (0.2, 0.18), (0.08, 0.34), (0.11, 0.4), (0.0, 0.36)], 0x3a78a0, 0.0, 12); _folhas(m, px, 2.0, pz, 0.25, 4)
+    _colr(x, z, 0.85, 0.0, 1.45)
+
+
+def _balcao(m):
+    """balcão curvo do bibliotecário, no canto do fundo (o gato falante vai ficar atrás dele)"""
+    th0, th1 = math.radians(-58), math.radians(-30); n = 9; tm = (th0 + th1) / 2
+    for k in range(n):
+        th = th0 + (th1 - th0) * (k + 0.5) / n; rr = R(th) - 3.7
+        ang = th + math.pi / 2; larg = rr * (th1 - th0) / n + 0.06
+        c = pol(th, rr, 0); b, P = _local(m, c[0], c[2], ang)                  # +lz = para o centro do salão
+        b(0, 0.62, 0, larg, 1.0, 0.7, 0x6b4426); b(0, 0.06, 0, larg, 0.12, 0.62, 0x2f1d12)
+        b(0, 0.62, 0.36, larg - 0.24, 0.66, 0.05, 0x9a6b43); b(0, 0.62, 0.39, larg - 0.42, 0.48, 0.03, 0x4a2c1a)
+        b(0, 0.62, 0.42, 0.13, 0.13, 0.03, 0xd8b45a, 0.785)
+        b(0, 1.17, 0.04, larg + 0.04, 0.1, 0.95, 0x9a6b43); b(0, 1.13, 0.53, larg + 0.04, 0.05, 0.05, 0xd8b45a)
+        if k % 2 == 0: px, pz = P(0, 0.55); _IN._orbe(m, px, 0.95, pz, 0.07, 0xffd890, 0.95)
+        _colr(c[0], c[2], 0.55, 0.0, 1.22)
+        px, pz = P(0, 0)
+        if k == 1: _pilha(m, px, 1.22, pz, 5, 6)
+        if k == 2: m.torno(px, 1.22, pz, [(0.001, 0), (0.17, 0), (0.13, 0.1), (0.05, 0.14), (0.0, 0.17)], 0xd8b45a, 0.0, 12)
+        if k == 4:                                                             # almofada do gato
+            m.torno(px, 1.22, pz, [(0.45, 0), (0.5, 0.1), (0.38, 0.18), (0.3, 0.1), (0.0, 0.1)], 0x7a2f3a, 0.0, 18)
+        if k == 6: b(-0.14, 1.25, 0, 0.3, 0.04, 0.42, 0xf2ead8, 0.1); b(0.17, 1.25, 0, 0.3, 0.04, 0.42, 0xf2ead8, -0.1); _vela(m, px + 0.4, 1.22, pz, 0.14)
+        if k == 7:
+            m.torno(px, 1.22, pz, [(0.12, 0), (0.26, 0.14), (0.24, 0.34), (0.13, 0.44), (0.15, 0.48)], 0x8fd0e8, 0.35, 14)   # aquário
+            _IN._orbe(m, px, 1.46, pz, 0.08, 0xff8a30, 0.9)
+        if k == 8: _vela(m, px, 1.22, pz, 0.34)
+    c = pol(tm, R(tm) - 2.3, 0); _tapete(m, c[0], c[2], 0.04, 1.7, 0x2f4a62, 0x7a2f3a)
+    b, P = _local(m, c[0], c[2], tm + math.pi / 2)                            # arranhador do gato
+    for lx, hh in ((-1.5, 1.0), (-2.1, 1.7)):
+        px, pz = P(lx, 0); m.torno(px, 0, pz, [(0.13, 0), (0.13, hh)], 0xc8a878, 0.0, 10)
+        m.torno(px, hh, pz, [(0.42, 0), (0.45, 0.09), (0.0, 0.11)], 0x7a2f3a, 0.0, 14)
+    px, pz = P(1.6, 0.2); m.torno(px, 0.04, pz, [(0.18, 0), (0.22, 0.1), (0.15, 0.1), (0.0, 0.06)], 0xd8d0c0, 0.0, 12)
+    c = pol(tm, R(tm) - 4.4, 0)                                               # placa pendurada
+    for s in (-0.7, 0.7): box(m, c[0] + s * 0.7 - 0.012, c[0] + s * 0.7 + 0.012, 4.0, F1 - LAJE, c[2] + s * 0.7 - 0.012, c[2] + s * 0.7 + 0.012, 0x3a2e24)
+    obox(m, c[0], 3.65, c[2], 2.4, 0.75, 0.14, 0x6a4529, tm + math.pi / 2)
+    obox(m, c[0], 3.65, c[2], 2.15, 0.52, 0.18, 0xc79a48, tm + math.pi / 2)
+    obox(m, c[0], 3.65, c[2], 1.95, 0.36, 0.2, 0x3b2616, tm + math.pi / 2)
+    D.luzes.append((round(c[0], 2), 3.0, round(c[2], 2)))
+    b, P = _local(m, c[0], c[2], tm - math.pi / 2 if math.cos(tm) < 0 else tm + math.pi / 2)   # cara de gato na placa
+    for lz in (0.12, -0.12):
+        b(0, 3.62, lz, 0.3, 0.22, 0.02, 0xd8b45a)
+        for k in (-1, 1): b(k * 0.1, 3.77, lz, 0.09, 0.12, 0.02, 0xd8b45a); b(k * 0.07, 3.64, lz * 1.15, 0.05, 0.04, 0.02, 0x2a1c14)
+
+
+def _estante_ilha(m, x, z, ang, larg, seed):
+    """estante baixa de dois lados (forma corredores)"""
+    for s in (0.0, math.pi):
+        _estante(m, x, z, ang + s, 0.03, 2.9, larg, seed + int(s * 7), dep=0.5)
+    b, P = _local(m, x, z, ang, 0.03)
+    for i, lx in enumerate((-larg * 0.3, larg * 0.28)):
+        px, pz = P(lx, 0)
+        if i: _pilha(m, px, 3.5, pz, 3, seed)
+        else: _folhas(m, px, 3.75, pz, 0.4, seed); m.torno(px, 3.5, pz, [(0.12, 0), (0.2, 0.22), (0.0, 0.2)], 0xb5653c, 0.0, 10)
+    for k in range(-3, 4):
+        px, pz = P(k * larg / 7, 0); _colr(px, pz, 0.55, 0.0, 3.6)
+
+
+def _estatua_gato(m, x, z, y0):
+    m.torno(x, y0, z, [(0.55, 0), (0.45, 0.15), (0.36, 0.9), (0.5, 1.02), (0.0, 1.04)], 0xc9bfae, 0.0, 12)
+    m.torno(x, y0 + 1.04, z, [(0.3, 0), (0.34, 0.25), (0.18, 0.65), (0.12, 0.75)], 0x2e2a30, 0.0, 12)
+    m.torno(x, y0 + 1.76, z, [(0.1, 0), (0.24, 0.12), (0.22, 0.3), (0.0, 0.36)], 0x2e2a30, 0.0, 12)
+    for s in (-1, 1):
+        m.torno(x + s * 0.14, y0 + 2.06, z, [(0.09, 0), (0.0, 0.2)], 0x2e2a30, 0.0, 4)
+        _IN._orbe(m, x + s * 0.08, y0 + 1.98, z + 0.22, 0.03, 0xffd040, 0.98)
+    _colr(x, z, 0.5, y0, 2.2)
+
+
+def _mesa_longa(m, x, z, ang):
+    """mesa comprida de estudo com dois bancos, velas e livros"""
+    b, P = _local(m, x, z, ang, 0.03)
+    b(0, 0.8, 0, 4.6, 0.12, 1.3, 0x7a4f2e)
+    for lx in (-2.0, 2.0): b(lx, 0.37, 0, 0.18, 0.74, 1.0, 0x5a3a24)
+    b(0, 0.867, 0, 4.2, 0.012, 0.45, 0x2f5a46)
+    for s in (-1, 1):
+        b(0, 0.45, s * 1.05, 4.2, 0.1, 0.4, 0x6b4426)
+        for lx in (-1.9, 1.9): b(lx, 0.2, s * 1.05, 0.12, 0.4, 0.34, 0x3b2616)
+    for i, lx in enumerate((-1.8, -0.7, 0.5, 1.7)):
+        px, pz = P(lx, 0.05); _vela(m, px, 0.9, pz, 0.2 + 0.08 * (i % 3))
+        px, pz = P(lx + 0.45, -0.3 if i % 2 else 0.3)
+        if i % 2: _pilha(m, px, 0.89, pz, 2 + i % 3, i * 5)
+        else: b(lx + 0.3, 0.89, 0.34, 0.3, 0.04, 0.42, 0xf2ead8, 0.12); b(lx + 0.62, 0.89, 0.34, 0.3, 0.04, 0.42, 0xf2ead8, -0.12)
+    for k in range(-2, 3): px, pz = P(k * 1.05, 0); _colr(px, pz, 0.65, 0.0, 0.9)
+
+
+def _planetas(m):
+    """móbile do sistema solar pendurado no vão alto"""
+    cx, cz, y = 44.0, 25.0, 13.3
+    box(m, cx - 0.02, cx + 0.02, y, TETO, cz - 0.02, cz + 0.02, 0x2e2a2c)
+    _IN._orbe(m, cx, y, cz, 0.75, 0xffc040, 0.97)
+    for i, (d, r, c) in enumerate(((1.6, 0.2, 0xb08a70), (2.5, 0.32, 0xe0b060), (3.5, 0.36, 0x4a90d0), (4.5, 0.27, 0xd06040), (5.8, 0.55, 0xd8b890))):
+        a = 1.3 * i + 0.4
+        _viga(m, (cx, y + 0.1, cz), (cx + d * math.cos(a), y + 0.1, cz + d * math.sin(a)), 0.05, 0.05, 0xc79a48)
+        _IN._orbe(m, cx + d * math.cos(a), y - 0.2, cz + d * math.sin(a), r, c, 0.5)
+        for k in range(40):
+            a0, a1 = 2 * math.pi * k / 40, 2 * math.pi * (k + 1) / 40
+            _viga(m, (cx + d * math.cos(a0), y - 0.2, cz + d * math.sin(a0)), (cx + d * math.cos(a1), y - 0.2, cz + d * math.sin(a1)), 0.025, 0.025, 0x8a6a2c)
+
+
+def _extras(m):
+    for x, z, ang, larg, sd in ((35.0, 10.8, math.pi / 2, 3.6, 11), (50.0, 10.2, math.pi / 2, 3.6, 17), (33.0, 25.0, 0.55, 3.4, 23)):
+        _estante_ilha(m, x, z, ang, larg, sd)
+    _mesa_longa(m, 52.0, 29.5, -0.75)
+    _mesa_longa(m, 42.5, 8.0, math.pi / 2)
+    _estatua_gato(m, 30.5, 23.0, 0.03); _estatua_gato(m, 30.5, 17.0, 0.03)
+    for x, z in ((37.0, 22.8), (37.0, 17.2), (38.5, 30.5), (50.0, 33.0), (30.0, 12.0)):   # luminárias de chão
+        m.torno(x, 0.03, z, [(0.34, 0), (0.08, 0.12), (0.05, 2.0), (0.16, 2.08), (0.0, 2.1)], 0xc79a48, 0.0, 10)
+        _IN._orbe(m, x, 2.45, z, 0.27, 0xffe2a8, 0.95); _colr(x, z, 0.25, 0.0, 2.6)
+    for i in range(22):                                                        # velas flutuando
+        a, r = i * 2.39, 5.5 + 4.0 * _h(i, 11)
+        x, z, y = 44.0 + r * math.cos(a), 25.0 + 0.8 * r * math.sin(a), 6.2 + 3.0 * _h(i, 12)
+        if z > MEZ_Z + 1 and math.hypot(x - CX, z - CZ) < R(math.atan2(z - CZ, x - CX)) - 3.6: _vela(m, x, y, z, 0.3)
+    _tapete(m, 33.0, 20.0, 0.052, 2.6, 0x2f4a62, 0x8e3b32)                       # medalhão na entrada
+    _planetas(m)
 
 
 def _mobilia(m):
     baixo = portas()[0]
-    # tapete da porta de baixo até o centro
-    quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -15, 0.045, -1.3), fora(baixo, -15, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
+    quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -14, 0.045, -1.3), fora(baixo, -14, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
     for s in (-1.3, 1.3):
-        quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -15, 0.05, s - 0.08), fora(baixo, -15, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
-    escada = lambda x, z: not (abs(x - ESC_X) < 3.5 and z > MEZ_Z - 1 and z < 29)
+        quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -14, 0.05, s - 0.08), fora(baixo, -14, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
 
-    _estantes_parede(m, 0.03, 5.2, escada)
-    _estantes_parede(m, F1, 4.2, lambda x, z: z < MEZ_Z - 0.6)
-    for x, z in ((33.0, 27.0), (40.0, 29.0), (45.0, 26.0), (37.0, 9.0), (46.0, 7.0), (55.0, 10.0)):
-        _mesa(m, x, z, 0.03, 2.8, 1.1, True, int(x))
-    for x, z in ((33.0, 9.0), (46.0, 4.0), (57.0, 11.0)):
-        _mesa(m, x, z, F1, 2.4, 1.0, True, int(z))
-    for x, z in ((45.0, 32.0), (58.0, 24.0), (28.0, 14.0), (60.0, 14.0)):
-        _vaso(m, x, 0.03, z, 0.7, int(x))
-    for x, z in ((36.0, 22.0), (46.0, 22.0), (58.0, 19.0), (43.0, 30.0)):
-        box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c)
-        _lustre(m, x, TETO - 3.1, z, 1.2, 10)
+    def livre(x, z):
+        th = math.atan2(z - CZ, x - CX)
+        return not (math.radians(-4) < th < math.radians(69) or abs(th - math.pi / 2) < 0.17)
+    _estantes_parede(m, 0.03, 8.0, livre)
+    _estantes_parede(m, F1, 6.9, lambda x, z: z < MEZ_Z - 0.6 and not (x > 57 and z > 11.5))
+    _balcao(m)
+    _arvore(m, 45.0, 25.0)
+    _extras(m)
+    _lareira(m)
+    # recanto de xadrez com almofadões (canto noroeste)
+    _tapete(m, 33.5, 29.5, 0.04, 2.7, 0x5b3f6e, 0x2f5a46)
+    _mesinha(m, 33.5, 29.5, 0.04)
+    for i in range(16):
+        if i % 2 == (i // 4) % 2: m.caixa(33.5 - 0.3 + 0.2 * (i % 4), 0.575, 29.5 - 0.3 + 0.2 * (i // 4), 0.2, 0.02, 0.2, 0x2a1c14)
+    for a, c in ((0.5, 0x9a4b3a), (3.6, 0x2f5d7a), (2.0, 0xd8b45a)):
+        px, pz = 33.5 + 1.6 * math.cos(a), 29.5 + 1.6 * math.sin(a)
+        m.torno(px, 0.04, pz, [(0.55, 0), (0.68, 0.18), (0.55, 0.4), (0.2, 0.46), (0.0, 0.4)], c, 0.0, 14); _colr(px, pz, 0.5, 0.0, 0.45)
+    # cantinhos, plantas e pilhas de livros
+    _globo(m, 36.0, 9.5, 0.03)
+    _telescopio(m, 41.0, 1.5, 0.03, math.pi)
+    _ficheiro(m, 45.5, 12.5, 0.0)
+    _ficheiro(m, 37.5, 33.2, math.pi)
+    for x, z in ((46.0, 7.0), (33.0, 14.0)):
+        _tapete(m, x, z, 0.04, 2.0, 0x8e3b32, 0x2f4a62); _mesa(m, x, z, 0.04, 1.7, 0.95, True, int(x))
+    _sofa(m, 51.0, 4.6, 0.03, 0.0, 0x7a2f3a); _mesinha(m, 51.0, 6.4, 0.03); _tapete(m, 51.0, 6.0, 0.035, 2.1, 0x2f4a62, 0x8e3b32)
+    for x, z, k, alta in ((27.0, 26.0, 1, 1.2), (30.0, 31.0, 2, 0.8), (39.0, 34.5, 3, 1.0), (49.5, 33.8, 4, 1.3), (30.0, 10.0, 5, 1.0), (48.0, 1.8, 6, 0.6), (55.0, 14.0, 7, 1.2), (37.6, 16.0 + 0.9, 8, 0.5)):
+        _planta(m, x, 0.03, z, k, alta)
+    for x, z, n, k in ((31.0, 27.5, 5, 1), (38.0, 8.0, 3, 8), (43.5, 10.5, 7, 4), (52.5, 30.0, 4, 6), (36.5, 31.5, 3, 3), (53.5, 8.5, 5, 7), (27.5, 14.5, 4, 5), (43.0, 2.8, 6, 1)):
+        _pilha(m, x, 0.03, z, n, k); _colr(x, z, 0.25, 0.0, 0.1 * n)
+    # cipós e varal de luzes na beirada do mezanino
+    meio = math.sqrt(max(0.0, (R(math.pi) - 1.0) ** 2 - 1.0))
+    x = CX - meio + 0.5; k = 0
+    while x < CX + R(0.0) - 3.5:
+        if k % 3 == 0: _cipo(m, x, F1 - LAJE, MEZ_Z + 0.12, 4 + int(10 * _h(k, 2)), k)
+        _IN._orbe(m, x, F1 - LAJE - 0.25 - 0.22 * abs(math.sin(k * 0.8)), MEZ_Z + 0.16, 0.06, 0xffe2a8, 0.97)
+        x += 0.62; k += 1
+    # andar de cima: cantinho dos dois, telescópio e plantas
+    _tapete(m, 44.0, 9.0, F1 + 0.02, 3.2, 0x2f4a62, 0x7a2f3a)
+    _sofa(m, 44.0, 6.8, F1, 0.0, 0x7a3a58); _mesinha(m, 44.0, 9.0, F1)
+    for s in (-1, 1): _poltrona(m, 44.0 + s * 2.3, 9.2, F1, s * math.pi / 2)
+    for x, z in ((34.0, 8.0), (54.0, 9.0)): _mesa(m, x, z, F1, 1.7, 0.95, True, int(x + z))
+    _globo(m, 36.0, 13.0, F1, 0.6); _telescopio(m, 29.0, 13.0, F1, 0.0)
+    for x, z, k in ((39.0, 3.0, 2), (49.0, 3.0, 5), (29.5, 9.0, 3), (55.0, 13.0, 6)): _planta(m, x, F1, z, k, 0.8)
+    for x, z, k in ((40.0, 11.0, 2), (50.0, 7.0, 6), (31.0, 6.5, 3)): _pilha(m, x, F1, z, 5, k)
+    for x, z in ((36.0, 25.0), (54.0, 25.0), (50.0, 12.0), (34.0, 20.0)):
+        box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c); _lustre(m, x, TETO - 3.1, z, 1.2, 10)
     for x, z in ((32.0, 11.0), (47.0, 8.0), (57.0, 10.0)):
         _lustre(m, x, TETO, z, 0.9, 8)
     for x, z in ((34.0, 8.0), (46.0, 10.0), (55.0, 8.0)):
@@ -434,9 +879,12 @@ def caminhos(IN):
     alvo = next(p for p in trilha if p[1] >= 36.0)
     a, b = fora(baixo, ESP + 0.2), fora(baixo, ESP + 3.0)
     curva = IN._bez((b[0], b[2]), (13.0, b[2]), (3.0, 27.5), alvo, 60)
-    p1 = [(a[0], a[2])] + [tuple(p) for p in curva]
+    e = fora(baixo, -0.6)                                # entra pela porta até o tapete
+    p1 = [(e[0], e[2]), (a[0], a[2])] + [tuple(p) for p in curva]
     c, d = fora(alto, ESP + 0.2), fora(alto, ESP + 3.2)
-    p2 = IN._catmull([(-4.0, 3.0), (-1.3, 4.5), (4.0, 9.0), (11.0, 11.0), (17.0, 10.3), (d[0], d[2]), (c[0], c[2]), (c[0] + 2, c[2] + 1)], 14)
+    g = fora(alto, -1.2)
+    p2 = IN._catmull([(-4.0, 3.0), (-1.3, 4.5), (4.0, 9.0), (11.0, 11.0), (17.0, 10.3), (d[0], d[2]), (c[0], c[2]), (g[0], g[2])], 14)
+    p2 = list(p2) + [(g[0], g[2])]
     return p1, [tuple(p) for p in p2]
 
 
@@ -448,12 +896,59 @@ def construir(mundo, IN):
     preparar(IN)
     D.limpar()
     _FAIXA[0] = len(mundo.v)
-    _paredes(mundo); _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo); _canos(mundo)
+    w0 = len(mundo.v)
+    _paredes(mundo)
+    w1 = len(mundo.v)
+    _abrir_portas_lista(mundo, w0, w1)                  # a parede de dentro também tem os vãos das portas
+    _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo)
     p1, p2 = caminhos(IN)
-    _faixa(mundo, p1, 0.025)
-    _faixa(mundo, p2, BASE_Y + 0.025)
+    IN._faixa(mundo, p1, 0.02, False)
+
+    IN._faixa(mundo, p2, BASE_Y + 0.02, False)
     _FAIXA[1] = len(mundo.v)
     return []
+
+
+def _abrir_portas_lista(mundo, i0, i1):
+    A = np.array(mundo.v[i0:i1], dtype=float).reshape(-1, 3, 10)
+    nova = _recortar(A, [_planos_porta(p) for p in portas()], portas())
+    mundo.v[i0:i1] = nova
+
+
+def _recortar(A, planos_portas, ports):
+    """tira de cada triângulo de A o que cai dentro do vão de alguma porta; devolve a lista de vértices"""
+    sai = []; manter = np.ones(len(A), bool)
+    for planos, p in zip(planos_portas, ports):
+        ex = [(p['x'] + p['ux'] * u - p['uz'] * v, p['z'] + p['uz'] * u + p['ux'] * v) for u in (-0.35, ESP + 1.2) for v in (-p['meia'], p['meia'])]
+        x0, x1 = min(e[0] for e in ex), max(e[0] for e in ex); z0, z1 = min(e[1] for e in ex), max(e[1] for e in ex)
+        y0, y1 = p['y0'], p['y0'] + p['alt']
+        mn, mx = A[:, :, :3].min(1), A[:, :, :3].max(1)
+        t = (mx[:, 0] >= x0) & (mn[:, 0] <= x1) & (mx[:, 2] >= z0) & (mn[:, 2] <= z1) & (mx[:, 1] >= y0) & (mn[:, 1] <= y1) & manter
+        for i in np.where(t)[0]:
+            cur = [tuple(float(v) for v in r) for r in A[i]]
+            for n, d in planos:
+                f, di = _cortar_poligono(cur, n, d)
+                if len(f) >= 3: sai.append(f)
+                cur = di
+                if len(cur) < 3: break
+            manter[i] = False
+    nova = [tuple(v) for tr in A[manter] for v in tr]
+    for poly in sai:
+        for j in range(1, len(poly) - 1): nova += [poly[0], poly[j], poly[j + 1]]
+    return nova
+
+
+
+def filtrar_agua(agua):
+    """a água do reservatório que ficava dentro do platô some: só a lâmina que sai pela boca fica (a casca de fora não muda)"""
+    A = np.array(agua.v, dtype=float).reshape(-1, 3, 10)
+    if len(A) == 0: return
+    c = A[:, :, :3].mean(1)
+    th = np.arctan2(c[:, 2] - CZ, c[:, 0] - CX)
+    Rr = np.array([R(t) for t in th])
+    dentro = (np.hypot(c[:, 0] - CX, c[:, 2] - CZ) < Rr + 0.15) & (c[:, 1] > 5.0)
+    agua.v[:] = [tuple(v) for tr in A[~dentro] for v in tr]
+    print('biblioteca: água de dentro removida', int(dentro.sum()))
 
 
 # ---------------------------------------------------------------- limpeza da casca antiga
@@ -521,6 +1016,15 @@ def finalizar(mundo):
     for poly in out:
         for j in range(1, len(poly) - 1):
             nova += [poly[0], poly[j], poly[j + 1]]
+    B = np.array(nova, dtype=float).reshape(-1, 3, 10)                  # sem moitas em cima do caminho até a porta
+    cb = B[:, :, :3].mean(1); rgb = B[:, :, 6:9].mean(1)
+    verde = (rgb[:, 1] > rgb[:, 0] * 1.08) & (rgb[:, 1] > rgb[:, 2] * 1.08)
+    no_caminho = np.zeros(len(B), bool)
+    for pts, py in zip(caminhos(_IN), (0.0, BASE_Y)):
+        for x, z in _IN.reamostrar(pts, 0.5, False):
+            no_caminho |= (np.hypot(cb[:, 0] - x, cb[:, 2] - z) < 1.7) & (cb[:, 1] > py - 0.05) & (cb[:, 1] < py + 1.3)
+    nova = [tuple(v) for t in B[~(verde & no_caminho)] for v in t]
+    print('biblioteca: folhas tiradas do caminho', int((verde & no_caminho).sum()))
     mundo.v[:] = nova + lib
     print('biblioteca: tirados de dentro', int(dentro.sum()), '| triângulos cortados nas portas', cortados)
 
