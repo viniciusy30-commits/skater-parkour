@@ -1,0 +1,44 @@
+name: Validar biblioteca madeira
+on:
+  push:
+    branches: ["ci/biblioteca-madeira-20261217"]
+permissions:
+  contents: read
+jobs:
+  gerar-e-compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias
+        run: pip install numpy scipy shapely pillow
+      - name: Aplicar reforma em ambiente de teste
+        run: python -c "import base64;exec(base64.b64decode('ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCnA9UGF0aCgndG9vbHMvY2FzYS9iaWJsaW90ZWNhLnB5JykKcz1wLnJlYWRfdGV4dCgpOyBzdGFydD1zLmluZGV4KCcgICAgICAgIGJhc2UgPSBtYXgoMC4wLCBoIC0gMC43NSknLHMuaW5kZXgoJ2RlZiBfZXNjYWRhKG0pOicpKTsgZW5kPXMuaW5kZXgoJyAgICAgICAgZm9yIGQgaW4gKDAuNiwgMS40NSwgMi4zKTonLHN0YXJ0KQpuZXc9IiIiICAgICAgICAjIE1hZGVpcmEgZGV0YWxoYWRhIGUgZmVjaGFtZW50byBjb21wbGV0byBhdMOpIG8gY2jDo28uCiAgICAgICAgdGggPSAoYSArIGIpIC8gMjsgYW5nID0gdGggKyBtYXRoLnBpIC8gMgogICAgICAgIG0ucXVhZChQKGEsIG8sIGgpLCBQKGIsIG8sIGgpLCBQKGIsIG4gKyAwLjEsIGgpLCBQKGEsIG4gKyAwLjEsIGgpLCAweDkyNjY0MCkKICAgICAgICBib3JkYSA9IGEgKyAoYiAtIGEpICogMC4xMgogICAgICAgIG0ucXVhZChQKGEsIG8sIGggKyAwLjAwNSksIFAoYm9yZGEsIG8sIGggKyAwLjAwNSksIFAoYm9yZGEsIG4gKyAwLjEsIGggKyAwLjAwNSksIFAoYSwgbiArIDAuMSwgaCArIDAuMDA1KSwgMHhiMTg0NTYpCiAgICAgICAgZm9yIGQgaW4gKDAuNDgsIDEuMDUsIDEuNjMsIDIuMjIpOgogICAgICAgICAgICBtLnF1YWQoUChib3JkYSwgZCwgaCArIDAuMDA2KSwgUChiLCBkLCBoICsgMC4wMDYpLCBQKGIsIGQgKyAwLjAxOCwgaCArIDAuMDA2KSwgUChib3JkYSwgZCArIDAuMDE4LCBoICsgMC4wMDYpLCAweDc2NTAyZikKICAgICAgICBtLnF1YWQoUChhLCBvLCBoKSwgUChhLCBuLCBoKSwgUChhLCBuLCBoIC0gc3ViKSwgUChhLCBvLCBoIC0gc3ViKSwgMHg3NjUwMzIpCiAgICAgICAgbS5xdWFkKFAoYSwgbiwgaCksIFAoYiwgbiwgaCksIFAoYiwgbiwgMC4wKSwgUChhLCBuLCAwLjApLCAweDY3NDYyZSkKICAgICAgICBtLnF1YWQoUChhLCBvLCAwLjApLCBQKGIsIG8sIDAuMCksIFAoYiwgbywgaCksIFAoYSwgbywgaCksIDB4Njc0NjJlKQogICAgICAgIGlmIGkgPT0gRVNDX04gLSAxOgogICAgICAgICAgICBtLnF1YWQoUChiLCBvLCAwLjApLCBQKGIsIG4sIDAuMCksIFAoYiwgbiwgaCksIFAoYiwgbywgaCksIDB4Njc0NjJlKQogICAgICAgIGlmIGggPiAwLjE4OgogICAgICAgICAgICBtLnF1YWQoUChhLCBuICsgMC4wMjUsIDAuMTYpLCBQKGIsIG4gKyAwLjAyNSwgMC4xNiksIFAoYiwgbiArIDAuMDI1LCAwLjAyNSksIFAoYSwgbiArIDAuMDI1LCAwLjAyNSksIDB4NGUzNDIzKQogICAgICAgIGlmIGkgJSAzID09IDAgYW5kIGggPiAwLjU1OgogICAgICAgICAgICBjID0gUCh0aCwgbiArIDAuMDUsIDApCiAgICAgICAgICAgIG9ib3gobSwgY1swXSwgaCAvIDIsIGNbMl0sIDAuMDksIGggLSAwLjE4LCAwLjA4LCAweDgwNTgzYSwgYW5nKQoiIiIKcz1zWzpzdGFydF0rbmV3K3NbZW5kOl0Kb2xkPScgICAgcDEsIHAyID0gY2FtaW5ob3MoSU4pXG4gICAgSU4uX2ZhaXhhKG11bmRvLCBwMSwgMC4wMiwgRmFsc2UpXG5cbiAgICBJTi5fZmFpeGEobXVuZG8sIHAyLCBCQVNFX1kgKyAwLjAyLCBGYWxzZSlcbicKYXNzZXJ0IG9sZCBpbiBzCnM9cy5yZXBsYWNlKG9sZCwnICAgICMgUGlzbyBvcmlnaW5hbCBkZSBwZWRyYSB1bmlmb3JtZSBhdMOpIGFzIGR1YXMgZW50cmFkYXMuXG4nKQpjb21waWxlKHMsc3RyKHApLCdleGVjJyk7cC53cml0ZV90ZXh0KHMpCnA9UGF0aCgndG9vbHMvY2FzYS9pbGhhX25vdmEucHknKTtzPXAucmVhZF90ZXh0KCk7b2xkPScgICAgX3RyaWxoYShtdW5kbywgY3VydmEpXG4gICAgX3RyaWxoYV90ZXJyYWNvKG11bmRvKVxuJzthc3NlcnQgb2xkIGluIHMKcz1zLnJlcGxhY2Uob2xkLCcgICAgIyBQb250ZSBwcmVzZXJ2YWRhIHNlbSBvcyBjYW1pbmhvcyBkZSBsYWplcy5cbiAgICBfcG9udGUobXVuZG8pXG4nKTtjb21waWxlKHMsc3RyKHApLCdleGVjJyk7cC53cml0ZV90ZXh0KHMpCg=='))"
+      - name: Gerar mapa
+        run: python tools/casa/gen_casa.py
+      - name: Guardar mapa e codigo
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapa-biblioteca-madeira
+          path: |
+            tools/casa/biblioteca.py
+            tools/casa/ilha_nova.py
+            app/src/main/assets/g/casa.binz
+            app/src/main/assets/g/plataformas.bin
+            app/src/main/java/com/skaterparkour/app/CasaDados.kt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compilar APK de teste
+        run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-biblioteca-madeira-teste
+          path: app/build/outputs/apk/debug/app-debug.apk
