@@ -446,7 +446,7 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
         if run is None: runs.append([i])
         else: run.append(i)
     # Paleta única em todos os níveis: variação somente entre blocos, sem trocar de cor por plataforma.
-    paleta = (0xbeb5a6, 0xc9c0b1, 0xada69a, 0xd2c8b7, 0xb5ada1, 0xc2b9aa)
+    paleta = (0x6d7378, 0x697075, 0x71777c, 0x666d72, 0x747a7e, 0x6b7277)
     PS = np.vstack((P, P[0])) if fechada else P
     NS = np.vstack((N, N[0])) if fechada else N
 
@@ -561,7 +561,7 @@ def paredes(I, mundo, bri, saida):
                 # real entre ombreira e lintel em vez de pintar água sobre a parede.
                 # Argamassa contínua e clara: a cantaria é relevo sobre esta face,
                 # então o fundo não deve ler como faixa escura quando pedra não cobre.
-                junta = 0xb8b1a5 if k in (1, 2, 3) else cidade.CORPO[k % 3]
+                junta = 0x62696e if k in (1, 2, 3) else cidade.CORPO[k % 3]
                 if k == 2 and abertura is not None:
                     sa, sb = float(S[i]), float(S[i + 1])
                     cortes = sorted(set([sa, sb] + [x for x in (abertura[0] - abertura[1], abertura[0] + abertura[1]) if sa < x < sb]))
@@ -605,9 +605,9 @@ def paredes(I, mundo, bri, saida):
                 if silh and boca: continue
                 def pb(v, d, y): return (P[v][0] + N[v][0] * d, y, P[v][1] + N[v][1] * d)
                 par = int(S[i] / 1.0) % 2
-                pedra_ = 0xe4d8c0 if par else 0xd2c4aa
+                pedra_ = 0x969b9a if par else 0x999e9d
                 # Remover os filetes turquesa e dourado da plataforma da casa.
-                faixa_acento = 0xb6b0a5 if k in (1, 2, 3) else pedra_
+                faixa_acento = 0x838989 if k in (1, 2, 3) else pedra_
                 filete = pedra_
                 for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
@@ -656,15 +656,15 @@ def paredes(I, mundo, bri, saida):
                 while ss < a1 - 1e-5:
                     tt = min(a1, ss + 0.65)
                     mundo.quad(boca_ponto(ss, -0.65, laje_cima), boca_ponto(tt, -0.65, laje_cima),
-                               boca_ponto(tt, 0.95, laje_cima), boca_ponto(ss, 0.95, laje_cima), 0xd5cbbb, PEDRA)
+                               boca_ponto(tt, 0.95, laje_cima), boca_ponto(ss, 0.95, laje_cima), 0x838989, PEDRA)
                     mundo.quad(boca_ponto(ss, -0.65, laje_baixo), boca_ponto(ss, 0.95, laje_baixo),
-                               boca_ponto(tt, 0.95, laje_baixo), boca_ponto(tt, -0.65, laje_baixo), 0xbeb3a3, CORTICA)
+                               boca_ponto(tt, 0.95, laje_baixo), boca_ponto(tt, -0.65, laje_baixo), 0x626b70, CORTICA)
                     mundo.quad(boca_ponto(ss, 0.95, laje_baixo), boca_ponto(ss, 0.95, laje_cima),
-                               boca_ponto(tt, 0.95, laje_cima), boca_ponto(tt, 0.95, laje_baixo), 0xc7bcad, CORTICA)
+                               boca_ponto(tt, 0.95, laje_cima), boca_ponto(tt, 0.95, laje_baixo), 0x737a7e, CORTICA)
                     ss = tt
                 for ss in (a0, a1):
                     mundo.quad(boca_ponto(ss, -0.65, abertura[2]), boca_ponto(ss, 0.55, abertura[2]),
-                               boca_ponto(ss, 0.55, abertura[3]), boca_ponto(ss, -0.65, abertura[3]), 0xa99f91, CORTICA)
+                               boca_ponto(ss, 0.55, abertura[3]), boca_ponto(ss, -0.65, abertura[3]), 0x626b70, CORTICA)
                 _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura)
             elif k in (1, 2, 3):
                 _alvenaria_pedra(mundo, P, N, S, info, fechada)
@@ -858,7 +858,7 @@ def escadas():
 
 
 def _pedra(v):
-    return mulc(0xd9d2c6, 0.88 + 0.2 * v)
+    return mulc(0x838989, 0.88 + 0.2 * v)
 
 
 def _bloco(m, pts_base, y0, y1, cor, e=PEDRA):
@@ -888,15 +888,25 @@ def _lanterna(mundo, x, y, z, c=0x5fe8ff):
 
 # Caminho com lajes claras; o topo usa a textura natural do piso em escala maior.
 LAJES = (0xddd3c3, 0xd5cbbc, 0xe4dbcc, 0xcfc5b7, 0xdad0c1)
-MEIOFIO = (0xb6b0a5, 0xc3beb5, 0xaea99f)  # borda mineral discreta, sem o contraste da ardósia escura
+MEIOFIO = (0x838989, 0x7a8185, 0x8a9092)  # pedra cinza discreta
 PISO_CAMINHO = 0.064  # canal próprio: textura natural do piso, repetição mais larga que nas praças
-PEDRAS = (0xe4ded2, 0xd9d3c7, 0xd3ccbf, 0xdfd8ca, 0xd0ccc2)     # arenito claro e neutro, um tom por pedra
-PEDRA_CLARA, PEDRA_ESC = 0xe4ded2, 0xcdc6b8
+PEDRAS = (0x838989, 0x808687, 0x878d8e, 0x7d8385, 0x8a9091)     # pedra cinza das escadas
+PEDRA_CLARA, PEDRA_ESC = 0x929796, 0x747a7e
+PONTE_PEDRAS = (0x626b70, 0x666e73, 0x5d666b, 0x697176, 0x60696e)
+PONTE_BASE = 0x626b70
+CERCA_PEDRAS = (0x626b70, 0x666e73, 0x5d666b, 0x697176, 0x60696e)
+CERCA_BASE = 0x626b70
 MUSGO = (0x7fa860, 0x92b868, 0x6a9456)
 
 
 def _cor(*k):
     return PEDRAS[int(_h(*k) * len(PEDRAS)) % len(PEDRAS)]
+
+def _cor_ponte(*k):
+    return PONTE_PEDRAS[int(_h(*k) * len(PONTE_PEDRAS)) % len(PONTE_PEDRAS)]
+
+def _cor_cerca(*k):
+    return CERCA_PEDRAS[int(_h(*k) * len(CERCA_PEDRAS)) % len(CERCA_PEDRAS)]
 
 
 def _tufo(m, x, y, z, k, t=1.0):
@@ -912,15 +922,15 @@ def _florzinha(m, x, y, z, k):
     m.bola(x, y + 0.02, z, 0.028, 0xffc23c, 0.3, 6, 3)
 
 
-def _pilar(m, x, y, z, alt=1.15):
+def _pilar(m, x, y, z, alt=1.15, paleta=PEDRAS, pedra_esc=PEDRA_ESC, pedra_clara=PEDRA_CLARA):
     """pilar de blocos empilhados com capitel arredondado e musgo"""
     n = 3
     for i in range(n):
         l = 0.6 - 0.03 * (i % 2)
-        m.caixa(x, y + alt * (i + 0.5) / n, z, l, alt / n - 0.035, l, _cor(int(x * 7), int(z * 7), i), PEDRA, 0.05 * (i - 1))
-    m.caixa(x, y + 0.1, z, 0.78, 0.2, 0.78, PEDRA_ESC, PEDRA)
-    m.torno(x, y + alt, z, [(0.34, 0), (0.45, 0.06), (0.45, 0.16), (0.34, 0.22), (0, 0.22)], PEDRA_CLARA, PEDRA, 12)
-    m.bola(x, y + alt + 0.38, z, 0.23, PEDRAS[1], PEDRA, 12, 7)
+        m.caixa(x, y + alt * (i + 0.5) / n, z, l, alt / n - 0.035, l, paleta[int(_h(int(x * 7), int(z * 7), i) * len(paleta)) % len(paleta)], PEDRA, 0.05 * (i - 1))
+    m.caixa(x, y + 0.1, z, 0.78, 0.2, 0.78, pedra_esc, PEDRA)
+    m.torno(x, y + alt, z, [(0.34, 0), (0.45, 0.06), (0.45, 0.16), (0.34, 0.22), (0, 0.22)], pedra_clara, PEDRA, 12)
+    m.bola(x, y + alt + 0.38, z, 0.23, paleta[1], PEDRA, 12, 7)
     for i in range(5):
         a = i * 1.26 + x
         _tufo(m, x + math.cos(a) * 0.42, y, z + math.sin(a) * 0.42, i + int(z), 1.3)
@@ -946,7 +956,7 @@ def _degraus(mundo, lista):
             av = 0.05 + 0.03 * _h(i, j, 12)        # beirada irregular
             x, z = cx + lx * vm - dx * av, cz + lz * vm - dz * av
             mundo.caixa(x, h - 0.07, z, l + 0.04, 0.14, lw - 0.004, _cor(i, j, 13), PEDRA, ang)
-            mundo.caixa(x - dx * (l / 2 + 0.02), h - 0.035, z - dz * (l / 2 + 0.02), 0.07, 0.07, lw - 0.07, 0xf3ecd9, PEDRA, ang)
+            mundo.caixa(x - dx * (l / 2 + 0.02), h - 0.035, z - dz * (l / 2 + 0.02), 0.07, 0.07, lw - 0.07, 0x929796, PEDRA, ang)
         for j in range(2):                          # grama nos cantos e em algumas juntas
             if _h(i, j, 14) < 0.55:
                 vm = (w / 2 - 0.12) * (1 if j else -1)
@@ -968,7 +978,7 @@ def _degraus(mundo, lista):
                 if ult: break
                 y = y1; f += 1
             _bloco(mundo, [c(p, -0.07), c(q, -0.07), c(q, 0.52), c(p, 0.52)], topo, [t + 0.19 for t in topo], _cor(i, 77, s_ + 3))
-            _bloco(mundo, [c(p, -0.02), c(q, -0.02), c(q, 0.36), c(p, 0.36)], [0] * 4, [t - 0.02 for t in topo], 0xb8ac98)
+            _bloco(mundo, [c(p, -0.02), c(q, -0.02), c(q, 0.36), c(p, 0.36)], [0] * 4, [t - 0.02 for t in topo], 0x737a7e)
             if _h(i, s_ + 3, 16) < 0.7:
                 x, z = c(q, 0.62); _tufo(mundo, x, max(0.0, p[4] - 40), z, i + 90, 1.5)
             if _h(i, s_ + 3, 15) < 0.3:
@@ -1059,19 +1069,19 @@ def _ponte(mundo):
     for i, (x0, x1, y0, y1) in enumerate(ponte()):
         q = lambda za, zb: [(x0, za), (x1, za), (x1, zb), (x0, zb)]
         ys = [y0, y1, y1, y0]
-        _bloco(mundo, q(z - 1.9, z + 1.9), [y - 0.45 for y in ys], [y - 0.03 for y in ys], PEDRA_ESC)
+        _bloco(mundo, q(z - 1.9, z + 1.9), [y - 0.45 for y in ys], [y - 0.03 for y in ys], PONTE_BASE)
         larg = [-1.85, -0.75 + 0.35 * (i % 2), 0.45 + 0.35 * (i % 2), 1.85]
         for j, (za, zb) in enumerate(zip(larg, larg[1:])):
-            _bloco(mundo, q(z + za + 0.002, z + zb - 0.002), [y - 0.1 for y in ys], [y + 0.04 for y in ys], _cor(i, j, 21))
+            _bloco(mundo, q(z + za + 0.002, z + zb - 0.002), [y - 0.1 for y in ys], [y + 0.04 for y in ys], _cor_ponte(i, j, 21))
         for s_, (za, zb) in enumerate(((z - 2.25, z - 1.85), (z + 1.85, z + 2.25))):
-            _bloco(mundo, q(za, zb), [y - 0.6 for y in ys], [y + 0.2 for y in ys], _cor(i, s_, 22))
-            _bloco(mundo, q(za - 0.03, zb + 0.03), [y + 0.78 for y in ys], [y + 0.98 for y in ys], _cor(i // 2, s_, 23))
+            _bloco(mundo, q(za, zb), [y - 0.6 for y in ys], [y + 0.2 for y in ys], _cor_ponte(i, s_, 22))
+            _bloco(mundo, q(za - 0.03, zb + 0.03), [y + 0.78 for y in ys], [y + 0.98 for y in ys], _cor_ponte(i // 2, s_, 23))
         if i % 3 == 0:
             for s_ in (-2.05, 2.05):
-                mundo.torno(x0, y0, z + s_, [(0.17, 0), (0.1, 0.25), (0.15, 0.55), (0.11, 0.82)], PEDRA_CLARA, PEDRA, 10)
+                mundo.torno(x0, y0, z + s_, [(0.17, 0), (0.1, 0.25), (0.15, 0.55), (0.11, 0.82)], PONTE_BASE, PEDRA, 10)
     for sx in (-1, 1):
         for sz in (-2.05, 2.05):
-            _pilar(mundo, CRAT[0] + sx * PONTE_M, 0.0, z + sz, 1.0)
+            _pilar(mundo, CRAT[0] + sx * PONTE_M, 0.0, z + sz, 1.0, PONTE_PEDRAS, PONTE_BASE, PONTE_BASE)
 
 
 def _perto_caminho(x, z, pts):
@@ -1129,7 +1139,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
     passo, junta = 2.2, 0.03
     n_lajes = max(1, int(round(comp[-1] / passo)))
     limites = np.linspace(0.0, float(comp[-1]), n_lajes + 1)
-    placas = (0xe9ddc4, 0xe5d9c1, 0xeee3ce, 0xe2d6bf, 0xe9dcc5)
+    placas = (0x969b9a, 0x929796, 0x999e9d, 0x8e9495, 0x9ca09f)
     y_base, y_topo, chanfro = y0 + 0.008, y0 + 0.032, 0.035
     for k, (u0, u1) in enumerate(zip(limites, limites[1:])):
         if nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
@@ -1585,8 +1595,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
                                   fim_z + lado_z * sinal * desloc_lado,
                                   nivel_cerca))
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
-    CP.construir_cercas(mundo, runs, cor=_cor, pedra=PEDRA, pedra_esc=PEDRA_ESC,
-                        pedra_clara=PEDRA_CLARA, bola_cor=PEDRAS[1], anchors=ancoras_cerca)
+    CP.construir_cercas(mundo, runs, cor=_cor_cerca, pedra=PEDRA, pedra_esc=CERCA_BASE,
+                        pedra_clara=CERCA_BASE, bola_cor=CERCA_PEDRAS[1], anchors=ancoras_cerca)
     # Ponte preservada sem os caminhos de lajes.
     _ponte(mundo)
     # v136: biblioteca dentro do platô redondo (a casca de fora não muda)

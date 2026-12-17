@@ -6,10 +6,10 @@ import ilha_nova as I_
 
 PI = math.pi
 # tons (o shader multiplica a textura de pedra por estas cores)
-PISO = (0xd9d4cb, 0xdcd6cc, 0xd6d3cd, 0xddd8ce)      # pérola, pérola rosada, pérola turquesa, champanhe
-CORPO = (0xece4d8, 0xe4e2e0, 0xf2e9da)
-RODAPE, PILAR, CORNIJA = 0xa9c4c6, 0xf4efe4, 0xfaf4e4
-FRISO, ENTALHE, NICHO, MOLDURA, OURO = 0x45b8b2, 0xf8ecd0, 0x3598a4, 0xf0e2c2, 0xe8b85a
+PISO = (0x969b9a, 0x999e9d, 0x929796, 0x9ca09f)      # Fortaleza cinza: piso externo, variação baixa
+CORPO = (0x6d7378, 0x70767b, 0x697075)              # paredes exteriores em pedra cinza fosca
+RODAPE, PILAR, CORNIJA = 0x626b70, 0x6d7378, 0x838989
+FRISO, ENTALHE, NICHO, MOLDURA, OURO = 0x626b70, 0x777d81, 0x626b70, 0x838989, 0x747b80
 
 
 class Parede:
