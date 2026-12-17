@@ -140,12 +140,44 @@ object Casa {
         return h
     }
 
-    /** v134: biblioteca no platô da cachoeira. Piso sobreposto (térreo, sacada, andar de cima, degraus) mais alto ao alcance dos pés */
+    // ---- v136: biblioteca no miolo do platô (parede redonda, duas portas, mezanino na metade sul) ----
+    private const val BCX = 44f
+    private const val BCZ = 17f
+
+    /** raio da parede de dentro na direção de (x, z) */
+    private fun raioBib(x: Float, z: Float): Float {
+        val t = CasaDados.BIB_R
+        var f = atan2(z - BCZ, x - BCX) / (2f * PI.toFloat()) * t.size
+        if (f < 0f) f += t.size
+        val i = f.toInt() % t.size; val a = f - f.toInt()
+        return t[i] * (1f - a) + t[(i + 1) % t.size] * a
+    }
+
+    /** índice (em BIB_PORTAS) da porta em cujo vão (x, y, z) está, ou -1 */
+    private fun portaBib(x: Float, y: Float, z: Float, folga: Float): Int {
+        val p = CasaDados.BIB_PORTAS
+        var i = 0
+        while (i < p.size) {
+            val dx = x - p[i]; val dz = z - p[i + 1]
+            val u = dx * p[i + 2] + dz * p[i + 3]; val v = -dx * p[i + 3] + dz * p[i + 2]
+            if (u > -2.5f && u < CasaDados.BIB_MEDIDAS[0] + 1f && abs(v) < p[i + 4] + folga && y > p[i + 5] - 0.6f && y < p[i + 5] + p[i + 6]) return i
+            i += 7
+        }
+        return -1
+    }
+
+    /** dentro do contorno de fora do platô e abaixo do forro (salão, parede ou vão das portas) */
+    private fun noMioloBib(x: Float, y: Float, z: Float, folga: Float): Boolean =
+        y < CasaDados.BIB_MEDIDAS[2] - 0.3f && hypot(x - BCX, z - BCZ) <= raioBib(x, z) + CasaDados.BIB_MEDIDAS[0] + folga
+
+    /** piso da biblioteca mais alto ao alcance dos pés: térreo, mezanino ou degrau; VAZIO fora dela */
     private fun pisoBib(x: Float, z: Float, y: Float): Float {
-        val zona = CasaDados.BIB_ZONA
-        if (x < zona[0] || x > zona[1] || z < zona[2] || z > zona[3]) return VAZIO
+        if (y < -1f || !noMioloBib(x, y, z, 0f)) return VAZIO
+        var h = 0f
+        val m = CasaDados.BIB_MEDIDAS
+        if (m[1] <= y + 0.45f && z < m[3] && (hypot(x - BCX, z - BCZ) <= raioBib(x, z) || portaBib(x, y, z, 0f) >= 0)) h = m[1]
         val p = CasaDados.BIB_PLAT
-        var h = VAZIO; var i = 0
+        var i = 0
         while (i < p.size) {
             if (p[i + 4] <= y + 0.45f && x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
             i += 5
@@ -153,17 +185,34 @@ object Casa {
         return h
     }
 
-    /** dentro da biblioteca (salão e túneis das portas): câmera de dentro de casa */
-    fun naBiblioteca(x: Float, y: Float, z: Float): Boolean {
-        val s = CasaDados.BIB_SALAO
-        return x > s[0] - 0.9f && x < s[1] && z > s[2] && z < s[3] && y < s[5]
+    /** a parede redonda: sólida no chão e no ar; só se passa pelas portas */
+    private fun paredeBib(f: Fighter) {
+        if (f.y >= CasaDados.BIB_MEDIDAS[2] - 0.3f || f.y < -1.5f) return
+        val dx = f.x - BCX; val dz = f.z - BCZ
+        val rho = hypot(dx, dz)
+        val dentro = raioBib(f.x, f.z) - 0.6f                       // as estantes ocupam 0,6 m
+        val fora = raioBib(f.x, f.z) + CasaDados.BIB_MEDIDAS[0] + RAIO
+        if (rho <= dentro || rho >= fora) return
+        val i = portaBib(f.x, f.y, f.z, 0.45f)
+        if (i >= 0) {                                               // no vão: só segura nas ombreiras
+            val p = CasaDados.BIB_PORTAS
+            val qx = f.x - p[i]; val qz = f.z - p[i + 1]
+            val u = qx * p[i + 2] + qz * p[i + 3]
+            val v = (-qx * p[i + 3] + qz * p[i + 2]).coerceIn(-(p[i + 4] - RAIO), p[i + 4] - RAIO)
+            f.x = p[i] + u * p[i + 2] - v * p[i + 3]; f.z = p[i + 1] + u * p[i + 3] + v * p[i + 2]
+            return
+        }
+        val novo = if (rho < (dentro + fora) * 0.5f) dentro else fora
+        val k = novo / max(rho, 0.01f)
+        f.x = BCX + dx * k; f.z = BCZ + dz * k
     }
 
-    /** biblioteca ou o pátio dela: aqui o pulo é o normal (o lunar atravessaria lajes e sacada) */
-    fun pertoDaBiblioteca(x: Float, y: Float, z: Float): Boolean {
-        val p = CasaDados.BIB_PATIO
-        return naBiblioteca(x, y, z) || (x > p[0] && x <= p[1] && z > p[2] && z < p[3] && y < CasaDados.BIB_SALAO[5])
-    }
+    /** dentro da biblioteca: câmera de dentro de casa */
+    fun naBiblioteca(x: Float, y: Float, z: Float): Boolean =
+        y > -1f && y < CasaDados.BIB_MEDIDAS[2] && hypot(x - BCX, z - BCZ) < raioBib(x, z)
+
+    /** biblioteca ou junto dela: aqui o pulo é o normal (o lunar atravessaria o mezanino) */
+    fun pertoDaBiblioteca(x: Float, y: Float, z: Float): Boolean = y > -1f && noMioloBib(x, y, z, 1.5f)
 
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
@@ -224,8 +273,7 @@ object Casa {
     fun emIlha(x: Float, z: Float): Boolean {
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
-        val s = CasaDados.BIB_SALAO
-        if (x > s[0] - 0.9f && x < s[1] && z > s[2] && z < s[3]) return true   // biblioteca
+        if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
         val a = lx(x, z); val b = lz(x, z)
         return a > -11f && a < 7f && b > -7f && b < 9f   // casca da casa
     }
@@ -248,8 +296,8 @@ object Casa {
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && fa > SX0 - 0.1f && fa < SX1 + 0.3f && fb > SZ0 - 0.1f && fb < SZ1 && f.y < degrau(fb) - 0.7f) f.x = 1f + CAX - (SZ1 + 0.2f)
         // v134: paredes, muretas e móveis da biblioteca (caixas 3D; valem no chão e no ar)
-        val zb = CasaDados.BIB_ZONA
-        if (f.x > zb[0] - 8f && f.x < zb[1] + 2f && f.z > zb[2] - 2f && f.z < zb[3] + 2f) {
+        paredeBib(f)
+        if (hypot(f.x - BCX, f.z - BCZ) < 30f) {
             val q = CasaDados.BIB
             var i = 0
             while (i < q.size) {
@@ -345,6 +393,18 @@ object Casa {
             if (abs(dz) < 1e-6f) { if (az < z0 || az > z1) continue } else { var a = (z0 - az) / dz; var b = (z1 - az) / dz; if (a > b) { val q = a; a = b; b = q }; if (a > tn) tn = a; if (b < tf) tf = b }
             if (fora) continue
             if (tn > 0f && tn <= tf) t = tn
+        }
+        // v136: a parede redonda da biblioteca (e o forro) também barram a câmera, menos pelas portas
+        fun dentroSalao(x: Float, y: Float, z: Float) = y > -0.2f && y < CasaDados.BIB_MEDIDAS[2] - 0.3f && hypot(x - BCX, z - BCZ) < raioBib(x, z)
+        val ini = dentroSalao(ax, ay, az)
+        if (ini || dentroSalao(bx, by, bz) || (hypot(ax - BCX, az - BCZ) < 30f && hypot(bx - BCX, bz - BCZ) < 30f)) {
+            var k = 1
+            while (k <= 16) {
+                val q = t * k / 16f
+                val px = ax + dx * q; val py = ay + dy * q; val pz = az + dz * q
+                if (dentroSalao(px, py, pz) != ini && portaBib(px, py, pz, 0.3f) < 0) { return max(0f, t * (k - 1) / 16f) }
+                k++
+            }
         }
         return t
     }

@@ -80,7 +80,6 @@ def campos(X, Z):
     f0 = _supe(X, Z, 22.0, 25.0, 56.0, 52.0, 2.2, _L0)
     f1 = _supe(X, Z, -1.0, -4.0, 32.0, 20.5, 2.3, _L1)
     f2 = _supe(X, Z, 44.0, 17.0, 22.5, 19.5, 2.1, _L2)
-    f2 = np.minimum(f2, BIB.sdf_patio(X, Z))      # v134: pátio da biblioteca escavado na face oeste do platô
     f3 = PIL[2] - np.hypot(X - PIL[0], Z - PIL[1])
     g3 = f3; g2 = np.maximum(f2, g3); g1 = np.maximum(f1, g2); g0 = np.maximum(f0, g1)
     rio = np.minimum(3.8 - np.abs(X - CRAT[0]), Z - 40.0)
@@ -555,9 +554,8 @@ def paredes(I, mundo, bri, saida):
                     if silh: bots.append(SKIRT)
                     else:
                         q = P[v] + N[v] * 0.35; cy = chao_y(*q); bots.append(SKIRT if cy is None else cy)
-                omitir = (k == 2 and BIB.na_fachada(M))       # v134: a fachada da biblioteca é desenhada em biblioteca.py
-                if omitir: omitidos.add(i)
-                if (silh and boca) or omitir: pass
+                omitir = False
+                if silh and boca: pass
                 else: info[i] = (top, max(bots), silh)
                 # Fundo claro de argamassa sob a cantaria; na boca, deixa um vão
                 # real entre ombreira e lintel em vez de pintar água sobre a parede.
@@ -1369,9 +1367,7 @@ def _magia(mundo, col_ext, G, reta, curva):
     import jardim
     pts = _caminho(curva)
     TERR = _caminho_terraco()
-    cam_bib = BIB.caminho_pts(sys_eu(), pts)
     def livre(x, z, folga=0.0):
-        if _perto_caminho(x, z, cam_bib) < 2.4 + folga or (21.0 - folga < x < 36 and abs(z - BIB.ZC) < BIB.PM + 1.5 + folga): return False
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
         if nivel(x, z) == 1 and jardim.dentro(x, z, folga): return False                          # jardim
         if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
@@ -1523,9 +1519,7 @@ def _vegetacao(m, I, reta, curva):
     """capim em moitas no gramado de baixo; arbustos e rochedos ao pé dos paredões"""
     cam = _caminho(curva); degraus = [(d[0], d[1]) for d in reta + curva]
 
-    cam_bib = BIB.caminho_pts(sys_eu(), cam)
     def livre(x, z, f):
-        if _perto_caminho(x, z, cam_bib) < 2.4 + f or (21.0 - f < x < 36 and abs(z - BIB.ZC) < BIB.PM + 1.5 + f): return False
         if nivel(x, z) != 0 or _perto_caminho(x, z, cam) < 2.6 + f: return False
         if math.hypot(x - CRAT[0], z - CRAT[1]) < CRAT[2] + 0.5 + f: return False
         if abs(x - CRAT[0]) < 4.4 + f and z > 40: return False
@@ -1595,17 +1589,17 @@ def construir(G, PLATAFORMAS, CANTEIROS):
                         pedra_clara=PEDRA_CLARA, bola_cor=PEDRAS[1], anchors=ancoras_cerca)
     _trilha(mundo, curva)
     _trilha_terraco(mundo)
-    # v134: biblioteca escavada no platô + caminho dela até a trilha que já existia
+    # v136: biblioteca dentro do platô redondo (a casca de fora não muda)
     import sys
-    eu = sys.modules[__name__]
-    deg_bib = BIB.construir(mundo, eu)
+    BIB.construir(mundo, sys.modules[__name__])
     _vegetacao(mundo, I, reta, curva)
     import cidade
     # Rosáceas de piso removidas a pedido; mantém caminhos e escadas inalterados.
     _agua(agua, I)
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
-    PLATAFORMAS += plataformas(reta, curva + deg_bib)
+    PLATAFORMAS += plataformas(reta, curva)
+    BIB.finalizar(mundo)          # v136: limpa o miolo da casca antiga e abre o vão das portas
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]

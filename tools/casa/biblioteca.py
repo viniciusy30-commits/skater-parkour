@@ -1,85 +1,27 @@
 # -*- coding: utf-8 -*-
-"""Biblioteca escavada na face OESTE do platô da cachoeira (nível 2 de ilha_nova.py).  (v134)
+"""Biblioteca dentro do platô redondo da cachoeira (v136).
 
-Planta (x leste, z norte, y para cima; tudo alinhado aos eixos, eixo de simetria z = ZC):
-
-   ronda (y 0) -> boca do pátio (x ~ 23,5) -> pátio escavado no platô -> fachada x = XB
-                                                  |                       portas: baixa (y 0) e alta (y 4,8)
-   duas escadas retas (11 degraus de 0,4 m) -> sacada (y 4,8)   -> túnel de 0,8 m -> salão de dois andares
-
-* Pátio: recorte retangular (ZC +- PM) subtraído do campo do platô (campos() em ilha_nova.py). O contorno do
-  recorte vem do mesmo campo que gera muralhas, cercas, piso e colisão, então tudo fica coerente sem remendo.
-* Fachada: a parede do fundo do pátio é desenhada aqui (aberturas reais, ombreiras, verga, lanternas); em
-  ilha_nova.paredes() os trechos retos dela são omitidos para não haver painel fechado atrás das portas.
-* Salão: 13,2 x 13,0 m, dois andares de 4,4 m livres, laje de 0,4 m, escada interna reta junto à parede norte,
-  prateleiras, mesas, luminárias. Piso do térreo y 0, do andar de cima y 4,8, forro em y 9,2.
-* Colisão: PLAT (pisos sobrepostos, lidos por Casa.kt com "o piso mais alto ao alcance dos pés" dentro da
-  zona ZONA), BIB (caixas 3D x0,x1,z0,z1,y0,y1), CAM (sólidos de câmera) e LUZES.
-
-Nada aqui usa o gerador aleatório global: é tudo determinístico e não desloca as outras camadas.
+A casca de fora do platô NÃO muda: o salão ocupa o miolo (contorno do nível 2 recuado ESP metros).
+Duas portas na parede curva: embaixo (y 0, oeste) e em cima (y 9, pelo terraço da casa). O andar de cima é um
+mezanino na metade sul (z < MEZ_Z) com cercado, escada reta descendo para o norte. No forro, dois portais
+alimentam dois canos que se juntam em um só e seguem até a boca da cachoeira.
+As aberturas das portas são recortadas na malha publicada (ver portas()).
 """
 import math
 import numpy as np
 
-# ---------------------------------------------------------------- medidas (metros)
-ZC = 20.0                 # eixo do pátio e do salão
-PM = 4.5                  # meia-largura do pátio (z de 15,5 a 24,5)
-RC = 0.6                  # raio dos cantos do recorte
-XB = 35.0                 # fachada (parede do fundo do pátio, face voltada para oeste)
-ESP = 0.8                 # espessura da rocha entre o pátio e o salão (túnel das portas)
-RAIZ_X0 = 21.0            # o recorte começa aqui (a face do platô fica em x ~ 23,5): atravessa a face inteira
-F1 = 4.8                  # piso do andar de cima
-LAJE = 0.4                # espessura da laje (face inferior em 4,4)
-TETO = 9.2                # forro do andar de cima
-PORTA_L = 2.6             # largura das portas
-PORTA_H = 3.6             # altura das portas acima do piso de cada andar
-
-# salão (face interna das paredes)
-SX0, SX1 = XB + ESP, 49.0
-SZ0, SZ1 = ZC - 6.5, ZC + 6.5
-
-# escadas do pátio: 11 degraus de 0,4 m + a sacada (12º nível = 4,8)
-SUBIDA, NDEG, PISADA = 0.4, 11, 0.55
-SAC_PROF = 2.4
-SAC_X0 = XB - SAC_PROF                    # 32,6
-ESC_X0 = SAC_X0 - NDEG * PISADA           # 26,55: pé da escada
-ESC_LARG = 2.0
-MUR = 0.52                                # espessura das muretas de _degraus()
-ESC_ZS = ZC - (PM - MUR - ESC_LARG / 2)   # 17,02: eixo da escada sul
-ESC_ZN = ZC + (PM - MUR - ESC_LARG / 2)   # 22,98: eixo da escada norte
-CORR_MEIA = ESC_ZN - ESC_LARG / 2 - MUR - ZC     # meia-largura do corredor entre as muretas (1,46)
-
-# escada interna: junto à parede norte, sobe para leste; o andar de cima continua depois do último degrau
-INT_LARG = 2.2
-INT_Z0, INT_Z1 = SZ1 - INT_LARG, SZ1      # 24,3 a 26,5
-INT_X0 = SX0 + 1.5                        # 37,3: pé da escada
-INT_X1 = INT_X0 + NDEG * PISADA           # 43,35: topo (12º nível = andar de cima)
-
-# zona em que há pisos sobrepostos (Casa.kt escolhe o piso mais alto ao alcance dos pés)
-ZONA = (SAC_X0 - 0.3, SX1 + 0.6, SZ0 - 0.6, SZ1 + 0.6)
-
-# caminho: do boca do pátio até a trilha que já existia
-BOCA = (23.2, ZC)
+CX, CZ = 44.0, 17.0
+ESP = 1.2
+F1, LAJE, TETO = 9.0, 0.4, 16.8
+MEZ_Z = 16.0
+ESC_X, ESC_LARG, NDEG, PISADA = 52.0, 3.0, 23, 0.5
+SUB = F1 / (NDEG + 1)
+N_R = 180
+BASE_Y = 9.0
 
 PEDRA = 0.11; CORTICA = 0.094; GRAMA = 0.047
 
 
-def sdf_patio(X, Z):
-    """distância com sinal ao pátio (negativa dentro); retângulo de cantos levemente arredondados"""
-    cx = (RAIZ_X0 + XB) / 2.0; hx = (XB - RAIZ_X0) / 2.0 - RC
-    hz = PM - RC + 0.012          # fora da linha da grade de 1,5 m (evita contornos degenerados)
-    qx = np.abs(X - cx) - hx; qz = np.abs(Z - ZC) - hz
-    ext = np.hypot(np.maximum(qx, 0.0), np.maximum(qz, 0.0))
-    inn = np.minimum(np.maximum(qx, qz), 0.0)
-    return ext + inn - RC
-
-
-def na_fachada(m):
-    """o ponto m (x, z) do contorno está num trecho reto da fachada (que o módulo desenha)?"""
-    return abs(m[0] - XB) < 0.02 and abs(m[1] - ZC) < PM - RC + 0.02
-
-
-# ---------------------------------------------------------------- utilidades de desenho
 def _mulc(c, f):
     return (min(255, int((c >> 16 & 255) * f)) << 16) | (min(255, int((c >> 8 & 255) * f)) << 8) | min(255, int((c & 255) * f))
 
@@ -92,16 +34,6 @@ def _h(i, j=0, k=0):
 
 def box(m, x0, x1, y0, y1, z0, z1, c, e=0.0):
     m.caixa((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c, e)
-
-
-def qx(m, x, z0, z1, y0, y1, c, e=PEDRA):
-    """painel no plano x = const"""
-    m.quad((x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0), c, e)
-
-
-def qz(m, z, x0, x1, y0, y1, c, e=PEDRA):
-    """painel no plano z = const"""
-    m.quad((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), c, e)
 
 
 def qy(m, y, x0, x1, z0, z1, c, e=PEDRA):
@@ -127,381 +59,11 @@ def _col(x0, x1, z0, z1, y0, y1):
     D.bib.append((round(x0, 3), round(x1, 3), round(z0, 3), round(z1, 3), round(y0, 3), round(y1, 3)))
 
 
-def _cam(x0, x1, y0, y1, z0, z1):
-    D.cam.append((round(x0, 3), round(x1, 3), round(y0, 3), round(y1, 3), round(z0, 3), round(z1, 3)))
-
-
 def _plat(x0, x1, z0, z1, y):
     D.plat.append((round(x0, 3), round(x1, 3), round(z0, 3), round(z1, 3), round(y, 3)))
 
 
-# ---------------------------------------------------------------- escadas do pátio
-def degraus_patio():
-    """duas escadas retas, sentido da subida = +x; (cx, cz, dx, dz, comprimento, largura, altura do topo)"""
-    out = []
-    for zc in (ESC_ZS, ESC_ZN):
-        for i in range(NDEG):
-            out.append([(ESC_X0 + (i + 0.5) * PISADA, zc, 1.0, 0.0, PISADA + 0.05, ESC_LARG, SUBIDA * (i + 1))][0])
-    return out
-
-
-def _lista_escada(zc):
-    return [(ESC_X0 + (i + 0.5) * PISADA, zc, 1.0, 0.0, PISADA + 0.05, ESC_LARG, SUBIDA * (i + 1)) for i in range(NDEG)]
-
-
-# ---------------------------------------------------------------- fachada
-def _fachada(m, IN):
-    za, zb = ZC - PM + RC, ZC + PM - RC
-    H = 18.0
-    meia = PORTA_L / 2
-    junta = 0xb8b1a5
-    # painel de fundo (argamassa) em volta das duas aberturas
-    for z0, z1, y0, y1 in ((za, ZC - meia, 0.0, H), (ZC + meia, zb, 0.0, H),
-                           (ZC - meia, ZC + meia, PORTA_H, F1), (ZC - meia, ZC + meia, F1 + PORTA_H, H)):
-        qx(m, XB, z0, z1, y0, y1, junta, CORTICA)
-    # cantaria em fiadas, sem cobrir as ombreiras
-    livres = []
-    for y0 in (0.0, F1):
-        livres.append((ZC - meia - 0.42, ZC + meia + 0.42, y0 - 0.1, y0 + PORTA_H + 0.62))
-    paleta = (0xbeb5a6, 0xc9c0b1, 0xada69a, 0xd2c8b7, 0xb5ada1, 0xc2b9aa)
-    y = 0.08; row = 0
-    while y + 0.42 < H - 0.06:
-        hh = 0.78 + 0.2 * _h(0, row, 301)
-        y1 = min(H - 0.06, y + hh)
-        s = za - (0.85 if row % 2 else 0.0); bi = 0
-        while s < zb:
-            w = 1.45 + 1.1 * _h(0, row, bi + 302)
-            a, b = max(s, za), min(s + w, zb)
-            ya, yb = y + 0.035, y1 - 0.035
-            cruza = any(b > l[0] and a < l[1] and yb > l[2] and ya < l[3] for l in livres)
-            if b - a > 0.34 and yb - ya > 0.28 and not cruza:
-                ins = 0.035; d0, d1 = 0.018, 0.105
-                col = paleta[int(_h(0, row, bi + 303) * len(paleta)) % len(paleta)]
-                mc = _mulc(col, 0.88 + 0.18 * _h(0, row, bi + 304))
-                fa, fb = (XB - d1, ya + ins, a + ins), (XB - d1, ya + ins, b - ins)
-                fc, fd = (XB - d1, yb - ins, b - ins), (XB - d1, yb - ins, a + ins)
-                ba, bb = (XB - d0, ya, a), (XB - d0, ya, b)
-                bc, bd = (XB - d0, yb, b), (XB - d0, yb, a)
-                m.quad(fa, fd, fc, fb, mc, CORTICA)
-                m.quad(ba, fa, fb, bb, _mulc(col, 0.72), CORTICA)
-                m.quad(bb, bc, fc, fb, _mulc(col, 0.82), CORTICA)
-                m.quad(bc, bd, fd, fc, _mulc(col, 1.08), CORTICA)
-                m.quad(bd, ba, fa, fd, _mulc(col, 0.78), CORTICA)
-            s += w; bi += 1
-        y = y1; row += 1
-    clara, escura = 0xe4ded2, 0xcdc6b8
-    for y0 in (0.0, F1):
-        yt = y0 + PORTA_H
-        # ombreiras, verga, cornija
-        for lado in (-1, 1):
-            zi = ZC + lado * meia
-            za_, zb_ = sorted((zi, zi + lado * 0.42))
-            box(m, XB - 0.32, XB, y0, yt + 0.42, za_, zb_, clara, PEDRA)
-            box(m, XB - 0.4, XB - 0.3, y0, y0 + 0.28, za_ - (0.06 if lado < 0 else 0), zb_ + (0.06 if lado > 0 else 0), escura, PEDRA)
-        box(m, XB - 0.38, XB, yt, yt + 0.42, ZC - meia - 0.5, ZC + meia + 0.5, clara, PEDRA)
-        box(m, XB - 0.56, XB - 0.3, yt + 0.42, yt + 0.6, ZC - meia - 0.62, ZC + meia + 0.62, escura, PEDRA)
-        # pedra-chave
-        m.quad((XB - 0.42, yt - 0.02, ZC - 0.22), (XB - 0.42, yt - 0.02, ZC + 0.22), (XB - 0.42, yt + 0.5, ZC + 0.3), (XB - 0.42, yt + 0.5, ZC - 0.3), escura, PEDRA)
-        # soleira
-        box(m, XB - 0.34, XB + ESP, y0 - 0.02, y0 + 0.05, ZC - meia - 0.1, ZC + meia + 0.1, 0xd2c8b6, GRAMA)
-    # túnel das portas: piso, forro e laterais
-    for y0 in (0.0, F1):
-        yt = y0 + PORTA_H
-        qy(m, y0 + 0.012, XB, XB + ESP, ZC - meia, ZC + meia, 0xd6ccb8, GRAMA)
-        qy(m, yt, XB, XB + ESP, ZC - meia, ZC + meia, 0xc9bfae, PEDRA)
-        qz(m, ZC - meia, XB, XB + ESP, y0, yt, 0xcfc5b3, PEDRA)
-        qz(m, ZC + meia, XB, XB + ESP, y0, yt, 0xcfc5b3, PEDRA)
-    # brasão: um livro aberto em relevo sobre a porta alta
-    yb = F1 + PORTA_H + 1.25
-    for lado in (-1, 1):
-        m.quad((XB - 0.45, yb, ZC), (XB - 0.45, yb + 0.12, ZC + lado * 0.05), (XB - 0.45, yb + 0.95, ZC + lado * 0.55), (XB - 0.45, yb + 0.62, ZC + lado * 0.58), 0xe9d9a0, 0.3)
-        m.quad((XB - 0.45, yb, ZC), (XB - 0.45, yb + 0.12, ZC + lado * 0.05), (XB - 0.45, yb - 0.4, ZC + lado * 0.6), (XB - 0.45, yb - 0.34, ZC + lado * 0.52), 0xcdb878, 0.3)
-    # lampiões de parede ao lado da porta alta
-    for lado in (-1, 1):
-        z = ZC + lado * (meia + 1.15)
-        box(m, XB - 0.34, XB - 0.04, F1 + 2.35, F1 + 2.45, z - 0.06, z + 0.06, 0x4a3a2e, 0.0)
-        IN._orbe(m, XB - 0.5, F1 + 2.65, z, 0.17, 0xffd890, 0.95)
-        IN._orbe(m, XB - 0.5, 2.65, z, 0.17, 0xffd890, 0.95)
-        box(m, XB - 0.34, XB - 0.04, 2.35, 2.45, z - 0.06, z + 0.06, 0x4a3a2e, 0.0)
-
-
-# ---------------------------------------------------------------- sacada
-def _sacada(m, IN):
-    clara, escura = 0xe4ded2, 0xcdc6b8
-    zi0, zi1 = ZC - CORR_MEIA, ZC + CORR_MEIA        # vão central (pórtico)
-    zs0, zs1 = ZC - PM, ZC + PM
-    # blocos maciços dos dois lados (continuação das escadas) e laje sobre o pórtico
-    for z0, z1 in ((zs0 + 0.02, zi0), (zi1, zs1 - 0.02)):
-        box(m, SAC_X0, XB, 0.0, F1 - 0.03, z0, z1, 0xc5bcad, CORTICA)
-        qx(m, SAC_X0 - 0.01, z0, z1, 0.0, F1, 0xc7beaf, CORTICA)
-        _col(SAC_X0, XB, z0, z1, 0.0, F1 - 0.45)        # o último degrau (4,4) entra na sacada sem esbarrar
-    box(m, SAC_X0, XB, F1 - LAJE, F1 - 0.03, zi0 - 0.01, zi1 + 0.01, 0xcfc6b6, PEDRA)
-    qy(m, F1 - LAJE - 0.0, SAC_X0, XB, zi0, zi1, 0xcfc6b6, PEDRA)       # forro do pórtico
-    # piso da sacada (laje clara) e friso na beirada
-    for z0, z1 in ((zs0 + 0.02, zi0), (zi0, zi1), (zi1, zs1 - 0.02)):
-        qy(m, F1 + 0.004, SAC_X0, XB, z0, z1, 0xe2d8c6, GRAMA)
-    box(m, SAC_X0 - 0.12, SAC_X0 + 0.02, F1 - 0.2, F1 + 0.04, zi0 - 0.05, zi1 + 0.05, clara, PEDRA)   # beiral do pórtico
-    box(m, SAC_X0 - 0.1, SAC_X0 + 0.02, F1 - 0.62, F1 - 0.2, zi0, zi1, escura, PEDRA)
-    # balaustrada na frente do pórtico: duas pilastras e balaústres
-    for z in (zi0 + 0.2, zi1 - 0.2):
-        IN._pilar(m, SAC_X0 + 0.18, F1, z, 1.0)
-    n = 9
-    zz = np.linspace(zi0 + 0.62, zi1 - 0.62, n)
-    for z in zz:
-        m.torno(SAC_X0 + 0.18, F1 + 0.12, z, [(0.07, 0), (0.1, 0.08), (0.06, 0.2), (0.06, 0.55), (0.09, 0.68), (0.07, 0.74), (0, 0.74)], clara, PEDRA, 8)
-    box(m, SAC_X0 + 0.04, SAC_X0 + 0.32, F1 + 0.8, F1 + 0.94, zi0 + 0.1, zi1 - 0.1, clara, PEDRA)
-    box(m, SAC_X0 + 0.06, SAC_X0 + 0.3, F1 + 0.04, F1 + 0.14, zi0 + 0.3, zi1 - 0.3, escura, PEDRA)
-    _col(SAC_X0, SAC_X0 + 0.4, zi0, zi1, F1, F1 + 1.15)
-    # lampiões do pórtico (forro) e arandelas
-    for z in (ZC - 0.85, ZC + 0.85):
-        m.torno(SAC_X0 + 1.1, F1 - LAJE, z, [(0.01, 0), (0.01, -0.35), (0.12, -0.35), (0.14, -0.5), (0.0, -0.58)], 0x4a3a2e, 0.0, 8)
-        IN._orbe(m, SAC_X0 + 1.1, F1 - LAJE - 0.52, z, 0.14, 0xffd890, 0.95)
-    # colisão: o vão do pórtico fica livre embaixo; em cima é piso
-    for z0, z1 in ((zs0 + 0.1, zi0), (zi0, zi1), (zi1, zs1 - 0.1)):
-        _plat(SAC_X0, XB + 0.1, z0, z1, F1)
-    # câmera
-    for z0, z1 in ((zs0, zi0), (zi1, zs1)):
-        _cam(SAC_X0, XB, 0.0, F1, z0, z1)
-    _cam(SAC_X0, XB, F1 - LAJE, F1, zi0, zi1)
-    _cam(SAC_X0, SAC_X0 + 0.4, F1, F1 + 1.15, zi0, zi1)
-
-
-# ---------------------------------------------------------------- escadas do pátio e o que as rodeia
-def _escadas_patio(m, IN):
-    for zc in (ESC_ZS, ESC_ZN):
-        IN._degraus(m, _lista_escada(zc))
-    # colisão das muretas (a escada em si é andável: ver plataformas)
-    x0, x1 = ESC_X0 - 0.35, SAC_X0 + 0.3
-    for zc in (ESC_ZS, ESC_ZN):
-        for lado in (-1, 1):
-            a = zc + lado * ESC_LARG / 2; b = a + lado * MUR
-            _col(x0, x1, min(a, b), max(a, b), 0.0, 5.3)
-    # câmera: degraus em blocos de três
-    for zc in (ESC_ZS, ESC_ZN):
-        for g in range(0, NDEG, 3):
-            fim = min(NDEG, g + 3)
-            _cam(ESC_X0 + g * PISADA, ESC_X0 + fim * PISADA, 0.0, SUBIDA * fim, zc - ESC_LARG / 2 - MUR, zc + ESC_LARG / 2 + MUR)
-    # lampiões de pedra na boca do pátio, um de cada lado do caminho
-    for z in (ZC - 2.2, ZC + 2.2):
-        IN._lanterna(m, 24.7, 0.0, z, 0xffd890)
-        _col(24.7 - 0.45, 24.7 + 0.45, z - 0.45, z + 0.45, 0.0, 2.2)
-
-
-# ---------------------------------------------------------------- salão: casca
-def _casca(m, IN):
-    cr, escuro = 0xe8dfcc, 0xb9ad99
-    meia = PORTA_L / 2
-    # piso do térreo: ladrilhos de pedra em xadrez
-    n = 0
-    xs = np.arange(SX0, SX1 - 1e-6, 1.1); zs = np.arange(SZ0, SZ1 - 1e-6, 1.1)
-    for i, x in enumerate(xs):
-        for j, z in enumerate(zs):
-            x1 = min(SX1, x + 1.1); z1 = min(SZ1, z + 1.1)
-            c = 0xe0d6c3 if (i + j) % 2 else 0xd0c4ad
-            qy(m, 0.004, x, x1, z, z1, c, GRAMA)
-    # piso do andar de cima: tábuas de madeira (sem o vão da escada)
-    def tabuas(x0, x1, z0, z1):
-        z = z0; k = 0
-        while z < z1 - 1e-6:
-            zb = min(z1, z + 0.42)
-            c = (0x9a6b43, 0x8d6039, 0xa4744a, 0x946640)[int(_h(int(x0 * 7), k, int(z0 * 5)) * 4) % 4]
-            qy(m, F1 + 0.004, x0, x1, z + 0.012, zb - 0.012, c, 0.0)
-            z = zb; k += 1
-    lajes = ((SX0, SX1, SZ0, INT_Z0), (SX0, INT_X0, INT_Z0, SZ1), (INT_X1, SX1, INT_Z0, SZ1))
-    for x0, x1, z0, z1 in lajes:
-        tabuas(x0, x1, z0, z1)
-        qy(m, F1 - LAJE, x0, x1, z0, z1, 0xd8cfbd, PEDRA)                     # forro do térreo
-        # borda da laje no vão da escada
-    qz(m, INT_Z0, INT_X0, INT_X1, F1 - LAJE, F1, 0xcdc4b2, PEDRA)
-    qx(m, INT_X0, INT_Z0, SZ1, F1 - LAJE, F1, 0xcdc4b2, PEDRA)
-    qx(m, INT_X1, INT_Z0, SZ1, F1 - LAJE, F1, 0xcdc4b2, PEDRA)
-    # paredes (face de dentro): meia-parede de pedra escura e reboco claro
-    def parede_x(x, z0, z1, y0, y1, c, ce):
-        qx(m, x, z0, z1, y0, y1, c, PEDRA)
-    for (a, b) in ((0.0, F1 - LAJE), (F1, TETO)):
-        alt = b - a
-        base = a + 1.1
-        # sul e norte
-        for z in (SZ0, SZ1):
-            qz(m, z, SX0, SX1, a, base, escuro, PEDRA); qz(m, z, SX0, SX1, base, b, cr, PEDRA)
-            qz(m, z + (0.04 if z == SZ0 else -0.04), SX0, SX1, base - 0.05, base + 0.07, 0xa89b86, PEDRA)
-        # leste
-        qx(m, SX1, SZ0, SZ1, a, base, escuro, PEDRA); qx(m, SX1, SZ0, SZ1, base, b, cr, PEDRA)
-    # oeste (com as duas aberturas do túnel)
-    for (a, b, base) in ((0.0, F1 - LAJE, 1.1), (F1, TETO, F1 + 1.1)):
-        for z0, z1 in ((SZ0, ZC - meia), (ZC + meia, SZ1)):
-            qx(m, SX0, z0, z1, a, min(b, base), escuro, PEDRA)
-            qx(m, SX0, z0, z1, min(b, base), b, cr, PEDRA)
-    qx(m, SX0, ZC - meia, ZC + meia, PORTA_H, F1 - LAJE, cr, PEDRA)          # entre as portas: sob a laje
-    qx(m, SX0, ZC - meia, ZC + meia, F1 + PORTA_H, TETO, cr, PEDRA)
-    # laje: espelho do andar de cima na parede oeste e na leste (faixa de pedra)
-    for (x, s) in ((SX0, 1), (SX1, -1)):
-        pass
-    # moldura das portas por dentro
-    for y0 in (0.0, F1):
-        for lado in (-1, 1):
-            zi = ZC + lado * meia
-            za_, zb_ = sorted((zi, zi + lado * 0.28))
-            box(m, SX0, SX0 + 0.1, y0, y0 + PORTA_H + 0.18, za_, zb_, 0xdcd2bf, PEDRA)
-        box(m, SX0, SX0 + 0.1, y0 + PORTA_H, y0 + PORTA_H + 0.18, ZC - meia - 0.28, ZC + meia + 0.28, 0xdcd2bf, PEDRA)
-    # forro do andar de cima: vigas de madeira
-    qy(m, TETO, SX0, SX1, SZ0, SZ1, 0xded4c0, PEDRA)
-    for x in (38.2, 41.9, 45.6, 48.6):
-        box(m, x - 0.17, x + 0.17, TETO - 0.42, TETO, SZ0, SZ1, 0x6a4a30, 0.0)
-    for z in (ZC - 4.2, ZC, ZC + 4.2):
-        box(m, SX0, SX1, TETO - 0.3, TETO - 0.06, z - 0.13, z + 0.13, 0x75533a, 0.0)
-    # vigas aparentes sob a laje
-    for x in (38.2, 41.9, 45.6, 48.6):
-        zi = INT_Z0 if x < INT_X1 and x > INT_X0 else SZ1
-        box(m, x - 0.17, x + 0.17, F1 - LAJE - 0.34, F1 - LAJE, SZ0, min(zi, INT_Z0) if INT_X0 < x < INT_X1 else SZ1, 0x6a4a30, 0.0)
-    # rodapé de madeira
-    for (a, y0) in ((0.0, 0.0), (F1, F1)):
-        qz(m, SZ0 + 0.0, SX0, SX1, y0, y0 + 0.001, escuro, PEDRA)
-    # ---- colisão e câmera da casca
-    # paredes sólidas (valem também no ar: não se atravessa pulando)
-    for z0, z1 in ((SZ0 - 1.0, ZC - meia), (ZC + meia, SZ1 + 1.0)):
-        _col(XB, SX0, z0, z1, 0.0, 17.0)                       # fachada + oeste do salão
-    _col(SX0, SX1 + 1.0, SZ0 - 1.0, SZ0, 0.0, TETO)
-    _col(SX0, SX1 + 1.0, SZ1, SZ1 + 1.0, 0.0, TETO)
-    _col(SX1, SX1 + 1.0, SZ0, SZ1, 0.0, TETO)
-    # (as paredes são o limite dos pisos; as sólidos abaixo são só para a câmera)
-    _cam(SX0 - 0.8, SX1 + 2.0, -0.6, 0.0, SZ0 - 2.0, SZ1 + 2.0)                       # chão
-    _cam(SX0, SX1, TETO, TETO + 0.6, SZ0, SZ1)                                       # forro
-    _cam(SX0 - 0.8, SX1 + 2.0, -0.6, TETO + 0.6, SZ0 - 2.0, SZ0)                      # parede sul
-    _cam(SX0 - 0.8, SX1 + 2.0, -0.6, TETO + 0.6, SZ1, SZ1 + 2.0)                      # parede norte
-    _cam(SX1, SX1 + 2.0, -0.6, TETO + 0.6, SZ0, SZ1)                                 # parede leste
-    for z0, z1 in ((SZ0, ZC - meia), (ZC + meia, SZ1)):
-        _cam(XB, SX0, -0.6, TETO + 0.6, z0, z1)                                       # parede oeste (rocha das portas)
-    _cam(XB, SX0, PORTA_H, F1, ZC - meia, ZC + meia)
-    _cam(XB, SX0, F1 + PORTA_H, TETO + 0.6, ZC - meia, ZC + meia)
-    for x0, x1, z0, z1 in lajes:
-        _cam(x0, x1, F1 - LAJE, F1, z0, z1)
-    # pátio: as paredes de rocha dos lados e a fachada
-    _cam(23.0, XB + 0.2, -0.6, 18.8, ZC - PM - 2.0, ZC - PM)
-    _cam(23.0, XB + 0.2, -0.6, 18.8, ZC + PM, ZC + PM + 2.0)
-    for z0, z1 in ((ZC - PM, ZC - meia), (ZC + meia, ZC + PM)):
-        _cam(XB - 0.3, XB + 0.2, -0.6, 18.8, z0, z1)
-    _cam(XB - 0.3, XB + 0.2, PORTA_H, F1 - LAJE, ZC - meia, ZC + meia)
-    _cam(XB - 0.3, XB + 0.2, F1 + PORTA_H, 18.8, ZC - meia, ZC + meia)
-
-
-# ---------------------------------------------------------------- escada interna
-def _escada_interna(m, IN):
-    pedra, topo = 0xcfc6b4, 0xe2d8c6
-    for i in range(NDEG):
-        x0 = INT_X0 + i * PISADA; h = SUBIDA * (i + 1)
-        box(m, x0, x0 + PISADA, 0.0, h - 0.07, INT_Z0, INT_Z1, pedra, PEDRA)
-        box(m, x0 - 0.03, x0 + PISADA, h - 0.07, h, INT_Z0, INT_Z1, topo, GRAMA)
-        _plat(x0 - 0.12, x0 + PISADA + 0.12, INT_Z0 + 0.1, INT_Z1 - 0.1, h)
-        # mureta que acompanha a subida (lado do vão)
-        box(m, x0, x0 + PISADA, 0.0, h + 0.85, INT_Z0 - 0.3, INT_Z0, 0xbfb5a2, PEDRA)
-        box(m, x0 - 0.01, x0 + PISADA + 0.01, h + 0.85, h + 0.97, INT_Z0 - 0.36, INT_Z0 + 0.06, 0x6a4a30, 0.0)
-    # face leste, sob o último degrau
-    box(m, INT_X1, INT_X1 + 0.25, 0.0, F1 - LAJE, INT_Z0 - 0.3, INT_Z1, 0xbfb5a2, PEDRA)
-    # guarda-corpo do vão no andar de cima: lado sul e lado oeste
-    def corrimao_x(x0, x1, z, y0):
-        n = max(2, int((x1 - x0) / 0.32))
-        for k in range(n + 1):
-            x = x0 + (x1 - x0) * k / n
-            box(m, x - 0.03, x + 0.03, y0, y0 + 0.92, z - 0.03, z + 0.03, 0x5a3e28, 0.0)
-        box(m, x0, x1, y0 + 0.92, y0 + 1.02, z - 0.06, z + 0.06, 0x6a4a30, 0.0)
-        box(m, x0, x1, y0 + 0.4, y0 + 0.46, z - 0.025, z + 0.025, 0x5a3e28, 0.0)
-    def corrimao_z(z0, z1, x, y0):
-        n = max(2, int((z1 - z0) / 0.32))
-        for k in range(n + 1):
-            z = z0 + (z1 - z0) * k / n
-            box(m, x - 0.03, x + 0.03, y0, y0 + 0.92, z - 0.03, z + 0.03, 0x5a3e28, 0.0)
-        box(m, x - 0.06, x + 0.06, y0 + 0.92, y0 + 1.02, z0, z1, 0x6a4a30, 0.0)
-    corrimao_x(INT_X0, INT_X1, INT_Z0 - 0.15, F1 + 0.0) if False else None
-    corrimao_z(INT_Z0, INT_Z1, INT_X0, F1)
-    # colisão
-    _col(INT_X0 - 0.05, INT_X1 + 0.3, INT_Z0 - 0.3, INT_Z0, 0.0, F1 + 1.15)           # mureta + guarda-corpo (lado sul)
-    _col(INT_X1, INT_X1 + 0.3, INT_Z0 - 0.3, INT_Z1, 0.0, F1 - LAJE)                  # face leste sob o patamar
-    _col(INT_X0 - 0.06, INT_X0 + 0.06, INT_Z0, INT_Z1, F1 - 0.2, F1 + 1.15)           # guarda-corpo oeste
-    # câmera: degraus em blocos de três e a mureta
-    for g in range(0, NDEG, 3):
-        fim = min(NDEG, g + 3)
-        _cam(INT_X0 + g * PISADA, INT_X0 + fim * PISADA, 0.0, SUBIDA * fim, INT_Z0, INT_Z1)
-    _cam(INT_X0, INT_X1 + 0.25, 0.0, F1 + 1.0, INT_Z0 - 0.3, INT_Z0)
-    _cam(INT_X1, INT_X1 + 0.25, 0.0, F1 - LAJE, INT_Z0 - 0.3, INT_Z1)
-    # pisos andáveis do salão
-    p = 0.2
-    _plat(XB, SX0 + 1.1, ZC - meia_p(), ZC + meia_p(), 0.0)                              # túnel de baixo
-    _plat(XB, SX0 + 1.1, ZC - meia_p(), ZC + meia_p(), F1)                               # túnel de cima
-    _plat(SX0 + p, SX1 - p, SZ0 + p, SZ1 - p, 0.0)                                       # térreo
-    _plat(SX0 + p, SX1 - p, SZ0 + p, INT_Z0, F1)                                         # andar de cima (parte sul)
-    _plat(SX0 + p, INT_X0, INT_Z0, SZ1 - p, F1)                                          # (oeste do vão)
-    _plat(INT_X1, SX1 - p, INT_Z0, SZ1 - p, F1)                                          # (leste do vão)
-
-
-def meia_p():
-    return PORTA_L / 2 - 0.15
-
-
-# ---------------------------------------------------------------- mobília
 LIVROS = (0x8e3b32, 0x2f5d7a, 0x4a6b3a, 0x7a5a2c, 0xb0894a, 0x5b3f6e, 0x9a4b3a, 0x2c4a52, 0x6c7a3a, 0xc2a05a, 0x3f3f5e, 0xa5613f)
-
-
-def _estante(m, x0, x1, z0, z1, y0, frente, alt=3.9, seed=0, lados=1):
-    """estante de madeira; frente = '+x', '-x', '+z' ou '-z' (de onde se pegam os livros)"""
-    mad, mad2 = 0x7a5233, 0x6a4529
-    ax = frente[1] == 'x'
-    L = (z1 - z0) if ax else (x1 - x0)
-    prof = (x1 - x0) if ax else (z1 - z0)
-    box(m, x0, x1, y0, y0 + 0.14, z0, z1, mad2, 0.0)
-    box(m, x0, x1, y0 + alt - 0.1, x1 if False else x1, y0 + alt, z0, z1, mad2, 0.0) if False else None
-    box(m, x0 - 0.04 if ax else x0, x1 + 0.04 if ax else x1, y0 + alt, y0 + alt + 0.1, z0 if ax else z0 - 0.04, z1 if ax else z1 + 0.04, mad2, 0.0)
-    nl = 5
-    esp = (alt - 0.14) / nl
-    # painéis laterais e fundo
-    if ax:
-        for z in (z0, z1 - 0.06):
-            box(m, x0, x1, y0, y0 + alt, z, z + 0.06, mad, 0.0)
-        if lados == 1:
-            fundo = x0 if frente[0] == '+' else x1 - 0.05
-            box(m, fundo, fundo + 0.05, y0, y0 + alt, z0, z1, mad2, 0.0)
-    else:
-        for x in (x0, x1 - 0.06):
-            box(m, x, x + 0.06, y0, y0 + alt, z0, z1, mad, 0.0)
-        if lados == 1:
-            fundo = z0 if frente[0] == '+' else z1 - 0.05
-            box(m, x0, x1, y0, y0 + alt, fundo, fundo + 0.05, mad2, 0.0)
-    if lados == 2:
-        if ax: box(m, (x0 + x1) / 2 - 0.025, (x0 + x1) / 2 + 0.025, y0, y0 + alt, z0, z1, mad2, 0.0)
-        else: box(m, x0, x1, y0, y0 + alt, (z0 + z1) / 2 - 0.025, (z0 + z1) / 2 + 0.025, mad2, 0.0)
-    faces = [frente] if lados == 1 else [('+', frente[1]), ('-', frente[1])]
-    for r in range(nl):
-        ya = y0 + 0.14 + r * esp
-        if r:
-            box(m, x0, x1, ya - 0.04, ya, z0, z1, mad, 0.0)
-        for fi, fr in enumerate(faces):
-            # livros enfileirados ao longo da prateleira
-            pos = 0.08; k = 0
-            while pos < L - 0.14:
-                w = 0.09 + 0.09 * _h(seed, r * 7 + fi, k + 1)
-                if _h(seed, r * 11 + fi, k + 500) < 0.06: pos += 0.22; k += 1; continue
-                h = (esp - 0.16) * (0.62 + 0.38 * _h(seed, r * 5 + fi, k + 900))
-                d = min(prof if lados == 1 else prof / 2, 0.5) - 0.12
-                c = LIVROS[int(_h(seed, r * 3 + fi, k + 40) * len(LIVROS)) % len(LIVROS)]
-                if _h(seed, r, k + 70) < 0.25: c = _mulc(c, 0.8)
-                if ax:
-                    zc = z0 + pos + w / 2
-                    if fr[0] == '+': xa = (x1 - 0.06 - d) if lados == 1 else (x0 + prof / 2 + 0.03 + 0.0)
-                    else: xa = x0 + 0.06 if lados == 1 else x0 + 0.06
-                    if lados == 1:
-                        xa = (x1 - 0.06 - d) if fr[0] == '+' else (x0 + 0.06)
-                    else:
-                        xa = (x0 + prof / 2 + 0.03) if fr[0] == '+' else (x0 + prof / 2 - 0.03 - d)
-                    box(m, xa, xa + d, ya, ya + h, zc - w / 2, zc + w / 2, c, 0.0)
-                else:
-                    xc = x0 + pos + w / 2
-                    if lados == 1:
-                        za = (z1 - 0.06 - d) if fr[0] == '+' else (z0 + 0.06)
-                    else:
-                        za = (z0 + prof / 2 + 0.03) if fr[0] == '+' else (z0 + prof / 2 - 0.03 - d)
-                    box(m, xc - w / 2, xc + w / 2, ya, ya + h, za, za + d, c, 0.0)
-                pos += w + 0.012; k += 1
-    _col(x0, x1, z0, z1, y0, y0 + alt)
 
 
 def _mesa(m, cx, cz, y0, comp, larg, ang_x=True, seed=0, cadeiras=(1, -1)):
@@ -571,156 +133,416 @@ def _vaso(m, x, y, z, r, k):
     _col(x - r, x + r, z - r, z + r, y, y + r * 1.0)
 
 
-def _mobilia(m, IN):
-    # ================= térreo
-    # estantes ao longo das paredes sul, leste e norte (depois do bloco da escada)
-    xs = np.arange(SX0 + 0.5, SX1 - 0.4, 2.45)
-    for k, x in enumerate(xs[:-1]):
-        _estante(m, x, x + 2.4, SZ0, SZ0 + 0.6, 0.0, '+z', 3.9, k + 1)
-    for k, z in enumerate(np.arange(SZ0 + 0.7, SZ1 - 0.7, 2.4)):
-        if z + 2.4 > SZ1 - 0.7 + 0.05: break
-        _estante(m, SX1 - 0.6, SX1, z, z + 2.4, 0.0, '-x', 3.9, 20 + k)
-    for k, x in enumerate((INT_X1 + 0.8, INT_X1 + 3.25)):
-        if x + 2.4 <= SX1 - 0.65:
-            _estante(m, x, x + 2.4, SZ1 - 0.6, SZ1, 0.0, '-z', 3.9, 40 + k)
-    # duas fileiras de estantes de meio de salão (dupla face) no lado sul e no norte do corredor central
-    _estante(m, 41.0, 47.0, ZC - 3.2 - 0.6, ZC - 3.2, 0.0, '+z', 2.3, 60, lados=2)
-    _estante(m, 41.0, 47.0, ZC + 3.2, ZC + 3.2 + 0.6, 0.0, '+z', 2.3, 70, lados=2)
-    # mesas de leitura a oeste
-    _mesa(m, 39.2, ZC - 3.9, 0.0, 2.8, 1.0, True, 1)
-    _mesa(m, 39.2, ZC + 3.1, 0.0, 2.8, 1.0, True, 3)
-    # balcão da bibliotecária no fundo do corredor central
-    box(m, 46.6, 48.2, 0.0, 1.05, ZC - 1.4, ZC + 1.4, 0x7a5233, 0.0)
-    box(m, 46.5, 48.3, 1.05, 1.12, ZC - 1.5, ZC + 1.5, 0x8a5a36, 0.0)
-    box(m, 47.3, 47.9, 1.12, 1.2, ZC - 0.5, ZC + 0.5, 0xc2a05a, 0.0)
-    IN._orbe(m, 47.4, 1.45, ZC + 1.1, 0.09, 0xffe2a8, 0.95)
-    m.torno(47.4, 1.12, ZC + 1.1, [(0.01, 0), (0.1, 0), (0.02, 0.05), (0.02, 0.22)], 0x3a2e24, 0.0, 8)
-    _col(46.5, 48.3, ZC - 1.5, ZC + 1.5, 0.0, 1.15)
-    # tapete comprido no corredor central
-    box(m, 37.3, 46.0, 0.004, 0.02, ZC - 1.15, ZC + 1.15, 0x7a2f3a, 0.0)
-    box(m, 37.5, 45.8, 0.02, 0.026, ZC - 0.95, ZC + 0.95, 0xc7a15a, 0.0)
-    box(m, 37.8, 45.5, 0.026, 0.03, ZC - 0.75, ZC + 0.75, 0x7a2f3a, 0.0)
-    # vasos nos cantos livres
-    _vaso(m, SX0 + 0.75, 0.0, SZ0 + 0.9, 0.5, 5)
-    _vaso(m, SX1 - 0.9, 0.0, SZ0 + 0.9, 0.5, 6)
-    # lustres do térreo (penduram da laje)
-    for x in (39.5, 43.6, 47.0):
-        _lustre(m, x, F1 - LAJE, ZC, 0.55)
-    # ================= andar de cima
-    y = F1
-    for k, x in enumerate(xs[:-1]):
-        _estante(m, x, x + 2.4, SZ0, SZ0 + 0.6, y, '+z', 3.9, 100 + k)
-    for k, z in enumerate(np.arange(SZ0 + 0.7, SZ1 - 0.7, 2.4)):
-        if z + 2.4 > SZ1 - 0.7 + 0.05: break
-        _estante(m, SX1 - 0.6, SX1, z, z + 2.4, y, '-x', 3.9, 120 + k)
-    for k, x in enumerate((INT_X1 + 0.8, INT_X1 + 3.25)):
-        if x + 2.4 <= SX1 - 0.65:
-            _estante(m, x, x + 2.4, SZ1 - 0.6, SZ1, y, '-z', 3.9, 140 + k)
-    _estante(m, SX0 + 0.5, SX0 + 2.9, SZ1 - 0.6, SZ1, y, '-z', 3.9, 150) if False else None
-    _estante(m, 41.0, 47.0, ZC + 3.2, ZC + 3.8, y, '+z', 2.3, 160, lados=2)
-    # recanto de leitura: duas poltronas e uma mesinha no canto sudoeste
-    _mesa(m, 39.0, ZC - 3.9, y, 2.4, 1.0, True, 5)
-    _poltrona(m, 37.6, ZC + 2.2, y, 0.0)
-    _poltrona(m, 40.3, ZC + 2.2, y, 0.0)
-    box(m, 38.5, 39.4, y + 0.38, y + 0.44, ZC + 2.0, ZC + 2.6, 0x8a5a36, 0.0)
-    box(m, 38.9, 39.0, y, y + 0.38, ZC + 2.28, ZC + 2.32, 0x6a4529, 0.0)
-    _col(38.5, 39.4, ZC + 2.0, ZC + 2.6, y, y + 0.46)
-    # globo terrestre num suporte
-    gx, gz = 46.2, ZC - 2.4
-    m.torno(gx, y, gz, [(0.0, 0), (0.28, 0), (0.28, 0.04), (0.04, 0.08), (0.04, 0.85)], 0x4a3a2e, 0.0, 10)
-    m.bola(gx, y + 1.15, gz, 0.32, 0x3f78b0, 0.0, 14, 9)
-    for i in range(5):
-        a = i * 1.3
-        m.bola(gx + math.cos(a) * 0.2, y + 1.15 + math.sin(a * 1.7) * 0.18, gz + math.sin(a) * 0.2, 0.12, 0x5a9a4a, 0.0, 6, 4, 0.7)
-    _col(gx - 0.3, gx + 0.3, gz - 0.3, gz + 0.3, y, y + 1.5)
-    # escada de rolar encostada nas estantes do sul
-    for dz in (0.0, 0.62):
-        box(m, 43.2 - 0.02, 43.2 + 0.02, y, y + 3.2, SZ0 + 0.64 + dz * 0.1, SZ0 + 0.68 + dz * 0.1, 0x9a7a4a, 0.0) if False else None
-    for x in (43.0, 43.7):
-        box(m, x, x + 0.05, y, y + 3.3, SZ0 + 0.62, SZ0 + 0.7, 0x9a7a4a, 0.0)
-    for k in range(10):
-        box(m, 43.0, 43.75, y + 0.35 + k * 0.32, y + 0.39 + k * 0.32, SZ0 + 0.62, SZ0 + 0.72, 0x9a7a4a, 0.0)
-    _col(43.0, 43.75, SZ0 + 0.6, SZ0 + 0.72, y, y + 3.3)
-    # tapete e vaso
-    box(m, 37.0, 42.0, y + 0.004, y + 0.02, ZC + 0.9, ZC + 3.8, 0x3a5a7a, 0.0)
-    _vaso(m, SX1 - 0.9, y, SZ0 + 0.9, 0.5, 8)
-    for x in (39.5, 43.6, 47.0):
-        _lustre(m, x, TETO, ZC, 0.6)
+
+# ---------------------------------------------------------------- contorno e portas
+_IN = None
+_R = []
 
 
-def _poltrona(m, x, z, y0, ang):
-    m.caixa(x, y0 + 0.25, z, 0.85, 0.5, 0.8, 0x6a3a58, 0.0, ang)
-    m.caixa(x, y0 + 0.62, z + 0.33, 0.85, 0.7, 0.16, 0x74425f, 0.0, ang)
-    for dx in (-0.46, 0.46):
-        m.caixa(x + dx, y0 + 0.42, z, 0.12, 0.4, 0.8, 0x74425f, 0.0, ang)
-    _col(x - 0.5, x + 0.5, z - 0.45, z + 0.5, y0, y0 + 0.95)
+def preparar(IN):
+    global _IN
+    _IN = IN
+    _R[:] = [round(IN._borda2(2 * math.pi * i / N_R) - ESP, 3) for i in range(N_R)]
 
 
-# ---------------------------------------------------------------- caminho até a trilha existente
-def caminho_pts(IN, trilha):
-    """pontos (x, z) do caminho que liga a boca do pátio à trilha que já existia, e daí à porta de baixo"""
-    # ponto da trilha existente onde o novo caminho encontra o antigo
-    alvo = None
-    for p in trilha:
-        if p[1] >= 36.0: alvo = p; break
-    a = BOCA
-    fim = (XB - 0.6, ZC)
-    pts = [fim, (28.0, ZC), a]
-    pts = [fim, (27.0, ZC), (a[0] - 0.2, ZC)]
-    ponta = IN._bez((a[0] - 0.2, ZC), (14.0, ZC), (3.0, 27.5), alvo, 60)
-    return [fim] + [(x, z) for x, z in [(27.0, ZC)]] + [(a[0] - 0.2, ZC)] + ponta[1:]
+def R(th):
+    f = (th % (2 * math.pi)) / (2 * math.pi) * N_R
+    i = int(f); a = f - i
+    return _R[i % N_R] * (1 - a) + _R[(i + 1) % N_R] * a
 
 
-def _caminho_medieval(mundo, IN, pts):
-    """caminho no mesmo estilo do chão medieval (v133): duas faixas em y 0,025, canal de textura do caminho"""
+def pol(th, r, y):
+    return (CX + r * math.cos(th), y, CZ + r * math.sin(th))
+
+
+def _porta(th, meia, y0, alt):
+    r = R(th)
+    return dict(th=th, x=CX + r * math.cos(th), z=CZ + r * math.sin(th), ux=math.cos(th), uz=math.sin(th), meia=meia, y0=y0, alt=alt)
+
+
+def portas():
+    th = math.radians(172)
+    for _ in range(8):                                  # porta de baixo alinhada em z = 20
+        th = math.pi - math.asin(3.0 / (R(th) + ESP))
+    return [_porta(th, 2.2, 0.0, 6.0), _porta(math.radians(205), 1.7, F1, 4.4)]
+
+
+
+def fora(p, d, y=None, lat=0.0):
+    return (p['x'] + p['ux'] * d - p['uz'] * lat, p['y0'] if y is None else y, p['z'] + p['uz'] * d + p['ux'] * lat)
+
+
+def quad(m, a, b, c, d, cor, e=0.0, canal=None):
+    m.quad(a, b, c, d, cor, e if canal is None else canal)
+
+
+def obox(m, cx, cy, cz, sx, sy, sz, cor, ang, e=0.0):
+    m.caixa(cx, cy, cz, sx, sy, sz, cor, e, ang)
+
+
+# ---------------------------------------------------------------- casca
+def _paredes(m):
+    n = 240
+    for i in range(n):
+        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        for y0, y1, c in ((0.0, 1.2, 0xb9ad99), (1.2, 8.6, 0xe6dcc8), (8.6, 9.3, 0xa89b86), (9.3, TETO, 0xddd2bd)):
+            quad(m, pol(a, R(a), y0), pol(b, R(b), y0), pol(b, R(b), y1), pol(a, R(a), y1), c, canal=PEDRA)
+        if i % 12 == 0:                                  # pilastras
+            p = pol(a, R(a) - 0.14, TETO / 2)
+            obox(m, p[0], p[1], p[2], 0.7, TETO, 0.34, 0xcbbfa8, a + math.pi / 2)
+
+
+def _disco(m, y, z_min, z_max, cores, passo, canal):
+    """piso/forro em faixas ao longo de z, recortado no contorno"""
+    z = max(z_min, CZ - 23.0); k = 0
+    while z < min(z_max, CZ + 23.0) - 1e-6:
+        zb = min(z + passo, z_max)
+        x = 18.0; j = 0
+        while x < 70.0:
+
+            pts = []
+            for px, pz in ((x, z), (x + passo, z), (x + passo, zb), (x, zb)):
+                th = math.atan2(pz - CZ, px - CX); r = math.hypot(px - CX, pz - CZ); lim = R(th)
+                if r > lim: px, pz = CX + lim * math.cos(th), CZ + lim * math.sin(th)
+                pts.append((px, y, pz))
+            th = math.atan2((z + zb) / 2 - CZ, x + passo / 2 - CX)
+            if math.hypot(x + passo / 2 - CX, (z + zb) / 2 - CZ) < R(th) + passo * 0.75:
+                m.quad(pts[0], pts[1], pts[2], pts[3], cores[(j + k) % len(cores)], canal)
+            x += passo; j += 1
+        z = zb; k += 1
+
+
+def _pisos(m):
+    _disco(m, 0.03, -10, 45, (0xe0d6c3, 0xcfc3ab), 1.4, 0.047)
+    _disco(m, F1 + 0.004, -10, MEZ_Z, (0x9a6b43, 0x8d6039, 0xa4744a), 0.8, 0.0)
+    _disco(m, F1 - LAJE, -10, MEZ_Z, (0xcfc6b4,), 1.6, PEDRA)
+    _disco(m, TETO, -10, 45, (0xd8cdb8,), 1.6, PEDRA)
+    # borda do mezanino e vigas do forro
+    meio = math.sqrt(max(0.0, R(math.atan2(MEZ_Z - CZ, -20.0)) ** 2 - 1.0))
+    x0, x1 = CX - meio, CX + math.sqrt(max(0.0, R(math.atan2(MEZ_Z - CZ, 20.0)) ** 2 - 1.0))
+    box(m, x0, x1, F1 - LAJE - 0.05, F1 + 0.02, MEZ_Z - 0.3, MEZ_Z + 0.04, 0x6a4a30)
+    for x in (30.0, 37.0, 44.0, 58.0):
+        box(m, x - 0.35, x + 0.35, 0.0, F1 - LAJE, MEZ_Z - 0.75, MEZ_Z - 0.05, 0xd5cab4)
+        box(m, x - 0.5, x + 0.5, 0.0, 0.5, MEZ_Z - 0.9, MEZ_Z + 0.1, 0xbfb29a)
+        box(m, x - 0.5, x + 0.5, F1 - LAJE - 0.4, F1 - LAJE, MEZ_Z - 0.9, MEZ_Z + 0.1, 0xbfb29a)
+        _col(x - 0.35, x + 0.35, MEZ_Z - 0.75, MEZ_Z - 0.05, 0.0, F1 - LAJE)
+    # cercado do mezanino, com o vão da escada
+    g0, g1 = ESC_X - ESC_LARG / 2, ESC_X + ESC_LARG / 2
+    for a, b in ((x0, g0), (g1, x1)):
+        n = max(2, int((b - a) / 0.45))
+        for k in range(n + 1):
+            x = a + (b - a) * k / n
+
+            box(m, x - 0.045, x + 0.045, F1, F1 + 1.0, MEZ_Z - 0.17, MEZ_Z - 0.08, 0x5a3e28)
+        box(m, a, b, F1 + 1.0, F1 + 1.14, MEZ_Z - 0.22, MEZ_Z - 0.03, 0x7a5233)
+        _col(a, b, MEZ_Z - 0.18, MEZ_Z - 0.02, F1 - 0.6, F1 + 1.4)
+    for x in np.arange(29.0, 62.0, 5.0):
+        th = math.asin(0)
+        meia = math.sqrt(max(0.0, (R(0.0 if x > CX else math.pi) - 0.6) ** 2 - (x - CX) ** 2))
+        box(m, x - 0.2, x + 0.2, TETO - 0.45, TETO - 0.02, CZ - meia, CZ + meia, 0x6a4a30)
+
+
+def _escada(m):
+    g0, g1 = ESC_X - ESC_LARG / 2, ESC_X + ESC_LARG / 2
+    for i in range(1, NDEG + 1):
+        h = SUB * i; z0 = MEZ_Z + (NDEG - i) * PISADA; z1 = z0 + PISADA
+        box(m, g0, g1, max(0.0, h - 0.6), h - 0.08, z0, z1, 0xcfc6b4)
+        box(m, g0, g1, h - 0.08, h, z0, z1 + 0.06, 0x8d6039)
+        box(m, ESC_X - 0.6, ESC_X + 0.6, h, h + 0.006, z0, z1, 0x7a2f3a)
+        _plat(g0, g1, z0 - 0.12, z1 + 0.12, h)
+        _col(g0, g1, z0, z1, 0.0, h - 0.5)
+        for x in (g0 - 0.1, g1 + 0.1):
+            box(m, x - 0.04, x + 0.04, h - 0.4, h + 0.95, z0 + 0.2, z0 + 0.3, 0x5a3e28)
+            box(m, x - 0.08, x + 0.08, h + 0.95, h + 1.07, z0, z1 + 0.02, 0x7a5233)
+            _col(x - 0.08, x + 0.08, z0, z1, h - 0.6, h + 1.1)
+
+
+# ---------------------------------------------------------------- portas
+def _molduras(m):
+    for p in portas():
+        y0, h, w = p['y0'], p['alt'], p['meia']
+        ang = math.atan2(p['ux'], -p['uz'])
+        # túnel pela rocha
+        for s in (-1, 1):
+            quad(m, fora(p, -0.2, y0, s * w), fora(p, ESP + 0.15, y0, s * w), fora(p, ESP + 0.15, y0 + h, s * w), fora(p, -0.2, y0 + h, s * w), 0xcfc5b3, canal=PEDRA)
+
+        quad(m, fora(p, -0.2, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, w), fora(p, -0.2, y0 + h, w), 0xc9bfae, canal=PEDRA)
+        quad(m, fora(p, -0.2, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, w), fora(p, -0.2, y0 + 0.035, w), 0xd6ccb8, canal=0.047)
+        for d in (-0.1, ESP + 0.25):                    # moldura dentro e fora
+            for s in (-1, 1):
+                c = fora(p, d, y0 + h / 2, s * (w + 0.3))
+                obox(m, c[0], c[1], c[2], 0.6, h, 0.45, 0xe4ded2, ang)
+                c = fora(p, d, y0 + 0.2, s * (w + 0.3)); obox(m, c[0], c[1], c[2], 0.8, 0.4, 0.62, 0xcdc6b8, ang)
+                c = fora(p, d, y0 + h * 0.66, s * (w + 1.0)); _IN._orbe(m, c[0], c[1], c[2], 0.2, 0xffd890, 0.95)
+            c = fora(p, d, y0 + h + 0.3); obox(m, c[0], c[1], c[2], 2 * w + 1.3, 0.6, 0.5, 0xe4ded2, ang)
+            c = fora(p, d, y0 + h + 0.72); obox(m, c[0], c[1], c[2], 2 * w + 1.7, 0.24, 0.7, 0xcdc6b8, ang)
+            c = fora(p, d, y0 + h + 1.05); _IN._orbe(m, c[0], c[1], c[2], 0.28, 0x7fe8ff, 0.95)
+        for s in (-1, 1):                               # folhas abertas, encostadas para dentro
+            c = fora(p, -0.2 - w / 2, y0 + (h - 0.2) / 2, s * (w + 0.12))
+            a2 = math.atan2(p['uz'], p['ux'])
+            obox(m, c[0], c[1], c[2], w, h - 0.2, 0.14, 0x6a4529, a2)
+            for yy in (0.6, h * 0.5, h - 0.8):
+                obox(m, c[0], y0 + yy, c[2], w - 0.1, 0.1, 0.2, 0xb08a3e, a2)
+
+
+# ---------------------------------------------------------------- estantes curvas e móveis
+def _perto_porta(th, r, y0, y1):
+    x, z = CX + r * math.cos(th), CZ + r * math.sin(th)
+    for p in portas():
+        if y1 > p['y0'] and y0 < p['y0'] + p['alt'] + 1.0:
+            dx, dz = x - p['x'], z - p['z']
+            if abs(-p['uz'] * dx + p['ux'] * dz) < p['meia'] + 2.4 and dx * p['ux'] + dz * p['uz'] > -4: return True
+    return False
+
+
+def _estantes_parede(m, y0, alt, filtro):
+    larg = 2.3
+    n = int(2 * math.pi * 20.5 / (larg + 0.15))
+
+    for i in range(n):
+        th = 2 * math.pi * i / n
+        r = R(th) - 0.3
+        x, z = CX + r * math.cos(th), CZ + r * math.sin(th)
+        if _perto_porta(th, r, y0, y0 + alt) or not filtro(x, z) or i % (n // 20) == 0: continue
+        ang = th + math.pi / 2
+        t = (math.cos(ang), math.sin(ang)); ci = (-math.cos(th), -math.sin(th))
+        def pos(u, d): return x + t[0] * u + ci[0] * d, z + t[1] * u + ci[1] * d
+        px, pz = pos(0, -0.2); obox(m, px, y0 + alt / 2, pz, larg, alt, 0.06, 0x4f3420, ang)
+        for u in (-larg / 2, larg / 2):
+            px, pz = pos(u, 0); obox(m, px, y0 + alt / 2, pz, 0.09, alt, 0.48, 0x7a5233, ang)
+        nl = int(alt / 0.75); vao = alt / nl
+        for k in range(nl + 1):
+            px, pz = pos(0, 0); obox(m, px, y0 + k * vao + 0.03, pz, larg, 0.07, 0.48, 0x6a4529, ang)
+        for k in range(nl):
+            u = -larg / 2 + 0.1; j = 0
+            while u < larg / 2 - 0.2:
+                w = 0.13 + 0.2 * _h(i, k, j)
+                w = min(w, larg / 2 - 0.08 - u)
+                hh = vao * (0.55 + 0.33 * _h(j, i, k + 9))
+                px, pz = pos(u + w / 2, 0.02)
+                obox(m, px, y0 + k * vao + 0.065 + hh / 2, pz, w * 0.9, hh, 0.32, LIVROS[int(_h(k, j, i) * 97) % len(LIVROS)], ang)
+                u += w; j += 1
+
+
+def _mobilia(m):
+    baixo = portas()[0]
+    # tapete da porta de baixo até o centro
+    quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -15, 0.045, -1.3), fora(baixo, -15, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
+    for s in (-1.3, 1.3):
+        quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -15, 0.05, s - 0.08), fora(baixo, -15, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
+    escada = lambda x, z: not (abs(x - ESC_X) < 3.5 and z > MEZ_Z - 1 and z < 29)
+
+    _estantes_parede(m, 0.03, 5.2, escada)
+    _estantes_parede(m, F1, 4.2, lambda x, z: z < MEZ_Z - 0.6)
+    for x, z in ((33.0, 27.0), (40.0, 29.0), (45.0, 26.0), (37.0, 9.0), (46.0, 7.0), (55.0, 10.0)):
+        _mesa(m, x, z, 0.03, 2.8, 1.1, True, int(x))
+    for x, z in ((33.0, 9.0), (46.0, 4.0), (57.0, 11.0)):
+        _mesa(m, x, z, F1, 2.4, 1.0, True, int(z))
+    for x, z in ((45.0, 32.0), (58.0, 24.0), (28.0, 14.0), (60.0, 14.0)):
+        _vaso(m, x, 0.03, z, 0.7, int(x))
+    for x, z in ((36.0, 22.0), (46.0, 22.0), (58.0, 19.0), (43.0, 30.0)):
+        box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c)
+        _lustre(m, x, TETO - 3.1, z, 1.2, 10)
+    for x, z in ((32.0, 11.0), (47.0, 8.0), (57.0, 10.0)):
+        _lustre(m, x, TETO, z, 0.9, 8)
+    for x, z in ((34.0, 8.0), (46.0, 10.0), (55.0, 8.0)):
+        _lustre(m, x, F1 - LAJE, z, 0.7, 6)
+
+
+# ---------------------------------------------------------------- canos e portais
+def _tubo(m, pts, r, cor, lados=14, e=0.0):
+    P = [np.array(p, float) for p in pts]
+    aneis = []
+    for i, p in enumerate(P):
+        t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; t /= np.linalg.norm(t)
+        ref = np.array((0.0, 0.0, 1.0)) if abs(t[2]) < 0.9 else np.array((1.0, 0.0, 0.0))
+        a = np.cross(t, ref); a /= np.linalg.norm(a); b = np.cross(t, a)
+        aneis.append([tuple(float(v) for v in p + r * (math.cos(k * 2 * math.pi / lados) * a + math.sin(k * 2 * math.pi / lados) * b)) for k in range(lados)])
+    for A, B in zip(aneis, aneis[1:]):
+        for k in range(lados):
+            l = (k + 1) % lados
+            quad(m, A[k], A[l], B[l], B[k], _mulc(cor, 0.82 + 0.3 * abs(math.sin(k * math.pi / lados))), canal=e)
+
+
+
+def _bez(a, b, c, d, n=24):
+    out = []
+    for i in range(n + 1):
+        t = i / n; u = 1 - t
+        out.append(tuple(u ** 3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t ** 3 * d[k] for k in range(3)))
+    return out
+
+
+def _cano(m, curva, r):
+    _tubo(m, curva, r, 0x8d94a6)
+    n = len(curva)
+    for i in range(3, n - 1, 5):                        # flanges de latão e anéis de energia
+        _tubo(m, curva[i - 1:i + 1], r * 1.18, 0xc79a48)
+    for i in range(5, n - 1, 5):
+        _tubo(m, curva[i:i + 2], r * 1.06, 0x5ff0ff, e=0.95)
+
+
+def _portal(m, x, z, cor, cor2):
+    y = TETO - 0.12
+    ring = lambda rr, yy: [(x + rr * math.cos(a), yy, z + rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 41)]
+    _tubo(m, ring(2.3, y - 0.1), 0.26, 0x6a5a9a, 10)
+    _tubo(m, ring(2.0, y - 0.3), 0.1, cor, 8, 0.95)
+    cores = (cor, 0x241a4a, cor2, 0x1a1238, cor, 0xf4fbff)
+    for k, c in enumerate(cores):
+        a, b = ring(2.2 - k * 0.36, y - k * 0.004), ring(max(0.02, 2.2 - (k + 1) * 0.36), y - k * 0.004)
+        for i in range(40):
+            quad(m, a[i], a[i + 1], b[i + 1], b[i], c, canal=0.95 if k % 2 == 0 or k == 5 else 0.0)
+    for i in range(8):                                  # cristais runicos em volta
+        a = i * math.pi / 4
+        _IN._orbe(m, x + 2.75 * math.cos(a), y - 0.35, z + 2.75 * math.sin(a), 0.17, cor2, 0.95)
+
+
+
+def _canos(m):
+    junta = (40.0, 12.6, 27.0)
+    _portal(m, 38.0, 20.0, 0xc070ff, 0x5ff0ff)
+    _portal(m, 49.0, 27.0, 0x5ff0ff, 0xc070ff)
+    _cano(m, _bez((38.0, TETO - 0.15, 20.0), (38.0, 13.0, 20.0), (40.0, 12.6, 23.0), junta), 0.75)
+    _cano(m, _bez((49.0, TETO - 0.15, 27.0), (49.0, 12.6, 27.0), (44.0, 12.6, 27.0), junta), 0.75)
+    th = math.atan2(32.9 - CZ, 28.8 - CX)
+    fim = pol(th, R(th) + 0.5, 15.5)
+    _cano(m, _bez(junta, (36.0, 12.6, 27.6), (fim[0] + 3.5, 15.5, fim[2] - 2.6), fim), 1.15)
+    for rr in (1.55, 1.35):                             # nó de união e boca na parede
+        _IN._orbe(m, junta[0], junta[1], junta[2], rr, 0x7a80a0 if rr > 1.4 else 0x5ff0ff, 0.0)
+    d = (math.cos(th), math.sin(th))
+    _tubo(m, [(fim[0] - d[0] * 0.8, 15.5, fim[2] - d[1] * 0.8), (fim[0] - d[0] * 0.3, 15.5, fim[2] - d[1] * 0.3)], 1.55, 0xc79a48, 18)
+
+
+# ---------------------------------------------------------------- caminhos
+def _faixa(mundo, pts, y):
+    IN = _IN
     P = IN.reamostrar(pts, 0.5, False); N = IN.normais(P, False)
-    for cor in (0x4d4741, 0xb9aa91):                  # mesma ordem de desenho do mapa publicado
+    for cor, dy in ((0x4d4741, 0.0), (0xb9aa91, 0.0)):
         for i in range(len(P) - 1):
-            meia = 1.72
             q = []
             for j, s in ((i, -1), (i + 1, -1), (i + 1, 1), (i, 1)):
                 l = math.hypot(*N[j]) or 1.0
-                q.append((float(P[j][0] + N[j][0] / l * meia * s), 0.025, float(P[j][1] + N[j][1] / l * meia * s)))
+                q.append((float(P[j][0] + N[j][0] / l * 1.6 * s), y + dy, float(P[j][1] + N[j][1] / l * 1.6 * s)))
             for t in ((0, 1, 2), (0, 2, 3)):
-                a, b, c = (q[k] for k in t)
-                for v in (a, b, c): mundo.vert(v, cor, IN.PISO_CAMINHO, (0.0, 1.0, 0.0))
+                for v in t: mundo.vert(q[v], cor, IN.PISO_CAMINHO, (0.0, 1.0, 0.0))
+
+
+def caminhos(IN):
+    baixo, alto = portas()
+    trilha = IN._caminho(IN.escadas()[1])
+
+    alvo = next(p for p in trilha if p[1] >= 36.0)
+    a, b = fora(baixo, ESP + 0.2), fora(baixo, ESP + 3.0)
+    curva = IN._bez((b[0], b[2]), (13.0, b[2]), (3.0, 27.5), alvo, 60)
+    p1 = [(a[0], a[2])] + [tuple(p) for p in curva]
+    c, d = fora(alto, ESP + 0.2), fora(alto, ESP + 3.2)
+    p2 = IN._catmull([(-4.0, 3.0), (-1.3, 4.5), (4.0, 9.0), (11.0, 11.0), (17.0, 10.3), (d[0], d[2]), (c[0], c[2]), (c[0] + 2, c[2] + 1)], 14)
+    return p1, [tuple(p) for p in p2]
 
 
 # ---------------------------------------------------------------- tudo junto
+_FAIXA = [0, 0]
+
+
 def construir(mundo, IN):
-    """chamado ao final de ilha_nova.construir(); devolve os degraus extras para plataformas()"""
+    preparar(IN)
     D.limpar()
-    _fachada(mundo, IN)
-    _sacada(mundo, IN)
-    _escadas_patio(mundo, IN)
-    _casca(mundo, IN)
-    _escada_interna(mundo, IN)
-    _mobilia(mundo, IN)
-    _caminho_medieval(mundo, IN, caminho_pts(IN, IN._caminho(IN.escadas()[1])))
-    # luzes: duas lâmpadas fixas por andar além dos lustres
-    D.luzes[:] = [(x, y, z) for (x, y, z) in D.luzes]
-    return _lista_escada(ESC_ZS) + _lista_escada(ESC_ZN)
+    _FAIXA[0] = len(mundo.v)
+    _paredes(mundo); _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo); _canos(mundo)
+    p1, p2 = caminhos(IN)
+    _faixa(mundo, p1, 0.025)
+    _faixa(mundo, p2, BASE_Y + 0.025)
+    _FAIXA[1] = len(mundo.v)
+    return []
+
+
+# ---------------------------------------------------------------- limpeza da casca antiga
+def _cortar_poligono(poly, n, d):
+    """divide um polígono convexo (vértices de 10 valores) pelo plano n.p = d: devolve (fora, dentro)"""
+    fora, dentro = [], []
+    k = len(poly)
+    for i in range(k):
+        a, b = poly[i], poly[(i + 1) % k]
+        sa = n[0] * a[0] + n[1] * a[1] + n[2] * a[2] - d
+        sb = n[0] * b[0] + n[1] * b[1] + n[2] * b[2] - d
+        (fora if sa > 1e-9 else dentro).append(a)
+        if (sa > 1e-9 and sb < -1e-9) or (sa < -1e-9 and sb > 1e-9):
+            t = sa / (sa - sb)
+            q = tuple(a[j] + (b[j] - a[j]) * t for j in range(10))
+            fora.append(q); dentro.append(q)
+    return fora, dentro
+
+
+def _planos_porta(p):
+    ux, uz = p['ux'], p['uz']
+    pu = p['x'] * ux + p['z'] * uz
+    pv = -p['x'] * uz + p['z'] * ux
+    u0, u1 = -0.35, ESP + 1.2
+    return [((ux, 0.0, uz), u1 + pu), ((-ux, 0.0, -uz), -(u0 + pu)),
+            ((-uz, 0.0, ux), p['meia'] + pv), ((uz, 0.0, -ux), p['meia'] - pv),
+            ((0.0, 1.0, 0.0), p['y0'] + p['alt']), ((0.0, -1.0, 0.0), -(p['y0'] + 0.04))]
+
+
+def finalizar(mundo):
+    """chamado no fim de ilha_nova.construir: tira da casca antiga o que ficou DENTRO do salão (a casca de fora não muda)
+    e abre, na parede de pedra, o vão das duas portas. A malha da biblioteca (construir) não é tocada."""
+    i0, i1 = _FAIXA
+    base = mundo.v[:i0] + mundo.v[i1:]
+    lib = mundo.v[i0:i1]
+    A = np.array(base, dtype=float).reshape(-1, 3, 10)
+    c = A[:, :, :3].mean(1)
+    r = np.hypot(c[:, 0] - CX, c[:, 2] - CZ)
+    th = np.arctan2(c[:, 2] - CZ, c[:, 0] - CX)
+    Rr = np.array([R(t) for t in th])
+    dentro = (r - Rr < -0.05) & (c[:, 1] > 0.06) & (c[:, 1] < TETO - 0.05)
+    A = A[~dentro]
+    out = []
+    pls = [(_planos_porta(p), p) for p in portas()]
+    caixas = []
+    for planos, p in pls:
+        ex = [(p['x'] + p['ux'] * u - p['uz'] * v, p['z'] + p['uz'] * u + p['ux'] * v) for u in (-0.35, ESP + 1.2) for v in (-p['meia'], p['meia'])]
+        caixas.append((min(e[0] for e in ex), max(e[0] for e in ex), min(e[1] for e in ex), max(e[1] for e in ex), p['y0'], p['y0'] + p['alt']))
+    mn, mx = A[:, :, :3].min(1), A[:, :, :3].max(1)
+    toca = np.zeros(len(A), bool); quais = np.full(len(A), -1)
+    for k, (x0, x1, z0, z1, y0, y1) in enumerate(caixas):
+        t = (mx[:, 0] >= x0) & (mn[:, 0] <= x1) & (mx[:, 2] >= z0) & (mn[:, 2] <= z1) & (mx[:, 1] >= y0) & (mn[:, 1] <= y1) & ~toca
+        quais[t] = k; toca |= t
+    cortados = 0
+    for i in np.where(toca)[0]:
+        cur = [tuple(float(x) for x in v) for v in A[i]]
+        for n, d in pls[quais[i]][0]:
+            f, di = _cortar_poligono(cur, n, d)
+            if len(f) >= 3: out.append(f)
+            cur = di
+            if len(cur) < 3: break
+        cortados += 1
+    keepmask = ~toca
+    nova = [tuple(v) for t in A[keepmask] for v in t]
+    for poly in out:
+        for j in range(1, len(poly) - 1):
+            nova += [poly[0], poly[j], poly[j + 1]]
+    mundo.v[:] = nova + lib
+    print('biblioteca: tirados de dentro', int(dentro.sum()), '| triângulos cortados nas portas', cortados)
 
 
 def luzes_forcadas():
-    """as luzes da biblioteca que o shader deve receber, no máximo cinco, espalhadas"""
-    cand = [(39.5, 3.45, ZC), (47.0, 3.45, ZC), (39.5, 8.25, ZC), (47.0, 8.25, ZC), (30.0, 3.4, ZC)]
-    return cand
+    return [(36.0, 6.5, 22.0), (50.0, 6.5, 22.0), (40.0, 13.0, 9.0), (44.0, 14.0, 24.0)]
+
+
+def _arr(nome, doc, v, k):
+    s = '    /** %s */\n    val %s = floatArrayOf(\n' % (doc, nome)
+    for i in range(0, len(v), k):
+        s += '        ' + ', '.join('%.3ff' % a for a in v[i:i + k]) + ',\n'
+    return s + '    )\n'
 
 
 def kotlin_consts():
-    s = '    /** biblioteca (tools/casa/biblioteca.py): zona de pisos sobrepostos x0, x1, z0, z1 */\n    val BIB_ZONA = floatArrayOf(%.2ff, %.2ff, %.2ff, %.2ff)\n' % ZONA
-    s += '    /** biblioteca: pisos sobrepostos x0, x1, z0, z1, y */\n    val BIB_PLAT = floatArrayOf(\n'
-    for p in D.plat:
-        s += '        %.2ff, %.2ff, %.2ff, %.2ff, %.2ff,\n' % p
-    s += '    )\n'
-    s += '    /** biblioteca: pátio (x0, x1, z0, z1) */\n    val BIB_PATIO = floatArrayOf(%.2ff, %.2ff, %.2ff, %.2ff)\n' % (23.5, XB, ZC - PM, ZC + PM)
-    s += '    /** biblioteca: caixas 3D de colisão x0, x1, z0, z1, y0, y1 */\n    val BIB = floatArrayOf(\n'
-    for i in range(0, len(D.bib), 2):
-        s += '        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.2ff, %.2ff' % tuple(b) for b in D.bib[i:i + 2]) + ',\n'
-    s += '    )\n'
-    s += '    /** biblioteca: salão (x0, x1, z0, z1) e alturas (piso de cima, forro de cima) para a câmera e o teto */\n'
-    s += '    val BIB_SALAO = floatArrayOf(%.2ff, %.2ff, %.2ff, %.2ff, %.2ff, %.2ff)\n' % (SX0, SX1, SZ0, SZ1, F1, TETO)
-    s += '    /** biblioteca: vão da escada interna (x0, x1, z0, z1): ali não há laje */\n'
-    s += '    val BIB_VAO = floatArrayOf(%.2ff, %.2ff, %.2ff, %.2ff)\n' % (INT_X0, INT_X1, INT_Z0, INT_Z1)
+
+    ps = []
+    for p in portas(): ps += [p['x'], p['z'], p['ux'], p['uz'], p['meia'], p['y0'], p['alt']]
+    s = _arr('BIB_R', 'biblioteca: raio da parede de dentro, de 2 em 2 graus em volta de (44, 17)', _R, 10)
+    s += _arr('BIB_PORTAS', 'biblioteca: portas x, z, ux, uz, meia-largura, piso, altura', ps, 7)
+    s += _arr('BIB_MEDIDAS', 'biblioteca: espessura da parede, piso de cima, forro, borda do mezanino (z), laje', [ESP, F1, TETO, MEZ_Z, LAJE], 5)
+    s += _arr('BIB_PLAT', 'biblioteca: degraus da escada x0, x1, z0, z1, y', [a for p in D.plat for a in p], 5)
+    s += _arr('BIB', 'biblioteca: caixas de colisão x0, x1, z0, z1, y0, y1', [a for p in D.bib for a in p], 6)
     return s
