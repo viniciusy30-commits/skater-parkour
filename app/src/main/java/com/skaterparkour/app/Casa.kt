@@ -166,6 +166,12 @@ object Casa {
         return -1
     }
 
+    /** o ponto está no vão de uma porta que está aberta (porta fechada é parede) */
+    private fun portaAberta(x: Float, y: Float, z: Float, folga: Float): Boolean {
+        val i = portaBib(x, y, z, folga)
+        return i >= 0 && Portas.livre(i / 7)
+    }
+
     /** dentro do contorno de fora do platô e abaixo do forro (salão, parede ou vão das portas) */
     private fun noMioloBib(x: Float, y: Float, z: Float, folga: Float): Boolean =
         y < CasaDados.BIB_MEDIDAS[2] - 0.3f && hypot(x - BCX, z - BCZ) <= raioBib(x, z) + CasaDados.BIB_MEDIDAS[0] + folga
@@ -194,7 +200,7 @@ object Casa {
         val fora = raioBib(f.x, f.z) + CasaDados.BIB_MEDIDAS[0] + RAIO
         if (rho <= dentro || rho >= fora) return
         val i = portaBib(f.x, f.y, f.z, 0.45f)
-        if (i >= 0) {                                               // no vão: só segura nas ombreiras
+        if (i >= 0 && Portas.livre(i / 7)) {                        // no vão com a porta aberta: só segura nas ombreiras
             val p = CasaDados.BIB_PORTAS
             val qx = f.x - p[i]; val qz = f.z - p[i + 1]
             val u = qx * p[i + 2] + qz * p[i + 3]
@@ -402,7 +408,7 @@ object Casa {
             while (k <= 16) {
                 val q = t * k / 16f
                 val px = ax + dx * q; val py = ay + dy * q; val pz = az + dz * q
-                if (dentroSalao(px, py, pz) != ini && portaBib(px, py, pz, 0.3f) < 0) { return max(0f, t * (k - 1) / 16f) }
+                if (dentroSalao(px, py, pz) != ini && !portaAberta(px, py, pz, 0.3f)) { return max(0f, t * (k - 1) / 16f) }
                 k++
             }
         }
@@ -503,4 +509,49 @@ class CasaMalhas(c: Context) {
         const val CEU = 0; const val CEU_BRILHO = 1; const val COMETA = 2; const val MUNDO = 3; const val PAREDES = 4; const val BRILHO = 5; const val PLANTAS = 6
         const val ANDAR2 = 12; const val MOVEIS2 = 13; const val TELHADO = 14; const val VIDRO = 15; const val AGUA = 16; const val AGUA_QUEDA = 17; const val AGUA_PORTAL = 18
     }
+}
+
+/** As duas portas da biblioteca (v145): começam fechadas, abrem e fecham pelo botão quando se está perto. */
+object Portas {
+    const val N = 2
+    /** 0 = fechada, 1 = aberta (animação de cerca de 1 s) */
+    val aberta = FloatArray(N)
+    val alvo = FloatArray(N)
+    /** muda sempre que a pose de alguma folha muda (o desenho refaz a malha só então) */
+    @Volatile var versao = 1; private set
+
+    /** passável: só com a porta quase toda aberta */
+    fun livre(k: Int): Boolean = k in 0 until N && aberta[k] > 0.55f
+
+    fun tick(dt: Float) {
+        for (k in 0 until N) {
+            val d = alvo[k] - aberta[k]
+            if (abs(d) > 1e-4f) { aberta[k] += sign(d) * min(abs(d), dt * 0.95f); versao++ }
+        }
+    }
+
+    /** coordenadas da posição na porta k: u para fora da parede, v para o lado */
+    private fun uv(k: Int, x: Float, z: Float): FloatArray {
+        val p = CasaDados.BIB_PORTAS; val b = k * 7
+        val dx = x - p[b]; val dz = z - p[b + 1]
+        return floatArrayOf(dx * p[b + 2] + dz * p[b + 3], -dx * p[b + 3] + dz * p[b + 2])
+    }
+
+    /** porta ao alcance do botão (de qualquer lado), ou -1; fechar não aparece com os pés dentro do vão */
+    fun perto(x: Float, y: Float, z: Float): Int {
+        val p = CasaDados.BIB_PORTAS
+        var melhor = -1; var dist = 1e9f
+        for (k in 0 until N) {
+            val b = k * 7
+            val q = uv(k, x, z)
+            if (q[0] < -3.2f || q[0] > 4.6f || abs(q[1]) > p[b + 4] + 1.2f) continue
+            if (y < p[b + 5] - 0.8f || y > p[b + 5] + p[b + 6]) continue
+            if (alvo[k] > 0.5f && q[0] > -0.7f && q[0] < 2.1f && abs(q[1]) < p[b + 4]) continue
+            val d = abs(q[0] - 0.6f) + abs(q[1]) * 0.3f
+            if (d < dist) { dist = d; melhor = k }
+        }
+        return melhor
+    }
+
+    fun alternar(k: Int) { if (k in 0 until N) { alvo[k] = if (alvo[k] > 0.5f) 0f else 1f; versao++ } }
 }

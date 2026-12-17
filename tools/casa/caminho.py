@@ -17,6 +17,8 @@ PRAÇA_R = 3.0            # raio do piso da praça
 MEIO_FIO_L = 0.27        # largura do meio-fio
 Y_JUNTA, Y_LAJE = 0.020, 0.036
 HUB = (-3.3, 7.0)
+PAT_FIM = 0.95           # u (para fora da parede, a partir da face de dentro) onde o patamar da biblioteca termina
+PAT_MEIA = 2.15          # meia largura do patamar da porta (vão 1,7 + folga)
 
 
 # ---------------------------------------------------------------- geometria das rotas
@@ -35,10 +37,10 @@ def rotas(I, B=None):
                        (-5.7, -2.0), (-6.4, -2.0), (-7.4, -2.0)], 14)
     if B is None: return dict(tronco=tronco, casa=casa, S=S, w_esc=w_esc)
     baixo, alto = B.portas()
-    E = B.fora(alto, 2.55 + 1.2)                    # borda de fora do tapete da porta de cima (centro do tapete + meia profundidade)
+    E = B.fora(alto, PAT_FIM)                       # o patamar de pedra vai até a parede (a ponta fica escondida dentro dela)
     d = (-alto['ux'], -alto['uz'])
     biblio = I._catmull([(hx - 2.2, hz - .2), (hx, hz), (.9, 7.7), (4.9, 8.6), (9.3, 7.9), (13.4, 6.1), (17.0, 5.0),
-                         (19.9, 5.7), (E[0], E[2]), (E[0] + d[0], E[2] + d[1])], 14)
+                         (E[0] - 5.4 * d[0], E[2] - 5.4 * d[1]), (E[0] - 2.6 * d[0], E[2] - 2.6 * d[1]), (E[0], E[2]), (E[0] + d[0], E[2] + d[1])], 14)
     return dict(tronco=tronco, casa=casa, biblio=biblio, E=(E[0], E[2]), d=d, S=S, w_esc=w_esc)
 
 
@@ -336,7 +338,9 @@ def construir(m, y, I, B, col):
     casa = Via(I, R['casa'], 1.5)
     biblio_tmp = Via(I, R['biblio'], 1.25)
     Lb = biblio_tmp.L
-    flare = lambda u: 1.25 + .6 * min(1.0, max(0.0, (u - (Lb - 3.8)) / 3.6)) ** 1.4
+    def flare(u):                                   # alarga em leque e segue reto (patamar) até a parede
+        t = min(1.0, max(0.0, (u - (Lb - 1.0 - 7.2)) / 4.2))
+        return 1.25 + (PAT_MEIA - 1.25) * t * t * (3 - 2 * t)
     biblio = Via(I, R['biblio'], flare)
     d = R['d']; E = R['E']
 
@@ -360,7 +364,7 @@ def construir(m, y, I, B, col):
     # losangos de cristal no eixo das vias, na mesma cor do anel da praça
     for v, u0, u1 in ((tronco, 1.6, tronco.cruza(f_fora_arco, 0.0, False) - .5),
                       (casa, casa.cruza(f_fora_arco, 0.0, True) + .6, casa.cruza(f_casa_fim, 0.0, False) - 1.0),
-                      (biblio, biblio.cruza(f_fora_arco, 0.0, True) + .8, biblio.L - 3.6)):
+                      (biblio, biblio.cruza(f_fora_arco, 0.0, True) + .8, biblio.L - 6.0)):
         u = u0
         while u < u1:
             for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
@@ -403,31 +407,7 @@ def construir(m, y, I, B, col):
             P = lambda r, a0, d, t: (hx + r * math.cos(a0 + d * t), hz + r * math.sin(a0 + d * t))
             _bloco(m, I, [P(r0, ai0, di, t0), P(r1, ao0, do, t0), P(r1, ao0, do, t1), P(r0, ai0, di, t1)], y, rng)
 
-    # lanternas
-    lant = []
-    uu = lambda via, f, inicio: via.cruza(f, 0.0, inicio)
-    angs = []
-    for v in (tronco, casa, biblio):
-        uc = uu(v, f_fora_praca, v is not tronco)
-        tx, tz = v.tang(uc); sinal = -1 if v is tronco else 1
-        angs.append(math.atan2(sinal * tz, sinal * tx) % (2 * PI))
-    angs.sort()
-    for i in range(3):
-        a0 = angs[i]; a1 = angs[(i + 1) % 3] + (2 * PI if i == 2 else 0)
-        am = (a0 + a1) / 2; lant.append((hx + (Rpf + .75) * math.cos(am), hz + (Rpf + .75) * math.sin(am), 1))
-    ux = casa.cruza(f_casa_fim, 0.0, False)
-    px, pz = casa.pt(ux - .6, 0.0)
-    for s in (-1, 1): lant.append((px + .2, pz + s * 2.35, 1))
-    ex, ez = E
-    for s in (-1, 1):
-        px, pz = biblio.pt(biblio.L - 2.6, s * (biblio.hw(biblio.L - 2.6) + .75)); lant.append((px, pz, 0))
-    for s in (-1, 1):
-        px, pz = tronco.pt(3.6, s * (hw_t + .85)); lant.append((px, pz, 1))
-    for u, s in ((8.5, 1), (15.0, -1)):
-        px, pz = biblio.pt(u, s * (biblio.hw(u) + .85)); lant.append((px, pz, 0))
-    for x, z, h in lant:
-        _lanterna(m, I, x, z, y, col)
-        if h: _hortensia(m, I, x + .55, z + .4, y, rng); _hortensia(m, I, x - .45, z - .45, y, rng)
+    lant = []                                       # sem postes nem moitas ao redor do caminho (pedido do usuário)
 
     # canteiros de flores no fora do meio-fio
     for via, ini, fim in ((tronco, 1.4, f_tronco_fim), (casa, 0.0, f_casa_fim), (biblio, 0.0, f_bib_fim)):

@@ -115,6 +115,9 @@ class SalaJogo(private val g: Game) {
     enum class Fase { ANDANDO, INDO, SENTANDO, SENTADO, LEVANTANDO }
     @Volatile var fase = Fase.ANDANDO
     @Volatile var perto = false
+    /** porta da biblioteca ao alcance do botão (índice) ou -1 */
+    @Volatile var pertoPorta = -1
+    fun alternarPorta() { val k = pertoPorta; if (k >= 0) Portas.alternar(k) }
     @Volatile var status = ""
     val cmds = ConcurrentLinkedQueue<() -> Unit>()
     private val m = Partida.g
@@ -293,6 +296,7 @@ class SalaJogo(private val g: Game) {
 
     fun tick(dt: Float) {
         while (true) { val c = cmds.poll() ?: break; c() }
+        Portas.tick(dt)
         val f = g.P.f
         val o = outro ?: Fighter(Skel(f.skel.md, f.skel.anims), false).also {
             outro = it; it.play("GS_Stand_Idle_Loop", 0f, loop = true); it.lockXZ = true
@@ -311,9 +315,11 @@ class SalaJogo(private val g: Game) {
                 val px = localX(f.x, f.z); val pz = localZ(f.x, f.z)
                 perto = !velha && hypot(px, pz) < 2.2f
                 pertoVelha = !velha && velhaK <= 0f && hypot(px - VX, pz - VZ) < 3.6f
+                pertoPorta = if (velha) -1 else Portas.perto(f.x, f.y, f.z)
                 status = ""
             }
             Fase.INDO -> {   // anda até a frente da cadeira, contornando a mesa
+                pertoPorta = -1
                 k = min(1f, k + dt / 0.9f)
                 val s = suave(k)
                 var lx = ix * (1 - s); val lz = iz * (1 - s) + CADEIRA * s
@@ -477,6 +483,7 @@ class SalaGfx(ctx: Context) {
     private var fixa: FloatBuffer? = null; private var nFixa = 0
     private var movel: FloatBuffer? = null; private var nMovel = 0
     private var versao = -1; private var movendo: Lance? = null
+    private var portasBuf: FloatBuffer? = null; private var nPortas = 0; private var portasVer = -1
     private val pos = FloatArray(3)
 
     /** quadros das ondinhas: três anéis que abrem e somem */
@@ -671,6 +678,49 @@ class SalaGfx(ctx: Context) {
         fixa = m.buffer(); nFixa = m.n / 10
     }
 
+    /** duas folhas por porta, presas nas ombreiras; abrem para dentro da biblioteca (até 100°). Nenhuma face coplanar:
+     *  painéis, friso e puxador saltam pelo menos 1,2 cm da folha, para nada piscar. */
+    private fun montarPortas(m: Malha) {
+        val P = CasaDados.BIB_PORTAS
+        val esp = CasaDados.BIB_MEDIDAS[0]
+        val madeira = 0x6A4529; val painel = 0x7D5233; val ouro = 0xD8B45A; val ouroEsc = 0xB08A3E
+        for (k in 0 until Portas.N) {
+            val b = k * 7
+            val px = P[b]; val pz = P[b + 1]; val ux = P[b + 2]; val uz = P[b + 3]; val meia = P[b + 4]; val y0 = P[b + 5]; val alt = P[b + 6]
+            val lf = if (alt > 5f) alt - 1.9f else alt - 1.2f
+            val lx = -uz; val lz = ux                                   // lateral
+            val a = Portas.aberta[k].coerceIn(0f, 1f)
+            val s = a * a * (3f - 2f * a)                               // abre devagar e termina suave
+            val th = s * 1.745f                                         // 100°
+            val cth = cos(th); val sth = sin(th)
+            val comp = meia - 0.08f
+            for (lado in floatArrayOf(-1f, 1f)) {
+                val hx = px + ux * esp / 2f + lx * lado * (meia - 0.07f)
+                val hz = pz + uz * esp / 2f + lz * lado * (meia - 0.07f)
+                val cxd = -lado * lx; val czd = -lado * lz              // direção da folha fechada (para o centro)
+                val dx = cxd * cth + (-ux) * sth; val dz = czd * cth + (-uz) * sth
+                val nx = -dz; val nz = dx                               // normal da folha
+                val ang = atan2(dz, dx)
+                fun cx(al: Float, off: Float) = hx + dx * al + nx * off
+                fun cz(al: Float, off: Float) = hz + dz * al + nz * off
+                fun caixa(a0: Float, a1: Float, r0: Float, r1: Float, esp_: Float, cor: Int, off: Float = 0f, e: Float = 0f) {
+                    val am = (a0 + a1) / 2f
+                    m.caixaRot(cx(am, off), y0 + (r0 + r1) / 2f, cz(am, off), a1 - a0, r1 - r0, esp_, ang, cor, e)
+                }
+                caixa(0f, comp, 0.07f, lf, 0.09f, madeira)                                   // folha
+                val meio = lf / 2f
+                caixa(0.20f, comp - 0.20f, 0.30f, meio - 0.12f, 0.115f, painel)              // painel de baixo
+                caixa(0.20f, comp - 0.20f, meio + 0.12f, lf - 0.30f, 0.115f, painel)         // painel de cima
+                caixa(0.02f, comp - 0.02f, meio - 0.05f, meio + 0.05f, 0.13f, ouroEsc)        // faixa dourada do meio
+                caixa(-0.03f, 0.13f, 0.40f, 0.70f, 0.14f, ouroEsc)                           // dobradiças
+                caixa(-0.03f, 0.13f, meio - 0.15f, meio + 0.15f, 0.14f, ouroEsc)
+                caixa(-0.03f, 0.13f, lf - 0.70f, lf - 0.40f, 0.14f, ouroEsc)
+                caixa(comp - 0.26f, comp - 0.21f, 1.05f, 1.85f, 0.17f, ouro)                // puxador
+                for (fa in floatArrayOf(-0.105f, 0.105f)) m.bola(cx(comp - 0.235f, fa), y0 + 1.45f, cz(comp - 0.235f, fa), 0.045f, ouro, 0.25f)
+            }
+        }
+    }
+
     private fun peca(m: Malha, x: Float, y: Float, z: Float, t: Int, c: Int) {
         val e = CASA / 100f
         m.torno(x, y, z, XadrezForma.perfil[t], e, c, 0f, 12)
@@ -784,6 +834,12 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("corta"), 0f)
         // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
         camada(CasaMalhas.TELHADO)
+        // folhas das portas da biblioteca: malha pequena refeita só quando alguma porta se mexe
+        if (portasVer != Portas.versao || portasBuf == null) {
+            portasVer = Portas.versao
+            val pm = Malha(); montarPortas(pm); portasBuf = pm.buffer(); nPortas = pm.n / 10
+        }
+        portasBuf?.let { if (nPortas > 0) desenhar(it, nPortas, 0f, 0f, 0f) }
         glUniform1f(uni("sombra"), 1f)
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
@@ -837,7 +893,7 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
                 return true
             }
         }
@@ -862,6 +918,7 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             j.velha -> listOf("Marcar", "Reiniciar", "Sair")
             j.fase == SalaJogo.Fase.ANDANDO && j.perto -> listOf("Jogar xadrez")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoVelha -> listOf("Jogo da velha")
+            j.fase == SalaJogo.Fase.ANDANDO && j.pertoPorta >= 0 -> listOf(if (Portas.alvo[j.pertoPorta] > 0.5f) "Fechar porta" else "Abrir porta")
             j.fase == SalaJogo.Fase.ANDANDO && j.canteiro >= 0 -> when (Horta.fase(j.canteiro)) {
                 -1 -> Horta.NOMES.map { "Plantar $it" }; 1 -> listOf("Colher"); else -> emptyList() }
             else -> emptyList()
