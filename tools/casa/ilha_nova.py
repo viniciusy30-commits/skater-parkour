@@ -1587,8 +1587,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
     CP.construir_cercas(mundo, runs, cor=_cor, pedra=PEDRA, pedra_esc=PEDRA_ESC,
                         pedra_clara=PEDRA_CLARA, bola_cor=PEDRAS[1], anchors=ancoras_cerca)
-    _trilha(mundo, curva)
-    _trilha_terraco(mundo)
+    # Ponte preservada sem os caminhos de lajes.
+    _ponte(mundo)
     # v136: biblioteca dentro do platô redondo (a casca de fora não muda)
     import sys
     BIB.construir(mundo, sys.modules[__name__])

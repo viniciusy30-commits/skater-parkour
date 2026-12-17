@@ -270,26 +270,23 @@ def _escada(m):
     for i in range(ESC_N):
         a, b = ESC_TH0 - i * dth, ESC_TH0 - (i + 1) * dth
         h = sub * (i + 1); o, n = 0.05, 0.05 + ESC_W
-        base = max(0.0, h - 0.75)
-        # piso de madeira, espelho claro e passadeira vinho com filete dourado
-        m.quad(P(a, o, h), P(b, o, h), P(b, n + 0.1, h), P(a, n + 0.1, h), 0x8d6039)
-        m.quad(P(a, 0.7, h + 0.008), P(b, 0.7, h + 0.008), P(b, n - 0.55, h + 0.008), P(a, n - 0.55, h + 0.008), 0x7a2f3a)
-        for d in (0.72, n - 0.62):
-            m.quad(P(a, d, h + 0.014), P(b, d, h + 0.014), P(b, d + 0.07, h + 0.014), P(a, d + 0.07, h + 0.014), 0xd8b45a)
-        m.quad(P(a, o, h - sub), P(a, n, h - sub), P(a, n, h), P(a, o, h), 0xe4dccb)
-        m.quad(P(a, n, base), P(b, n, base), P(b, n, h), P(a, n, h), 0x6b4426)     # lateral de madeira
-        m.quad(P(a, o, base), P(b, o, base), P(b, n, base), P(a, n, base), 0x5a3a24)
-        # nichos com livros debaixo da escada
-        th = (a + b) / 2; ang = th + math.pi / 2; comp = (R(th) - n) * dth
-        if base > 0.05:
-            c = P(th, n + 0.02, 0); obox(m, c[0], base / 2, c[2], comp + 0.16, base, 0.12, 0x3b2616, ang)
-            for k in range(int(base / 0.62)):
-                yb = 0.12 + k * 0.62
-                c = P(th, n + 0.12, 0); obox(m, c[0], yb - 0.03, c[2], comp + 0.16, 0.06, 0.22, 0x8a5a36, ang)
-                for j in range(3):
-                    hh = 0.3 + 0.2 * _h(i, k, j)
-                    c = P(th + (j - 1) * dth * 0.3, n + 0.11, 0)
-                    obox(m, c[0], yb + hh / 2, c[2], comp * 0.26, hh, 0.16, LIVROS[(i * 5 + k * 3 + j) % len(LIVROS)], ang)
+        # Madeira detalhada e fechamento completo até o chão.
+        th = (a + b) / 2; ang = th + math.pi / 2
+        m.quad(P(a, o, h), P(b, o, h), P(b, n + 0.1, h), P(a, n + 0.1, h), 0x926640)
+        borda = a + (b - a) * 0.12
+        m.quad(P(a, o, h + 0.005), P(borda, o, h + 0.005), P(borda, n + 0.1, h + 0.005), P(a, n + 0.1, h + 0.005), 0xb18456)
+        for d in (0.48, 1.05, 1.63, 2.22):
+            m.quad(P(borda, d, h + 0.006), P(b, d, h + 0.006), P(b, d + 0.018, h + 0.006), P(borda, d + 0.018, h + 0.006), 0x76502f)
+        m.quad(P(a, o, h), P(a, n, h), P(a, n, h - sub), P(a, o, h - sub), 0x765032)
+        m.quad(P(a, n, h), P(b, n, h), P(b, n, 0.0), P(a, n, 0.0), 0x67462e)
+        m.quad(P(a, o, 0.0), P(b, o, 0.0), P(b, o, h), P(a, o, h), 0x67462e)
+        if i == ESC_N - 1:
+            m.quad(P(b, o, 0.0), P(b, n, 0.0), P(b, n, h), P(b, o, h), 0x67462e)
+        if h > 0.18:
+            m.quad(P(a, n + 0.025, 0.16), P(b, n + 0.025, 0.16), P(b, n + 0.025, 0.025), P(a, n + 0.025, 0.025), 0x4e3423)
+        if i % 3 == 0 and h > 0.55:
+            c = P(th, n + 0.05, 0)
+            obox(m, c[0], h / 2, c[2], 0.09, h - 0.18, 0.08, 0x80583a, ang)
         for d in (0.6, 1.45, 2.3):                                             # colisão e apoio dos pés
             c = P(th, d, 0); meio = 0.52
             _plat(c[0] - meio, c[0] + meio, c[2] - meio, c[2] + meio, h)
@@ -908,10 +905,7 @@ def construir(mundo, IN):
     w1 = len(mundo.v)
     _abrir_portas_lista(mundo, w0, w1)                  # a parede de dentro também tem os vãos das portas
     _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo)
-    p1, p2 = caminhos(IN)
-    IN._faixa(mundo, p1, 0.02, False)
-
-    IN._faixa(mundo, p2, BASE_Y + 0.02, False)
+    # Piso original de pedra uniforme até as duas entradas.
     _FAIXA[1] = len(mundo.v)
     return []
 
