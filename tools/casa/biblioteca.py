@@ -491,12 +491,12 @@ def _molduras(m):
         for i in range(n):
             v = -(w - 0.25) + pw / 2 + i * (pw + 0.12)
             c = fora(p, ESP / 2, (yb + yt) / 2 + 0.0, v)
-            obox(m, c[0], c[1], c[2], pw, yt - yb - 0.5, 0.16, 0xffe2a8, tang, 0.55)
+            obox(m, c[0], c[1], c[2], pw, yt - yb - 0.5, 0.16, 0xe6cd9a, tang, 0.22)
         c = fora(p, ESP / 2, (yb + yt) / 2, 0.0)
-        obox(m, c[0], c[1], c[2], 2 * w - 0.46, 0.04, 0.19, 0xc79a48, tang)                  # travessa dourada no meio das vidraças
+        obox(m, c[0], c[1], c[2], 2 * w - 0.46, 0.04, 0.19, 0x9a7a40, tang)                  # travessa dourada no meio das vidraças
         for i in range(1, n):
             c = fora(p, ESP / 2, (yb + yt) / 2, -(w - 0.25) + i * (pw + 0.12) - 0.06)
-            obox(m, c[0], c[1], c[2], 0.05, yt - yb - 0.34, 0.19, 0xc79a48, tang)           # montantes dourados entre as vidraças
+            obox(m, c[0], c[1], c[2], 0.05, yt - yb - 0.34, 0.19, 0x9a7a40, tang)           # montantes dourados entre as vidraças
 
 
 # ---------------------------------------------------------------- estantes curvas e móveis
@@ -1182,8 +1182,15 @@ def finalizar(mundo):
     for pts, py in zip(caminhos(_IN), (0.0, BASE_Y)):
         for x, z in _IN.reamostrar(pts, 0.5, False):
             no_caminho |= (np.hypot(cb[:, 0] - x, cb[:, 2] - z) < 1.7) & (cb[:, 1] > py + 0.07) & (cb[:, 1] < py + 1.3)
-    nova = [tuple(v) for t in B[~(verde & no_caminho)] for v in t]
-    print('biblioteca: folhas tiradas do caminho', int((verde & no_caminho).sum()))
+    # v148: sem musgo/cipó pendurado na frente dos portais (folhas verdes numa caixa em volta de cada portal)
+    perto_portal = np.zeros(len(B), bool)
+    for p in portas():
+        dxx = cb[:, 0] - p['x']; dzz = cb[:, 2] - p['z']
+        uu = dxx * p['ux'] + dzz * p['uz']; vv = -dxx * p['uz'] + dzz * p['ux']
+        perto_portal |= (uu > -1.5) & (uu < ESP + 4.0) & (np.abs(vv) < p['meia'] + 5.5) & (cb[:, 1] > p['y0'] + 0.25) & (cb[:, 1] < p['y0'] + p['alt'] + 7.0)
+    tira = verde & (no_caminho | perto_portal)
+    nova = [tuple(v) for t in B[~tira] for v in t]
+    print('biblioteca: folhas tiradas do caminho/portais', int(tira.sum()))
     mundo.v[:] = nova + lib
     print('biblioteca: tirados de dentro', int(dentro.sum()), '| triângulos cortados nas portas', cortados)
 

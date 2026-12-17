@@ -204,49 +204,7 @@ def construir(m, bri, col, segs):
         n += 1
         m.bola(x, y + r.uniform(.5, 3.2), z, .055, (0xeaff9a, 0x8fd8ff, 0xff9ce0, 0xffd36a, 0xc9a2ff)[n % 5], VAGA, 5, 3)
 
-    # tapetes de boas-vindas nas duas portas da biblioteca
-    G = dict(zip("BEMVINDOSRAUZ-.", (
-        "11110 10001 10001 11110 10001 10001 11110", "11111 10000 10000 11110 10000 10000 11111",
-        "10001 11011 10101 10101 10001 10001 10001", "10001 10001 10001 10001 10001 01010 00100",
-        "11111 00100 00100 00100 00100 00100 11111", "10001 11001 11001 10101 10011 10011 10001",
-        "11110 10001 10001 10001 10001 10001 11110", "01110 10001 10001 10001 10001 10001 01110",
-        "01111 10000 10000 01110 00001 00001 11110", "11110 10001 10001 11110 10100 10010 10001",
-        "01110 10001 10001 11111 10001 10001 10001", "10001 10001 10001 10001 10001 10001 01110",
-        "11111 00001 00010 00100 01000 10000 11111", "00000 00000 00000 11111 00000 00000 00000",
-        "00000 00000 00000 00000 00000 00000 00100")))
-    for p, texto in zip(reversed(B.portas()), ("BEM-VINDOS", "ERA UMA VEZ...")):
-        d = (-p['ux'], -p['uz']); rt = (-d[1], d[0])
-        alto = p['y0'] > 1.0
-        A, Bd = (1.6, .82) if alto else (2.0, .95)            # meia largura e meia profundidade da borda de ouro
-        cu = 2.3 if alto else 2.55                            # centro do tapete, para fora da face de dentro da parede
-        cx, cz = p['x'] + p['ux'] * cu, p['z'] + p['uz'] * cu
-        yb = p['y0'] + (.075 if alto else .05)                # em cima do patamar de pedra (topo das lajes <= .06)
-        ang = math.atan2(rt[1], rt[0])
-
-        def bx(u0, u1, v0, v1, topo, h, cor, e=0.0):
-            um, vm = (u0 + u1) / 2, (v0 + v1) / 2
-            m.caixa(cx + rt[0] * um + d[0] * vm, yb + topo - h / 2, cz + rt[1] * um + d[1] * vm, u1 - u0, h, v1 - v0, cor, e, ang)
-
-        # camadas empilhadas, cada topo 1,5 cm acima do anterior e cada caixa afundada na de baixo (nada coplanar, nada pisca)
-        for ins, topo, cor in ((0.0, .030, 0xd8a840), (.12, .045, 0x8e2f45), (.24, .060, 0xf0d9a8), (.30, .075, 0xa33a52)):
-            bx(-(A - ins), A - ins, -(Bd - ins), Bd - ins, topo, topo, cor)
-        t = min(.058, 2 * (A - .42) / (6 * len(texto) - 1)); larg = (6 * len(texto) - 1) * t
-        for k, ch in enumerate(texto):
-            for lin, bits in enumerate(G.get(ch, "").split()):
-                for col_, b_ in enumerate(bits):
-                    if b_ == "1":
-                        u = -larg / 2 + (6 * k + col_) * t; v = .50 - lin * t
-                        bx(u, u + t, v - t, v, .095, .03, 0xfff6e0, .35)
-        for lin, bits in enumerate("0110110 1111111 1111111 0111110 0011100 0001000".split()):
-            for col_, b_ in enumerate(bits):
-                if b_ == "1":
-                    u = (col_ - 3.5) * .08; v = -.12 - lin * .08
-                    bx(u, u + .08, v - .08, v, .095, .03, 0xff9ab8, .4)
-        for i in range(int(2 * Bd / .09)):                    # franja nas duas pontas
-            v = -Bd + .04 + i * .09
-            for s_ in (-1, 1):
-                a0, a1 = sorted((s_ * (A - .02), s_ * (A + .2)))
-                bx(a0, a1, v, v + .035, .016, .016, 0xf0d9a8)
+    # v150: sem tapete de boas-vindas na frente das portas (pedido do dono)
 
     # paredão: musgo, cipós e cristais na face de fora da plataforma da casa
     for k, (a, b) in enumerate(segs):

@@ -102,6 +102,12 @@ class Malha {
             i += 10
         }
     }
+    fun limpar() { n = 0 }
+    /** copia para um buffer já existente quando couber (evita alocar memória nativa a cada quadro da animação) */
+    fun preencher(b: FloatBuffer?): FloatBuffer {
+        val r = if (b != null && b.capacity() >= n) b else ByteBuffer.allocateDirect((n * 5 / 4 + 16) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        r.clear(); r.put(a, 0, n); r.position(0); return r
+    }
     fun buffer(): FloatBuffer = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a, 0, n); position(0) }
 }
 
@@ -483,7 +489,7 @@ class SalaGfx(ctx: Context) {
     private var fixa: FloatBuffer? = null; private var nFixa = 0
     private var movel: FloatBuffer? = null; private var nMovel = 0
     private var versao = -1; private var movendo: Lance? = null
-    private var portasBuf: FloatBuffer? = null; private var nPortas = 0; private var portasVer = -1
+    private val portasBuf = arrayOfNulls<FloatBuffer>(Portas.N); private val nPortas = IntArray(Portas.N); private val portasVer = IntArray(Portas.N) { -1 }; private val portasMalha = Array(Portas.N) { Malha() }
     private val pos = FloatArray(3)
 
     /** quadros das ondinhas: três anéis que abrem e somem */
@@ -678,45 +684,87 @@ class SalaGfx(ctx: Context) {
         fixa = m.buffer(); nFixa = m.n / 10
     }
 
-    /** duas folhas por porta, presas nas ombreiras; abrem para dentro da biblioteca (até 100°). Nenhuma face coplanar:
-     *  painéis, friso e puxador saltam pelo menos 1,2 cm da folha, para nada piscar. */
-    private fun montarPortas(m: Malha) {
+    /** Uma porta da biblioteca (v150, sóbria): duas folhas de nogueira escura, com travessas, painéis levantados e friso fino de bronze fosco,
+     *  três ferragens de ferro e um puxador simples. Pivô dentro do vão e abertura de ~86° para dentro: a folha fica de lado,
+     *  junto à ombreira, sem atravessar parede nenhuma. Nenhuma face coplanar: cada camada salta pelo menos 7 mm sobre a de baixo. */
+    private fun montarPorta(m: Malha, k: Int) {
         val P = CasaDados.BIB_PORTAS
         val esp = CasaDados.BIB_MEDIDAS[0]
-        val madeira = 0x6A4529; val painel = 0x7D5233; val ouro = 0xD8B45A; val ouroEsc = 0xB08A3E
-        for (k in 0 until Portas.N) {
-            val b = k * 7
-            val px = P[b]; val pz = P[b + 1]; val ux = P[b + 2]; val uz = P[b + 3]; val meia = P[b + 4]; val y0 = P[b + 5]; val alt = P[b + 6]
-            val lf = if (alt > 5f) alt - 1.9f else alt - 1.2f
-            val lx = -uz; val lz = ux                                   // lateral
-            val a = Portas.aberta[k].coerceIn(0f, 1f)
-            val s = a * a * (3f - 2f * a)                               // abre devagar e termina suave
-            val th = s * 1.745f                                         // 100°
-            val cth = cos(th); val sth = sin(th)
-            val comp = meia - 0.08f
+        val escuro = 0x3A281C; val moldura = 0x4A3222; val painelAlto = 0x5E402A
+        val bronze = 0x86703F; val ferro = 0x2A2624
+        val b = k * 7
+        val px = P[b]; val pz = P[b + 1]; val ux = P[b + 2]; val uz = P[b + 3]; val meia = P[b + 4]; val y0 = P[b + 5]; val alt = P[b + 6]
+        val lf = if (alt > 5f) alt - 1.9f else alt - 1.2f
+        val lx = -uz; val lz = ux                                           // lateral
+        val dobr = meia - 0.16f                                              // posição lateral da dobradiça
+        val comp = dobr - 0.015f                                             // folha: 3 cm de fresta no meio quando fechada
+        val rows = if (lf > 4f) 3 else 2
+        val dep = esp / 2f
+        val rb = 0.50f; val rt = 0.36f; val rm = 0.20f                       // travessas: de baixo, de cima e entre painéis
+        val phh = ((lf - rt) - rb - rm * (rows - 1)) / rows
+        val trilhos = ArrayList<Float>()                                      // alturas (centros) das travessas: ferragens e dobradiças ficam nelas
+        trilhos.add((0.08f + rb) / 2f)
+        for (i in 1 until rows) trilhos.add(rb + i * (phh + rm) - rm / 2f)
+        trilhos.add(lf - rt / 2f)
+
+        // batentes fixos (poste de madeira) com os tambores das dobradiças
+        run {
+            val angL = atan2(lz, lx)
             for (lado in floatArrayOf(-1f, 1f)) {
-                val hx = px + ux * esp / 2f + lx * lado * (meia - 0.07f)
-                val hz = pz + uz * esp / 2f + lz * lado * (meia - 0.07f)
-                val cxd = -lado * lx; val czd = -lado * lz              // direção da folha fechada (para o centro)
-                val dx = cxd * cth + (-ux) * sth; val dz = czd * cth + (-uz) * sth
-                val nx = -dz; val nz = dx                               // normal da folha
-                val ang = atan2(dz, dx)
-                fun cx(al: Float, off: Float) = hx + dx * al + nx * off
-                fun cz(al: Float, off: Float) = hz + dz * al + nz * off
-                fun caixa(a0: Float, a1: Float, r0: Float, r1: Float, esp_: Float, cor: Int, off: Float = 0f, e: Float = 0f) {
-                    val am = (a0 + a1) / 2f
-                    m.caixaRot(cx(am, off), y0 + (r0 + r1) / 2f, cz(am, off), a1 - a0, r1 - r0, esp_, ang, cor, e)
+                val cx = px + ux * dep + lx * lado * (meia - 0.09f); val cz = pz + uz * dep + lz * lado * (meia - 0.09f)
+                m.caixaRot(cx, y0 + 0.08f + (lf - 0.08f) / 2f, cz, 0.18f, lf - 0.08f, 0.15f, angL, escuro)
+                for (r in trilhos) {
+                    val tx = px + ux * dep + lx * lado * dobr; val tz = pz + uz * dep + lz * lado * dobr
+                    m.caixaRot(tx, y0 + r, tz, 0.09f, 0.22f, 0.18f, angL, ferro)
                 }
-                caixa(0f, comp, 0.07f, lf, 0.09f, madeira)                                   // folha
-                val meio = lf / 2f
-                caixa(0.20f, comp - 0.20f, 0.30f, meio - 0.12f, 0.115f, painel)              // painel de baixo
-                caixa(0.20f, comp - 0.20f, meio + 0.12f, lf - 0.30f, 0.115f, painel)         // painel de cima
-                caixa(0.02f, comp - 0.02f, meio - 0.05f, meio + 0.05f, 0.13f, ouroEsc)        // faixa dourada do meio
-                caixa(-0.03f, 0.13f, 0.40f, 0.70f, 0.14f, ouroEsc)                           // dobradiças
-                caixa(-0.03f, 0.13f, meio - 0.15f, meio + 0.15f, 0.14f, ouroEsc)
-                caixa(-0.03f, 0.13f, lf - 0.70f, lf - 0.40f, 0.14f, ouroEsc)
-                caixa(comp - 0.26f, comp - 0.21f, 1.05f, 1.85f, 0.17f, ouro)                // puxador
-                for (fa in floatArrayOf(-0.105f, 0.105f)) m.bola(cx(comp - 0.235f, fa), y0 + 1.45f, cz(comp - 0.235f, fa), 0.045f, ouro, 0.25f)
+            }
+        }
+
+        for (lado in floatArrayOf(-1f, 1f)) {
+            val a = Portas.angulo(k, lado.toInt())
+            val cth = cos(a); val sth = sin(a)
+            val hx = px + ux * dep + lx * lado * dobr
+            val hz = pz + uz * dep + lz * lado * dobr
+            val cxd = -lado * lx; val czd = -lado * lz                      // direção da folha fechada (para o centro)
+            val dx = cxd * cth + (-ux) * sth; val dz = czd * cth + (-uz) * sth
+            val nx = -dz; val nz = dx
+            val ang = atan2(dz, dx)
+            fun cx(al: Float, off: Float) = hx + dx * al + nx * off
+            fun cz(al: Float, off: Float) = hz + dz * al + nz * off
+            /** caixa na folha: a0..a1 ao longo da largura (0 = dobradiça), r0..r1 de altura (acima do piso do vão), espessura t, deslocada off */
+            fun cai(a0: Float, a1: Float, r0: Float, r1: Float, t: Float, cor: Int, off: Float = 0f) {
+                val am = (a0 + a1) / 2f
+                m.caixaRot(cx(am, off), y0 + (r0 + r1) / 2f, cz(am, off), a1 - a0, r1 - r0, t, ang, cor, 0f)
+            }
+            // miolo da folha e moldura (travessas e montantes, mais grossos)
+            cai(0f, comp, 0.08f, lf, 0.10f, escuro)
+            val stile = 0.30f
+            cai(0f, stile, 0.08f, lf, 0.13f, moldura)
+            cai(comp - stile, comp, 0.08f, lf, 0.13f, moldura)
+            cai(stile, comp - stile, 0.08f, rb, 0.13f, moldura)
+            cai(stile, comp - stile, lf - rt, lf, 0.13f, moldura)
+            // painéis levantados (uma peça só, vale para os dois lados) com um friso fino de bronze fosco em volta
+            val ini = rb
+            val pa0 = stile + 0.10f; val pa1 = comp - stile - 0.10f
+            for (i in 0 until rows) {
+                val r0 = ini + i * (phh + rm); val r1 = r0 + phh
+                if (i > 0) cai(stile, comp - stile, r0 - rm, r0, 0.13f, moldura)               // travessa do meio
+                cai(pa0 + 0.07f, pa1 - 0.07f, r0 + 0.07f, r1 - 0.07f, 0.112f, painelAlto)
+                val fz = 0.122f; val w = 0.022f
+                cai(pa0 + 0.03f, pa1 - 0.03f, r0 + 0.03f, r0 + 0.03f + w, fz, bronze)
+                cai(pa0 + 0.03f, pa1 - 0.03f, r1 - 0.03f - w, r1 - 0.03f, fz, bronze)
+                cai(pa0 + 0.03f, pa0 + 0.03f + w, r0 + 0.03f, r1 - 0.03f, fz, bronze)
+                cai(pa1 - 0.03f - w, pa1 - 0.03f, r0 + 0.03f, r1 - 0.03f, fz, bronze)
+            }
+            // ferragens: três tiras de ferro finas saindo da dobradiça, sobre as travessas
+            for (r in trilhos) cai(0.02f, comp * 0.40f, r - 0.05f, r + 0.05f, 0.145f, ferro)
+            // puxador simples de bronze: barra vertical na travessa da ponta, em cima de dois calços
+            val ap = comp - 0.15f
+            val rp = if (lf > 4f) 1.55f else 1.25f
+            for (f in floatArrayOf(-1f, 1f)) {
+                cai(ap - 0.022f, ap + 0.022f, rp - 0.30f, rp + 0.30f, 0.034f, bronze, f * 0.125f)
+                cai(ap - 0.02f, ap + 0.02f, rp - 0.26f, rp - 0.22f, 0.05f, bronze, f * 0.10f)
+                cai(ap - 0.02f, ap + 0.02f, rp + 0.22f, rp + 0.26f, 0.05f, bronze, f * 0.10f)
             }
         }
     }
@@ -834,12 +882,15 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("corta"), 0f)
         // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
         camada(CasaMalhas.TELHADO)
-        // folhas das portas da biblioteca: malha pequena refeita só quando alguma porta se mexe
-        if (portasVer != Portas.versao || portasBuf == null) {
-            portasVer = Portas.versao
-            val pm = Malha(); montarPortas(pm); portasBuf = pm.buffer(); nPortas = pm.n / 10
+        // folhas das portas da biblioteca: cada porta tem a sua malha, refeita só quando ela se mexe
+        for (k in 0 until Portas.N) {
+            if (portasVer[k] != Portas.ver[k] || portasBuf[k] == null) {
+                portasVer[k] = Portas.ver[k]
+                val pm = portasMalha[k]; pm.limpar(); montarPorta(pm, k)
+                portasBuf[k] = pm.preencher(portasBuf[k]); nPortas[k] = pm.n / 10
+            }
+            portasBuf[k]?.let { if (nPortas[k] > 0) desenhar(it, nPortas[k], 0f, 0f, 0f) }
         }
-        portasBuf?.let { if (nPortas > 0) desenhar(it, nPortas, 0f, 0f, 0f) }
         glUniform1f(uni("sombra"), 1f)
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }

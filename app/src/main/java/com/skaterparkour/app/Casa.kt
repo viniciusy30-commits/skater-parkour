@@ -511,14 +511,17 @@ class CasaMalhas(c: Context) {
     }
 }
 
-/** As duas portas da biblioteca (v145): começam fechadas, abrem e fecham pelo botão quando se está perto. */
+/** As duas portas da biblioteca (v148): começam fechadas, abrem e fecham pelo botão quando se está perto.
+ *  Animação de ~1,6 s: as duas folhas saem uma depois da outra, passam um pouco do ponto e assentam; ao fechar batem e voltam um tiquinho. */
 object Portas {
     const val N = 2
-    /** 0 = fechada, 1 = aberta (animação de cerca de 1 s) */
+    /** progresso linear no tempo: 0 = fechada, 1 = aberta */
     val aberta = FloatArray(N)
     val alvo = FloatArray(N)
-    /** muda sempre que a pose de alguma folha muda (o desenho refaz a malha só então) */
+    /** muda sempre que a pose da porta k muda (o desenho refaz só a malha dessa porta) */
+    val ver = IntArray(N) { 1 }
     @Volatile var versao = 1; private set
+    const val ABERTURA_MAX = 1.50f   // ~86°: a folha fica encostada de lado, sem tocar a parede
 
     /** passável: só com a porta quase toda aberta */
     fun livre(k: Int): Boolean = k in 0 until N && aberta[k] > 0.55f
@@ -526,8 +529,26 @@ object Portas {
     fun tick(dt: Float) {
         for (k in 0 until N) {
             val d = alvo[k] - aberta[k]
-            if (abs(d) > 1e-4f) { aberta[k] += sign(d) * min(abs(d), dt * 0.95f); versao++ }
+            if (abs(d) > 1e-4f) { aberta[k] += sign(d) * min(abs(d), dt * 0.62f); ver[k]++; versao++ }
         }
+    }
+
+    private fun lim(x: Float) = x.coerceIn(0f, 1f)
+
+    /** ângulo (rad) da folha `lado` (-1 ou 1) da porta k; a folha -1 sai primeiro ao abrir e fecha por último */
+    fun angulo(k: Int, lado: Int): Float {
+        val p = aberta[k]
+        val q = if (lado < 0) lim(p / 0.86f) else lim((p - 0.14f) / 0.86f)
+        val s: Float
+        if (alvo[k] > 0.5f || p >= 1f) {
+            val t = q - 1f; val c1 = 1.0f; val c3 = c1 + 1f
+            s = 1f + c3 * t * t * t + c1 * t * t              // passa uns 5% do ponto e assenta
+        } else {
+            val t = 1f - q                                    // progresso de fechar
+            s = if (t < 0.9f) { val u = t / 0.9f; 1f - u * u * (3f - 2f * u) }
+                else 0.05f * sin(PI.toFloat() * (t - 0.9f) / 0.1f)    // bate no batente e volta um tiquinho
+        }
+        return max(0f, s) * ABERTURA_MAX
     }
 
     /** coordenadas da posição na porta k: u para fora da parede, v para o lado */
@@ -553,5 +574,6 @@ object Portas {
         return melhor
     }
 
-    fun alternar(k: Int) { if (k in 0 until N) { alvo[k] = if (alvo[k] > 0.5f) 0f else 1f; versao++ } }
+    /** só inverte quando a porta já parou (sem solavanco no meio da animação) */
+    fun alternar(k: Int) { if (k in 0 until N && abs(alvo[k] - aberta[k]) < 1e-3f) { alvo[k] = if (alvo[k] > 0.5f) 0f else 1f; ver[k]++; versao++ } }
 }
