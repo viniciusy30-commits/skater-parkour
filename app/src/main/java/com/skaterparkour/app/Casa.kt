@@ -248,8 +248,8 @@ object Casa {
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && fa > SX0 - 0.1f && fa < SX1 + 0.3f && fb > SZ0 - 0.1f && fb < SZ1 && f.y < degrau(fb) - 0.7f) f.x = 1f + CAX - (SZ1 + 0.2f)
         // v134: paredes, muretas e móveis da biblioteca (caixas 3D; valem no chão e no ar)
-        val bz = CasaDados.BIB_ZONA
-        if (f.x > bz[0] - 8f && f.x < bz[1] + 2f && f.z > bz[2] - 2f && f.z < bz[3] + 2f) {
+        val zb = CasaDados.BIB_ZONA
+        if (f.x > zb[0] - 8f && f.x < zb[1] + 2f && f.z > zb[2] - 2f && f.z < zb[3] + 2f) {
             val q = CasaDados.BIB
             var i = 0
             while (i < q.size) {
