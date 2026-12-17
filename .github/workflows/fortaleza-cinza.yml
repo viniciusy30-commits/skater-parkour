@@ -1,0 +1,73 @@
+name: Fortaleza cinza
+on:
+  push:
+    branches: [fortaleza-cinza-v332]
+    paths: ['.github/workflows/fortaleza-cinza.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fortaleza-cinza-v332
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Conferir e gerar mapa
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = 1884ee7b5b07e042347930798f0f51f9c291dfa9
+          python -c "import base64,zlib; open('/tmp/palette.patch','wb').write(zlib.decompress(base64.b64decode(open('_incoming/fortaleza-cinza.b64').read())))"
+          git apply --check /tmp/palette.patch
+          git apply /tmp/palette.patch
+          python -m py_compile tools/casa/cidade.py tools/casa/ilha_nova.py
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'tools/casa/cidade.py tools/casa/ilha_nova.py '
+          git diff --check
+          cp tools/casa/cidade.py /tmp/cidade.py
+          cp tools/casa/ilha_nova.py /tmp/ilha_nova.py
+          mkdir -p /tmp/fortaleza-map
+          pip install --disable-pip-version-check numpy
+          CASA_OUT=/tmp/fortaleza-map CASA_KT=/tmp/fortaleza-map/CasaDados.kt python tools/casa/gen_casa.py
+          test -s /tmp/fortaleza-map/casa.binz
+          test -s /tmp/fortaleza-map/plataformas.bin
+          test -s /tmp/fortaleza-map/CasaDados.kt
+      - name: Publicar mapa
+        id: publish
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git reset --hard 1884ee7b5b07e042347930798f0f51f9c291dfa9
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = 1884ee7b5b07e042347930798f0f51f9c291dfa9
+          git switch --detach origin/main
+          cp /tmp/cidade.py tools/casa/cidade.py
+          cp /tmp/ilha_nova.py tools/casa/ilha_nova.py
+          cp /tmp/fortaleza-map/casa.binz app/src/main/assets/g/casa.binz
+          cp /tmp/fortaleza-map/plataformas.bin app/src/main/assets/g/plataformas.bin
+          cp /tmp/fortaleza-map/CasaDados.kt app/src/main/java/com/skaterparkour/app/CasaDados.kt
+          git add tools/casa/cidade.py tools/casa/ilha_nova.py app/src/main/assets/g/casa.binz app/src/main/assets/g/plataformas.bin app/src/main/java/com/skaterparkour/app/CasaDados.kt
+          git diff --cached --check
+          git commit -m 'Apply Fortaleza cinza outdoor palette'
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git push origin HEAD:main
+      - name: Compilar e publicar atualizacao oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref main
+          for i in $(seq 1 60); do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow android.yml --branch main --event workflow_dispatch --commit '${{ steps.publish.outputs.sha }}' --limit 5 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$run_id" ]; then break; fi
+            sleep 10
+          done
+          test -n "$run_id"
+          echo "Official Android workflow: $run_id"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
