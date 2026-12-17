@@ -316,31 +316,61 @@ def _escada(m):
 
 # ---------------------------------------------------------------- portas
 def _molduras(m):
+    """Portais centrados nos dois vãos; toda a decoração fica fora do corredor."""
     for p in portas():
         y0, h, w = p['y0'], p['alt'], p['meia']
-        ang = math.atan2(p['ux'], -p['uz'])
-        # túnel pela rocha
+        tang = math.atan2(p['ux'], -p['uz'])
+
+        # Revestimento do túnel, mantendo o vão livre e evitando faces
+        # coincidentes com o piso e o teto da abertura.
         for s in (-1, 1):
-            quad(m, fora(p, -0.2, y0, s * w), fora(p, ESP + 0.15, y0, s * w), fora(p, ESP + 0.15, y0 + h, s * w), fora(p, -0.2, y0 + h, s * w), 0xcfc5b3, canal=PEDRA)
+            quad(m, fora(p, -0.20, y0, s * w), fora(p, ESP + 0.15, y0, s * w),
+                 fora(p, ESP + 0.15, y0 + h, s * w), fora(p, -0.20, y0 + h, s * w),
+                 0xcfc5b3, canal=PEDRA)
+        quad(m, fora(p, -0.20, y0 + h - 0.015, -w), fora(p, ESP + 0.15, y0 + h - 0.015, -w),
+             fora(p, ESP + 0.15, y0 + h - 0.015, w), fora(p, -0.20, y0 + h - 0.015, w),
+             0xc9bfae, canal=PEDRA)
+        quad(m, fora(p, -0.20, y0 + 0.035, -w), fora(p, ESP + 0.40, y0 + 0.035, -w),
+             fora(p, ESP + 0.40, y0 + 0.035, w), fora(p, -0.20, y0 + 0.035, w),
+             0xd6ccb8, canal=0.047)
 
-        quad(m, fora(p, -0.2, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, w), fora(p, -0.2, y0 + h, w), 0xc9bfae, canal=PEDRA)
-        quad(m, fora(p, -0.2, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, w), fora(p, -0.2, y0 + 0.035, w), 0xd6ccb8, canal=0.047)
-        for d in (-0.1, ESP + 0.25):                    # moldura dentro e fora
+        # Moldura quadrada com ombreiras dentro do recorte, em duas
+        # profundidades distintas. As extremidades ficam dentro da abertura.
+        for d in (-0.13, ESP + 0.12):
             for s in (-1, 1):
-                c = fora(p, d, y0 + h / 2, s * (w + 0.3))
-                obox(m, c[0], c[1], c[2], 0.6, h, 0.45, 0xe4ded2, ang)
-                c = fora(p, d, y0 + 0.2, s * (w + 0.3)); obox(m, c[0], c[1], c[2], 0.8, 0.4, 0.62, 0xcdc6b8, ang)
-                c = fora(p, d, y0 + h * 0.66, s * (w + 1.0)); _IN._orbe(m, c[0], c[1], c[2], 0.2, 0xffd890, 0.95)
-            c = fora(p, d, y0 + h + 0.3); obox(m, c[0], c[1], c[2], 2 * w + 1.3, 0.6, 0.5, 0xe4ded2, ang)
-            c = fora(p, d, y0 + h + 0.72); obox(m, c[0], c[1], c[2], 2 * w + 1.7, 0.24, 0.7, 0xcdc6b8, ang)
-            c = fora(p, d, y0 + h + 1.05); _IN._orbe(m, c[0], c[1], c[2], 0.28, 0x7fe8ff, 0.95)
-        for s in (-1, 1):                               # folhas abertas, encostadas para dentro
-            c = fora(p, -0.2 - w / 2, y0 + (h - 0.2) / 2, s * (w + 0.12))
-            a2 = math.atan2(p['uz'], p['ux'])
-            obox(m, c[0], c[1], c[2], w, h - 0.2, 0.14, 0x6a4529, a2)
-            for yy in (0.6, h * 0.5, h - 0.8):
-                obox(m, c[0], y0 + yy, c[2], w - 0.1, 0.1, 0.2, 0xb08a3e, a2)
+                c = fora(p, d, y0 + h / 2, s * (w - 0.14))
+                obox(m, c[0], c[1], c[2], 0.20, h - 0.12, 0.16, 0xe4ded2, tang)
+                c = fora(p, d - 0.01, y0 + h / 2, s * (w - 0.14))
+                obox(m, c[0], c[1], c[2], 0.045, h - 0.34, 0.18, 0xc79a48, tang)
+            c = fora(p, d, y0 + h - 0.12, 0.0)
+            obox(m, c[0], c[1], c[2], 2 * w - 0.12, 0.20, 0.16, 0xe4ded2, tang)
+            c = fora(p, d - 0.01, y0 + h - 0.255, 0.0)
+            obox(m, c[0], c[1], c[2], 2 * w - 0.22, 0.045, 0.18, 0xc79a48, tang)
 
+        # Folhas decorativas estreitas recolhidas nos montantes laterais.
+        # A largura central desobstruída e simétrica é 2*(0.70*w - 0.08):
+        # pelo menos 2.22 m na porta mais estreita. Sem colisores novos.
+        folha_larg = 0.30 * w
+        folha_alt = h - 0.34
+        folha_y = y0 + h / 2
+        folha_recuo = -0.34
+        for s in (-1, 1):
+            lat = s * (w - folha_larg / 2 - 0.08)
+            c = fora(p, folha_recuo, folha_y, lat)
+            obox(m, c[0], c[1], c[2], folha_larg, folha_alt, 0.10, 0x6a4529, tang)
+            # Rebaixamento central e três travessas douradas, salientes só
+            # alguns centímetros: detalhe sem coplanaridade/flicker.
+            c = fora(p, folha_recuo - 0.056, folha_y, lat)
+            obox(m, c[0], c[1], c[2], folha_larg - 0.14, folha_alt - 0.22, 0.018, 0x765032, tang)
+            for dy in (-0.32, 0.0, 0.32):
+                c = fora(p, folha_recuo - 0.073, folha_y + dy * (folha_alt / 2 - 0.12), lat)
+                obox(m, c[0], c[1], c[2], folha_larg - 0.10, 0.055, 0.025, 0xb08a3e, tang)
+            c = fora(p, folha_recuo - 0.078, folha_y, lat)
+            obox(m, c[0], c[1], c[2], 0.045, folha_alt - 0.16, 0.032, 0xc79a48, tang)
+            # Rebites discretos em latão, espelhados e recuados do piso/teto.
+            for yy in (y0 + 0.30, y0 + h - 0.30):
+                c = fora(p, folha_recuo - 0.098, yy, lat)
+                _IN._orbe(m, c[0], c[1], c[2], 0.045, 0xd8b45a, 0.25)
 
 # ---------------------------------------------------------------- estantes curvas e móveis
 def _perto_porta(th, r, y0, y1):
@@ -774,8 +804,7 @@ def _mobilia(m):
     baixo = portas()[0]
     # Passadeira de entrada preservada sobre o carpete.
     quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -14, 0.045, -1.3), fora(baixo, -14, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
-    for s in (-1.3, 1.3):
-        quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -14, 0.05, s - 0.08), fora(baixo, -14, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
+    # Frisos dourados removidos; carpete e passadeira vinho mantidos.
 
     def livre(x, z):
         th = math.atan2(z - CZ, x - CX)

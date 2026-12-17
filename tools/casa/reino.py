@@ -101,12 +101,22 @@ def construir(G):
                 return (math.sin(a) * 66, 26 + math.sin(t * 9 + faixa) * 3.2 + dy, -math.cos(a) * 66)
             cbri.quad(A(t0, faixa * 1.7), A(t1, faixa * 1.7), A(t1, faixa * 1.7 + 2.6), A(t0, faixa * 1.7 + 2.6),
                       mul(cor, .30), 1)
-    # ilhotas flutuando em volta do reino
-    for x, y, z, r in ((-30, 2, -24, 1.7), (-28, -3, 18, 1.2), (26, 1, -22, 1.5), (30, -4, 20, 1.1),
-                       (-24, 5, 30, 1.4), (58, 2, -14, 1.3), (-58, 3, 16, 1.5),
-                       (14, -6, -34, 1.0), (-16, -5, 38, 1.2), (44, 6, 26, .9), (-42, 7, -30, 1.1)):
-        mundo.torno(x, y, z, [(0, -r * 1.7), (r * .45, -r), (r * .82, -r * .45), (r, 0)], 0x7a5a68, 0, 11, jit=.2)
-        mundo.torno(x, y, z, [(r * 1.03, -.04), (r * .62, .13 * r), (0, .2 * r)], 0x55a456, 0, 11, jit=.16)
-        if r > 1.15: cristal(x + r * .25, y + .25, z, r * .55, R.choice([0x50e0ff, 0xc070ff, 0x70ffd8]))
-        if R.random() < .6: orb(x - r * .4, y + .75, z + r * .3, .09, 0xffd890)
-        estrela(x + R.uniform(-1.6, 1.6), y + R.uniform(.8, 2.0), z + R.uniform(-1.6, 1.6), .13, 0xffe8b0)
+    # Ilhotas decorativas removidas; ilhas principais e caminhos jogáveis permanecem.
+    # Avança um RNG isolado como a antiga decoração para manter intacta a sequência
+    # determinística usada por conteúdo gerado depois desta função.
+    _decor_rng = R.__class__()
+    _decor_rng.setstate(R.getstate())
+    for _x, _y, _z, _r in ((-30, 2, -24, 1.7), (-28, -3, 18, 1.2), (26, 1, -22, 1.5), (30, -4, 20, 1.1),
+                           (-24, 5, 30, 1.4), (58, 2, -14, 1.3), (-58, 3, 16, 1.5),
+                           (14, -6, -34, 1.0), (-16, -5, 38, 1.2), (44, 6, 26, .9), (-42, 7, -30, 1.1)):
+        for _ in range(11): _decor_rng.uniform(-.2, .2)
+        for _ in range(11): _decor_rng.uniform(-.16, .16)
+        if _r > 1.15:
+            _decor_rng.choice([0x50e0ff, 0xc070ff, 0x70ffd8])
+            for _ in range(18): _decor_rng.uniform(0.0, 0.0)
+        _decor_rng.random()
+        _decor_rng.uniform(-1.6, 1.6)
+        _decor_rng.uniform(.8, 2.0)
+        _decor_rng.uniform(-1.6, 1.6)
+        for _ in range(4): _decor_rng.uniform(0.0, 0.0)
+    R.setstate(_decor_rng.getstate())
