@@ -10,7 +10,7 @@ Substitui a malha do Meshy (600 mil triângulos, chão cheio de relevo). Aqui tu
   * por baixo, um cone de rocha facetada com cristais azuis brilhando, cipós pendurados e o cristal grande na ponta.
 A colisão (plataformas e obstáculos) sai da MESMA função de nível que gera a malha, então o que se vê é o que se pisa.
 """
-import math, random
+import math, random, sys
 import numpy as np
 import biblioteca as BIB
 
@@ -1034,18 +1034,9 @@ PORTA = (-6.4, -2.0)
 
 
 def _caminho_terraco():
-    """Liga a borda real do último degrau ao centro da laje de entrada."""
-    reta, _ = escadas()
-    cx, cz, dx, dz, l, _, _ = reta[-1]
-    # A borda de chegada é a extremidade superior do degrau; antes havia
-    # um avanço artificial de 0,9 m que deixava o caminho afastado da escada.
-    topo = (cx + dx * l / 2, cz + dz * l / 2)
-    # _catmull usa W[1] e W[-2] como extremos; W[0]/W[-1] só dão tangentes.
-    # O extremo final acompanha a laje frontal, cujo intervalo em x é [-6.62,-5.92]
-    # e em z [-3.6,-0.4] após a rotação/translação de gen_casa.py.
-    W = [(XR, topo[1] + 1.2), topo, (XR + 0.2, 10.5), (-1.5, 5.0), (-1.2, 0.5),
-         (-3.5, PORTA[1]), PORTA, (PORTA[0] - 0.5, PORTA[1])]
-    return _catmull(W, 16)
+    """v142: escada -> praça -> laje de entrada (a rota inteira vem de caminho.py, para tudo se encaixar)"""
+    import caminho
+    return caminho.caminho_terraco(sys.modules[__name__])
 
 
 def _trilha_terraco(mundo):
@@ -1409,14 +1400,61 @@ def _magia(mundo, col_ext, G, reta, curva):
         mundo.caixa(cx + math.cos(a) * 5.2, base + 0.54, cz + math.sin(a) * 5.2, 0.7, 0.05, 0.25, 0x66f0ff, 0.85, a)
 
 
+# pegada do piso da casa no mundo (varanda + paredes + salas): x -24.8..-6.5, z -12.3..4.3 (gen_casa: CASAC=(-17.5,-4))
+CASA_PEGADA = (-24.8, -6.5, -12.3, 4.3)
+
+
+def _cor_relva(x, z):
+    return mixc(0x5fa647, 0x8cc95a, suave(vn(x * .22, z * .22, 7) * 1.6 - .3))
+
+
+def _corta_semiplano(poly, eixo, valor, mantem_menor):
+    """Sutherland-Hodgman em 2D: guarda o lado de eixo<=valor (mantem_menor) ou eixo>=valor"""
+    sai = []
+    n = len(poly)
+    dentro = (lambda p: p[eixo] <= valor) if mantem_menor else (lambda p: p[eixo] >= valor)
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+
+        da, db = dentro(a), dentro(b)
+        if da: sai.append(a)
+        if da != db:
+            t = (valor - a[eixo]) / (b[eixo] - a[eixo])
+            sai.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return sai
+
+
+def _fora_da_casa(q):
+    """triângulo (x, z) -> lista de triângulos que ficam FORA da pegada da casa"""
+    x0, x1, z0, z1 = CASA_PEGADA
+    xs = [p[0] for p in q]; zs = [p[1] for p in q]
+    if max(xs) <= x0 or min(xs) >= x1 or max(zs) <= z0 or min(zs) >= z1: return [q]
+    if min(xs) >= x0 and max(xs) <= x1 and min(zs) >= z0 and max(zs) <= z1: return []
+    resto = list(q); pedacos = []
+    for eixo, v, menor in ((0, x0, True), (0, x1, False), (1, z0, True), (1, z1, False)):
+        fora = _corta_semiplano(resto, eixo, v, menor)
+        if len(fora) >= 3: pedacos.append(fora)
+        resto = _corta_semiplano(resto, eixo, v, not menor)
+        if len(resto) < 3: break
+    tris = []
+    for poly in pedacos:
+        for j in range(1, len(poly) - 1):
+            a, b, c = poly[0], poly[j], poly[j + 1]
+            if abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > 1e-9: tris.append([a, b, c])
+    return tris
+
+
+
 def _topos(mundo, I):
     for k in range(4):
         for t in I.topos[k]:
             pts = [(x, HN[k], z) for x, z in t]
             if k == 1:                      # plataforma da casa: gramado
-                for q in _subdiv(t, 2):
-                    pq = [(x, HN[k], z) for x, z in q]
-                    _tri_cor(mundo, pq, [mixc(0x5fa647, 0x8cc95a, suave(vn(x * .22, z * .22, 7) * 1.6 - .3)) for x, z in q], RELVA)
+                for q0 in _subdiv(t, 2):
+                    # v142: a grama não passa por baixo da casa (o assoalho está exatamente na altura dela e piscava)
+                    for q in _fora_da_casa(q0):
+                        pq = [(x, HN[k], z) for x, z in q]
+                        _tri_cor(mundo, pq, [_cor_relva(x, z) for x, z in q], RELVA)
             else:
                 _tri_cor(mundo, pts, [cor_grama(x, z, k) for x, z in t], GRAMA)
     for t in I.bacia:

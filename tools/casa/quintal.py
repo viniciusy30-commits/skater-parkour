@@ -51,6 +51,11 @@ def construir(m, bri, col, segs):
     topo = (AX - .3, y + 6.4, AZ)
     tronco = bez((AX + .6, y, AZ), (AX + 2.2, y + 2.4, AZ + .6), (AX - 1.5, y + 4.2, AZ - .6), topo, 16)
     tubo(tronco, [1.65 - .95 * (i / 16) ** .6 for i in range(17)], CASCA, 12)
+    # pé do tronco: saia alargada que entra na terra, sem vão entre a casca e o chão
+    m.torno(AX + .6, y - .5, AZ, [(2.55, 0), (2.3, .52), (1.92, .72), (1.64, 1.15), (1.42, 1.85)], CASCA, 0, 16, jit=.06)
+    for i in range(46):                                   # musgo e tufos abraçando o pé
+        a = r.uniform(0, 6.28); d = r.uniform(1.95, 2.55)
+        m.bola(AX + .6 + d * math.cos(a), y + .03, AZ + d * math.sin(a), r.uniform(.1, .24), r.choice((0x4f8f3e, 0x62a548, 0x77b852)), 0, 7, 4, .5)
     for k in range(5):                                    # veios em espiral, o último par brilha
         cord = [(c[0] + (1.58 - .9 * (i / 16) ** .6) * math.cos(k * 1.26 + i * .3), c[1],
                  c[2] + (1.58 - .9 * (i / 16) ** .6) * math.sin(k * 1.26 + i * .3)) for i, c in enumerate(tronco)]
@@ -60,7 +65,7 @@ def construir(m, bri, col, segs):
     for i in range(8):
         a = i * PI / 4 + .3; ca, sa = math.cos(a), math.sin(a)
         tubo(bez((AX + .6, y + 1.0, AZ), (AX + .6 + ca, y + .25, AZ + sa), (AX + .6 + 1.7 * ca, y + .2, AZ + 1.7 * sa),
-                 (AX + .6 + 2.7 * ca, y, AZ + 2.7 * sa), 6), [.42, .34, .26, .2, .14, .09, .03], CASCA, 6)
+                 (AX + .6 + 3.1 * ca, y - .14, AZ + 3.1 * sa), 6), [.42, .34, .26, .2, .14, .09, .03], CASCA, 6)
     pontas = [topo[:1] + (y + 10.0,) + topo[2:]]
     for i in range(9):
         a = i * 2 * PI / 9; d = r.uniform(4.6, 6.4)
@@ -69,13 +74,55 @@ def construir(m, bri, col, segs):
         tubo(bez(o, (o[0], o[1] + 1.4, o[2]), meio, p, 8), [.45 - .048 * j for j in range(9)], CASCA, 6)
         pontas.append(p)
     tons = (0xffb0cc, 0xffc8dc, 0xff9cc0, 0xffdbe8, 0xf58ab5, 0xd99cf5)
-    for p in pontas:                                      # copa feita de folhas soltas, em cachos
-        for _ in range(24):
-            a, d = r.uniform(0, 6.28), math.sqrt(r.random()) * 2.7
-            cx, cz, ch = p[0] + math.cos(a) * d, p[2] + math.sin(a) * d, p[1] + r.uniform(-.4, 1.3) * (1 - d / 3)
-            cor = r.choice(tons)
-            for _ in range(20):
-                folha(cx + r.gauss(0, .24), ch + r.gauss(0, .17), cz + r.gauss(0, .24), r.uniform(.18, .29), cor, VENTO, 1.0)
+    def tufo(cx, cy, cz, R, cor):
+        """miolo irregular (fecha os vãos) coberto de folhas soltas e florzinhas"""
+        nu, nv = 9, 5
+        G = []
+        for j in range(nv + 1):
+            f = (j / nv - .5) * PI
+            anel = []
+            for i in range(nu):
+                t = i * 2 * PI / nu + j * .35; k = R * .72 * r.uniform(.72, 1.18) if 0 < j < nv else R * .72
+                anel.append((cx + k * math.cos(f) * math.cos(t), cy + k * .72 * math.sin(f), cz + k * math.cos(f) * math.sin(t)))
+            G.append(anel)
+        for j in range(nv):
+            fundo = I.mulc(cor, .78 + .2 * j / nv)
+            for i in range(nu):
+                m.quad(G[j][i], G[j][(i + 1) % nu], G[j + 1][(i + 1) % nu], G[j + 1][i], I.mulc(fundo, r.uniform(.93, 1.07)), VENTO)
+        for n in range(int(95 * R)):
+            t = r.uniform(0, 6.28); v = r.uniform(-.85, 1.0); h = math.sqrt(1 - v * v); k = R * r.uniform(.72, 1.12)
+            x, yy, z = cx + k * h * math.cos(t), cy + k * .74 * v, cz + k * h * math.sin(t)
+            folha(x, yy, z, r.uniform(.17, .28), I.mulc(cor, 1.08) if v > .45 else r.choice(tons), VENTO, 1.0)
+            if n % 11 == 0 and v > -.2:                   # flor de cinco pétalas com miolo dourado
+                for q in range(5):
+                    a0 = q * 2 * PI / 5
+                    P_ = lambda a_, d_: (x + d_ * math.cos(a_), yy + .07, z + d_ * math.sin(a_))
+                    m.tri((x, yy + .1, z), P_(a0 + .55, .15), P_(a0 - .55, .15), 0xfff0f6, VENTO)
+                m.bola(x, yy + .11, z, .045, 0xffd86b, VENTO, 5, 3)
+
+    miolos = (0xf08fb8, 0xffa6c8, 0xe985b0, 0xd48fe8)
+    centros = []
+    for p in pontas:                                      # um tufo grande em cada galho e dois vizinhos
+        centros.append((p[0], p[1] + .45, p[2], r.uniform(1.35, 1.65)))
+        for _ in range(2):
+            a = r.uniform(0, 6.28)
+            centros.append((p[0] + 1.5 * math.cos(a), p[1] + r.uniform(-.3, .7), p[2] + 1.5 * math.sin(a), r.uniform(.9, 1.2)))
+    for i in range(20):                                   # cúpula: fecha o alto e o meio da copa
+        a = i * 2.39996; d = 4.6 * math.sqrt((i + .5) / 20)
+        centros.append((AX + d * math.cos(a), y + 10.6 - .11 * d * d + r.uniform(-.35, .35), AZ + d * math.sin(a), r.uniform(1.25, 1.6)))
+    for cx, cy, cz, R in centros:
+        tufo(cx, cy, cz, R, r.choice(miolos))
+    for cx, cy, cz, R in centros:                         # cachos pendentes na borda, como cerejeira chorona
+        fora = math.hypot(cx - AX, cz - AZ)
+        if fora < 3.4: continue
+        for _ in range(3):
+            a = math.atan2(cz - AZ, cx - AX) + r.uniform(-1.0, 1.0)
+            x, z, alto = cx + R * .8 * math.cos(a), cz + R * .8 * math.sin(a), cy - R * .35
+            comp = r.uniform(1.1, 2.4); cor = r.choice(tons)
+            for j in range(int(comp / .13)):
+                q = j * .13
+                folha(x + r.uniform(-.09, .09), alto - q, z + r.uniform(-.09, .09), .17 - .07 * q / comp, cor, VENTO, 1.0)
+            m.bola(x, alto - comp - .08, z, .07, 0xfff2a8, .9, 6, 4)     # lanterninha na ponta
     for i in range(170):                                  # folhas caindo: cada uma cabe numa célula de 0,5 m
         a, d = r.uniform(0, 6.28), math.sqrt(r.random()) * 7.8
         folha(math.floor((AX + d * math.cos(a)) * 2) / 2 + .25, y + r.uniform(5.8, 8.4),
@@ -114,28 +161,16 @@ def construir(m, bri, col, segs):
     for i, c in enumerate((0xd92d45, 0xffb03d, 0xd92d45, 0x9bd24a, 0x8a4fd0, 0x8a4fd0)):
         m.bola(px - .1 + .17 * math.cos(i * 1.1), y + .17, pz + .75 + .17 * math.sin(i * 1.1), .09, c, 0, 7, 5)
 
-    # quintal limpo: só relva rasteira, florzinhas e vaga-lumes (caminhos vêm do mapa)
-    rotas = [I._caminho_terraco(), B.caminhos(I)[1]]
-    pts = [p for c in rotas for p in I.reamostrar(c, .6, False)]
+    # v142: caminho de pedra novo (caminho.py): escada -> praça -> casa / biblioteca / piquenique
+    import caminho
+    corredores = caminho.construir(m, y, I, B, col)
 
     def livre(x, z):
         x0, x1, z0, z1 = CASA_BOX
         if x0 < x < x1 and z0 < z < z1: return False
         if any(I.nivel(x + a, z + b) != 1 for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7))): return False
         if abs(x - px) < 1.9 and abs(z - pz) < 1.7 or math.dist((x, z), (AX + .5, AZ)) < 2.0: return False
-        return all(math.hypot(x - a, z - b) > 2.0 for a, b in pts)
-
-    feitos = []                                           # um único calçamento: escada -> casa -> biblioteca
-    for k, rota in enumerate(rotas):
-        P = I.reamostrar(rota, .62, False); N = I.normais(P, False)
-        for (x, z), (nx, nz) in zip(P, N):
-            x, z = float(x), float(z); l = math.hypot(nx, nz) or 1.0; nx, nz = float(nx) / l, float(nz) / l
-            if I.nivel(x, z) != 1 or (k and any(math.hypot(x - a, z - b) < 1.25 for a, b in feitos)): continue
-            for o in (-.68, 0, .68):
-                disco(x + nx * o, z + nz * o, .39, .39, .03, r.choice((0xd9d0bc, 0xcbc2b0, 0xe4dccb)), 0, 7)
-            for o in (-1.12, 1.12):
-                m.bola(x + nx * o, y + .04, z + nz * o, .11, 0x9a9aa4, 0, 5, 3, .6)
-        feitos += [(float(a), float(b)) for a, b in P]
+        return all(math.hypot(x - a, z - b) > rr for a, b, rr in corredores)
 
     n = tent = 0
     while n < 1500 and tent < 12000:

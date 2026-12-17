@@ -954,6 +954,7 @@ def _recortar(A, planos_portas, ports):
         y0, y1 = p['y0'], p['y0'] + p['alt']
         mn, mx = A[:, :, :3].min(1), A[:, :, :3].max(1)
         t = (mx[:, 0] >= x0) & (mn[:, 0] <= x1) & (mx[:, 2] >= z0) & (mn[:, 2] <= z1) & (mx[:, 1] >= y0) & (mn[:, 1] <= y1) & manter
+        t &= mx[:, 1] > y0 + 0.12                     # v142: piso e tapete ficam (cortados, a grama aparecia por baixo)
         for i in np.where(t)[0]:
             cur = [tuple(float(v) for v in r) for r in A[i]]
             for n, d in planos:
@@ -1031,6 +1032,7 @@ def finalizar(mundo):
     toca = np.zeros(len(A), bool); quais = np.full(len(A), -1)
     for k, (x0, x1, z0, z1, y0, y1) in enumerate(caixas):
         t = (mx[:, 0] >= x0) & (mn[:, 0] <= x1) & (mx[:, 2] >= z0) & (mn[:, 2] <= z1) & (mx[:, 1] >= y0) & (mn[:, 1] <= y1) & ~toca
+        t &= mx[:, 1] > y0 + 0.12                     # v142: não recorta o tapete/soleira rente ao chão
         quais[t] = k; toca |= t
     cortados = 0
     for i in np.where(toca)[0]:

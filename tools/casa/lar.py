@@ -157,7 +157,7 @@ def casca_externa():
 def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x3a2418, gap=.0):
     R = B.C.R
     if dire == 'x':
-        bx(m, x0, x1, y - .03, y - .008, z0, z1, base)
+        bx(m, x0, x1, y - .05, y - .026, z0, z1, base)
         z = z0
         while z < z1 - 1e-3:
             h = min(larg, z1 - z); x = x0 + (R.uniform(0, comp[1]) if True else 0) * (-1) if False else x0
@@ -169,7 +169,7 @@ def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x
                 x += c; c = R.uniform(*comp)
             z += h
     else:
-        bx(m, x0, x1, y - .03, y - .008, z0, z1, base)
+        bx(m, x0, x1, y - .05, y - .026, z0, z1, base)
         x = x0
         while x < x1 - 1e-3:
             w = min(larg, x1 - x); z = z0; c = R.uniform(*comp) * R.uniform(.35, 1)
@@ -180,9 +180,9 @@ def tabuas(m, x0, x1, z0, z1, y, larg, cores, comp=(1.2, 2.6), dire='x', base=0x
             x += w
 
 def ladrilho(m, x0, x1, z0, z1, y, lado, c1, c2, rejunte=0x6a645e):
-    # O rejunte fica 2 mm abaixo das placas; antes a tampa do bx e cada placa
+    # O rejunte fica bem abaixo das placas (2 mm ainda piscava de longe); antes a tampa do bx e cada placa
     # ocupavam exatamente y, causando z-fighting em toda a área ladrilhada.
-    bx(m, x0, x1, y - .004, y - .002, z0, z1, rejunte)
+    bx(m, x0, x1, y - .034, y - .024, z0, z1, rejunte)
     i = 0; x = x0
     while x < x1 - 1e-3:
         w = min(lado, x1 - x); j = 0; z = z0
