@@ -269,6 +269,7 @@ def normais(P, fechada):
 
 # ================================================================ malhas
 GRAMA, CORTICA, PEDRA = 0.047, 0.094, 0.11
+RELVA = 0.02
 CASCA = [0xb8916c, 0xa67f62, 0xc7a278, 0x96705e, 0xbd9670, 0xa98468]
 VERDE_A = 0x5f9a42; VERDE_B = 0x8cbf56
 
@@ -1412,7 +1413,12 @@ def _topos(mundo, I):
     for k in range(4):
         for t in I.topos[k]:
             pts = [(x, HN[k], z) for x, z in t]
-            _tri_cor(mundo, pts, [cor_grama(x, z, k) for x, z in t], GRAMA)
+            if k == 1:                      # plataforma da casa: gramado
+                for q in _subdiv(t, 2):
+                    pq = [(x, HN[k], z) for x, z in q]
+                    _tri_cor(mundo, pq, [mixc(0x5fa647, 0x8cc95a, suave(vn(x * .22, z * .22, 7) * 1.6 - .3)) for x, z in q], RELVA)
+            else:
+                _tri_cor(mundo, pts, [cor_grama(x, z, k) for x, z in t], GRAMA)
     for t in I.bacia:
         for q in _subdiv(t, 2):
             pts = [(x, leito(x, z), z) for x, z in q]
@@ -1608,6 +1614,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     _agua(agua, I)
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
+    import quintal
+    quintal.construir(mundo, bri, col_ext, I.segs[1])
     PLATAFORMAS += plataformas(reta, curva)
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar

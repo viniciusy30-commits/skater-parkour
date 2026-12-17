@@ -1052,7 +1052,7 @@ def finalizar(mundo):
     no_caminho = np.zeros(len(B), bool)
     for pts, py in zip(caminhos(_IN), (0.0, BASE_Y)):
         for x, z in _IN.reamostrar(pts, 0.5, False):
-            no_caminho |= (np.hypot(cb[:, 0] - x, cb[:, 2] - z) < 1.7) & (cb[:, 1] > py - 0.05) & (cb[:, 1] < py + 1.3)
+            no_caminho |= (np.hypot(cb[:, 0] - x, cb[:, 2] - z) < 1.7) & (cb[:, 1] > py + 0.07) & (cb[:, 1] < py + 1.3)
     nova = [tuple(v) for t in B[~(verde & no_caminho)] for v in t]
     print('biblioteca: folhas tiradas do caminho', int((verde & no_caminho).sum()))
     mundo.v[:] = nova + lib

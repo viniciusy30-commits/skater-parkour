@@ -582,6 +582,9 @@ class SalaGfx(ctx: Context) {
             "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));" +
             "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
+            // gramado: manchas claras/escuras e fios finos perto da câmera
+            "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float a3=vn(T.xz*vec2(23.,21.));" +
+            "cor*=(.86+.2*a1+.12*a2)*(1.+(a3-.5)*.3*fade);}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
             "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
