@@ -49,12 +49,27 @@ def construir(m, bri, col, segs):
 
     # tronco grosso e retorcido, com cordões de casca e raízes
     topo = (AX - .3, y + 6.4, AZ)
-    tronco = bez((AX + .6, y, AZ), (AX + 2.2, y + 2.4, AZ + .6), (AX - 1.5, y + 4.2, AZ - .6), topo, 16)
+    tronco = bez((AX + .6, y - .5, AZ), (AX + .6, y + 2.3, AZ), (AX - 1.5, y + 4.2, AZ - .6), topo, 16)
     tubo(tronco, [1.65 - .95 * (i / 16) ** .6 for i in range(17)], CASCA, 12)
-    # pé do tronco: saia alargada que entra na terra, sem vão entre a casca e o chão
-    m.torno(AX + .6, y - .5, AZ, [(2.55, 0), (2.3, .52), (1.92, .72), (1.64, 1.15), (1.42, 1.85)], CASCA, 0, 16, jit=.06)
+    # pé do tronco: a saia alarga até as raízes e o tronco atravessa a saia (a junção é um cruzamento limpo, sem borda solta)
+    # pé do tronco: o MESMO tubo do tronco (mesma casca, mesmas faixas de cor), só que alargando perto do chão
+    rt = [1.65 - .95 * (i / 16) ** .6 for i in range(17)]            # raio do tronco em cada ponto da curva
+    def tr(yy):                                                      # centro e raio do tronco na altura yy (interpolado na própria curva)
+        if yy <= tronco[0][1]: return tronco[0][0], tronco[0][2], rt[0]
+        for i in range(16):
+            if tronco[i + 1][1] >= yy:
+                f = (yy - tronco[i][1]) / max(1e-6, tronco[i + 1][1] - tronco[i][1])
+                return (tronco[i][0] + f * (tronco[i + 1][0] - tronco[i][0]), tronco[i][2] + f * (tronco[i + 1][2] - tronco[i][2]),
+                        rt[i] + f * (rt[i + 1] - rt[i]))
+        return tronco[16][0], tronco[16][2], rt[16]
+    pe, rpe = [], []
+    for i in range(15):
+        yy = y - .6 + .2 * i; h = yy - (y - .6)
+        cx_, cz_, r_ = tr(max(yy, tronco[0][1]))
+        pe.append((cx_, yy, cz_)); rpe.append(r_ + 1.45 * math.exp(-h / .55))     # alarga só perto do chão e some no raio do tronco
+    tubo(pe, rpe, CASCA, 12)
     for i in range(46):                                   # musgo e tufos abraçando o pé
-        a = r.uniform(0, 6.28); d = r.uniform(1.95, 2.55)
+        a = r.uniform(0, 6.28); d = r.uniform(2.3, 2.95)
         m.bola(AX + .6 + d * math.cos(a), y + .03, AZ + d * math.sin(a), r.uniform(.1, .24), r.choice((0x4f8f3e, 0x62a548, 0x77b852)), 0, 7, 4, .5)
     for k in range(5):                                    # veios em espiral, o último par brilha
         cord = [(c[0] + (1.58 - .9 * (i / 16) ** .6) * math.cos(k * 1.26 + i * .3), c[1],
@@ -201,30 +216,37 @@ def construir(m, bri, col, segs):
         "00000 00000 00000 00000 00000 00000 00100")))
     for p, texto in zip(reversed(B.portas()), ("BEM-VINDOS", "ERA UMA VEZ...")):
         d = (-p['ux'], -p['uz']); rt = (-d[1], d[0])
-        cx, cz = p['x'] + p['ux'] * 2.55, p['z'] + p['uz'] * 2.55
+        alto = p['y0'] > 1.0
+        A, Bd = (1.6, .82) if alto else (2.0, .95)            # meia largura e meia profundidade da borda de ouro
+        cu = 2.3 if alto else 2.55                            # centro do tapete, para fora da face de dentro da parede
+        cx, cz = p['x'] + p['ux'] * cu, p['z'] + p['uz'] * cu
+        yb = p['y0'] + (.075 if alto else .05)                # em cima do patamar de pedra (topo das lajes <= .06)
+        ang = math.atan2(rt[1], rt[0])
 
-        def plano(u0, u1, v0, v1, h, cor, e=0.0):
-            q = [(cx + rt[0] * u + d[0] * v, p['y0'] + h, cz + rt[1] * u + d[1] * v)
-                 for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-            m.quad(*q, cor, e)
+        def bx(u0, u1, v0, v1, topo, h, cor, e=0.0):
+            um, vm = (u0 + u1) / 2, (v0 + v1) / 2
+            m.caixa(cx + rt[0] * um + d[0] * vm, yb + topo - h / 2, cz + rt[1] * um + d[1] * vm, u1 - u0, h, v1 - v0, cor, e, ang)
 
-        for mu, mv, c, h in ((2.25, 1.2, 0xd8a840, .07), (2.13, 1.08, 0x8e2f45, .075), (2.0, .95, 0xf0d9a8, .08), (1.95, .9, 0xa33a52, .085)):
-            plano(-mu, mu, -mv, mv, h, c)
-        t = min(.058, 3.7 / (6 * len(texto) - 1)); larg = (6 * len(texto) - 1) * t
+        # camadas empilhadas, cada topo 1,5 cm acima do anterior e cada caixa afundada na de baixo (nada coplanar, nada pisca)
+        for ins, topo, cor in ((0.0, .030, 0xd8a840), (.12, .045, 0x8e2f45), (.24, .060, 0xf0d9a8), (.30, .075, 0xa33a52)):
+            bx(-(A - ins), A - ins, -(Bd - ins), Bd - ins, topo, topo, cor)
+        t = min(.058, 2 * (A - .42) / (6 * len(texto) - 1)); larg = (6 * len(texto) - 1) * t
         for k, ch in enumerate(texto):
             for lin, bits in enumerate(G.get(ch, "").split()):
-                for col_, b in enumerate(bits):
-                    if b == "1":
-                        u = -larg / 2 + (6 * k + col_) * t; v = .55 - lin * t
-                        plano(u, u + t, v - t, v, .092, 0xfff6e0, .35)
+                for col_, b_ in enumerate(bits):
+                    if b_ == "1":
+                        u = -larg / 2 + (6 * k + col_) * t; v = .50 - lin * t
+                        bx(u, u + t, v - t, v, .095, .03, 0xfff6e0, .35)
         for lin, bits in enumerate("0110110 1111111 1111111 0111110 0011100 0001000".split()):
-            for col_, b in enumerate(bits):
-                if b == "1":
-                    u = (col_ - 3.5) * .08; v = -.15 - lin * .08
-                    plano(u, u + .08, v - .08, v, .092, 0xff9ab8, .4)
-        for i in range(30):               # franja
-            v = -1.16 + i * .08
-            for s_ in (-1, 1): plano(*sorted((s_ * 2.25, s_ * 2.45)), v, v + .035, .066, 0xf0d9a8)
+            for col_, b_ in enumerate(bits):
+                if b_ == "1":
+                    u = (col_ - 3.5) * .08; v = -.12 - lin * .08
+                    bx(u, u + .08, v - .08, v, .095, .03, 0xff9ab8, .4)
+        for i in range(int(2 * Bd / .09)):                    # franja nas duas pontas
+            v = -Bd + .04 + i * .09
+            for s_ in (-1, 1):
+                a0, a1 = sorted((s_ * (A - .02), s_ * (A + .2)))
+                bx(a0, a1, v, v + .035, .016, .016, 0xf0d9a8)
 
     # paredão: musgo, cipós e cristais na face de fora da plataforma da casa
     for k, (a, b) in enumerate(segs):
