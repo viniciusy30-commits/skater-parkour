@@ -556,6 +556,10 @@ class SalaGfx(ctx: Context) {
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
             // código de brilho .985 reservado às chamas: deformação contínua e barata por vértice
             "else if(abs(a-.985)<.003){float h=clamp((p.y-.45)/1.35,0.,1.);float f=tv*7.+p.x*13.+p.z*8.;q.x+=(.02+.055*h)*sin(f);q.y+=.018*sin(tv*11.+p.x*17.+p.z*9.)+.025*h*sin(tv*5.+p.x*7.);q.z+=.022*sin(tv*8.+p.x*9.+p.y*8.);}" +
+            // árvore mágica: copa ao vento (.0392) e folhas caindo (.0314)
+            "if(abs(a-.0392)<.003){q.x+=.13*sin(tv*1.3+p.y*.6+p.z*.25);q.z+=.09*sin(tv*1.05+p.x*.3+p.y*.4);q.y+=.045*sin(tv*2.1+p.x*.8+p.z*.7);}" +
+            "else if(abs(a-.0314)<.003){vec2 k=floor(p.xz*2.);float h=fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453);float f=fract(tv*(.07+.04*h)+h);" +
+            "q.y-=f*(p.y-9.05);q.x+=.9*sin(f*9.+h*6.3)*f;q.z+=.7*cos(f*7.+h*6.3)*f;}" +
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
             "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
