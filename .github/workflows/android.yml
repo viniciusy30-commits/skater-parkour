@@ -55,3 +55,5 @@ jobs:
           name: Neon Drift v${{ github.run_number }}
           files: NeonDrift.apk
           make_latest: true
+
+# Publicacao da reforma da biblioteca.
