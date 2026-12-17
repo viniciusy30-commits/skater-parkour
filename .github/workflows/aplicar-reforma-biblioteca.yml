@@ -1,0 +1,63 @@
+name: Aplicar reforma autorizada da biblioteca
+on:
+  push:
+    branches: ["reforma-biblioteca-publicar-20261217"]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validar versao de base
+        run: test "$(git rev-parse HEAD)" = "893175982216b807c6b22908460b731d991bf245"
+      - name: Aplicar escada e piso
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tools/casa/biblioteca.py')
+          s=p.read_text(); start=s.index('        base = max(0.0, h - 0.75)',s.index('def _escada(m):')); end=s.index('        for d in (0.6, 1.45, 2.3):',start)
+          new="""        # Madeira detalhada e fechamento completo até o chão.
+                  th = (a + b) / 2; ang = th + math.pi / 2
+                  m.quad(P(a, o, h), P(b, o, h), P(b, n + 0.1, h), P(a, n + 0.1, h), 0x926640)
+                  borda = a + (b - a) * 0.12
+                  m.quad(P(a, o, h + 0.005), P(borda, o, h + 0.005), P(borda, n + 0.1, h + 0.005), P(a, n + 0.1, h + 0.005), 0xb18456)
+                  for d in (0.48, 1.05, 1.63, 2.22):
+                      m.quad(P(borda, d, h + 0.006), P(b, d, h + 0.006), P(b, d + 0.018, h + 0.006), P(borda, d + 0.018, h + 0.006), 0x76502f)
+                  m.quad(P(a, o, h), P(a, n, h), P(a, n, h - sub), P(a, o, h - sub), 0x765032)
+                  m.quad(P(a, n, h), P(b, n, h), P(b, n, 0.0), P(a, n, 0.0), 0x67462e)
+                  m.quad(P(a, o, 0.0), P(b, o, 0.0), P(b, o, h), P(a, o, h), 0x67462e)
+                  if i == ESC_N - 1:
+                      m.quad(P(b, o, 0.0), P(b, n, 0.0), P(b, n, h), P(b, o, h), 0x67462e)
+                  if h > 0.18:
+                      m.quad(P(a, n + 0.025, 0.16), P(b, n + 0.025, 0.16), P(b, n + 0.025, 0.025), P(a, n + 0.025, 0.025), 0x4e3423)
+                  if i % 3 == 0 and h > 0.55:
+                      c = P(th, n + 0.05, 0)
+                      obox(m, c[0], h / 2, c[2], 0.09, h - 0.18, 0.08, 0x80583a, ang)
+          """
+          s=s[:start]+new+s[end:]
+          old='    p1, p2 = caminhos(IN)\n    IN._faixa(mundo, p1, 0.02, False)\n\n    IN._faixa(mundo, p2, BASE_Y + 0.02, False)\n'
+          assert old in s
+          s=s.replace(old,'    # Piso original de pedra uniforme até as duas entradas.\n')
+          compile(s,str(p),'exec');p.write_text(s)
+          p=Path('tools/casa/ilha_nova.py');s=p.read_text();old='    _trilha(mundo, curva)\n    _trilha_terraco(mundo)\n';assert old in s
+          s=s.replace(old,'    # Ponte preservada sem os caminhos de lajes.\n    _ponte(mundo)\n');compile(s,str(p),'exec');p.write_text(s)
+          PY
+          python3 -m py_compile tools/casa/biblioteca.py tools/casa/ilha_nova.py
+          git diff --check
+      - name: Integrar reforma na versao principal
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add tools/casa/biblioteca.py tools/casa/ilha_nova.py
+          git diff --cached --quiet && exit 1
+          git commit -m 'Reformar escada de madeira e piso da biblioteca'
+          git push origin HEAD:main
+      - name: Iniciar atualizacao oficial
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run android.yml --ref main
