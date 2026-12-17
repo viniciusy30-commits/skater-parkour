@@ -410,7 +410,7 @@ class SalaJogo(private val g: Game) {
         val agora = System.nanoTime()
         val dt = if (camT0 == 0L) 0.016f else ((agora - camT0) / 1e9f).coerceIn(0.001f, 0.1f)
         camT0 = agora
-        val dentro = Casa.dentro(f.x, f.z)
+        val dentro = Casa.dentro(f.x, f.z) || Casa.naBiblioteca(f.x, f.y, f.z)
         camIn += ((if (dentro) 1f else 0f) - camIn) * min(1f, dt * 4f)
         // alvo: de fora o do jogo; dentro, a altura da cabeça
         val ox = cam[0] - cam[3]; val oy = cam[1] - cam[4]; val oz = cam[2] - cam[5]

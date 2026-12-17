@@ -1405,7 +1405,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /** pulo lunar: só do lado de fora da casa e do térreo; dentro e perto dela o pulo é o normal */
     private var moonJ = false
-    private fun moonNow() = Arena.naCasa && ((P.f.y < Casa.UP - 1f && !Casa.pertoDaCasa(P.f.x, P.f.z)) || Casa.naSacada(P.f.x, P.f.y, P.f.z))
+    private fun moonNow() = Arena.naCasa && ((P.f.y < Casa.UP - 1f && !Casa.pertoDaCasa(P.f.x, P.f.z) && !Casa.pertoDaBiblioteca(P.f.x, P.f.y, P.f.z)) || Casa.naSacada(P.f.x, P.f.y, P.f.z))
     private fun airTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
         if (f.gripW > 0f) f.gripW = max(0f, f.gripW - dt * 7f)   // mãos largando a barra

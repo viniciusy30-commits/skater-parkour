@@ -140,11 +140,37 @@ object Casa {
         return h
     }
 
+    /** v134: biblioteca no platô da cachoeira. Piso sobreposto (térreo, sacada, andar de cima, degraus) mais alto ao alcance dos pés */
+    private fun pisoBib(x: Float, z: Float, y: Float): Float {
+        val zona = CasaDados.BIB_ZONA
+        if (x < zona[0] || x > zona[1] || z < zona[2] || z > zona[3]) return VAZIO
+        val p = CasaDados.BIB_PLAT
+        var h = VAZIO; var i = 0
+        while (i < p.size) {
+            if (p[i + 4] <= y + 0.45f && x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
+            i += 5
+        }
+        return h
+    }
+
+    /** dentro da biblioteca (salão e túneis das portas): câmera de dentro de casa */
+    fun naBiblioteca(x: Float, y: Float, z: Float): Boolean {
+        val s = CasaDados.BIB_SALAO
+        return x > s[0] - 0.9f && x < s[1] && z > s[2] && z < s[3] && y < s[5]
+    }
+
+    /** biblioteca ou o pátio dela: aqui o pulo é o normal (o lunar atravessaria lajes e sacada) */
+    fun pertoDaBiblioteca(x: Float, y: Float, z: Float): Boolean {
+        val p = CasaDados.BIB_PATIO
+        return naBiblioteca(x, y, z) || (x > p[0] && x <= p[1] && z > p[2] && z < p[3] && y < CasaDados.BIB_SALAO[5])
+    }
+
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
         var h = chaoFora(x, z, y)
         if (y.isNaN()) return h
+        h = max(h, pisoBib(x, z, y))
         val ax = lx(x, z); val az = lz(x, z)
         if (ax >= SX0 - 0.05f && ax <= SX1 && az >= SZ0 && az <= SZ1) { val s = degrau(az); if (s <= y + 0.35f) h = max(h, s) }
         if (!lunar && UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
@@ -198,6 +224,8 @@ object Casa {
     fun emIlha(x: Float, z: Float): Boolean {
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
+        val s = CasaDados.BIB_SALAO
+        if (x > s[0] - 0.9f && x < s[1] && z > s[2] && z < s[3]) return true   // biblioteca
         val a = lx(x, z); val b = lz(x, z)
         return a > -11f && a < 7f && b > -7f && b < 9f   // casca da casa
     }
@@ -219,6 +247,23 @@ object Casa {
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && fa > SX0 - 0.1f && fa < SX1 + 0.3f && fb > SZ0 - 0.1f && fb < SZ1 && f.y < degrau(fb) - 0.7f) f.x = 1f + CAX - (SZ1 + 0.2f)
+        // v134: paredes, muretas e móveis da biblioteca (caixas 3D; valem no chão e no ar)
+        val bz = CasaDados.BIB_ZONA
+        if (f.x > bz[0] - 8f && f.x < bz[1] + 2f && f.z > bz[2] - 2f && f.z < bz[3] + 2f) {
+            val q = CasaDados.BIB
+            var i = 0
+            while (i < q.size) {
+                if (f.y + 1.2f > q[i + 4] && f.y < q[i + 5] - 0.35f) {
+                    val x0 = q[i] - RAIO; val x1 = q[i + 1] + RAIO; val z0 = q[i + 2] - RAIO; val z1 = q[i + 3] + RAIO
+                    if (f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1) {
+                        val e = f.x - x0; val d = x1 - f.x; val c = f.z - z0; val g = z1 - f.z
+                        val m = min(min(e, d), min(c, g))
+                        if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == c) f.z = z0 else f.z = z1
+                    }
+                }
+                i += 6
+            }
+        }
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
         if (f.y < max(piso, AGUA - 1.3f) + 0.6f) {
@@ -238,7 +283,7 @@ object Casa {
         if (!cima) {
             // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
             val pl = alturaPlataforma(f.x, f.z)
-            val livre = (pl > VAZIO && pl <= f.y + 1.0f) || (naAgua(f.x, f.z) && (pl <= VAZIO || f.y < pl - 0.8f))
+            val livre = pisoBib(f.x, f.z, f.y) > VAZIO || (pl > VAZIO && pl <= f.y + 1.0f) || (naAgua(f.x, f.z) && (pl <= VAZIO || f.y < pl - 0.8f))
             if (!livre && noAr) return
             if (!livre) {
                 val p = plataformas
@@ -246,6 +291,16 @@ object Casa {
                 while (i < p.size) {
                     if (p[i + 4] <= f.y + 1.0f) {
                         val px = f.x.coerceIn(p[i], p[i + 1]); val pz = f.z.coerceIn(p[i + 2], p[i + 3])
+                        val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
+                        if (d < melhor) { melhor = d; bx = px; bz = pz }
+                    }
+                    i += 5
+                }
+                val b = CasaDados.BIB_PLAT
+                i = 0
+                while (i < b.size) {
+                    if (b[i + 4] <= f.y + 0.45f) {
+                        val px = f.x.coerceIn(b[i], b[i + 1]); val pz = f.z.coerceIn(b[i + 2], b[i + 3])
                         val d = (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z)
                         if (d < melhor) { melhor = d; bx = px; bz = pz }
                     }

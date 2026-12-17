@@ -12,6 +12,7 @@ A colisão (plataformas e obstáculos) sai da MESMA função de nível que gera 
 """
 import math, random
 import numpy as np
+import biblioteca as BIB
 
 PI = math.pi
 BASE = 9.0
@@ -79,6 +80,7 @@ def campos(X, Z):
     f0 = _supe(X, Z, 22.0, 25.0, 56.0, 52.0, 2.2, _L0)
     f1 = _supe(X, Z, -1.0, -4.0, 32.0, 20.5, 2.3, _L1)
     f2 = _supe(X, Z, 44.0, 17.0, 22.5, 19.5, 2.1, _L2)
+    f2 = np.minimum(f2, BIB.sdf_patio(X, Z))      # v134: pátio da biblioteca escavado na face oeste do platô
     f3 = PIL[2] - np.hypot(X - PIL[0], Z - PIL[1])
     g3 = f3; g2 = np.maximum(f2, g3); g1 = np.maximum(f1, g2); g0 = np.maximum(f0, g1)
     rio = np.minimum(3.8 - np.abs(X - CRAT[0]), Z - 40.0)
@@ -514,7 +516,7 @@ def paredes(I, mundo, bri, saida):
             d = np.hypot(*(np.roll(P, -1, 0) - P).T) if fechada else np.hypot(*(P[1:] - P[:-1]).T)
             S = np.concatenate([[0], np.cumsum(d)])
             ncol = n if fechada else n - 1
-            ring0 = {}; info = {}; abertura = None
+            ring0 = {}; info = {}; abertura = None; omitidos = set()
             if k == 2 and fechada:
                 # Ancorar a boca na mesma borda analítica usada pela queda. Se o
                 # contorno real não coincidir, interromper a geração em vez de
@@ -553,7 +555,9 @@ def paredes(I, mundo, bri, saida):
                     if silh: bots.append(SKIRT)
                     else:
                         q = P[v] + N[v] * 0.35; cy = chao_y(*q); bots.append(SKIRT if cy is None else cy)
-                if silh and boca: pass
+                omitir = (k == 2 and BIB.na_fachada(M))       # v134: a fachada da biblioteca é desenhada em biblioteca.py
+                if omitir: omitidos.add(i)
+                if (silh and boca) or omitir: pass
                 else: info[i] = (top, max(bots), silh)
                 # Fundo claro de argamassa sob a cantaria; na boca, deixa um vão
                 # real entre ombreira e lintel em vez de pintar água sobre a parede.
@@ -583,13 +587,15 @@ def paredes(I, mundo, bri, saida):
                             a3 = (pa[0], ya, pa[1]); b3 = (pb[0], yb, pb[1])
                             c3 = (pb[0], ytb, pb[1]); d3 = (pa[0], yta, pa[1])
                             ca = cb = mulc(junta, 1.0)
-                            mundo.tri3(a3, b3, c3, (ca, ca, cb), CORTICA)
-                            mundo.tri3(a3, c3, d3, (ca, cb, cb), CORTICA)
+                            if not omitir:
+                                mundo.tri3(a3, b3, c3, (ca, ca, cb), CORTICA)
+                                mundo.tri3(a3, c3, d3, (ca, cb, cb), CORTICA)
                 else:
                     verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in (((top, 1.0), (bot, 1.0)) if k in (1, 2, 3) else ((top, 1.05), (bot, 0.82)))] for v, bot in zip((i, j), bots)]
                     nr = len(verts[0]) - 1
                     for r in range(nr):
                         a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
+                        if omitir: continue
                         mundo.tri3(a[0], b[0], c[0], (a[1], b[1], c[1]), CORTICA)
                         mundo.tri3(a[0], c[0], dq[0], (a[1], c[1], dq[1]), CORTICA)
 
@@ -633,9 +639,9 @@ def paredes(I, mundo, bri, saida):
                 for idx in tuple(info):
                     prev = idx - 1 if idx > 0 else (ncol - 1 if fechada else None)
                     nxt = idx + 1 if idx + 1 < ncol else (0 if fechada else None)
-                    if prev not in info: fechar_ponta(idx, idx)
+                    if prev not in info and prev not in omitidos: fechar_ponta(idx, idx)
                     v_end = (idx + 1) % n
-                    if nxt not in info: fechar_ponta(idx, v_end)
+                    if nxt not in info and nxt not in omitidos: fechar_ponta(idx, v_end)
             # Os panos vizinhos já partilham as mesmas arestas de contorno; não
             # adicionar tiras verticais sobrepostas, que podem z-fightar na curva.
             if abertura is not None:
@@ -1363,7 +1369,9 @@ def _magia(mundo, col_ext, G, reta, curva):
     import jardim
     pts = _caminho(curva)
     TERR = _caminho_terraco()
+    cam_bib = BIB.caminho_pts(sys_eu(), pts)
     def livre(x, z, folga=0.0):
+        if _perto_caminho(x, z, cam_bib) < 2.4 + folga or (21.0 - folga < x < 36 and abs(z - BIB.ZC) < BIB.PM + 1.5 + folga): return False
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
         if nivel(x, z) == 1 and jardim.dentro(x, z, folga): return False                          # jardim
         if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
@@ -1506,11 +1514,18 @@ def plataformas(reta, curva):
     return res
 
 
+def sys_eu():
+    import sys
+    return sys.modules[__name__]
+
+
 def _vegetacao(m, I, reta, curva):
     """capim em moitas no gramado de baixo; arbustos e rochedos ao pé dos paredões"""
     cam = _caminho(curva); degraus = [(d[0], d[1]) for d in reta + curva]
 
+    cam_bib = BIB.caminho_pts(sys_eu(), cam)
     def livre(x, z, f):
+        if _perto_caminho(x, z, cam_bib) < 2.4 + f or (21.0 - f < x < 36 and abs(z - BIB.ZC) < BIB.PM + 1.5 + f): return False
         if nivel(x, z) != 0 or _perto_caminho(x, z, cam) < 2.6 + f: return False
         if math.hypot(x - CRAT[0], z - CRAT[1]) < CRAT[2] + 0.5 + f: return False
         if abs(x - CRAT[0]) < 4.4 + f and z > 40: return False
@@ -1580,13 +1595,17 @@ def construir(G, PLATAFORMAS, CANTEIROS):
                         pedra_clara=PEDRA_CLARA, bola_cor=PEDRAS[1], anchors=ancoras_cerca)
     _trilha(mundo, curva)
     _trilha_terraco(mundo)
+    # v134: biblioteca escavada no platô + caminho dela até a trilha que já existia
+    import sys
+    eu = sys.modules[__name__]
+    deg_bib = BIB.construir(mundo, eu)
     _vegetacao(mundo, I, reta, curva)
     import cidade
     # Rosáceas de piso removidas a pedido; mantém caminhos e escadas inalterados.
     _agua(agua, I)
     _cachoeira(mundo, agua, G)
     _magia(mundo, col_ext, G, reta, curva)
-    PLATAFORMAS += plataformas(reta, curva)
+    PLATAFORMAS += plataformas(reta, curva + deg_bib)
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]

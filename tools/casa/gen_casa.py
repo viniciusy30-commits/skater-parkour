@@ -304,6 +304,8 @@ def exportar_kotlin():
              (-10.3,6.3,-.4,0.0,-6.3,8.3),(-10.3,6.3,T1,6.6,-6.0,8.0),
              (-10.3,6.3,T0,UPY,-10.0,-6.3),(-10.8,6.8,6.6,8.4,-7.25,9.25),(6.3,7.7,-.2,10.4,1.1,3.5)])]
     cam += [(a+CASC_DX,b+CASC_DX,c,d,e+CASC_DZ,f+CASC_DZ) for a,b,c,d,e,f in CASC_CAM] + list(REINO_CAM)
+    import biblioteca as BIB
+    cam += list(BIB.D.cam)
     # luzes: as mais espalhadas, metade dentro da casa (dois andares) e metade pelo reino
     cand = sorted(set(LM.LUZES))
     dentro = [c for c in cand if -10.5 < c[2] - CASAC[1] - 2.0 < 6.5 and -6.5 < 1.0 + CASAC[0] - c[0] < 8.5 and c[1] > BASE - 1]
@@ -316,6 +318,7 @@ def exportar_kotlin():
         return esc
     esc = espalhar(dentro, 8, [dentro[0]] if dentro else [])
     esc = espalhar(fora, 16, esc)
+    esc += [c for c in BIB.luzes_forcadas()[:4] if c not in esc]
     kt = os.environ.get('CASA_KT', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'java', 'com', 'skaterparkour', 'app', 'CasaDados.kt'))
     with open(kt, 'w', encoding='utf-8') as f:
         f.write('package com.skaterparkour.app\n\n/** GERADO por tools/casa/gen_casa.py: não editar à mão. */\nobject CasaDados {\n')
@@ -324,6 +327,7 @@ def exportar_kotlin():
         f.write('    const val HCX = %.3ff\n    const val HCZ = %.3ff\n' % (CASA[0], CASA[1]))
         f.write(forma.kotlin('CASA', CASA)); f.write(forma.kotlin('CACH', cachoeira.CASC))
         f.write(reino.kotlin_consts())
+        f.write(BIB.kotlin_consts())
         f.write('    /** x0, x1, z0, z1, andar (0 térreo/reino, 1 andar de cima), teto */\n    val OBS = floatArrayOf(\n')
         for i in range(0, len(obs), 2):
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff, %.2ff' % tuple(o) for o in obs[i:i+2]) + ',\n')
