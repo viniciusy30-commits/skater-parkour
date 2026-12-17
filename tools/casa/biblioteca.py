@@ -213,7 +213,8 @@ def _disco(m, y, z_min, z_max, cores, passo, canal):
 
 
 def _pisos(m):
-    _disco(m, 0.03, -10, 45, (0xe0d6c3, 0xcfc3ab), 1.4, 0.047)
+    # Térreo em carpete vinho uniforme; a faixa de entrada/caminhos é aplicada por cima.
+    _disco(m, 0.03, -10, 45, (0x7d2738, 0x812b3c), 1.4, 0.0)
     _disco(m, F1 + 0.004, -10, MEZ_Z, (0x9a6b43, 0x8d6039, 0xa4744a), 0.8, 0.0)
     _disco(m, F1 - LAJE, -10, MEZ_Z, (0xcfc6b4,), 1.6, PEDRA)
     _disco(m, TETO, -10, 45, (0xd8cdb8,), 1.6, PEDRA)
@@ -281,10 +282,10 @@ def _escada(m):
         # nichos com livros debaixo da escada
         th = (a + b) / 2; ang = th + math.pi / 2; comp = (R(th) - n) * dth
         if base > 0.05:
-            c = P(th, n + 0.02, 0); obox(m, c[0], base / 2, c[2], comp + 0.04, base, 0.1, 0x3b2616, ang)
+            c = P(th, n + 0.02, 0); obox(m, c[0], base / 2, c[2], comp + 0.16, base, 0.12, 0x3b2616, ang)
             for k in range(int(base / 0.62)):
                 yb = 0.12 + k * 0.62
-                c = P(th, n + 0.12, 0); obox(m, c[0], yb - 0.03, c[2], comp, 0.06, 0.2, 0x8a5a36, ang)
+                c = P(th, n + 0.12, 0); obox(m, c[0], yb - 0.03, c[2], comp + 0.16, 0.06, 0.22, 0x8a5a36, ang)
                 for j in range(3):
                     hh = 0.3 + 0.2 * _h(i, k, j)
                     c = P(th + (j - 1) * dth * 0.3, n + 0.11, 0)
@@ -364,9 +365,10 @@ def _estante(m, x, z, a, y0, alt, larg, seed, dep=0.9, escada=False):
     for lado in (-1, 1):
         u = lado * (larg / 2 - 0.14)
         put(u, dep / 2, y0 + alt / 2, 0.28, alt, dep, media)                   # pilastras
-        put(u, dep / 2, y0 + 0.17, 0.42, 0.34, dep + 0.1, clara)               # base
         put(u, dep / 2, y0 + alt - 0.12, 0.42, 0.24, dep + 0.1, clara)         # capitel
         put(u, dep + 0.03, y0 + alt / 2, 0.05, alt - 0.7, 0.05, latao)         # friso de latão
+    # Soco corrido apoiado no piso: sem pés nem vão sob a estante.
+    put(0, dep / 2 + 0.02, y0 + 0.045, larg, 0.09, dep + 0.14, media)
     nl = max(3, int(alt / 0.95)); vao = (alt - 0.55) / nl
     for k in range(nl + 1):
         yb = y0 + 0.32 + k * vao
@@ -402,8 +404,9 @@ def _estante(m, x, z, a, y0, alt, larg, seed, dep=0.9, escada=False):
 
 
 def _estantes_parede(m, y0, alt, filtro):
-    larg = 2.9
-    n = int(2 * math.pi * (R(0.0) - 1.0) / (larg + 0.12))
+    # Módulos levemente sobrepostos para uma parede de estantes sem frestas visuais.
+    larg = 3.15
+    n = int(2 * math.pi * (R(0.0) - 1.0) / (larg - 0.12))
     for i in range(n):
         th = 2 * math.pi * i / n
         meio = (larg / 2 + 0.15) / R(th)
@@ -419,12 +422,6 @@ def _estantes_parede(m, y0, alt, filtro):
         x, z = x + ci[0] * recuo, z + ci[1] * recuo
         r = math.hypot(x - CX, z - CZ)
         if _perto_porta(th, R(th), y0, y0 + alt) or not filtro(x, z): continue
-        if i % 8 == 3:                                                          # painel de tapeçaria entre as estantes
-            ci = (-math.cos(th), -math.sin(th))
-            for dd, cc, ww, hh in ((0.04, 0x4a1f2a, 2.4, alt * 0.8), (0.07, 0x8e3b32, 2.0, alt * 0.7), (0.1, 0xd9b45e, 1.5, 0.12)):
-                obox(m, x + ci[0] * dd, y0 + alt * 0.45 + (alt * 0.2 if dd > 0.09 else 0), z + ci[1] * dd, ww, hh, 0.04, cc, a)
-            continue
-
         _estante(m, x, z, a, y0, alt, larg, i * 7 + int(y0), escada=(i % 5 == 0 and y0 < 1.0))
         for u in (-0.75, 0.75):                                                 # não dá para atravessar a estante
             px, pz = x + math.cos(a) * u - math.sin(a) * 0.45, z + math.sin(a) * u + math.cos(a) * 0.45
@@ -511,7 +508,15 @@ def _arvore(m, x, z):
     _tapete(m, x, z, 0.04, 4.4, 0x2f5a46, 0x7a2f3a)
     m.torno(x, 0.0, z, [(1.75, 0), (1.75, 0.42), (1.9, 0.46), (1.9, 0.56), (1.15, 0.58), (1.15, 0.5), (1.0, 0.5)], 0x7a4f2e, 0.0, 24)   # banco-canteiro
     m.torno(x, 0.45, z, [(1.05, 0), (0.0, 0.12)], 0x3f6a30, 0.0, 24)
-    m.torno(x, 0.4, z, [(0.85, 0), (0.5, 0.5), (0.36, 1.6), (0.42, 2.8), (0.3, 3.9), (0.18, 5.2), (0.05, 6.4)], 0x6a4a30, 0.0, 11)
+    m.torno(x, 0.4, z, [(0.85, 0), (0.5, 0.5), (0.36, 1.6), (0.42, 2.8), (0.3, 3.9), (0.18, 5.2), (0.05, 6.4)], 0x6a4a30, 0.0, 15)
+    # Raízes esculturais e veios de casca para dar volume ao tronco.
+    for i in range(9):
+        a = i * 2 * math.pi / 9; end = (x + 1.12 * math.cos(a), 0.16, z + 1.12 * math.sin(a))
+        _viga(m, (x + 0.26 * math.cos(a), 0.38, z + 0.26 * math.sin(a)), end, 0.20, 0.15, 0x765236)
+    for i in range(9):
+        a = i * 2 * math.pi / 9 + 0.12
+        _viga(m, (x + 0.35 * math.cos(a), 0.75, z + 0.35 * math.sin(a)),
+              (x + 0.13 * math.cos(a + 0.18), 5.9, z + 0.13 * math.sin(a + 0.18)), 0.055, 0.045, (0x76563a, 0x59402d)[i % 2])
     for i in range(6):
         a = i * 1.05 + 0.3; y = 3.0 + 0.45 * (i % 3); d = 2.1 + 0.5 * (i % 2)
         fim = (x + d * math.cos(a), y + 1.5, z + d * math.sin(a))
@@ -519,7 +524,10 @@ def _arvore(m, x, z):
         _folhas(m, fim[0], fim[1] + 0.3, fim[2], 1.25, i)
         box(m, fim[0] - 0.012, fim[0] + 0.012, fim[1] - 1.3, fim[1], fim[2] - 0.012, fim[2] + 0.012, 0x3a2e24)
         _IN._orbe(m, fim[0], fim[1] - 1.45, fim[2], 0.17, (0xffd890, 0x8ff0e0, 0xffb0d0)[i % 3], 0.95)
-    for i, (dx, dy, dz, r) in enumerate(((0, 6.8, 0, 1.7), (0.9, 5.7, 0.6, 1.2), (-1.0, 5.9, -0.5, 1.3))):
+    # Copa estratificada com vários volumes menores, preenchendo os vãos entre galhos.
+    for i, (dx, dy, dz, r) in enumerate(((0, 6.8, 0, 1.7), (0.9, 5.7, 0.6, 1.2), (-1.0, 5.9, -0.5, 1.3),
+                                         (1.1, 6.7, -0.6, 1.0), (-1.15, 6.8, 0.55, 1.05), (0.1, 7.8, 0.2, 1.05),
+                                         (1.5, 5.8, 0.2, 0.9), (-1.6, 5.4, -0.3, 0.9))):
         _folhas(m, x + dx, dy, z + dz, r, i + 7)
     D.luzes.append((round(x, 2), 3.6, round(z + 2.0, 2)))
     for i in range(7):
@@ -532,33 +540,58 @@ def _arvore(m, x, z):
     _colr(x, z, 1.55, 0.0, 6.0)
 
 
+def fogo_lareira():
+    """Âncora mundial do fogo estático: x,y,z, largura, altura, profundidade, frente x,z."""
+    th = math.pi / 2
+    x = CX
+    z = CZ + min(R(th + d) for d in (-0.12, -0.06, 0.0, 0.06, 0.12)) - 0.15
+    # O centro das chamas fica já dentro da sala, não atrás da parede norte.
+    return (round(x, 3), 0.32, round(z - 0.46, 3), 2.0, 1.65, 0.48, 0.0, -1.0)
+
+
 def _lareira(m):
     th = math.pi / 2
     x, z = CX, CZ + min(R(th + d) for d in (-0.12, -0.06, 0.0, 0.06, 0.12)) - 0.15
-    b, P = _local(m, x, z, math.pi, 0.0)                                       # de frente para o salão
+    b, P = _local(m, x, z, math.pi, 0.0)  # boca voltada para o salão (-Z)
     pedra, clara = 0x8e857a, 0xc9bfae
-    b(0, 0.12, 1.1, 5.2, 0.24, 1.9, 0x6e665e)
-    for s in (-1, 1):
-        for k in range(6): b(s * 1.75, 0.45 + 0.42 * k, 0.6, 0.9 - 0.08 * (k % 2), 0.4, 1.0, pedra if k % 2 else 0x9d9488)
-    b(0, 1.5, 0.12, 2.7, 2.6, 0.2, 0x241c18)
-    b(0, 2.95, 0.65, 4.7, 0.42, 1.2, clara); b(0, 3.23, 0.72, 5.0, 0.16, 1.4, 0x6a4529)
-    for k in range(5): b(0, 3.6 + 0.9 * k, 0.4, 3.6 - 0.35 * k, 0.9, 0.7, pedra if k % 2 else 0x968d82)
-    for i, (lx, s) in enumerate(((-0.55, 0.3), (0.05, 0.42), (0.6, 0.27), (-0.2, 0.22), (0.35, 0.3))):
-        px, pz = P(lx, 0.6)
-        m.torno(px, 0.45, pz, [(s * 0.6, 0), (s * 0.45, s * 1.2), (0.0, s * 3.2)], (0xff7a20, 0xffa82a, 0xffd050)[i % 3], 0.97, 7)
-    for g in (0.35, -0.35): b(0, 0.36, 0.62, 1.5, 0.18, 0.18, 0x4a2e1c, g)
-    D.luzes.append((round(x, 2), 1.1, round(z - 1.3, 2)))
-    for k, lx in enumerate((-2.0, -1.6, 1.7)): px, pz = P(lx, 0.9); _vela(m, px, 3.31, pz, 0.3 + 0.08 * k)
+    # Lareira de pedra com lareira/soleira projetada e profundidade real de caixa.
+    b(0, 0.13, 0.78, 5.25, 0.26, 1.65, 0x6e665e)
+    b(0, 0.31, 0.12, 3.5, 0.18, 0.92, 0x776a5b)
+    for side in (-1, 1):
+        for k in range(6):
+            b(side * 1.78, 0.48 + 0.42 * k, 0.46, 0.9 - 0.08 * (k % 2), 0.4, 0.9, pedra if k % 2 else 0x9d9488)
+        # retorno lateral interno da caixa, sem fechar a abertura
+        b(side * 1.30, 1.47, 0.45, 0.16, 2.40, 0.82, 0x51453b)
+        b(side * 1.40, 1.48, 0.48, 0.11, 2.48, 0.15, clara)
+    b(0, 1.47, 0.12, 2.62, 2.38, 0.13, 0x17110e)  # fundo escuro recuado, no interior
+    b(0, 2.70, 0.47, 2.62, 0.16, 0.82, 0x51453b)  # intradorso
+    b(0, 2.95, 0.45, 4.8, 0.42, 1.2, clara)
+    b(0, 3.23, 0.62, 5.05, 0.16, 1.42, 0x6a4529)
+    # Alvenaria afunilada até o alto da parede, com fiadas alternadas.
+    for k in range(5):
+        b(0, 3.65 + 0.78 * k, 0.35, 3.6 - 0.34 * k, 0.72, 0.68, pedra if k % 2 else 0x968d82)
+    # Grelha e toras ficam dentro da cavidade, atrás do plano da boca.
+    for g in (-0.42, 0.42): b(0, 0.38, 0.36, 1.50, 0.13, 0.15, 0x4a2e1c, g)
+    for lx in (-0.72, -0.36, 0.0, 0.36, 0.72):
+        px, pz = P(lx, 0.40); m.caixa(px, 0.48, pz, 0.055, 0.55, 0.055, 0x51453b)
+    # Línguas estáticas de malha; a animação posterior pode substituí-las usando fogo_lareira().
+    tongues = ((-0.64, 0.43, 0.76), (-0.25, 0.48, 1.28), (0.12, 0.42, 1.02), (0.50, 0.43, 1.40), (0.76, 0.44, 0.70))
+    for i, (lx, base, h) in enumerate(tongues):
+        px, pz = P(lx, 0.46 + 0.025 * (i % 2))
+        m.torno(px, base, pz, [(0.12, 0), (0.19, 0.18), (0.14, h * 0.62), (0.075, h * 0.84), (0.0, h)],
+                (0xff6320, 0xff8120, 0xff9b24, 0xffb030, 0xff7620)[i], 0.98, 8)
+    for i in range(8):
+        px, pz = P(-0.78 + i * 0.22, 0.56)
+        _IN._orbe(m, px, 0.36 + 0.04 * (i % 3), pz, 0.045, (0xff4d18, 0xff821c, 0xffc044)[i % 3], 0.98)
+    fx, fy, fz, *_ = fogo_lareira()
+    D.luzes.append((fx, 1.15, fz))
+    # Moldura e pequeno retrato acima do manto.
     b(0, 4.45, 0.82, 1.9, 1.5, 0.1, 0xc79a48); b(0, 4.45, 0.89, 1.66, 1.26, 0.06, 0x2c4a62)
-    b(-0.35, 4.2, 0.93, 0.5, 0.55, 0.03, 0x2e2a30); b(-0.35, 4.6, 0.93, 0.34, 0.3, 0.03, 0x2e2a30)   # retrato de um gato
-    for s in (-1, 1): b(-0.35 + s * 0.12, 4.8, 0.93, 0.09, 0.14, 0.03, 0x2e2a30); b(-0.35 + s * 0.08, 4.63, 0.95, 0.05, 0.04, 0.02, 0xffd040, 0.0, 0.9)
+    b(-0.35, 4.2, 0.93, 0.5, 0.55, 0.03, 0x2e2a30); b(-0.35, 4.6, 0.93, 0.34, 0.3, 0.03, 0x2e2a30)
+    for side in (-1, 1):
+        b(-0.35 + side * 0.12, 4.8, 0.93, 0.09, 0.14, 0.03, 0x2e2a30)
+        b(-0.35 + side * 0.08, 4.63, 0.95, 0.05, 0.04, 0.02, 0xffd040, 0.0, 0.9)
     _col(x - 2.6, x + 2.6, z - 1.3, z + 0.2, 0.0, 3.3)
-    # sofá para dois, mesinha com chá e tapete
-    _tapete(m, x, z - 4.0, 0.04, 2.9, 0x7a2f3a, 0x2f4a62)
-    _sofa(m, x, z - 5.4, 0.04, 0.0, 0x2f5a52)
-    _mesinha(m, x, z - 3.5, 0.04)
-    for s in (-1, 1): _poltrona(m, x + s * 2.7, z - 3.4, 0.04, s * math.pi / 2)
-    _pilha(m, x + 3.0, 0.0, z - 1.0, 6, 2); _pilha(m, x - 3.0, 0.0, z - 1.2, 4, 9)
 
 
 def _sofa(m, x, z, y0, ang, cor):
@@ -738,54 +771,24 @@ def _extras(m):
 
 def _mobilia(m):
     baixo = portas()[0]
+    # Passadeira de entrada preservada sobre o carpete.
     quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -14, 0.045, -1.3), fora(baixo, -14, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
     for s in (-1.3, 1.3):
         quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -14, 0.05, s - 0.08), fora(baixo, -14, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
 
     def livre(x, z):
         th = math.atan2(z - CZ, x - CX)
+        # Vãos somente para portas, escada e lareira; as demais paredes são estantes.
         return not (math.radians(-4) < th < math.radians(69) or abs(th - math.pi / 2) < 0.17)
     _estantes_parede(m, 0.03, 8.0, livre)
     _estantes_parede(m, F1, 6.9, lambda x, z: z < MEZ_Z - 0.6 and not (x > 57 and z > 11.5))
+
+    # Permanecem apenas a árvore central, a lareira e o balcão do bibliotecário.
     _balcao(m)
     _arvore(m, 45.0, 25.0)
-    _extras(m)
     _lareira(m)
-    # recanto de xadrez com almofadões (canto noroeste)
-    _tapete(m, 33.5, 29.5, 0.04, 2.7, 0x5b3f6e, 0x2f5a46)
-    _mesinha(m, 33.5, 29.5, 0.04)
-    for i in range(16):
-        if i % 2 == (i // 4) % 2: m.caixa(33.5 - 0.3 + 0.2 * (i % 4), 0.575, 29.5 - 0.3 + 0.2 * (i // 4), 0.2, 0.02, 0.2, 0x2a1c14)
-    for a, c in ((0.5, 0x9a4b3a), (3.6, 0x2f5d7a), (2.0, 0xd8b45a)):
-        px, pz = 33.5 + 1.6 * math.cos(a), 29.5 + 1.6 * math.sin(a)
-        m.torno(px, 0.04, pz, [(0.55, 0), (0.68, 0.18), (0.55, 0.4), (0.2, 0.46), (0.0, 0.4)], c, 0.0, 14); _colr(px, pz, 0.5, 0.0, 0.45)
-    # cantinhos, plantas e pilhas de livros
-    _globo(m, 36.0, 9.5, 0.03)
-    _telescopio(m, 41.0, 1.5, 0.03, math.pi)
-    _ficheiro(m, 45.5, 12.5, 0.0)
-    _ficheiro(m, 37.5, 33.2, math.pi)
-    for x, z in ((46.0, 7.0), (33.0, 14.0)):
-        _tapete(m, x, z, 0.04, 2.0, 0x8e3b32, 0x2f4a62); _mesa(m, x, z, 0.04, 1.7, 0.95, True, int(x))
-    _sofa(m, 51.0, 4.6, 0.03, 0.0, 0x7a2f3a); _mesinha(m, 51.0, 6.4, 0.03); _tapete(m, 51.0, 6.0, 0.035, 2.1, 0x2f4a62, 0x8e3b32)
-    for x, z, k, alta in ((27.0, 26.0, 1, 1.2), (30.0, 31.0, 2, 0.8), (39.0, 34.5, 3, 1.0), (49.5, 33.8, 4, 1.3), (30.0, 10.0, 5, 1.0), (48.0, 1.8, 6, 0.6), (55.0, 14.0, 7, 1.2), (37.6, 16.0 + 0.9, 8, 0.5)):
-        _planta(m, x, 0.03, z, k, alta)
-    for x, z, n, k in ((31.0, 27.5, 5, 1), (38.0, 8.0, 3, 8), (43.5, 10.5, 7, 4), (52.5, 30.0, 4, 6), (36.5, 31.5, 3, 3), (53.5, 8.5, 5, 7), (27.5, 14.5, 4, 5), (43.0, 2.8, 6, 1)):
-        _pilha(m, x, 0.03, z, n, k); _colr(x, z, 0.25, 0.0, 0.1 * n)
-    # cipós e varal de luzes na beirada do mezanino
-    meio = math.sqrt(max(0.0, (R(math.pi) - 1.0) ** 2 - 1.0))
-    x = CX - meio + 0.5; k = 0
-    while x < CX + R(0.0) - 3.5:
-        if k % 3 == 0: _cipo(m, x, F1 - LAJE, MEZ_Z + 0.12, 4 + int(10 * _h(k, 2)), k)
-        _IN._orbe(m, x, F1 - LAJE - 0.25 - 0.22 * abs(math.sin(k * 0.8)), MEZ_Z + 0.16, 0.06, 0xffe2a8, 0.97)
-        x += 0.62; k += 1
-    # andar de cima: cantinho dos dois, telescópio e plantas
-    _tapete(m, 44.0, 9.0, F1 + 0.02, 3.2, 0x2f4a62, 0x7a2f3a)
-    _sofa(m, 44.0, 6.8, F1, 0.0, 0x7a3a58); _mesinha(m, 44.0, 9.0, F1)
-    for s in (-1, 1): _poltrona(m, 44.0 + s * 2.3, 9.2, F1, s * math.pi / 2)
-    for x, z in ((34.0, 8.0), (54.0, 9.0)): _mesa(m, x, z, F1, 1.7, 0.95, True, int(x + z))
-    _globo(m, 36.0, 13.0, F1, 0.6); _telescopio(m, 29.0, 13.0, F1, 0.0)
-    for x, z, k in ((39.0, 3.0, 2), (49.0, 3.0, 5), (29.5, 9.0, 3), (55.0, 13.0, 6)): _planta(m, x, F1, z, k, 0.8)
-    for x, z, k in ((40.0, 11.0, 2), (50.0, 7.0, 6), (31.0, 6.5, 3)): _pilha(m, x, F1, z, 5, k)
+
+    # Lustres mantidos como iluminação arquitetônica, não como mobília.
     for x, z in ((36.0, 25.0), (54.0, 25.0), (50.0, 12.0), (34.0, 20.0)):
         box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c); _lustre(m, x, TETO - 3.1, z, 1.2, 10)
     for x, z in ((32.0, 11.0), (47.0, 8.0), (57.0, 10.0)):
@@ -1049,4 +1052,5 @@ def kotlin_consts():
     s += _arr('BIB_MEDIDAS', 'biblioteca: espessura da parede, piso de cima, forro, borda do mezanino (z), laje', [ESP, F1, TETO, MEZ_Z, LAJE], 5)
     s += _arr('BIB_PLAT', 'biblioteca: degraus da escada x0, x1, z0, z1, y', [a for p in D.plat for a in p], 5)
     s += _arr('BIB', 'biblioteca: caixas de colisão x0, x1, z0, z1, y0, y1', [a for p in D.bib for a in p], 6)
+    s += _arr('BIB_FOGO', 'lareira estática: x, y-base, z, largura, altura, profundidade, frente-x, frente-z', fogo_lareira(), 8)
     return s
