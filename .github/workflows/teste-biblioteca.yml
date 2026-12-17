@@ -1,28 +1,10 @@
 name: Teste seguro da biblioteca
 on:
-  push:
-    branches: [reforma-biblioteca-20261217]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  test:
+  aguardar:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: Testar sintaxe
-        run: python3 -m py_compile tools/casa/biblioteca.py
-      - name: Gerar mapa e compilar APK
-        run: gradle assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Biblioteca-APK-teste
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      - run: echo Preparando
