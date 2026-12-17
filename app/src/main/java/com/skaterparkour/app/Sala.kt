@@ -465,6 +465,8 @@ class SalaGfx(ctx: Context) {
     private val agua = AguaGfx()
     private var tempo = 0f
     private val foco = FloatArray(3)
+    /** malha pequena, em primeiro plano dentro da cavidade da lareira; só a GPU anima os vértices */
+    private val fogo = criarFogo()
     private val t0 = System.nanoTime()
     private var prog = 0
     private val texIlha = IntArray(3)
@@ -494,6 +496,55 @@ class SalaGfx(ctx: Context) {
         m.buffer() to m.n / 10
     }
 
+    /** Fogo da lareira da biblioteca. O fundo escuro de biblioteca.py fica centrado em z local -0.62;
+     * as chamas em .62..84 ficam à frente, ainda dentro do vão e antes da soleira/moldura. */
+    private fun criarFogo(): Pair<FloatBuffer, Int> {
+        val raios = CasaDados.BIB_R
+        fun raio(a: Float): Float {
+            var f = (a / (2f * PI.toFloat()) * raios.size) % raios.size
+            if (f < 0f) f += raios.size
+            val i = f.toInt(); val u = f - i
+            return raios[i] * (1f - u) + raios[(i + 1) % raios.size] * u
+        }
+        // _lareira: centro em (CX, CZ + min(R(pi/2 + d)) - .15), voltada para o salão.
+        val zParede = 17f + floatArrayOf(-0.12f, -0.06f, 0f, 0.06f, 0.12f)
+            .minOf { raio(PI.toFloat() / 2f + it) } - 0.15f
+        val m = Malha()
+        val linguas = arrayOf(
+            floatArrayOf(-0.55f, 0.30f), floatArrayOf(0.05f, 0.42f), floatArrayOf(0.60f, 0.27f),
+            floatArrayOf(-0.20f, 0.22f), floatArrayOf(0.35f, 0.30f)
+        )
+        val fora = intArrayOf(0xE84A16, 0xFF6819, 0xFF9A22, 0xFFC33A)
+        val dentro = intArrayOf(0xFF9A22, 0xFFC13B, 0xFFE66A, 0xFFF09A)
+        fun p(lx: Float, y: Float, lz: Float) = floatArrayOf(44f - lx, y, zParede - lz)
+        for ((i, lingua) in linguas.withIndex()) {
+            val (cx, s) = lingua
+            for (nucleo in 0..1) {
+                val escala = if (nucleo == 0) 1f else 0.43f
+                val meiaLargura = s * 0.60f * escala
+                val altura = s * 3.2f * if (nucleo == 0) 1f else 0.67f
+                val x0 = cx + if (nucleo == 0) 0f else 0.025f
+                val desvio = if (i % 2 == 0) 0.10f else -0.09f
+                val cores = if (nucleo == 0) fora else dentro
+                for (plano in 0..1) {
+                    val lz = if (plano == 0) 0.62f else 0.84f
+                    for (faixa in 0 until 4) {
+                        val t0 = faixa / 4f; val t1 = (faixa + 1) / 4f
+                        fun largura(t: Float) = meiaLargura * (1f - t).pow(0.72f)
+                        fun centro(t: Float) = x0 + desvio * t
+                        val y0 = 0.45f + altura * t0; val y1 = 0.45f + altura * t1
+                        val w0 = largura(t0); val w1 = largura(t1)
+                        m.quad(floatArrayOf(
+                            *p(centro(t0) - w0, y0, lz), *p(centro(t0) + w0, y0, lz),
+                            *p(centro(t1) + w1, y1, lz), *p(centro(t1) - w1, y1, lz)
+                        ), cores[faixa], 0.985f)
+                    }
+                }
+            }
+        }
+        return m.buffer() to m.n / 10
+    }
+
     init {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
         prog = glCreateProgram()
@@ -503,6 +554,8 @@ class SalaGfx(ctx: Context) {
             "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
             "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
+            // código de brilho .985 reservado às chamas: deformação contínua e barata por vértice
+            "else if(abs(a-.985)<.003){float h=clamp((p.y-.45)/1.35,0.,1.);float f=tv*7.+p.x*13.+p.z*8.;q.x+=(.02+.055*h)*sin(f);q.y+=.018*sin(tv*11.+p.x*17.+p.z*9.)+.025*h*sin(tv*5.+p.x*7.);q.z+=.022*sin(tv*8.+p.x*9.+p.y*8.);}" +
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
             "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
@@ -550,6 +603,7 @@ class SalaGfx(ctx: Context) {
             // cristais pulsam
             "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+T.x+T.z);" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
+            "if(abs(C.a-.985)<.003)cor*=.91+.09*sin(tf*12.+T.x*9.+T.y*6.);" +
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
             "gl_FragColor=vec4(cor*esc,1.);}"))
         glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }
@@ -711,6 +765,8 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
         camada(CasaMalhas.MUNDO)
+        // desenho separado para não tocar no asset gerado nem no fogo estático da cena
+        desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)
