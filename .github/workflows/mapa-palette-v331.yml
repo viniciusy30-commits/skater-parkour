@@ -1,0 +1,87 @@
+name: Generate v331 map and publish official APK
+on:
+  push:
+    branches: [palette-corrections-v331]
+    paths:
+      - '_incoming/v331-palette.patch'
+      - '.github/workflows/mapa-palette-v331.yml'
+permissions:
+  contents: write
+  actions: write
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: palette-corrections-v331
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify clean v330 base and patch scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '94c78ce1e845db4fb84687684c3104a181d0576b'
+          git apply --check _incoming/v331-palette.patch
+          git apply _incoming/v331-palette.patch
+          python -m py_compile tools/casa/biblioteca.py tools/casa/reino.py
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'tools/casa/biblioteca.py tools/casa/reino.py '
+          git diff --check
+          cp tools/casa/biblioteca.py "$RUNNER_TEMP/biblioteca.py"
+          cp tools/casa/reino.py "$RUNNER_TEMP/reino.py"
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = '94c78ce1e845db4fb84687684c3104a181d0576b'
+      - name: Generate map on hosted runner
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/generated-map"
+          python -m pip install --disable-pip-version-check numpy
+          CASA_OUT="$RUNNER_TEMP/generated-map" CASA_KT="$RUNNER_TEMP/generated-map/CasaDados.kt" python tools/casa/gen_casa.py
+          test -s "$RUNNER_TEMP/generated-map/casa.binz"
+          test -s "$RUNNER_TEMP/generated-map/plataformas.bin"
+          test -s "$RUNNER_TEMP/generated-map/CasaDados.kt"
+          sha256sum "$RUNNER_TEMP/generated-map/casa.binz" "$RUNNER_TEMP/generated-map/plataformas.bin" "$RUNNER_TEMP/generated-map/CasaDados.kt"
+          ls -lh "$RUNNER_TEMP/generated-map"
+      - name: Publish only intended source and generated map files to main
+        id: publish
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git reset --hard 94c78ce1e845db4fb84687684c3104a181d0576b
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = '94c78ce1e845db4fb84687684c3104a181d0576b'
+          git switch --detach origin/main
+          cp "$RUNNER_TEMP/biblioteca.py" tools/casa/biblioteca.py
+          cp "$RUNNER_TEMP/reino.py" tools/casa/reino.py
+          cp "$RUNNER_TEMP/generated-map/casa.binz" app/src/main/assets/g/casa.binz
+          cp "$RUNNER_TEMP/generated-map/plataformas.bin" app/src/main/assets/g/plataformas.bin
+          cp "$RUNNER_TEMP/generated-map/CasaDados.kt" app/src/main/java/com/skaterparkour/app/CasaDados.kt
+          git add -- tools/casa/biblioteca.py tools/casa/reino.py app/src/main/assets/g/casa.binz app/src/main/assets/g/plataformas.bin app/src/main/java/com/skaterparkour/app/CasaDados.kt
+          git diff --cached --check
+          git status --short
+          test "$(git diff --cached --name-only | sort | tr '\n' ' ')" = 'app/src/main/assets/g/casa.binz app/src/main/assets/g/plataformas.bin app/src/main/java/com/skaterparkour/app/CasaDados.kt tools/casa/biblioteca.py tools/casa/reino.py '
+          git commit -m 'Publish library door and decor corrections (v331)'
+          publish_sha=$(git rev-parse HEAD)
+          echo "publish_sha=$publish_sha" >> "$GITHUB_OUTPUT"
+          git push origin HEAD:main
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Dispatch and verify official Android release
+        run: |
+          set -euo pipefail
+          gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref main
+          run_id=''
+          for i in $(seq 1 60); do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow android.yml --branch main --event workflow_dispatch --commit '${{ steps.publish.outputs.publish_sha }}' --limit 5 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$run_id" ]; then break; fi
+            sleep 10
+          done
+          test -n "$run_id"
+          echo "Official Android workflow run: $run_id"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh release view v331 --repo "$GITHUB_REPOSITORY" --json tagName,name,url,isDraft,isPrerelease,assets --jq 'if .tagName == "v331" and .isDraft == false and .isPrerelease == false and any(.assets[]; .name == "NeonDrift.apk") then {tagName,name,url,isDraft,isPrerelease,assets:[.assets[]|select(.name=="NeonDrift.apk")|{name,size,url,digest}]} else error("v331 official release/NeonDrift.apk verification failed") end'
+        env:
+          GH_TOKEN: ${{ github.token }}

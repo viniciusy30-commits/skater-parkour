@@ -1,0 +1,133 @@
+diff --git a/tools/casa/biblioteca.py b/tools/casa/biblioteca.py
+index 92eb3d1..693d48d 100644
+--- a/tools/casa/biblioteca.py
++++ b/tools/casa/biblioteca.py
+@@ -316,31 +316,61 @@ def _escada(m):
+ 
+ # ---------------------------------------------------------------- portas
+ def _molduras(m):
++    """Portais centrados nos dois vãos; toda a decoração fica fora do corredor."""
+     for p in portas():
+         y0, h, w = p['y0'], p['alt'], p['meia']
+-        ang = math.atan2(p['ux'], -p['uz'])
+-        # túnel pela rocha
+-        for s in (-1, 1):
+-            quad(m, fora(p, -0.2, y0, s * w), fora(p, ESP + 0.15, y0, s * w), fora(p, ESP + 0.15, y0 + h, s * w), fora(p, -0.2, y0 + h, s * w), 0xcfc5b3, canal=PEDRA)
++        tang = math.atan2(p['ux'], -p['uz'])
+ 
+-        quad(m, fora(p, -0.2, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, -w), fora(p, ESP + 0.15, y0 + h, w), fora(p, -0.2, y0 + h, w), 0xc9bfae, canal=PEDRA)
+-        quad(m, fora(p, -0.2, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, -w), fora(p, ESP + 0.4, y0 + 0.035, w), fora(p, -0.2, y0 + 0.035, w), 0xd6ccb8, canal=0.047)
+-        for d in (-0.1, ESP + 0.25):                    # moldura dentro e fora
++        # Revestimento do túnel, mantendo o vão livre e evitando faces
++        # coincidentes com o piso e o teto da abertura.
++        for s in (-1, 1):
++            quad(m, fora(p, -0.20, y0, s * w), fora(p, ESP + 0.15, y0, s * w),
++                 fora(p, ESP + 0.15, y0 + h, s * w), fora(p, -0.20, y0 + h, s * w),
++                 0xcfc5b3, canal=PEDRA)
++        quad(m, fora(p, -0.20, y0 + h - 0.015, -w), fora(p, ESP + 0.15, y0 + h - 0.015, -w),
++             fora(p, ESP + 0.15, y0 + h - 0.015, w), fora(p, -0.20, y0 + h - 0.015, w),
++             0xc9bfae, canal=PEDRA)
++        quad(m, fora(p, -0.20, y0 + 0.035, -w), fora(p, ESP + 0.40, y0 + 0.035, -w),
++             fora(p, ESP + 0.40, y0 + 0.035, w), fora(p, -0.20, y0 + 0.035, w),
++             0xd6ccb8, canal=0.047)
++
++        # Moldura quadrada com ombreiras dentro do recorte, em duas
++        # profundidades distintas. As extremidades ficam dentro da abertura.
++        for d in (-0.13, ESP + 0.12):
+             for s in (-1, 1):
+-                c = fora(p, d, y0 + h / 2, s * (w + 0.3))
+-                obox(m, c[0], c[1], c[2], 0.6, h, 0.45, 0xe4ded2, ang)
+-                c = fora(p, d, y0 + 0.2, s * (w + 0.3)); obox(m, c[0], c[1], c[2], 0.8, 0.4, 0.62, 0xcdc6b8, ang)
+-                c = fora(p, d, y0 + h * 0.66, s * (w + 1.0)); _IN._orbe(m, c[0], c[1], c[2], 0.2, 0xffd890, 0.95)
+-            c = fora(p, d, y0 + h + 0.3); obox(m, c[0], c[1], c[2], 2 * w + 1.3, 0.6, 0.5, 0xe4ded2, ang)
+-            c = fora(p, d, y0 + h + 0.72); obox(m, c[0], c[1], c[2], 2 * w + 1.7, 0.24, 0.7, 0xcdc6b8, ang)
+-            c = fora(p, d, y0 + h + 1.05); _IN._orbe(m, c[0], c[1], c[2], 0.28, 0x7fe8ff, 0.95)
+-        for s in (-1, 1):                               # folhas abertas, encostadas para dentro
+-            c = fora(p, -0.2 - w / 2, y0 + (h - 0.2) / 2, s * (w + 0.12))
+-            a2 = math.atan2(p['uz'], p['ux'])
+-            obox(m, c[0], c[1], c[2], w, h - 0.2, 0.14, 0x6a4529, a2)
+-            for yy in (0.6, h * 0.5, h - 0.8):
+-                obox(m, c[0], y0 + yy, c[2], w - 0.1, 0.1, 0.2, 0xb08a3e, a2)
+-
++                c = fora(p, d, y0 + h / 2, s * (w - 0.14))
++                obox(m, c[0], c[1], c[2], 0.20, h - 0.12, 0.16, 0xe4ded2, tang)
++                c = fora(p, d - 0.01, y0 + h / 2, s * (w - 0.14))
++                obox(m, c[0], c[1], c[2], 0.045, h - 0.34, 0.18, 0xc79a48, tang)
++            c = fora(p, d, y0 + h - 0.12, 0.0)
++            obox(m, c[0], c[1], c[2], 2 * w - 0.12, 0.20, 0.16, 0xe4ded2, tang)
++            c = fora(p, d - 0.01, y0 + h - 0.255, 0.0)
++            obox(m, c[0], c[1], c[2], 2 * w - 0.22, 0.045, 0.18, 0xc79a48, tang)
++
++        # Folhas decorativas estreitas recolhidas nos montantes laterais.
++        # A largura central desobstruída e simétrica é 2*(0.70*w - 0.08):
++        # pelo menos 2.22 m na porta mais estreita. Sem colisores novos.
++        folha_larg = 0.30 * w
++        folha_alt = h - 0.34
++        folha_y = y0 + h / 2
++        folha_recuo = -0.34
++        for s in (-1, 1):
++            lat = s * (w - folha_larg / 2 - 0.08)
++            c = fora(p, folha_recuo, folha_y, lat)
++            obox(m, c[0], c[1], c[2], folha_larg, folha_alt, 0.10, 0x6a4529, tang)
++            # Rebaixamento central e três travessas douradas, salientes só
++            # alguns centímetros: detalhe sem coplanaridade/flicker.
++            c = fora(p, folha_recuo - 0.056, folha_y, lat)
++            obox(m, c[0], c[1], c[2], folha_larg - 0.14, folha_alt - 0.22, 0.018, 0x765032, tang)
++            for dy in (-0.32, 0.0, 0.32):
++                c = fora(p, folha_recuo - 0.073, folha_y + dy * (folha_alt / 2 - 0.12), lat)
++                obox(m, c[0], c[1], c[2], folha_larg - 0.10, 0.055, 0.025, 0xb08a3e, tang)
++            c = fora(p, folha_recuo - 0.078, folha_y, lat)
++            obox(m, c[0], c[1], c[2], 0.045, folha_alt - 0.16, 0.032, 0xc79a48, tang)
++            # Rebites discretos em latão, espelhados e recuados do piso/teto.
++            for yy in (y0 + 0.30, y0 + h - 0.30):
++                c = fora(p, folha_recuo - 0.098, yy, lat)
++                _IN._orbe(m, c[0], c[1], c[2], 0.045, 0xd8b45a, 0.25)
+ 
+ # ---------------------------------------------------------------- estantes curvas e móveis
+ def _perto_porta(th, r, y0, y1):
+@@ -774,8 +804,7 @@ def _mobilia(m):
+     baixo = portas()[0]
+     # Passadeira de entrada preservada sobre o carpete.
+     quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -14, 0.045, -1.3), fora(baixo, -14, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
+-    for s in (-1.3, 1.3):
+-        quad(m, fora(baixo, -0.5, 0.05, s - 0.08), fora(baixo, -14, 0.05, s - 0.08), fora(baixo, -14, 0.05, s + 0.08), fora(baixo, -0.5, 0.05, s + 0.08), 0xd8b45a)
++    # Frisos dourados removidos; carpete e passadeira vinho mantidos.
+ 
+     def livre(x, z):
+         th = math.atan2(z - CZ, x - CX)
+diff --git a/tools/casa/reino.py b/tools/casa/reino.py
+index e9366ee..2863c8a 100644
+--- a/tools/casa/reino.py
++++ b/tools/casa/reino.py
+@@ -101,12 +101,22 @@ def construir(G):
+                 return (math.sin(a) * 66, 26 + math.sin(t * 9 + faixa) * 3.2 + dy, -math.cos(a) * 66)
+             cbri.quad(A(t0, faixa * 1.7), A(t1, faixa * 1.7), A(t1, faixa * 1.7 + 2.6), A(t0, faixa * 1.7 + 2.6),
+                       mul(cor, .30), 1)
+-    # ilhotas flutuando em volta do reino
+-    for x, y, z, r in ((-30, 2, -24, 1.7), (-28, -3, 18, 1.2), (26, 1, -22, 1.5), (30, -4, 20, 1.1),
+-                       (-24, 5, 30, 1.4), (58, 2, -14, 1.3), (-58, 3, 16, 1.5),
+-                       (14, -6, -34, 1.0), (-16, -5, 38, 1.2), (44, 6, 26, .9), (-42, 7, -30, 1.1)):
+-        mundo.torno(x, y, z, [(0, -r * 1.7), (r * .45, -r), (r * .82, -r * .45), (r, 0)], 0x7a5a68, 0, 11, jit=.2)
+-        mundo.torno(x, y, z, [(r * 1.03, -.04), (r * .62, .13 * r), (0, .2 * r)], 0x55a456, 0, 11, jit=.16)
+-        if r > 1.15: cristal(x + r * .25, y + .25, z, r * .55, R.choice([0x50e0ff, 0xc070ff, 0x70ffd8]))
+-        if R.random() < .6: orb(x - r * .4, y + .75, z + r * .3, .09, 0xffd890)
+-        estrela(x + R.uniform(-1.6, 1.6), y + R.uniform(.8, 2.0), z + R.uniform(-1.6, 1.6), .13, 0xffe8b0)
++    # Ilhotas decorativas removidas; ilhas principais e caminhos jogáveis permanecem.
++    # Avança um RNG isolado como a antiga decoração para manter intacta a sequência
++    # determinística usada por conteúdo gerado depois desta função.
++    _decor_rng = R.__class__()
++    _decor_rng.setstate(R.getstate())
++    for _x, _y, _z, _r in ((-30, 2, -24, 1.7), (-28, -3, 18, 1.2), (26, 1, -22, 1.5), (30, -4, 20, 1.1),
++                           (-24, 5, 30, 1.4), (58, 2, -14, 1.3), (-58, 3, 16, 1.5),
++                           (14, -6, -34, 1.0), (-16, -5, 38, 1.2), (44, 6, 26, .9), (-42, 7, -30, 1.1)):
++        for _ in range(11): _decor_rng.uniform(-.2, .2)
++        for _ in range(11): _decor_rng.uniform(-.16, .16)
++        if _r > 1.15:
++            _decor_rng.choice([0x50e0ff, 0xc070ff, 0x70ffd8])
++            for _ in range(18): _decor_rng.uniform(0.0, 0.0)
++        _decor_rng.random()
++        _decor_rng.uniform(-1.6, 1.6)
++        _decor_rng.uniform(.8, 2.0)
++        _decor_rng.uniform(-1.6, 1.6)
++        for _ in range(4): _decor_rng.uniform(0.0, 0.0)
++    R.setstate(_decor_rng.getstate())
