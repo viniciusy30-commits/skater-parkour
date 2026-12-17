@@ -320,6 +320,127 @@ def alt_folha(h):
     return h - 1.9 if h > 5.0 else h - 1.2
 
 
+def _portal_fora(m, p):
+    """Portal de fora (v146): pilastras caneladas com base e capitel, entablamento com friso, dentículos e cornija,
+    arco de aduelas com fecho dourado e um sol de raios dourados no tímpano. Tudo acompanha a curva da parede
+    (cada peça é medida a partir da face de fora, em cada ponto) e nenhuma face fica no mesmo plano de outra:
+    cada camada salta pelo menos 1,5 cm sobre a de baixo."""
+    y0, h, w = p['y0'], p['alt'], p['meia']
+    R0 = R(p['th']); RO = R0 + ESP
+    tang = math.atan2(p['ux'], -p['uz'])
+    PED, OURO, OURO_E = 0xe4ded2, 0xc79a48, 0xf2d27a
+
+    def OF(v): return math.sqrt(max(RO * RO - v * v, 1.0)) - R0
+    def phi(v): return math.asin(max(-.95, min(.95, v / RO)))
+
+    def B(v0, v1, ya, yb, d0, d1, cor, e=0.0):
+        """caixa entre as laterais v0..v1 e as alturas ya..yb (relativas ao piso do vão); d0..d1 medidos a partir da face de fora"""
+        vc = (v0 + v1) / 2
+        c = fora(p, OF(vc) + (d0 + d1) / 2, y0 + (ya + yb) / 2, vc)
+        obox(m, c[0], c[1], c[2], v1 - v0, yb - ya, d1 - d0, cor, tang + phi(vc), e)
+
+    def BL(v0, v1, ya, yb, d0, d1, cor, e=0.0, passo=.45):
+        """faixa comprida: pedaços que seguem a curva, com 3 cm de sobreposição para não abrir fresta"""
+        n = max(1, int(math.ceil((v1 - v0) / passo)))
+        for i in range(n):
+            B(v0 + (v1 - v0) * i / n - .03, v0 + (v1 - v0) * (i + 1) / n + .03, ya, yb, d0, d1, cor, e)
+
+    def LR(a, b): return [(min(s_ * a, s_ * b), max(s_ * a, s_ * b)) for s_ in (-1, 1)]
+
+    def bola(v, y, d, r, cor, e):
+        c = fora(p, OF(v) + d, y0 + y, v)
+        m.bola(c[0], c[1], c[2], r, cor, e, 8, 5)
+
+    def EX(pts, d0, d1, cor, e=0.0):
+        """prisma convexo extrudado para fora; pts = [(v, y relativo)]; a frente e o fundo acompanham a curva"""
+        P1 = [fora(p, OF(v) + d1, y0 + y, v) for v, y in pts]
+        P0 = [fora(p, OF(v) + d0, y0 + y, v) for v, y in pts]
+        u = np.array((p['ux'], 0.0, p['uz']))
+        ctr = np.mean(P1, axis=0)
+
+        def T(a, b, c, out):
+            n = np.cross(np.subtract(b, a), np.subtract(c, a))
+            if np.dot(n, out) < 0: b, c = c, b
+            m.tri(a, b, c, cor, e)
+        for i in range(1, len(pts) - 1): T(P1[0], P1[i], P1[i + 1], u)
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            out = (np.array(P1[i]) + np.array(P1[j])) / 2 - ctr; out[1] *= 1.0
+            T(P1[i], P1[j], P0[j], out); T(P1[i], P0[j], P0[i], out)
+
+    sw = w + 0.95
+
+    # placa de fundo e moldura do vão (ombreiras + verga, com friso dourado)
+    for v0, v1 in LR(w - .05, sw): B(v0, v1, 0, h, -.12, .10, 0xd6cfc0)
+    for v0, v1 in LR(w - .26, w - .04):
+        B(v0, v1, .05, h - .06, -.10, .30, PED)
+        B((v0 + v1) / 2 - .02, (v0 + v1) / 2 + .02, .12, h - .30, .30, .325, OURO)
+    BL(-(w - .04), w - .04, h - .30, h - .06, -.10, .30, PED)
+    BL(-(w - .5), w - .5, h - .19, h - .15, .30, .325, OURO)
+
+    # pilastras: plinto, base, fuste com caneluras, colarino e capitel
+    for s_ in (-1, 1):
+        L = lambda a, b: (min(s_ * a, s_ * b), max(s_ * a, s_ * b))
+        B(*L(w + .12, w + .88), 0, .55, .04, .50, 0xc4bcab)
+        B(*L(w + .08, w + .92), .55, .66, .04, .53, 0xd9d2c3)
+        B(*L(w + .14, w + .86), .66, .70, .20, .545, OURO)
+        B(*L(w + .22, w + .78), .70, h - .26, .06, .36, 0xcfc7b6)
+        for k in range(3):                                            # caneluras: três frisos claros e sulcos escuros entre eles
+            vc = s_ * (w + .30 + .20 * k)
+            B(vc - .045, vc + .045, .78, h - .34, .36, .385, 0xf1ebdd)
+        for k in range(2):
+            vc = s_ * (w + .40 + .20 * k)
+            B(vc - .028, vc + .028, .78, h - .34, .36, .375, 0x8d8576)
+        B(*L(w + .17, w + .83), h - .26, h - .12, .06, .44, 0xe0d9ca)
+        B(*L(w + .09, w + .91), h - .12, h, .04, .50, 0xece6d8)
+        B(*L(w + .13, w + .87), h - .085, h - .045, .20, .515, OURO)
+        bola(s_ * (w + .5), h - .19, .46, .06, OURO_E, .3)
+
+    # entablamento: arquitrave, friso azul com rosetas douradas, dentículos, cornija e cimácio
+    BL(-sw, sw, h, h + .28, -.06, .44, PED)
+    BL(-sw + .06, sw - .06, h + .28, h + .31, .44, .465, OURO)
+    BL(-sw, sw, h + .31, h + .76, -.06, .34, 0x2d3a55)
+    k = 0
+    while -sw + .35 + .40 * k < sw - .25:
+        bola(-sw + .35 + .40 * k, h + .535, .36, .075, OURO_E, .35); k += 1
+    BL(-sw, sw, h + .76, h + .90, -.06, .32, 0xcbc3b2)
+    k = 0
+    while -sw + .10 + .26 * k < sw - .05:
+        v = -sw + .10 + .26 * k
+        B(v - .06, v + .06, h + .76, h + .90, .32, .50, 0xe9e2d2); k += 1
+    BL(-(sw + .15), sw + .15, h + .90, h + 1.12, -.06, .66, 0xece6d8)
+    BL(-(sw + .12), sw + .12, h + 1.12, h + 1.22, .12, .62, OURO)
+
+    # arco de aduelas sobre o entablamento, com fecho e tímpano em sol
+    yc = h + 1.22; sa = sw + .05; ry = .5 * sa; bw = .52; bwy = bw * .8
+    ai, bi = sa - bw, ry - bwy
+    n = 15
+    for i in range(n):
+        if i == n // 2: continue
+        t0, t1 = math.pi * i / n + .006, math.pi * (i + 1) / n - .006
+        q = [(sa * math.cos(t0), yc + ry * math.sin(t0)), (sa * math.cos(t1), yc + ry * math.sin(t1)),
+             (ai * math.cos(t1), yc + bi * math.sin(t1)), (ai * math.cos(t0), yc + bi * math.sin(t0))]
+        EX(q, -.06, .34, (0xdcd5c6, 0xe9e3d6)[i % 2])
+    EX([(.21, yc + ry + .2), (-.21, yc + ry + .2), (-.15, yc + bi - .12), (.15, yc + bi - .12)], -.06, .46, 0xf0eadc)
+    B(-.09, .09, yc + ry + .02, yc + ry + .14, .46, .48, OURO)
+    for i in range(14):                                               # tímpano azul em leque
+        t0, t1 = math.pi * i / 14, math.pi * (i + 1) / 14
+        EX([(0, yc), ((ai + .02) * math.cos(t0), yc + (bi + .02) * math.sin(t0)), ((ai + .02) * math.cos(t1), yc + (bi + .02) * math.sin(t1))],
+           -.06, .10, 0x253250)
+    for i in range(9):                                                # raios dourados
+        t = .24 + (math.pi - .48) * i / 8
+        dv, dy = math.cos(t), math.sin(t)
+        re = 1.0 / math.sqrt((dv / ai) ** 2 + (dy / bi) ** 2) - .18
+        r1 = .42; nv, ny = -dy, dv
+        EX([(dv * r1 + nv * .035, yc + dy * r1 + ny * .035), (dv * re + nv * .12, yc + dy * re + ny * .12),
+            (dv * re - nv * .12, yc + dy * re - ny * .12), (dv * r1 - nv * .035, yc + dy * r1 - ny * .035)], .10, .17, OURO_E, .45)
+    c = fora(p, OF(0) + .22, y0 + yc + .02, 0)
+    m.bola(c[0], c[1], c[2], .27, OURO_E, .5, 10, 6, .85)
+    for i in range(9):                                                # pérolas em volta do medalhão
+        t = .2 + (math.pi - .4) * i / 8
+        bola(.50 * math.cos(t), yc + .50 * math.sin(t), .19, .04, 0xfff2c8, .35)
+
+
 def _molduras(m):
     """Portais refeitos (v145). Nada coplanar: cada peça decorativa é uma caixa afundada na vizinha e salta pelo menos 1,5 cm,
     senão o arco piscava (as faces da faixa dourada e da ombreira ficavam no mesmo plano). As folhas das portas NÃO estão aqui:
@@ -339,17 +460,7 @@ def _molduras(m):
         quad(m, fora(p, -0.20, y0 + 0.035, -w), fora(p, ESP + 0.40, y0 + 0.035, -w),
              fora(p, ESP + 0.40, y0 + 0.035, w), fora(p, -0.20, y0 + 0.035, w), 0xd6ccb8, canal=0.047)
 
-        # moldura de fora: duas ombreiras + verga, com friso dourado que salta 2 cm de cada lado
-        du = ESP + 0.12
-        for s_ in (-1, 1):
-            c = fora(p, du, y0 + 0.05 + (h - 0.08) / 2, s_ * (w - 0.15))
-            obox(m, c[0], c[1], c[2], 0.22, h - 0.08, 0.16, 0xe4ded2, tang)                  # ombreira (topo em h-0.03)
-            c = fora(p, du, y0 + 0.05 + (h - 0.5) / 2 + 0.2, s_ * (w - 0.15))
-            obox(m, c[0], c[1], c[2], 0.05, h - 0.5, 0.20, 0xc79a48, tang)                   # friso: 2 cm de cada lado
-        c = fora(p, du, y0 + h - 0.17, 0.0)
-        obox(m, c[0], c[1], c[2], 2 * w - 0.08, 0.24, 0.16, 0xe4ded2, tang)                  # verga (topo em h-0.05)
-        c = fora(p, du, y0 + h - 0.17, 0.0)
-        obox(m, c[0], c[1], c[2], 2 * w - 0.5, 0.05, 0.20, 0xc79a48, tang)                   # friso da verga
+        _portal_fora(m, p)
 
         # requadro de dentro: fica na face da parede (fora do vão), acompanha a curva da parede
         def face(v):
@@ -381,6 +492,11 @@ def _molduras(m):
             v = -(w - 0.25) + pw / 2 + i * (pw + 0.12)
             c = fora(p, ESP / 2, (yb + yt) / 2 + 0.0, v)
             obox(m, c[0], c[1], c[2], pw, yt - yb - 0.5, 0.16, 0xffe2a8, tang, 0.55)
+        c = fora(p, ESP / 2, (yb + yt) / 2, 0.0)
+        obox(m, c[0], c[1], c[2], 2 * w - 0.46, 0.04, 0.19, 0xc79a48, tang)                  # travessa dourada no meio das vidraças
+        for i in range(1, n):
+            c = fora(p, ESP / 2, (yb + yt) / 2, -(w - 0.25) + i * (pw + 0.12) - 0.06)
+            obox(m, c[0], c[1], c[2], 0.05, yt - yb - 0.34, 0.19, 0xc79a48, tang)           # montantes dourados entre as vidraças
 
 
 # ---------------------------------------------------------------- estantes curvas e móveis
