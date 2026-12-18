@@ -479,10 +479,10 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
                 if b - a > 0.34 and yb - ya > 0.28 and not cruza_abertura:
                     inset = 0.035
                     # pedra ligeiramente chanfrada, avançando pouco sobre a junta escura
-                    base_a, base_b = ponto(a, 0.018, ya), ponto(b, 0.018, ya)
-                    base_c, base_d = ponto(b, 0.018, yb), ponto(a, 0.018, yb)
-                    fa, fb = ponto(a + inset, 0.03, ya + inset), ponto(b - inset, 0.03, ya + inset)   # v165: relevo da cantaria achatado (sem frisos claros)
-                    fc, fd = ponto(b - inset, 0.03, yb - inset), ponto(a + inset, 0.03, yb - inset)
+                    base_a, base_b = ponto(a, 0.008, ya), ponto(b, 0.008, ya)
+                    base_c, base_d = ponto(b, 0.008, yb), ponto(a, 0.008, yb)
+                    fa, fb = ponto(a + inset, 0.014, ya + inset), ponto(b - inset, 0.014, ya + inset)   # v165: relevo da cantaria achatado (sem frisos claros)
+                    fc, fd = ponto(b - inset, 0.014, yb - inset), ponto(a + inset, 0.014, yb - inset)
                     col = paleta[int(_h(ri, row, bi + 303) * len(paleta)) % len(paleta)]
                     mcol = mulc(col, 0.88 + 0.18 * _h(ri, row, bi + 304))
                     # A face extrudada deve apontar para fora: com a cadeia orientada
@@ -610,6 +610,12 @@ def paredes(I, mundo, bri, saida):
                 # Remover os filetes turquesa e dourado da plataforma da casa.
                 faixa_acento = 0x838989 if k in (1, 2, 3) else pedra_
                 filete = pedra_
+                # v166: base de grama sob o piso junto ao beiral. A malha do piso tem borda serrilhada e deixava
+                # vãos escuros ao lado da faixa de pedra; esta tira fica 3 cm abaixo do piso e só aparece nos vãos.
+                _in = [pb(v, d, top - 0.03) for d in (-2.2, -0.9) for v in (i, j)]
+                _ch = [chao_y(q[0], q[2]) for q in _in]
+                if all(c_ is not None and abs(float(c_) - top) < 0.12 for c_ in _ch):
+                    mundo.quad(_in[0], _in[1], _in[3], _in[2], cor_grama(M[0], M[1], k), GRAMA)
                 for (d0, y0), (d1, y1), c, br in (((-0.95, 0.016), (-0.75, 0.016), faixa_acento, PEDRA), ((-0.75, 0.016), (-0.1, 0.016), pedra_, PEDRA),
                                                   ((-0.1, 0.016), (0.0, 0.03), filete, PEDRA), ((0.0, 0.03), (0.38, -0.02), pedra_, PEDRA),
                                                   ((0.38, -0.02), (0.36, -0.28), mulc(pedra_, 0.82), PEDRA), ((0.36, -0.28), (0.0, -0.36), mulc(pedra_, 0.6), PEDRA)):
@@ -635,6 +641,13 @@ def paredes(I, mundo, bri, saida):
                     mundo.quad(cap_pt(-0.38, cap_bot), cap_pt(0.38, cap_bot),
                                cap_pt(0.38, cap_top), cap_pt(-0.38, cap_top),
                                0x62696e, CORTICA)   # v165: tampa da cor da parede (era bege)
+                    # v166: remendo de grama sob o piso na ponta da parede (vão escuro entre a faixa de pedra e a muralha)
+                    cxp, czp = px - nx * 0.9, pz - nz * 0.9
+                    chp = chao_y(cxp, czp)
+                    if chp is not None and abs(float(chp) - cap_top) < 0.12:
+                        yy = cap_top - 0.035; hw = 1.4
+                        mundo.quad((cxp - hw, yy, czp + hw), (cxp + hw, yy, czp + hw), (cxp + hw, yy, czp - hw),
+                                   (cxp - hw, yy, czp - hw), cor_grama(cxp, czp, k), GRAMA)
                 for idx in tuple(info):
                     prev = idx - 1 if idx > 0 else (ncol - 1 if fechada else None)
                     nxt = idx + 1 if idx + 1 < ncol else (0 if fechada else None)
@@ -791,12 +804,7 @@ def paredes(I, mundo, bri, saida):
         at_m, at_p = canto(pa, -1, ta), canto(pa, 1, ta)
         bt_m, bt_p = canto(pb_, -1, tb), canto(pb_, 1, tb)
         pedra_painel = 0x6d7378   # v165: painel da cor da parede (era bege)
-        mundo.quad(am, at_m, bt_m, bm, pedra_painel, CORTICA)
-        mundo.quad(ap, bp, bt_p, at_p, mulc(pedra_painel, 0.92), CORTICA)
-        mundo.quad(am, ap, at_p, at_m, mulc(pedra_painel, 0.82), CORTICA)
-        mundo.quad(bm, bt_m, bt_p, bp, mulc(pedra_painel, 0.82), CORTICA)
-        mundo.quad(at_m, at_p, bt_p, bt_m, 0x838989, CORTICA)
-        mundo.quad(am, bm, bp, ap, mulc(pedra_painel, 0.72), CORTICA)
+        # v166: painel de ligação não é mais desenhado (tira diagonal sem sentido); validações abaixo mantidas
 
         # Cobertura geométrica: o painel acompanha o piso local, sem flutuar nem
         # ficar enterrado acima dele; e deve ficar fora das escadas e da calha.
