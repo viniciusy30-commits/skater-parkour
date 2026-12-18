@@ -804,7 +804,11 @@ def paredes(I, mundo, bri, saida):
         at_m, at_p = canto(pa, -1, ta), canto(pa, 1, ta)
         bt_m, bt_p = canto(pb_, -1, tb), canto(pb_, 1, tb)
         pedra_painel = 0x6d7378   # v165: painel da cor da parede (era bege)
-        # v166: painel de ligação não é mais desenhado (tira diagonal sem sentido); validações abaixo mantidas
+        # v167: a ligação volta como parede lisa (sem relevo), fechando o vão entre as muralhas.
+        # Faces desenhadas nos dois sentidos para não haver lado transparente.
+        for q_ in ((am, at_m, bt_m, bm), (ap, bp, bt_p, at_p), (at_m, at_p, bt_p, bt_m)):
+            mundo.quad(*q_, pedra_painel, CORTICA)
+            mundo.quad(*q_[::-1], pedra_painel, CORTICA)
 
         # Cobertura geométrica: o painel acompanha o piso local, sem flutuar nem
         # ficar enterrado acima dele; e deve ficar fora das escadas e da calha.
