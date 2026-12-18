@@ -1204,7 +1204,7 @@ def _agua(agua, I):
                 if z > 52: fx *= 0.15
                 l = math.hypot(fx, fz) or 1
                 cor = (int((fx / l / 1.15 + 1) * 127.5) << 16) | (int((fz / l / 1.15 + 1) * 127.5) << 8)
-                agua.vert((x, AGUA_Y, z), cor, 0.0, (max(0.09, AGUA_Y - leito(x, z)), math.hypot(x - ix, z - iz), 0))
+                agua.vert((x, AGUA_Y, z), cor, 0.0, (max(0.09, AGUA_Y - leito(x, z)), 99.0, 0))   # v153: a cachoeira antiga saiu: sem anéis nem ondas de impacto
 
 
 def _fita(agua, pts, larg, tipo):

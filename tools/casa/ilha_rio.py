@@ -21,7 +21,7 @@ RR = random.Random(1217)                      # sorteio próprio: o resto do map
 NP = np.random.default_rng(1217)
 
 # códigos de material do shader (e)
-RELVA, ROCHA, PEDRA, CASCA = .02, .03, .11, .094
+RELVA, ROCHA, PEDRA, CASCA = .02, .0275, .11, .094     # v153: ROCHA era .03 = mesmo byte das folhas caindo (.0314) no shader: a rocha virava espinhos
 FOLHA, VAG, CRIST = .071, .91, .85
 POOL, FLUXO, ESPUMA, PORTAL, GOTA, NEVOA = .1, .2, .3, .4, .5, .6
 
@@ -56,6 +56,11 @@ def zfS(x):
 
 
 # ------------------------------------------------------------------ utilidades
+def _nada(*a, **k):
+    """v153: leques de brilho removidos do túnel e do portal (apareciam como espinhos escuros)"""
+    return None
+
+
 def suave(t):
     t = np.clip(t, 0.0, 1.0); return t * t * (3 - 2 * t)
 
@@ -158,6 +163,11 @@ _A = np.array(RIO[:-1]); _B = np.array(RIO[1:])
 _L = np.hypot(*(_B - _A).T); _S0 = np.concatenate([[0], np.cumsum(_L)])[:-1]; S_FIM = float(_L.sum())
 
 
+def dprof(u, h):
+    """v153: profundidade visual da água (a mesma do rio da ilha: BED_FIM*2,9 no meio, suave até a margem)"""
+    return float(min(2.3, BED_FIM * 2.9) * suave((1 - abs(u)) * h / 1.5)) + .1
+
+
 def _rio_dist(X, Z):
     """distância ao eixo do rio e posição (m desde o início) do ponto mais próximo"""
     X = np.asarray(X, float); Z = np.asarray(Z, float)
@@ -198,7 +208,7 @@ def fluxo(X, Z):
     m, s = _rio_dist(X, Z)
     idx = np.clip(np.searchsorted(_S0, s, side='right') - 1, 0, len(_A) - 1)
     d = (_B - _A)[idx]; d = d / (np.hypot(d[:, 0], d[:, 1])[:, None] + 1e-9)
-    w = 1 - suave((m - 2.0) / 1.6)
+    w = 1 - suave((m - (meia_largura(s) + .6)) / 1.6)   # v153: corre ao longo do rio por toda a largura
     return .5 + .5 * d[:, 0] * w, .5 + .5 * d[:, 1] * w
 
 
@@ -320,7 +330,7 @@ def agua_chao(A):
         i, j = qi + di, qj + dj
         x, z = X[i, j], Z[i, j]; d = np.minimum(2.3, D[i, j] * 2.9)     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
         fx, fz = fluxo(x, z)
-        imp = np.hypot(z - QUEDA_Z, np.maximum(0, np.abs(x - PORT['x']) - 4.3))
+        imp = np.maximum(.12, np.hypot(z - QUEDA_Z, x - PORT['x']) - 2.5)
         cor.append(np.stack([x, np.full_like(x, WL), z, d, imp, np.zeros_like(x), fx, fz, np.zeros_like(x), np.full_like(x, POOL)], 1))
     n = len(qi)
     a = np.stack(cor, 1).reshape(-1, 10)
@@ -507,18 +517,18 @@ def portal(G):
             x, y, z = anel(i + .46, pr + .3, -.46)
             c = 0x70f0ff if i % 4 == 0 else 0xb8f8ff
             m.quad((x, y + .19, z), (x - .1, y, z), (x, y - .19, z), (x + .1, y, z), c, CRIST)
-            bri.leque((x, y, z - .02), (1, 0, 0), (0, 1, 0), .4, mulc(c, .35), 0, 10)
+            _nada((x, y, z - .02), (1, 0, 0), (0, 1, 0), .4, mulc(c, .35), 0, 10)
     for i in (1, 4, 7.5, 11, 14):                                          # pontas de cristal coroando o arco
         a = i * 2 * PI / N
         cristal(px + math.cos(a) * (pr + .95), py + math.sin(a) * (pr + .95), pz - .05, 1.4 if i == 7.5 else 1.0, 0x70e0ff if i == 7.5 else 0xa8f0ff)
-    bri.leque((px, py, pz - .15), (1, 0, 0), (0, 1, 0), 7.0, 0x0e3a5a, 0, 40)
-    bri.leque((px, py, pz - .2), (1, 0, 0), (0, 1, 0), 4.6, 0x14507a, 0, 40)
+    _nada((px, py, pz - .15), (1, 0, 0), (0, 1, 0), 7.0, 0x0e3a5a, 0, 40)
+    _nada((px, py, pz - .2), (1, 0, 0), (0, 1, 0), 4.6, 0x14507a, 0, 40)
     for i in range(44):                                                    # estilhaços flutuando em volta
         a = RR.uniform(-.2, PI + .2); rr = pr + RR.uniform(1.1, 2.4)
         x, y, z = px + math.cos(a) * rr, py + math.sin(a) * rr * 1.1, pz - RR.uniform(.1, 1.0)
         h = RR.uniform(.1, .26); c = RR.choice([0x80f0ff, 0xb8f8ff, 0x60d8ff])
         m.torno(x, y, z, [(0, -h), (h * .45, 0), (0, h)], c, VAG, 5)
-        bri.leque((x, y, z), (1, 0, 0), (0, 1, 0), h * 2.6, mulc(c, .25), 0, 8, VAG)
+        _nada((x, y, z), (1, 0, 0), (0, 1, 0), h * 2.6, mulc(c, .25), 0, 8, VAG)
     # arco-íris suave na névoa (aditivo)
 
     cores = [0xff3030, 0xffa030, 0xffe040, 0x50e050, 0x40b0ff, 0x6050ff, 0xb050e0]
@@ -907,8 +917,8 @@ def tunel(G):
         c = cores_l[kk % 3]
         _caixa(m, XT - .02, XT + .02, YT - 1.2, YT - .0, z - .02, z + .02, 0x3a4248, 0)
         IN._orbe(m, XT, YT - 1.4, z, .26, c)
-        bri.leque((XT, YT - 1.4, z), (1, 0, 0), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
-        bri.leque((XT, YT - 1.4, z), (0, 0, 1), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
+        _nada((XT, YT - 1.4, z), (1, 0, 0), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
+        _nada((XT, YT - 1.4, z), (0, 0, 1), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
     # ---- cristais sobre as banquetas, alternando os lados
     cores = (0x50e0ff, 0x70f0ff, 0x9af4ff, 0x60ffd8)
     for kk in range(len(nerv) - 1):
@@ -918,7 +928,7 @@ def tunel(G):
             c = cores[(kk + (s > 0)) % 4]; h = .7 + .3 * ((kk * 7 + (s > 0)) % 4) / 3
             cristal(XT + s * (HT - .6), .02, z + .5, h, c)
             cristal(XT + s * (HT - .75), .02, z - .1, h * .6, mulc(c, .9) if False else c)
-            bri.leque((XT + s * (HT - 1.2), .05, z + .2), (0, 0, 1), (1, 0, 0), 1.9, mulc(c, .14), 0, 14)
+            _nada((XT + s * (HT - 1.2), .05, z + .2), (0, 0, 1), (1, 0, 0), 1.9, mulc(c, .14), 0, 14)
     # ---- degraus de pedra no fundo da banqueta, perto de cada boca (entrada/saída da água): soleira clara
     for lado, zb in (('N', zN), ('S', zS)):
         for s in (-1, 1):
@@ -1065,7 +1075,7 @@ def canal(G):
     def Va(i, u):
         x, z = P[i]; nx, nz, tx, tz = N[i]; h = meia_canal(i, k)
         r = _raio_lagoa(x + nx * u * h, z + nz * u * h)
-        d = .1 + 1.6 * (1 - abs(u) ** 2.2)
+        d = dprof(u, h)
         d = d * float(suave((r - R_LAGOA) / 3.2)) + .48 * (1 - float(suave((r - R_LAGOA) / 3.2)))      # no círculo a profundidade vira a da lagoa (.48)
         return np.array([x + nx * u * h, WL, z + nz * u * h, d, 99.0, 0.0, .5 + .5 * tx, .5 + .5 * tz, 0.0, POOL], float)
     i0 = next(i for i, p in enumerate(P) if p[1] >= float(zfS(XT)) - .2)
@@ -1092,7 +1102,7 @@ def agua_tunel(G):
     if zs[-1] < z1: zs = np.append(zs, z1)
     cols = np.linspace(-1.0, 1.0, 9)
     def V(z, u):
-        d = .1 + 1.6 * (1 - abs(u) ** 2.2)
+        d = dprof(u, RW)
         return (XT + u * RW, WL, z, d, 99.0, 0.0, .5, 1.0, 0.0, POOL)
     rows = []
     for a_, b_ in zip(zs, zs[1:]):
@@ -1177,32 +1187,56 @@ def vegetacao(G):
     print('ilha do rio: árvores', feitas)
 
 
+BRIDGE_PL = []
+BR_Z, BR_W, BR_L = 21.6, 3.4, 5.4
+
+
+def _alt_ponte(x):
+    """altura do tabuleiro: arco suave, rente ao piso (0,12) nas cabeceiras e 1,0 no meio"""
+    d = (x - XT) / BR_L
+    return .12 + .9 * max(0.0, 1 - d * d)
+
+
 def ponte_canal(G):
-    """ponte de pedra RETA sobre o canal (v152): fica onde o eixo do canal é reto (norte-sul) e cruza de lado a lado, em ângulo reto"""
-    m = G['mundo']; viga = G['viga']
-    z = 21.6; xc = XT
-    W = 2.6; L = 5.6
-    n = 14
-    xs = np.linspace(xc - L, xc + L, n + 1)
-    def alt(x): return .24 + .72 * float(suave(1 - abs(x - xc) / L)) ** .8
-    for a, b in zip(xs, xs[1:]):
+    """v153: ponte de pedra em arco, reta, perpendicular ao canal, com muretas maciças e chão andável contínuo"""
+    m = G['mundo']
+    z, W, L = BR_Z, BR_W, BR_L
+    n = 24
+    xs = np.linspace(XT - L, XT + L, n + 1)
+    alt = _alt_ponte
+    for k, (a, b) in enumerate(zip(xs, xs[1:])):
         ya, yb = alt(a), alt(b)
-        c = mulc(PEDRAS[int((a - xc + 20) * 3) % len(PEDRAS)], 1.1)
-        m.quad((a, ya, z - W / 2), (b, yb, z - W / 2), (b, yb, z + W / 2), (a, ya, z + W / 2), c, PEDRA)
-        m.quad((a, ya - .5, z + W / 2), (b, yb - .5, z + W / 2), (b, yb, z + W / 2), (a, ya, z + W / 2), mulc(CLARA, .85), PEDRA)
-        m.quad((b, yb - .5, z - W / 2), (a, ya - .5, z - W / 2), (a, ya, z - W / 2), (b, yb, z - W / 2), mulc(CLARA, .85), PEDRA)
-        m.quad((b, yb - .5, z - W / 2), (a, ya - .5, z - W / 2), (a, ya - .5, z + W / 2), (b, yb - .5, z + W / 2), 0x4c5058, PEDRA)
-    for s_ in (-1, 1):
-        zz = z + s_ * (W / 2 - .12)
-        for x in xs[::2]:
-            m.caixa(x, alt(x) + .35, zz, .22, .7, .22, mulc(CLARA, 1.0), PEDRA)
-        for a, b in zip(xs[::2], xs[2::2]):
-            viga(m, (a, alt(a) + .66, zz), (b, alt(b) + .66, zz), .12, .12, mulc(CLARA, .95), PEDRA)
-    IN._lanterna(m, xc - L + .15, alt(xc - L) + .72, z - W / 2 + .12); IN._lanterna(m, xc + L - .15, alt(xc + L) + .72, z + W / 2 - .12)
-    PL = G['reino'].PLATAFORMAS
-    for a, b in zip(xs, xs[1:]):
-        PL.append((float(a), float(b), z - W / 2, z + W / 2, round(max(alt(a), alt(b)) - .04, 3)))
-    return xc, z
+        c = mulc(PEDRAS[k % len(PEDRAS)], 1.08)
+        cl = mulc(CLARA, .96 + .06 * (k % 2))
+        z0, z1 = z - W / 2, z + W / 2
+        m.quad((a, ya, z0), (b, yb, z0), (b, yb, z1), (a, ya, z1), c, PEDRA)                          # piso
+        m.quad((a, ya - .55, z1), (b, yb - .55, z1), (b, yb + .8, z1), (a, ya + .8, z1), mulc(CLARA, .86), PEDRA)   # face externa (sul)
+        m.quad((b, yb - .55, z0), (a, ya - .55, z0), (a, ya + .8, z0), (b, yb + .8, z0), mulc(CLARA, .86), PEDRA)   # face externa (norte)
+        m.quad((a, ya - .55, z0), (b, yb - .55, z0), (b, yb - .55, z1), (a, ya - .55, z1), 0x4c5058, PEDRA)          # sob o arco
+        for sg in (-1, 1):
+            zi, zo = z + sg * (W / 2 - .3), z + sg * W / 2
+            m.quad((a, ya, zi), (b, yb, zi), (b, yb + .8, zi), (a, ya + .8, zi), mulc(c, .9), PEDRA)                 # face interna da mureta
+            m.quad((a, ya + .8, zi), (b, yb + .8, zi), (b, yb + .8, zo), (a, ya + .8, zo), cl, PEDRA)                 # topo da mureta
+    # pilares nas cabeceiras e no meio da mureta, com lanternas
+    for sg in (-1, 1):
+        zz = z + sg * (W / 2 - .15)
+        for x in (XT - L, XT - L / 2, XT, XT + L / 2, XT + L):
+            m.caixa(x, alt(x) + .8 + .22, zz, .5, .44, .5, mulc(CLARA, 1.04), PEDRA)
+    IN._lanterna(m, XT - L, alt(XT - L) + 1.25, z - W / 2 + .15); IN._lanterna(m, XT + L, alt(XT + L) + 1.25, z + W / 2 - .15)
+    # cabeceiras: dois degraus largos de cada lado, para a ponte nascer do piso
+    for sg in (-1, 1):
+        xe = XT + sg * L
+        m.quad((xe, 0.0, z - W / 2), (xe + sg * .5, 0.0, z - W / 2), (xe + sg * .5, 0.0, z + W / 2), (xe, 0.0, z + W / 2), mulc(CLARA, 1.0), PEDRA)
+    # chão andável: fatias de 25 cm (registradas DEPOIS do corte do canal, ver construir)
+    BRIDGE_PL.clear()
+    xf = np.arange(XT - L, XT + L - 1e-6, .25)
+    for a in xf:
+        b = a + .25
+        BRIDGE_PL.append((float(a), float(b), z - W / 2 + .3, z + W / 2 - .3, round(alt((a + b) / 2) - .02, 3)))
+    # as muretas seguram quem anda
+    for sg in (-1, 1):
+        G['col_ext'](XT, z + sg * (W / 2 - .15), L, .15, ytopo=alt(XT) + .9)
+    return XT, z
 
 
 # ------------------------------------------------------------------ chão andável da ilha (o que se vê é o que se pisa)
@@ -1303,4 +1337,5 @@ def construir(G):
     for s_ in (-1, 1):
         G['col_ext'](XT + s_ * (HT + .45), zc, .45, meio, ytopo=6.5)
     plataformas_ilha(G['reino'].PLATAFORMAS)
+    G['reino'].PLATAFORMAS.extend(BRIDGE_PL)      # v153: a ponte entra DEPOIS dos cortes do canal (antes eles a apagavam: o boneco atravessava)
     print('ilha do rio: triângulos extras', (len(m.v) - antes) // 3 + sum(len(r) for r in m.raw) // 3)
