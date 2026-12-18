@@ -221,5 +221,5 @@ def construir(m, bri, col, segs):
             cor = (0x5fe8ff, 0xffd36a)[(k // 11) % 2]
             cy = y - r.uniform(2.0, 5.5)
             for d, h in ((0, 1.2), (-.3, .75), (.32, .6)):
-                m.torno(x + ox * .55 + dx / l * d, cy - abs(d), z + oz * .55 + dz / l * d,
+                _args = (x + ox * .55 + dx / l * d, cy - abs(d), z + oz * .55 + dz / l * d,   # v165: cristais do paredão removidos (mantém o sorteio)
                         [(0, -.3), (.2, 0), (0, h)], cor, .9, 6)

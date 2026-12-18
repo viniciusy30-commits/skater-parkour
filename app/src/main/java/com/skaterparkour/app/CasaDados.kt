@@ -115,7 +115,7 @@ object CasaDados {
     val PONTES = floatArrayOf(
     )
     /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */
-    const val PLATAFORMAS_N = 3669
+    const val PLATAFORMAS_N = 3681
     /** canteiros da estufa: x, z, y */
     val CANTEIROS = floatArrayOf(
     )
@@ -439,7 +439,7 @@ object CasaDados {
         9.16f, 10.10f, -55.63f, -54.70f, 0f, 99.00f, -19.76f, -19.02f, -53.86f, -53.13f, 0f, 99.00f,
         -20.25f, -19.42f, -42.69f, -41.86f, 0f, 99.00f, 14.01f, 14.77f, -65.69f, -64.93f, 0f, 99.00f,
         6.00f, 14.00f, 18.15f, 18.55f, 0f, 2.30f, 6.00f, 14.00f, 22.25f, 22.65f, 0f, 2.30f,
-        4.80f, 5.70f, -24.95f, 15.92f, 0f, 6.50f, 14.30f, 15.20f, -24.95f, 15.92f, 0f, 6.50f,
+        4.80f, 5.70f, -24.82f, 15.84f, 0f, 6.50f, 14.30f, 15.20f, -24.82f, 15.84f, 0f, 6.50f,
     )
     /** sólidos da câmera: x0, x1, y0, y1, z0, z1 (paredes, lajes, telhado, escada) */
     val CAM = floatArrayOf(

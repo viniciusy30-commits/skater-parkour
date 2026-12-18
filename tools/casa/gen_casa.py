@@ -208,6 +208,7 @@ def ilha(I,topo,fundo,seg=88,fan=True,alt=None,sem=None,cor_topo=0x55a456,cor_gr
         y=topo+dy(px,pz)-fundo*(.95-k*.75); h=R.uniform(1,2.6)
         mundo.torno(px,y,pz,[(0,-h),(R.uniform(.4,.9),0),(0,.6)],R.choice([0x6a4c3c,0x5a4034,0x7a5642]),0,7,jit=.2)
 def cristal(x,y,z,h,c):
+    return   # v165: cristais removidos do mapa
     for dx,dz,k in ((0,0,1),(.28,.1,.6),(-.2,.22,.45)):
         mundo.torno(x+dx*h,y,z+dz*h,[(0,-h*k*.4),(h*k*.2,0),(h*k*.16,h*k*.55),(0,h*k)], c, .85, 6)
     bri.leque((x,y+h*.3,z),(1,0,0),(0,1,0),h*1.1,mul(c,.28),0,14)

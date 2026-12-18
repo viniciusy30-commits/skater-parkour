@@ -48,12 +48,12 @@ R_LAGOA = 14.96      # raio (em torno de CRAT) onde o plano d'água da lagoa da 
 # ------------------------------------------------------------------ a frente (enviesada) das duas bocas do túnel
 def zfN(x):
     """z da frente do portal norte em x: acompanha a curva da plataforma (a parede de pedra não é reta)"""
-    return -25.95 + .2 * (np.asarray(x, float) - 5.0)
+    return -25.91 + .1766 * (np.asarray(x, float) - 3.8)   # v165
 
 
 def zfS(x):
     # v158: a parede real da boca sul fica ~1,5 m atrás do plano antigo (18 - .13 (x - 5)): o portal ficava "afastado" da parede
-    return 16.6 - .17 * (np.asarray(x, float) - 6.0)
+    return 16.8 - .1548 * (np.asarray(x, float) - 3.8)   # v165
 
 
 # ------------------------------------------------------------------ utilidades
@@ -312,7 +312,7 @@ def corpo(m):
     for i in range(14):
         t = i * 2 * PI / 14 + .2; x = C0[0] + raio(t) * .78 * math.cos(t); z = C0[1] + raio(t) * .78 * math.sin(t)
         if IN.nivel(x, z) >= 0: continue
-        m.torno(x, TOPO - RR.uniform(4, 9), z, [(0, 0), (.34, -.65), (0, -RR.uniform(1.6, 3.0))], RR.choice([0x50e0ff, 0x70f0ff, 0x9af4ff]), CRIST, 6)
+        _args = (x, TOPO - RR.uniform(4, 9), z, [(0, 0), (.34, -.65), (0, -RR.uniform(1.6, 3.0))], RR.choice([0x50e0ff, 0x70f0ff, 0x9af4ff]), CRIST, 6)   # v165: cristais removidos
 
 
 # ------------------------------------------------------------------ água
@@ -728,7 +728,7 @@ def fachada(G, lado):
     YC = 8.2                     # onde começa a cornija
     yb0 = -.6 if lado == 'N' else -.1
     PL = 0.75                    # altura do plinto
-    K = .6 if lado == 'S' else 1.0          # v158: com o plano na parede real, o portal sul sai 60% do que saía (v155: 30% com o plano ainda 1,5 m à frente)
+    K = .15          # v158: com o plano na parede real, o portal sul sai 60% do que saía (v155: 30% com o plano ainda 1,5 m à frente)
     P = lambda u, y, d=0.0: (XT + u, y, zf(XT + u) + sg * d * K)     # ponto na face; d = quanto sai da parede
 
     def bloco_face(u0, u1, y0, y1, d, col, e=PEDRA, bot=False):

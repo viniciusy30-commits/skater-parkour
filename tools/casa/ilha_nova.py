@@ -481,8 +481,8 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
                     # pedra ligeiramente chanfrada, avançando pouco sobre a junta escura
                     base_a, base_b = ponto(a, 0.018, ya), ponto(b, 0.018, ya)
                     base_c, base_d = ponto(b, 0.018, yb), ponto(a, 0.018, yb)
-                    fa, fb = ponto(a + inset, 0.105, ya + inset), ponto(b - inset, 0.105, ya + inset)
-                    fc, fd = ponto(b - inset, 0.105, yb - inset), ponto(a + inset, 0.105, yb - inset)
+                    fa, fb = ponto(a + inset, 0.03, ya + inset), ponto(b - inset, 0.03, ya + inset)   # v165: relevo da cantaria achatado (sem frisos claros)
+                    fc, fd = ponto(b - inset, 0.03, yb - inset), ponto(a + inset, 0.03, yb - inset)
                     col = paleta[int(_h(ri, row, bi + 303) * len(paleta)) % len(paleta)]
                     mcol = mulc(col, 0.88 + 0.18 * _h(ri, row, bi + 304))
                     # A face extrudada deve apontar para fora: com a cadeia orientada
@@ -634,7 +634,7 @@ def paredes(I, mundo, bri, saida):
                     def cap_pt(off, yy): return (px + nx * off, yy, pz + nz * off)
                     mundo.quad(cap_pt(-0.38, cap_bot), cap_pt(0.38, cap_bot),
                                cap_pt(0.38, cap_top), cap_pt(-0.38, cap_top),
-                               0xb8b1a5, CORTICA)
+                               0x62696e, CORTICA)   # v165: tampa da cor da parede (era bege)
                 for idx in tuple(info):
                     prev = idx - 1 if idx > 0 else (ncol - 1 if fechada else None)
                     nxt = idx + 1 if idx + 1 < ncol else (0 if fechada else None)
@@ -790,12 +790,12 @@ def paredes(I, mundo, bri, saida):
         bm, bp = canto(pb_, -1, bbott), canto(pb_, 1, bbott)
         at_m, at_p = canto(pa, -1, ta), canto(pa, 1, ta)
         bt_m, bt_p = canto(pb_, -1, tb), canto(pb_, 1, tb)
-        pedra_painel = 0xc2b9aa
+        pedra_painel = 0x6d7378   # v165: painel da cor da parede (era bege)
         mundo.quad(am, at_m, bt_m, bm, pedra_painel, CORTICA)
         mundo.quad(ap, bp, bt_p, at_p, mulc(pedra_painel, 0.92), CORTICA)
         mundo.quad(am, ap, at_p, at_m, mulc(pedra_painel, 0.82), CORTICA)
         mundo.quad(bm, bt_m, bt_p, bp, mulc(pedra_painel, 0.82), CORTICA)
-        mundo.quad(at_m, at_p, bt_p, bt_m, 0xd2c8b7, CORTICA)
+        mundo.quad(at_m, at_p, bt_p, bt_m, 0x838989, CORTICA)
         mundo.quad(am, bm, bp, ap, mulc(pedra_painel, 0.72), CORTICA)
 
         # Cobertura geométrica: o painel acompanha o piso local, sem flutuar nem
@@ -1530,6 +1530,7 @@ def _topos(mundo, I):
 
 
 def _cristal(mundo, bri, x, y, z, r, h):
+    return   # v165: cristais removidos
     anel = [(x + math.cos(i * PI / 3) * r, y, z + math.sin(i * PI / 3) * r) for i in range(6)]
     for i in range(6):
         a, b = anel[i], anel[(i + 1) % 6]

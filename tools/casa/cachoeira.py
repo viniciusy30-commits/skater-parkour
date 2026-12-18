@@ -588,7 +588,7 @@ def construir(G):
     # cristais embaixo da ilha
     for t in beirada(CASC, 16):
         x, z = borda(CASC, t, .8); y = TOPO - R.uniform(4, 10)
-        mundo.torno(x, y, z, [(0, 0), (.34, -.65), (0, -R.uniform(1.6, 3.0))], R.choice([0x50e0ff, 0x70f0ff, 0x9af4ff]), .85, 6)
+        _args = (x, y, z, [(0, 0), (.34, -.65), (0, -R.uniform(1.6, 3.0))], R.choice([0x50e0ff, 0x70f0ff, 0x9af4ff]), .85, 6)   # v165: cristais removidos
     UPY0 = 21.0
     G['CASC_CAM'] = [(-61.6, -58.4, 4.3, UPY0, PZ - BOCA, PZ + BOCA),
                      (-70.8, -61.5, 5.7, UPY0, PZ - SALA - .3, PZ + SALA + .3),
