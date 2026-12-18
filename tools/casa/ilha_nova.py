@@ -84,7 +84,7 @@ def campos(X, Z):
     g3 = f3; g2 = np.maximum(f2, g3); g1 = np.maximum(f1, g2); g0 = np.maximum(f0, g1)
     rio = np.minimum(3.8 - np.abs(X - CRAT[0]), Z - 40.0)
     fp = np.maximum(CRAT[2] - np.hypot(X - CRAT[0], Z - CRAT[1]), rio)
-    fw = np.maximum((CRAT[2] - 0.35) - np.hypot(X - CRAT[0], Z - CRAT[1]), rio - 0.3)
+    fw = np.maximum((CRAT[2] - 0.0) - np.hypot(X - CRAT[0], Z - CRAT[1]), rio - 0.3)     # v155: a água vai até a borda da cratera
     return g0, g1, g2, g3, fp, fw
 
 
@@ -1203,11 +1203,16 @@ def _agua(agua, I):
                 fx, fz = CRAT[0] - x, max(z + 6, 58) - z
                 if z > 52: fx *= 0.15
                 l = math.hypot(fx, fz) or 1
-                cor = (int((fx / l / 1.15 + 1) * 127.5) << 16) | (int((fz / l / 1.15 + 1) * 127.5) << 8)
+                import ilha_rio as _R2
+                tx_, tz_, dc_ = _R2.canal_tan(x, z)
+                w_ = 1 - float(_R2.suave((dc_ - 3.5) / 7.0))      # v155: perto do canal a correnteza da lagoa segue a do canal (uma só corrente)
+                fx, fz = fx / l * (1 - w_) + tx_ * w_, fz / l * (1 - w_) + tz_ * w_
+                l = math.hypot(fx, fz) or 1
+                cor = (int((fx / l + 1) * 127.5) << 16) | (int((fz / l + 1) * 127.5) << 8)     # v156: mesma escala de correnteza do canal e do túnel (antes /1.15 = corrente 13% mais fraca na lagoa)
                 dd = max(0.09, AGUA_Y - leito(x, z))
                 import ilha_rio as _R
                 dd = max(dd, (1 - float(_R.suave((_R.dist_corredor(x, z) - 2.6) / 2.2))) * _R.DV)    # v154: na boca do canal a lagoa tem a mesma profundidade (cor e sem linha branca)
-                agua.vert((x, AGUA_Y, z), cor, 0.0, (dd, 99.0, 0))   # v153: a cachoeira antiga saiu: sem anéis nem ondas de impacto
+                agua.vert((x, AGUA_Y, z), cor, 0.1, (dd, 99.0, 0))   # v153: a cachoeira antiga saiu: sem anéis nem ondas de impacto
 
 
 def _fita(agua, pts, larg, tipo):

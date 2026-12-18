@@ -43,7 +43,7 @@ YT = SPR + HT        # altura da abóbada (6,9 m)
 RW = 3.0             # meia largura da água (túnel, canal e boca do rio); sobra 1,3 m de banqueta de cada lado
 BED_Y = -0.60        # fundo do túnel e do canal (a água fica a -0,12: 48 cm de lâmina)
 Z_JUNTA = -26.9      # onde a água da ilha termina e a do túnel começa (borda exata da grade d'água)
-R_LAGOA = 14.65      # raio (em torno de CRAT) onde o plano d'água da lagoa da praça começa
+R_LAGOA = 14.96      # raio (em torno de CRAT) onde o plano d'água da lagoa da praça começa
 
 # ------------------------------------------------------------------ a frente (enviesada) das duas bocas do túnel
 def zfN(x):
@@ -727,7 +727,8 @@ def fachada(G, lado):
     YC = 8.2                     # onde começa a cornija
     yb0 = -.6 if lado == 'N' else -.1
     PL = 0.75                    # altura do plinto
-    P = lambda u, y, d=0.0: (XT + u, y, zf(XT + u) + sg * d)     # ponto na face; d = quanto sai da parede
+    K = .3 if lado == 'S' else 1.0          # v155: na boca sul tudo sai só ~30% do que saía (o portal ficava grande e encostava na ponte)
+    P = lambda u, y, d=0.0: (XT + u, y, zf(XT + u) + sg * d * K)     # ponto na face; d = quanto sai da parede
 
     def bloco_face(u0, u1, y0, y1, d, col, e=PEDRA, bot=False):
         a0, a1, a2, a3 = P(u0, y0, d), P(u1, y0, d), P(u1, y1, d), P(u0, y1, d)
@@ -1004,6 +1005,17 @@ def _circulo_poly(n=120, r=R_LAGOA):
     return [(IN.CRAT[0] + r * math.cos(2 * PI * i / n), IN.CRAT[1] + r * math.sin(2 * PI * i / n)) for i in range(n)]
 
 
+def canal_tan(x, z):
+    """v155: (tx, tz, distância) do ponto mais próximo do eixo do canal"""
+    P = canal_pts(); best = 1e9; tg = (0.0, 1.0)
+    for (ax, az), (bx, bz) in zip(P, P[1:]):
+        dx, dz = bx - ax, bz - az; l = math.hypot(dx, dz) or 1.0
+        t = min(1.0, max(0.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-12)))
+        d = math.hypot(x - ax - t * dx, z - az - t * dz)
+        if d < best: best = d; tg = (dx / l, dz / l)
+    return tg[0], tg[1], best
+
+
 def dist_corredor(x, z):
     """distância ao eixo do canal (só o trecho depois do túnel)"""
     P = canal_pts(); best = 1e9
@@ -1196,7 +1208,7 @@ def vegetacao(G):
 
 
 BRIDGE_PL = []
-BR_Z, BR_M, BR_H = 20.0, 4.6, 1.1       # v154: eixo na altura da porta da biblioteca (z = 20), meio vão e altura do arco
+BR_Z, BR_M, BR_H = 20.4, 4.0, 1.3       # v154: eixo na altura da porta da biblioteca (z = 20), meio vão e altura do arco
 
 
 def _alt_ponte(x):

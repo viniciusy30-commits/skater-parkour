@@ -328,6 +328,12 @@ def exportar_kotlin():
         f.write(forma.kotlin('CASA', CASA)); f.write(forma.kotlin('CACH', cachoeira.CASC))
         f.write(reino.kotlin_consts())
         f.write(BIB.kotlin_consts())
+        # v157: eixo da água do túnel e do canal (x, z, meia largura) para o jogo tratar tudo como uma água só (nado, fundo e limite)
+        import ilha_rio as _RR
+        _P = _RR.canal_pts(); _k = _RR._cruza(_P); _i0 = _RR.ZW0_I(); _kk = min(len(_P) - 1, _k + 8)
+        _pts = [(_RR.XT, _RR.Z_JUNTA, _RR.RW), (_RR.XT, _P[_i0][1], _RR.RW)]
+        _pts += [(_P[i][0], _P[i][1], _RR.meia_canal(i, _k)) for i in range(_i0 + 1, _kk + 1, 4)]
+        f.write('    val CANAL = floatArrayOf(' + ', '.join('%.3ff, %.3ff, %.3ff' % p for p in _pts) + ')\n')
         f.write('    /** x0, x1, z0, z1, andar (0 térreo/reino, 1 andar de cima), teto */\n    val OBS = floatArrayOf(\n')
         for i in range(0, len(obs), 2):
             f.write('        ' + ', '.join('%.2ff, %.2ff, %.2ff, %.2ff, %.0ff, %.2ff' % tuple(o) for o in obs[i:i+2]) + ',\n')
