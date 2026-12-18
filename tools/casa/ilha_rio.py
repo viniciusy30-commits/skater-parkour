@@ -1052,7 +1052,7 @@ def canal(G):
     m = G['mundo']; agua = G['agua']
     P = canal_pts(); N = _normais(P); k = _cruza(P)
     # ---- paredes de pedra dos dois lados (do fundo até o nível do piso, que desce junto com a borda da lagoa) e coping
-    fim_c = {}
+    cops = {}
     for s in (-1, 1):
         z_ini = float(zfS(XT + s * RW)) + .2
         pb = []
@@ -1062,6 +1062,12 @@ def canal(G):
             bx, bz = x + s * N[i][0] * h, z + s * N[i][1] * h
             topo = max(BED_Y, .02 + float(IN.leito(bx, bz)))
             pb.append((bx, bz, topo, i))
+        # v162: pontos da borda (coping) para a faixa contínua de coping_lagoa. Só DEPOIS da ponte do canal (sem borda na entrada do túnel)
+        cop = []
+        for (bx_, bz_, ta_, i_) in pb:
+            if P[i_][1] < BR_Z + 2.5 or ta_ <= .0: continue
+            cop.append(((bx_ - s * N[i_][0] * .08, bz_ - s * N[i_][1] * .08), (bx_ + s * N[i_][0] * .5, bz_ + s * N[i_][1] * .5)))
+        cops[s] = cop
         for (ax, az, ta, i), (bx, bz, tb, j) in zip(pb, pb[1:]):
             if ta - BED_Y < .02 and tb - BED_Y < .02: continue
             ym = ((BED_Y + ta) / 2, (BED_Y + tb) / 2)
@@ -1069,20 +1075,12 @@ def canal(G):
             tai, tbi = BED_Y + (ta - BED_Y) / 2, BED_Y + (tb - BED_Y) / 2
             _qo(m, (ax, BED_Y, az), (bx, BED_Y, bz), (bx, tbi, bz), (ax, tai, az), c, PEDRA, (-s * N[i][0], 0, -s * N[i][1]))
             _qo(m, (ax, tai, az), (bx, tbi, bz), (bx, tb, bz), (ax, ta, az), mulc(c, 1.1), PEDRA, (-s * N[i][0], 0, -s * N[i][1]))
-            # coping: bloco baixo de pedra clara ao longo da borda
-            ia, ib = (ax - s * N[i][0] * .08, az - s * N[i][1] * .08), (bx - s * N[j][0] * .08, bz - s * N[j][1] * .08)
-            oa, ob = (ax + s * N[i][0] * .5, az + s * N[i][1] * .5), (bx + s * N[j][0] * .5, bz + s * N[j][1] * .5)
-            ytop_a, ytop_b = ta + .2, tb + .2
-            cc = IN._cor_ponte(i // 2, s, 21)                                 # v161: MESMO bloco e cor dos da ponte
-            if ta > .0 or tb > .0:
-                _prisma(m, [ia, ib, ob, oa], [ta - .05, tb - .05, tb - .05, ta - .05], [ytop_a, ytop_b, ytop_b, ytop_a], cc)
-                fim_c[s] = (ib, ob, tb)
         # fecha a ponta da parede (onde ela chega à borda da lagoa)
         if pb:
             ax, az, ta, i = pb[-1]
             if ta - BED_Y > .03:
                 _qo(m, (ax, BED_Y, az), (ax, ta, az), (ax - s * N[i][0] * .3, ta, az - s * N[i][1] * .3), (ax - s * N[i][0] * .3, BED_Y, az - s * N[i][1] * .3), 0x707a7e, PEDRA, (N[i][2], 0, N[i][3]))
-    G['canal_fim'] = fim_c
+    G['canal_cop'] = cops
     # ---- leito e água (estendidos para dentro da lagoa e recortados no círculo)
     kk = min(len(P) - 1, k + 8)
     cols = np.linspace(-1.0, 1.0, 9)
@@ -1111,17 +1109,41 @@ def canal(G):
     return P[k]
 
 
-def _prisma(m, q, yb, yt, cor):
-    """v161: bloco de pedra IGUAL aos da ponte (IN._bloco: mesmos tons nas laterais e no topo), mas com as normais sempre para fora,
-    qualquer que seja a ordem dos cantos. q = 4 cantos (x, z); yb/yt = altura de baixo/de cima em cada canto"""
-    cx = sum(p[0] for p in q) / 4; cz = sum(p[1] for p in q) / 4
-    for i in range(4):
-        j = (i + 1) % 4
-        mx, mz = (q[i][0] + q[j][0]) / 2 - cx, (q[i][1] + q[j][1]) / 2 - cz
-        _qo(m, (q[i][0], yb[i], q[i][1]), (q[j][0], yb[j], q[j][1]), (q[j][0], yt[j], q[j][1]), (q[i][0], yt[i], q[i][1]),
-            mulc(cor, .82 + .06 * i), PEDRA, (mx, 0, mz))
-    _qo(m, (q[0][0], yt[0], q[0][1]), (q[1][0], yt[1], q[1][1]), (q[2][0], yt[2], q[2][1]), (q[3][0], yt[3], q[3][1]),
-        mulc(cor, 1.14), PEDRA, (0, 1, 0))
+def _suave(P, w=1.8):
+    """v163: arredonda as quinas da polilinha (média por comprimento de arco, janela que encolhe nas pontas: as pontas ficam fixas)"""
+    n = len(P)
+    if n < 3: return list(P)
+    sc = [0.0]
+    for a, b in zip(P, P[1:]): sc.append(sc[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    S = sc[-1]; out = []
+    for i in range(n):
+        ww = min(w, sc[i], S - sc[i])
+        if ww < 1e-6: out.append(P[i]); continue
+        xs = zs = 0.0; k = 0
+        for j in range(n):
+            if abs(sc[j] - sc[i]) <= ww: xs += P[j][0]; zs += P[j][1]; k += 1
+        out.append((xs / k, zs / k))
+    return out
+
+
+def _fita(m, ini, ext, ybf, y_top, cor):
+    """v162: faixa de pedra CONTÍNUA e lisa (uma peça só, sem emendas): ini/ext = polilinhas (x, z) do lado da água e do lado de fora,
+    com o mesmo número de pontos; ybf(x, z) = altura da base. Mesmo material e cor da ponte"""
+    ini, ext = _suave(ini), _suave(ext)
+    n = len(ini)
+    yb = lambda p: ybf(p[0], p[1])
+    for i in range(n - 1):
+        a0, a1, b0, b1 = ini[i], ini[i + 1], ext[i], ext[i + 1]
+        _qo(m, (a0[0], y_top, a0[1]), (a1[0], y_top, a1[1]), (b1[0], y_top, b1[1]), (b0[0], y_top, b0[1]), mulc(cor, 1.14), PEDRA, (0, 1, 0))
+        o_in = ((a0[0] - b0[0]) + (a1[0] - b1[0]), 0, (a0[1] - b0[1]) + (a1[1] - b1[1]))
+
+        _qo(m, (a0[0], yb(a0), a0[1]), (a1[0], yb(a1), a1[1]), (a1[0], y_top, a1[1]), (a0[0], y_top, a0[1]), mulc(cor, .86), PEDRA, o_in)
+        o_ex = (-o_in[0], 0, -o_in[2])
+        _qo(m, (b0[0], yb(b0), b0[1]), (b1[0], yb(b1), b1[1]), (b1[0], y_top, b1[1]), (b0[0], y_top, b0[1]), mulc(cor, .9), PEDRA, o_ex)
+    for k, k2 in ((0, 1), (n - 1, n - 2)):                       # tampas das pontas
+        a, b = ini[k], ext[k]
+        _qo(m, (a[0], yb(a), a[1]), (b[0], yb(b), b[1]), (b[0], y_top, b[1]), (a[0], y_top, a[1]), mulc(cor, .8), PEDRA,
+            (ini[k][0] - ini[k2][0], 0, ini[k][1] - ini[k2][1]))
 
 
 def _r_muro(cx, cz, a):
@@ -1141,76 +1163,110 @@ def _r_muro(cx, cz, a):
 
 
 def coping_lagoa(G):
-    """v161: a borda de pedra (mesmo bloco e cor da ponte) dá a volta em TODA a água da plataforma grande, sem cortes:
-    - segue o muro da biblioteca (encostada no pé do muro, descendo até o fundo);
-    - emenda nas pontas da borda do canal;
-    - sobe pelas duas margens do rio do sul até a ponte grande."""
+    """v162: a borda de pedra é UMA faixa contínua e lisa (mesmo material e cor da ponte), sem blocos separados:
+    margem do rio do sul (depois da ponte grande até a borda da ilha) -> volta da lagoa (colada no pé do muro da biblioteca,
+    arredondada na emenda) -> borda do canal, só depois da ponte do canal (sem borda na entrada do túnel).
+    Duas faixas pelo lado oeste/leste + as duas margens do rio depois da ponte grande."""
     m = G['mundo']
     cx, cz = IN.CRAT[0], IN.CRAT[1]
-    r_in0, r_out0 = R_LAGOA - .16, R_LAGOA + .62
+
+    r_in0, r_out0, larg = R_LAGOA - .16, R_LAGOA + .62, .78
     y_top = .20
     HB, HBo = 3.64, 4.42                                   # margem do rio: borda de dentro e de fora (|x - cx|)
+    cor = IN.PONTE_BASE
+    ybot = lambda x, z: min(-.55, float(IN.leito(x, z)) - .25)
     ang = lambda x, z: math.atan2(z - cz, x - cx) % (2 * PI)
     P_ = lambda r, a: (cx + r * math.cos(a), cz + r * math.sin(a))
-    memo = {}
-    def radios(a):
-        k = round(a % (2 * PI), 5)
-        if k not in memo:
-            rw = _r_muro(cx, cz, a)
-            ro = r_out0 if rw is None else min(r_out0, rw + .04)
-            memo[k] = (ro - (r_out0 - r_in0), ro)
-        return memo[k]
-    ybot = lambda x, z: min(-.55, float(IN.leito(x, z)) - .25)
     a_rio = math.atan2(math.sqrt(r_in0 ** 2 - HB ** 2), HB)           # onde a margem de dentro do rio cruza o anel (~76°)
 
-    # pontas da borda do canal (já desenhadas em canal()): ângulo do meio de cada uma
-    fim = G.get('canal_fim', {})
-    if len(fim) == 2:
-        ac = {s: ang((v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2) for s, v in fim.items()}
-        a_cw, a_ce = sorted(ac.values())
+    # raio de fora do anel por ângulo: limitado pelo muro da biblioteca, depois suavizado (a borda de dentro fica lisa na emenda)
+    NA = 720; da = 2 * PI / NA
+    raw = []
+    for i in range(NA):
+        rw = _r_muro(cx, cz, i * da)
+        raw.append(r_out0 if rw is None else min(r_out0, rw + .04))
+    W = 6
+    sm = [sum(raw[(i + k) % NA] for k in range(-W, W + 1)) / (2 * W + 1) for i in range(NA)]
+    def interp(arr, a):
+        t = (a % (2 * PI)) / da; i0 = int(t) % NA; f = t - int(t)
+        return arr[i0] * (1 - f) + arr[(i0 + 1) % NA] * f
+    def par(a):                                              # (raio de dentro, raio de fora) no ângulo a
+        s_ = interp(sm, a)
+        return s_ - larg, max(s_, interp(raw, a))
+    def arco(aA, aB):
+        n = max(2, int(math.ceil((aB - aA) / da)))
+        ini, ext = [], []
+        for i in range(n + 1):
+            a = aA + (aB - aA) * i / n
+            ri, ro = par(a)
+            ini.append(P_(ri, a)); ext.append(P_(ro, a))
+        return ini, ext
+    def liga(p, q, n=10):                                    # emenda suave (smoothstep) entre dois pares de pontos
+
+        out = []
+        for k in range(1, n):
+            t = k / n; t = t * t * (3 - 2 * t)
+            out.append(tuple((p[j][0] + (q[j][0] - p[j][0]) * t, p[j][1] + (q[j][1] - p[j][1]) * t) for j in (0, 1)))
+        return out
+
+    cops = G.get('canal_cop', {})
+    ok_canal = len(cops) == 2 and all(len(v) > 1 for v in cops.values())
+    if ok_canal:
+        # lado oeste = o de menor ângulo na lagoa
+        fim_ang = {s: ang((v[-1][0][0] + v[-1][1][0]) / 2, (v[-1][0][1] + v[-1][1][1]) / 2) for s, v in cops.items()}
+        s_w, s_e = sorted(cops, key=lambda s: fim_ang[s])
+        a_cw, a_ce = fim_ang[s_w], fim_ang[s_e]
     else:
         a_cw, a_ce = math.radians(213), math.radians(244)
-    trechos = ((PI - a_rio, a_cw), (a_ce, 2 * PI + a_rio))
 
-    feitos = 0
-    for (aA, aB) in trechos:
-        n = max(1, int(round((aB - aA) * (R_LAGOA + .3) / .62)))
-        for i in range(n):
-            a0 = aA + (aB - aA) * i / n; a1 = aA + (aB - aA) * (i + 1) / n
-            g = .0035
-            a0g = a0 + (g if i else 0.0); a1g = a1 - (g if i < n - 1 else 0.0)
-            (ri0, ro0), (ri1, ro1) = radios(a0g), radios(a1g)
-            q = [P_(ri0, a0g), P_(ri1, a1g), P_(ro1, a1g), P_(ro0, a0g)]
-            _prisma(m, q, [ybot(*p) for p in q], [y_top] * 4, IN._cor_ponte(feitos, 0, 21))
-            feitos += 1
+    def margem(s, z0, z1, ini0=None, ext0=None):
+        """margem do rio (lado s) entre z0 e z1; ini0/ext0 = pontos finais do anel, para a emenda sair do anel sem degrau"""
+        n = max(2, int(round((z1 - z0) / .2)))
+        ini, ext = [], []
+        dx0 = abs(ext0[0] - cx) if ext0 else HBo
+        zo0 = ext0[1] if ext0 else z0
+        for k in range(n + 1):
+            t = k / n
+            zi = z0 + (z1 - z0) * t
+            zo = zo0 + (z1 - zo0) * t
+            w = max(0.0, 1.0 - (zo - zo0) / 1.6); w = w * w * (3 - 2 * w)
+            ini.append((cx + s * HB, zi)); ext.append((cx + s * (HBo + (dx0 - HBo) * w), zo))
+        return ini, ext
 
-    # emenda do anel com as pontas do coping do canal
-    for s, (ib, ob, tb) in fim.items():
-        a = ang((ib[0] + ob[0]) / 2, (ib[1] + ob[1]) / 2)
-        ri, ro = radios(a)
-        q = [ib, ob, P_(ro, a), P_(ri, a)]
-        _prisma(m, q, [ybot(*p) for p in q], [tb + .2, tb + .2, y_top, y_top], IN._cor_ponte(feitos, 1, 21))
-        feitos += 1
+    z_pn = IN.PONTE_Z - 2.35; z_ps = IN.PONTE_Z + 2.35; z_fim = IN.RIO_FIM - .05
+    # ---- faixa A: margem oeste do rio (norte da ponte) -> anel pelo oeste -> borda oeste do canal (do lago até a ponte do canal)
 
-    # margens do rio do sul, da lagoa até a ponte grande
-    z_fim = IN.PONTE_Z - 2.3
-    for s, a_fim in ((1, a_rio), (-1, PI - a_rio)):
-        a_f = a_fim
-        ri, ro = radios(a_f)
-        zi = P_(ri, a_f)[1]; zo = P_(ro, a_f)[1]; xo = P_(ro, a_f)[0]
-        n = max(1, int(round((z_fim - zi) / .62)))
-        za, zb = zi, zo                                         # cantos de cima (norte) do primeiro bloco: os do anel
-        xo_a = xo
-        for i in range(n):
-            z1 = zi + (z_fim - zi) * (i + 1) / n
-            g = .004
-            z1g = z1 - (g if i < n - 1 else 0.0)
-            q = [(cx + s * HB, za), (cx + s * HB, z1g), (cx + s * HBo, z1g), (xo_a, zb)]
-            _prisma(m, q, [ybot(*p) for p in q], [y_top] * 4, IN._cor_ponte(feitos, 2, 21))
-            feitos += 1
-            za = zb = z1 + g if i < n - 1 else z1
-            xo_a = cx + s * HBo
-    print('ilha do rio: borda da lagoa, blocos', feitos)
+    ring1_i, ring1_e = arco(PI - a_rio, a_cw)
+    ini_b, ext_b = margem(-1, ring1_i[0][1], z_pn, ring1_i[0], ring1_e[0])
+    # a margem vai de cima (lago) para baixo (ponte): inverte para ficar do sul para o norte e emendar no anel
+    ini_b, ext_b = ini_b[::-1], ext_b[::-1]
+    ini_A = ini_b + ring1_i[1:]; ext_A = ext_b + ring1_e[1:]
+    if ok_canal:
+        cw = cops[s_w]
+        pI, pE = ini_A[-1], ext_A[-1]
+        j = liga((pI, pE), (cw[-1][0], cw[-1][1]))
+        ini_A += [q[0] for q in j] + [cw[-1 - k][0] for k in range(len(cw))]
+        ext_A += [q[1] for q in j] + [cw[-1 - k][1] for k in range(len(cw))]
+    _fita(m, ini_A, ext_A, ybot, y_top, cor)
+
+    # ---- faixa B: borda leste do canal (da ponte do canal até o lago) -> anel pelo norte e leste -> margem leste do rio
+    ring2_i, ring2_e = arco(a_ce, 2 * PI + a_rio)
+    ini_B, ext_B = [], []
+    if ok_canal:
+        ce = cops[s_e]
+        ini_B = [c[0] for c in ce]; ext_B = [c[1] for c in ce]
+        j = liga((ce[-1][0], ce[-1][1]), (ring2_i[0], ring2_e[0]))
+        ini_B += [q[0] for q in j]; ext_B += [q[1] for q in j]
+    ini_B += ring2_i; ext_B += ring2_e
+    mi, me = margem(1, ring2_i[-1][1], z_pn, ring2_i[-1], ring2_e[-1])
+    ini_B += mi[1:]; ext_B += me[1:]
+    _fita(m, ini_B, ext_B, ybot, y_top, cor)
+
+    # ---- margens do rio depois da ponte grande, até a borda da ilha (cachoeira)
+    for s in (-1, 1):
+        mi, me = margem(s, z_ps, z_fim)
+        _fita(m, mi, me, ybot, y_top, cor)
+    print('ilha do rio: borda da lagoa em faixas contínuas; pontos', len(ini_A) + len(ini_B))
 
 def ZW0_I():
     """v154: primeira amostra do canal (z >= 16,7): a água do túnel termina exatamente nela (sem faixa dupla nem fresta)"""
