@@ -1132,12 +1132,16 @@ def _rede(curva):
 
 
 def _polilinhas(curva):
-    return [v[0] for v in _rede(curva).values()]
+    """v160: eixos dos caminhos do nível de baixo (rede nova de caminho.py), para a vegetação e os rochedos desviarem"""
+    import caminho
+    return caminho.polilinhas_baixo(sys.modules[__name__])
 
 
 def _trilha(mundo, curva):
-    for nome, (pts, meia, dy) in _rede(curva).items():
-        _faixa(mundo, pts, 0.0, nome == 'tronco', meia, dy)
+    """v160: o nível de baixo usa o MESMO caminho da plataforma da casa (lajes em fiadas, meio-fio, praça), com curvas suaves"""
+    import caminho
+    caminho.construir_baixo(mundo, sys.modules[__name__])
+    _ponte(mundo)
 
 
 def _faixa(mundo, pts, y0=0.0, ponte=True, meia=1.5, dy=0.0):

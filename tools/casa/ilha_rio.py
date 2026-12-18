@@ -1052,6 +1052,7 @@ def canal(G):
     m = G['mundo']; agua = G['agua']
     P = canal_pts(); N = _normais(P); k = _cruza(P)
     # ---- paredes de pedra dos dois lados (do fundo até o nível do piso, que desce junto com a borda da lagoa) e coping
+    fim_c = {}
     for s in (-1, 1):
         z_ini = float(zfS(XT + s * RW)) + .2
         pb = []
@@ -1072,16 +1073,16 @@ def canal(G):
             ia, ib = (ax - s * N[i][0] * .08, az - s * N[i][1] * .08), (bx - s * N[j][0] * .08, bz - s * N[j][1] * .08)
             oa, ob = (ax + s * N[i][0] * .5, az + s * N[i][1] * .5), (bx + s * N[j][0] * .5, bz + s * N[j][1] * .5)
             ytop_a, ytop_b = ta + .2, tb + .2
-            cc = mulc(CLARA, .92 + .08 * (i % 2))
+            cc = IN._cor_ponte(i // 2, s, 21)                                 # v161: MESMO bloco e cor dos da ponte
             if ta > .0 or tb > .0:
-                _qo(m, (ia[0], ytop_a, ia[1]), (ib[0], ytop_b, ib[1]), (ob[0], ytop_b, ob[1]), (oa[0], ytop_a, oa[1]), cc, PEDRA, (0, 1, 0))
-                _qo(m, (ia[0], ta - .05, ia[1]), (ib[0], tb - .05, ib[1]), (ib[0], ytop_b, ib[1]), (ia[0], ytop_a, ia[1]), mulc(cc, .8), PEDRA, (-s * N[i][0], 0, -s * N[i][1]))
-                _qo(m, (oa[0], ta - .05, oa[1]), (ob[0], tb - .05, ob[1]), (ob[0], ytop_b, ob[1]), (oa[0], ytop_a, oa[1]), mulc(cc, .85), PEDRA, (s * N[i][0], 0, s * N[i][1]))
+                _prisma(m, [ia, ib, ob, oa], [ta - .05, tb - .05, tb - .05, ta - .05], [ytop_a, ytop_b, ytop_b, ytop_a], cc)
+                fim_c[s] = (ib, ob, tb)
         # fecha a ponta da parede (onde ela chega à borda da lagoa)
         if pb:
             ax, az, ta, i = pb[-1]
             if ta - BED_Y > .03:
                 _qo(m, (ax, BED_Y, az), (ax, ta, az), (ax - s * N[i][0] * .3, ta, az - s * N[i][1] * .3), (ax - s * N[i][0] * .3, BED_Y, az - s * N[i][1] * .3), 0x707a7e, PEDRA, (N[i][2], 0, N[i][3]))
+    G['canal_fim'] = fim_c
     # ---- leito e água (estendidos para dentro da lagoa e recortados no círculo)
     kk = min(len(P) - 1, k + 8)
     cols = np.linspace(-1.0, 1.0, 9)
@@ -1109,6 +1110,107 @@ def canal(G):
     print('ilha do rio: canal', len(P[:k + 1]), 'amostras até a lagoa; triângulos de água', len(ta_))
     return P[k]
 
+
+def _prisma(m, q, yb, yt, cor):
+    """v161: bloco de pedra IGUAL aos da ponte (IN._bloco: mesmos tons nas laterais e no topo), mas com as normais sempre para fora,
+    qualquer que seja a ordem dos cantos. q = 4 cantos (x, z); yb/yt = altura de baixo/de cima em cada canto"""
+    cx = sum(p[0] for p in q) / 4; cz = sum(p[1] for p in q) / 4
+    for i in range(4):
+        j = (i + 1) % 4
+        mx, mz = (q[i][0] + q[j][0]) / 2 - cx, (q[i][1] + q[j][1]) / 2 - cz
+        _qo(m, (q[i][0], yb[i], q[i][1]), (q[j][0], yb[j], q[j][1]), (q[j][0], yt[j], q[j][1]), (q[i][0], yt[i], q[i][1]),
+            mulc(cor, .82 + .06 * i), PEDRA, (mx, 0, mz))
+    _qo(m, (q[0][0], yt[0], q[0][1]), (q[1][0], yt[1], q[1][1]), (q[2][0], yt[2], q[2][1]), (q[3][0], yt[3], q[3][1]),
+        mulc(cor, 1.14), PEDRA, (0, 1, 0))
+
+
+def _r_muro(cx, cz, a):
+    """raio (a partir do centro da lagoa) em que o chão do nível 0 acaba no ângulo a, isto é, onde começa o muro da biblioteca; None se não há muro"""
+    lim = R_LAGOA + .62
+    r = 4.0
+    while r <= lim:
+        if IN.nivel(cx + r * math.cos(a), cz + r * math.sin(a)) != 0:
+            lo, hi = r - .1, r
+            for _ in range(18):
+                md = (lo + hi) / 2
+                if IN.nivel(cx + md * math.cos(a), cz + md * math.sin(a)) != 0: hi = md
+                else: lo = md
+            return hi
+        r += .1
+    return None
+
+
+def coping_lagoa(G):
+    """v161: a borda de pedra (mesmo bloco e cor da ponte) dá a volta em TODA a água da plataforma grande, sem cortes:
+    - segue o muro da biblioteca (encostada no pé do muro, descendo até o fundo);
+    - emenda nas pontas da borda do canal;
+    - sobe pelas duas margens do rio do sul até a ponte grande."""
+    m = G['mundo']
+    cx, cz = IN.CRAT[0], IN.CRAT[1]
+    r_in0, r_out0 = R_LAGOA - .16, R_LAGOA + .62
+    y_top = .20
+    HB, HBo = 3.64, 4.42                                   # margem do rio: borda de dentro e de fora (|x - cx|)
+    ang = lambda x, z: math.atan2(z - cz, x - cx) % (2 * PI)
+    P_ = lambda r, a: (cx + r * math.cos(a), cz + r * math.sin(a))
+    memo = {}
+    def radios(a):
+        k = round(a % (2 * PI), 5)
+        if k not in memo:
+            rw = _r_muro(cx, cz, a)
+            ro = r_out0 if rw is None else min(r_out0, rw + .04)
+            memo[k] = (ro - (r_out0 - r_in0), ro)
+        return memo[k]
+    ybot = lambda x, z: min(-.55, float(IN.leito(x, z)) - .25)
+    a_rio = math.atan2(math.sqrt(r_in0 ** 2 - HB ** 2), HB)           # onde a margem de dentro do rio cruza o anel (~76°)
+
+    # pontas da borda do canal (já desenhadas em canal()): ângulo do meio de cada uma
+    fim = G.get('canal_fim', {})
+    if len(fim) == 2:
+        ac = {s: ang((v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2) for s, v in fim.items()}
+        a_cw, a_ce = sorted(ac.values())
+    else:
+        a_cw, a_ce = math.radians(213), math.radians(244)
+    trechos = ((PI - a_rio, a_cw), (a_ce, 2 * PI + a_rio))
+
+    feitos = 0
+    for (aA, aB) in trechos:
+        n = max(1, int(round((aB - aA) * (R_LAGOA + .3) / .62)))
+        for i in range(n):
+            a0 = aA + (aB - aA) * i / n; a1 = aA + (aB - aA) * (i + 1) / n
+            g = .0035
+            a0g = a0 + (g if i else 0.0); a1g = a1 - (g if i < n - 1 else 0.0)
+            (ri0, ro0), (ri1, ro1) = radios(a0g), radios(a1g)
+            q = [P_(ri0, a0g), P_(ri1, a1g), P_(ro1, a1g), P_(ro0, a0g)]
+            _prisma(m, q, [ybot(*p) for p in q], [y_top] * 4, IN._cor_ponte(feitos, 0, 21))
+            feitos += 1
+
+    # emenda do anel com as pontas do coping do canal
+    for s, (ib, ob, tb) in fim.items():
+        a = ang((ib[0] + ob[0]) / 2, (ib[1] + ob[1]) / 2)
+        ri, ro = radios(a)
+        q = [ib, ob, P_(ro, a), P_(ri, a)]
+        _prisma(m, q, [ybot(*p) for p in q], [tb + .2, tb + .2, y_top, y_top], IN._cor_ponte(feitos, 1, 21))
+        feitos += 1
+
+    # margens do rio do sul, da lagoa até a ponte grande
+    z_fim = IN.PONTE_Z - 2.3
+    for s, a_fim in ((1, a_rio), (-1, PI - a_rio)):
+        a_f = a_fim
+        ri, ro = radios(a_f)
+        zi = P_(ri, a_f)[1]; zo = P_(ro, a_f)[1]; xo = P_(ro, a_f)[0]
+        n = max(1, int(round((z_fim - zi) / .62)))
+        za, zb = zi, zo                                         # cantos de cima (norte) do primeiro bloco: os do anel
+        xo_a = xo
+        for i in range(n):
+            z1 = zi + (z_fim - zi) * (i + 1) / n
+            g = .004
+            z1g = z1 - (g if i < n - 1 else 0.0)
+            q = [(cx + s * HB, za), (cx + s * HB, z1g), (cx + s * HBo, z1g), (xo_a, zb)]
+            _prisma(m, q, [ybot(*p) for p in q], [y_top] * 4, IN._cor_ponte(feitos, 2, 21))
+            feitos += 1
+            za = zb = z1 + g if i < n - 1 else z1
+            xo_a = cx + s * HBo
+    print('ilha do rio: borda da lagoa, blocos', feitos)
 
 def ZW0_I():
     """v154: primeira amostra do canal (z >= 16,7): a água do túnel termina exatamente nela (sem faixa dupla nem fresta)"""
@@ -1345,13 +1447,18 @@ def _igualar_parede(m, i0):
     print('ilha do rio: triângulos da fachada com a cor da parede', int(pedra.sum()))
 
 
-REMENDOS = [(5.4, 6.7, 17.4, 19.6), (13.0, 14.6, 16.6, 18.7), (5.3, 5.8, 16.5, 17.5), (14.2, 14.6, 16.5, 17.4)]
+REMENDOS = [(5.3, 6.9, 19.6), (13.0, 15.2, 18.7), (15.2, 18.6, None)]
 
 
 def _remendos_piso(m):
-    """v154: buracos no piso da praça ao lado da boca sul do túnel (dava para ver por dentro)"""
-    for x0, x1, z0, z1 in REMENDOS:
-        _qo(m, (x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1), IN._cor_relva((x0 + x1) / 2, (z0 + z1) / 2), RELVA, (0, 1, 0))     # v159: gramado
+    """v154/v160: buracos no piso da praça ao lado da boca sul do túnel (dava para ver por dentro).
+    v160: os remendos agora começam na própria frente enviesada da boca (zfS), sem fresta entre a pedra e a grama"""
+    for x0, x1, zmax in REMENDOS:
+        za, zb = float(zfS(x0)) - .15, float(zfS(x1)) - .15
+        zc = (float(zfS(x1)) + .9) if zmax is None else zmax            # a última faixa é só a beira do piso, depois do canto direito
+        zd = (float(zfS(x0)) + .9) if zmax is None else zmax
+        cx, cz = (x0 + x1) / 2, (min(za, zb) + max(zc, zd)) / 2
+        _qo(m, (x0, 0.0, za), (x1, 0.0, zb), (x1, 0.0, zc), (x0, 0.0, zd), IN._cor_relva(cx, cz), RELVA, (0, 1, 0))     # v159: gramado
 
 
 def construir(G):
@@ -1372,6 +1479,7 @@ def construir(G):
     _remendos_piso(m)
     tunel(G)
     canal(G)
+    coping_lagoa(G)
     agua_tunel(G)
     ponte_canal(G)
     # as paredes do túnel seguram quem anda (sem grade nas bocas: dá para entrar e sair livremente)

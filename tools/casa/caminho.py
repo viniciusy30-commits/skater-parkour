@@ -58,6 +58,7 @@ def caminho_biblioteca(I, B):
 class Via:
     def __init__(s, I, linha, hw):
         s.I = I
+        s.linha_ref = linha
         P = I.reamostrar(linha, .12, False)
         T = np.gradient(P, axis=0)
         k = 6                                          # suaviza a tangente para as lajes não torcerem nas curvas
@@ -432,4 +433,182 @@ def construir(m, y, I, B, col):
             corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(v.comp[i]) + MEIO_FIO_L + .5))
     corredores.append((hx, hz, Rpf + .6))
     corredores += [(x, z, 1.0) for x, z, _ in lant]
+    return corredores
+
+
+# =====================================================================================================================
+# v160: caminhos do nível de baixo (plataforma grande) com o MESMO piso da plataforma da casa:
+# lajes irregulares em fiadas, rejunte, meio-fio de blocos, praça redonda com rosácea, losangos de cristal e canteiros.
+# Rede: escada reta -> praça A -> (sul) ponte grande -> (leste) escada curva
+#                                \-> (ramal) ponte do canal -> porta de baixo da biblioteca
+# As curvas são Hermite com tangentes casadas (sem quinas) e foram escolhidas para o raio nunca ficar abaixo de ~2,6 m.
+# =====================================================================================================================
+HUB_A = (-4.0, 34.33)        # praça do pé da escada reta (a escada termina em z = 29,95)
+LARG_PONTE = 1.28            # meia largura do caminho junto às pontes (entre os pilares)
+
+
+def _hermite(p0, t0, p1, t1, n):
+    out = []
+    for i in range(n):
+        s = i / n
+        h00 = 2 * s ** 3 - 3 * s ** 2 + 1; h10 = s ** 3 - 2 * s ** 2 + s; h01 = -2 * s ** 3 + 3 * s ** 2; h11 = s ** 3 - s ** 2
+        out.append((h00 * p0[0] + h10 * t0[0] + h01 * p1[0] + h11 * t1[0], h00 * p0[1] + h10 * t0[1] + h01 * p1[1] + h11 * t1[1]))
+    return out
+
+
+def _cadeia(nos, k=1.0, n=40):
+    """nos = [((x, z), (dx, dz)), ...]: curva que passa por todos os nós com a tangente dada (G1)"""
+    pts = []
+    for (p, d), (q, e) in zip(nos, nos[1:]):
+        L = math.hypot(q[0] - p[0], q[1] - p[1]) * k
+        pts += _hermite(p, (d[0] * L, d[1] * L), q, (e[0] * L, e[1] * L), n)
+    pts.append(nos[-1][0])
+    return pts
+
+
+def _dir(graus):
+    return (math.cos(math.radians(graus)), math.sin(math.radians(graus)))
+
+
+def rotas_baixo(I):
+    import ilha_rio as RIO
+    CR, PM, PZ = I.CRAT, I.PONTE_M, I.PONTE_Z
+    hx, hz = HUB_A
+    oe, le = (CR[0] - PM, PZ), (CR[0] + PM, PZ)               # pontas da ponte grande
+    S = I._pes()[0][0]                                          # pé da escada reta
+    (b, db) = I._pes()[1]                                       # pé da escada curva e a direção de subida
+    tronco = [(S[0], S[1] - 1.2), (S[0], S[1]), (hx, hz)]
+    sul = I._bez((hx, hz), (hx, hz + 19.0), (2.5, PZ), oe, 70) + [oe, (oe[0] + 2.2, PZ)]
+    xa = RIO.XT - RIO.BR_M                                      # ponta oeste da ponte do canal (x = 6)
+    xb = RIO.XT + RIO.BR_M                                      # ponta leste (x = 14)
+    ramal = _cadeia([((hx, hz), _dir(-25.2)), ((0.56, 28.8), _dir(-84.9)), ((4.21, RIO.BR_Z), (1, 0)), ((xa + 3.0, RIO.BR_Z), (1, 0))], k=1.34)
+    (fx, fz), (ux, uz) = I._porta_baixo()
+    porta = _cadeia([((xb - 1.0, RIO.BR_Z), (1, 0)), ((fx + ux * 3.4, fz + uz * 3.4), (-ux, -uz)), ((fx, fz), (-ux, -uz)), ((fx - ux * 1.0, fz - uz * 1.0), (-ux, -uz))], k=1.0, n=24)
+    Ne = (b[0] - 1.4 * db[0], b[1] - 1.4 * db[1])
+    leste = [(le[0] - 2.2, PZ)] + _cadeia([(le, (1, 0)), ((39.0, 58.43), _dir(-32.1)), ((40.19, 47.03), _dir(-109.3)), (Ne, db), (b, db)], k=1.26, n=40) + [(b[0] + db[0] * 1.2, b[1] + db[1] * 1.2)]
+    tronco_sul = tronco[:-1] + sul                              # v161: sem praça redonda; o tronco segue direto para o sul
+    return dict(tronco=tronco, sul=sul, tronco_sul=tronco_sul, ramal=ramal, porta=porta, leste=leste, oe=oe, le=le, xa=xa, xb=xb, S=S, B=b, F=(fx, fz), U=(ux, uz))
+
+
+def polilinhas_baixo(I):
+    """para a vegetação e os rochedos desviarem: polilinhas do eixo de cada via"""
+    R = rotas_baixo(I)
+    return [R['tronco_sul'], R['ramal'], R['porta'], R['leste']]
+
+
+def _suave(t):
+    t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
+
+
+def construir_baixo(m, I, y=0.006):
+    """desenha a rede de baixo; devolve a lista de pontos (x, z, raio) que o resto do mapa deve deixar livres.
+    v161: sem praça redonda. O tronco da escada segue direto para o sul (uma via só) e o ramal da ponte pequena sai dele
+    como uma bifurcação: o piso do ramal começa na borda do tronco, sem meio-fio atravessando a boca"""
+    R = rotas_baixo(I)
+    rng = random.Random(1601)
+    hx, hz = HUB_A
+    oe, le, xa, xb, S, B = R['oe'], R['le'], R['xa'], R['xb'], R['S'], R['B']
+    (fx, fz), (ux, uz) = R['F'], R['U']
+
+    def estreita(L, ini=False, fim=False, base=1.5):
+        """meia largura: base, mas só LARG_PONTE junto às pontas das pontes (entre os pilares)"""
+        def hw(u):
+            h = base
+            if ini: h = min(h, LARG_PONTE + (base - LARG_PONTE) * _suave((u - .4) / 2.4))
+            if fim: h = min(h, LARG_PONTE + (base - LARG_PONTE) * _suave((L - u - .4) / 2.4))
+            return h
+        return hw
+
+    ts = Via(I, R['tronco_sul'], 1.5); ts = Via(I, R['tronco_sul'], estreita(ts.L, fim=True))
+    ramal = Via(I, R['ramal'], 1.5); ramal = Via(I, R['ramal'], estreita(ramal.L, fim=True))
+    p_tmp = Via(I, R['porta'], 1.5); Lp = p_tmp.L
+    def hw_porta(u):
+        h = LARG_PONTE + (1.5 - LARG_PONTE) * _suave((u - .4) / 2.4)
+        return h + (2.2 - 1.5) * _suave((u - (Lp - 1.0 - 4.2)) / 3.2)
+    porta = Via(I, R['porta'], hw_porta)
+    l_tmp = Via(I, R['leste'], 1.5)
+    leste = Via(I, R['leste'], estreita(l_tmp.L, ini=True))
+
+    borda_L = hx + 1.5                                          # borda de leste do tronco (reto nesse trecho)
+    f_tronco_ini = lambda x, z: z - S[1]
+    f_sul_fim = lambda x, z: oe[0] - x
+    f_ramal_ini = lambda x, z: x - borda_L                      # o piso do ramal começa na borda do tronco
+    f_ramal_ini_fio = lambda x, z: x - (borda_L + MEIO_FIO_L)   # o meio-fio do ramal encosta no meio-fio do tronco
+    f_ramal_fim = lambda x, z: xa - x
+    f_porta_ini = lambda x, z: x - xb
+    f_porta_fim = lambda x, z: (x - fx) * ux + (z - fz) * uz
+    f_leste_ini = lambda x, z: x - le[0]
+    f_leste_fim = lambda x, z: B[0] - x
+
+    vias = [(ts, f_tronco_ini, f_sul_fim), (ramal, f_ramal_ini, f_ramal_fim),
+            (porta, f_porta_ini, f_porta_fim), (leste, f_leste_ini, f_leste_fim)]
+    for via, ini, fim in vias:
+        _junta(m, I, via, y, ini=ini, fim=fim)
+        _pavimento(m, I, via, y, rng, ini=ini, fim=fim)
+
+    # losangos de cristal no eixo, como na casa
+    for v, u0, u1 in ((ts, ts.cruza(lambda x, z: z - (hz + 3.3), 0.0, True) + .9, ts.cruza(f_sul_fim, 0.0, False) - 3.0),
+                      (ramal, ramal.cruza(f_ramal_ini, 0.0, True) + 2.7, ramal.cruza(f_ramal_fim, 0.0, False) - 2.5),
+                      (leste, leste.cruza(f_leste_ini, 0.0, True) + 3.0, leste.cruza(f_leste_fim, 0.0, False) - 3.0),
+                      (porta, porta.cruza(f_porta_ini, 0.0, True) + 2.5, porta.cruza(f_porta_fim, 0.0, False) - 4.5)):
+        u = u0
+        while u < u1:
+            for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
+                q = [v.pt(u + tam, 0), v.pt(u, tam * .6), v.pt(u - tam, 0), v.pt(u, -tam * .6)]
+                _poly_chato(m, q, y + alt, cor, e)
+            u += 2.1
+
+    # ---- meio-fio do tronco/sul: as duas bordas, com a boca do ramal aberta na borda de leste (lado +1)
+    z_boca = sorted(ramal.pt(ramal.cruza(f_ramal_ini, l * ramal.hw(0.0), True), l * ramal.hw(0.0))[1] for l in (-1, 1))
+    f_a = lambda x, z: z_boca[0] - z          # antes da boca (norte)
+    f_b = lambda x, z: z - z_boca[1]          # depois da boca (sul)
+    for lado in (-1, 1):
+        ini_u = [_cruzo(ts, f_tronco_ini, lado, fora, True) for fora in (0.0, MEIO_FIO_L)]
+        fim_u = [_cruzo(ts, f_sul_fim, lado, fora, False) for fora in (0.0, MEIO_FIO_L)]
+        if lado == 1:
+            ua = [_cruzo(ts, f_a, lado, fora, False) for fora in (0.0, MEIO_FIO_L)]
+            ub = [_cruzo(ts, f_b, lado, fora, True) for fora in (0.0, MEIO_FIO_L)]
+            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], ua[0]), (ini_u[1], ua[1]))
+            _meio_fio(m, I, ts, y, rng, lado, (ub[0], fim_u[0]), (ub[1], fim_u[1]))
+        else:
+            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], fim_u[0]), (ini_u[1], fim_u[1]))
+
+    # ---- meio-fio das outras vias (só as laterais; as pontas encostam nas pontes, no tronco e na parede da porta)
+    for via, ini, fim in ((ramal, f_ramal_ini_fio, f_ramal_fim), (porta, f_porta_ini, f_porta_fim), (leste, f_leste_ini, f_leste_fim)):
+        for lado in (-1, 1):
+            u0 = (_cruzo(via, ini, lado, 0.0, True), _cruzo(via, fim, lado, 0.0, False))
+            u1 = (_cruzo(via, ini, lado, MEIO_FIO_L, True), _cruzo(via, fim, lado, MEIO_FIO_L, False))
+            _meio_fio(m, I, via, y, rng, lado, u0, u1)
+
+    # ---- canteiros de flores do lado de fora do meio-fio (só em chão firme, longe da água, das pontes e da escada)
+    import ilha_rio as RIO
+    def livre(x, z):
+        if I.nivel(x, z) != 0: return False
+        if math.hypot(x - I.CRAT[0], z - I.CRAT[1]) < I.CRAT[2] + 2.0: return False
+        if RIO.dist_corredor(x, z) < RIO.RW + 3.2: return False
+        if abs(x - I.CRAT[0]) < I.PONTE_M + 3 and abs(z - I.PONTE_Z) < 5: return False
+        if abs(x - RIO.XT) < RIO.BR_M + 2.5 and abs(z - RIO.BR_Z) < 5: return False
+        if x < -6.5 and z < 31.5: return False                  # junto à escada reta
+        return True
+    outras = [R['tronco_sul'], R['ramal'], R['porta'], R['leste']]
+    for via, ini, fim in vias:
+        u0 = via.cruza(ini, 0.0, True) + 1.4
+        u1 = via.cruza(fim, 0.0, False) - 1.4
+        if via is ramal: u0 += 2.0                              # longe da boca do ramal
+        if via is ts: u0 += 2.5
+        u = u0
+        while u < u1:
+            for s in (-1, 1):
+                if rng.random() < .8:
+                    v = s * (via.hw(u) + MEIO_FIO_L + rng.uniform(.28, .5))
+                    x, z = via.pt(u + rng.uniform(-.3, .3), v)
+                    if not livre(x, z): continue
+                    if min(I._perto_caminho(x, z, p) for p in outras if p is not via.linha_ref) < 2.3: continue
+                    _canteiro(m, I, x, z, y, rng)
+            u += rng.uniform(1.1, 2.1)
+
+    corredores = []
+    for v in (ts, ramal, porta, leste):
+        for i in range(0, len(v.P), 4):
+            corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(v.comp[i]) + MEIO_FIO_L + .5))
     return corredores
