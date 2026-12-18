@@ -1351,7 +1351,7 @@ REMENDOS = [(5.4, 6.7, 17.4, 19.6), (13.0, 14.6, 16.6, 18.7), (5.3, 5.8, 16.5, 1
 def _remendos_piso(m):
     """v154: buracos no piso da praça ao lado da boca sul do túnel (dava para ver por dentro)"""
     for x0, x1, z0, z1 in REMENDOS:
-        _qo(m, (x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1), 0x999e9d, .047, (0, 1, 0))
+        _qo(m, (x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1), IN._cor_relva((x0 + x1) / 2, (z0 + z1) / 2), RELVA, (0, 1, 0))     # v159: gramado
 
 
 def construir(G):

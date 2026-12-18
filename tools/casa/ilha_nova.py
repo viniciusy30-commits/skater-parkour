@@ -764,7 +764,7 @@ def paredes(I, mundo, bri, saida):
         (2, (27.012, 4.084), 3, (27.66654762, 4.66654762), '2-3 pilar'),
     )
     reta, curva = escadas()
-    trilhas_protegidas = (_caminho_terraco(), _caminho(curva))
+    trilhas_protegidas = (_caminho_terraco(), *_polilinhas(curva))
     for nivel_a, alvo_a, nivel_b, alvo_b, nome in ligacoes:
         aa = ancorar_parede(nivel_a, alvo_a)
         bb = ancorar_parede(nivel_b, alvo_b)
@@ -1077,6 +1077,8 @@ def _ponte(mundo):
 
 
 def _perto_caminho(x, z, pts):
+    if pts and isinstance(pts[0][0], (tuple, list)):          # v159: rede = lista de polilinhas
+        return min(_perto_caminho(x, z, p) for p in pts)
     d = 1e9
     for a, b in zip(pts, pts[1:]):
         dx, dz = b[0] - a[0], b[1] - a[1]
@@ -1098,15 +1100,52 @@ def _laje(m, pol, alt, cor, k, y0=0.0):
         _tri_cor(m, (c[i], c[j], (cx, alt + y0 + 0.025 * _h(k, 3), cz)), (cor, cor, mulc(cor, 1.08)), PISO_CAMINHO)
 
 
+_REDE = {}
+
+
+def _porta_baixo():
+    """(x, z) logo na frente da porta de baixo da biblioteca e a direção (ux, uz) para fora da parede"""
+    import biblioteca as BIB
+    BIB.preparar(sys.modules[__name__])
+    p = BIB.portas()[0]
+    f = BIB.fora(p, BIB.ESP + 0.05)
+    return (f[0], f[2]), (p['ux'], p['uz'])
+
+
+def _rede(curva):
+    """v159: caminhos de pedra do nível de baixo (gramado). Devolve dict nome -> (polilinha, meia largura, deslocamento y).
+    tronco   escada reta -> ponte grande -> escada curva (o antigo _caminho)
+    ponte_a  junto ao pé da escada reta -> ponte do canal (a pequena, ao lado da boca do túnel)
+    porta    ponte do canal -> porta de baixo da biblioteca (patamar largo na frente da porta)"""
+    if 'r' in _REDE: return _REDE['r']
+    tronco = _caminho(curva)
+    P = np.array(tronco); comp = np.concatenate([[0], np.cumsum(np.hypot(*(P[1:] - P[:-1]).T))])
+    j = int(np.searchsorted(comp, 4.0)); J = tuple(P[j])
+    br_z = 20.4; xt = 10.0; bm = 4.0
+    ponte_a = _catmull([(J[0] - 0.2, J[1] - 1.0), J, (-1.0, 30.2), (1.9, 26.0), (3.7, 22.4), (5.0, br_z), (xt - bm - 0.15, br_z), (xt - bm + 1.0, br_z)], 14)
+    (fx, fz), (ux, uz) = _porta_baixo()
+    porta = [(xt + bm + 0.2, br_z), (xt + bm + 1.4, br_z), (fx + ux * 3.2, fz + uz * 3.2), (fx + ux * 1.6, fz + uz * 1.6)]
+    porta = _catmull([(porta[0][0] - 1.0, porta[0][1])] + porta + [(fx, fz)], 10)
+    patamar = [(fx + ux * 2.6, fz + uz * 2.6), (fx, fz)]
+    _REDE['r'] = dict(tronco=(tronco, 1.5, 0.0), ponte_a=(ponte_a, 1.5, 0.012), porta=(porta, 1.5, 0.006), patamar=(patamar, 2.2, 0.018))
+    return _REDE['r']
+
+
+def _polilinhas(curva):
+    return [v[0] for v in _rede(curva).values()]
+
+
 def _trilha(mundo, curva):
-    _faixa(mundo, _caminho(curva), 0.0, True)
+    for nome, (pts, meia, dy) in _rede(curva).items():
+        _faixa(mundo, pts, 0.0, nome == 'tronco', meia, dy)
 
 
-def _faixa(mundo, pts, y0=0.0, ponte=True):
+def _faixa(mundo, pts, y0=0.0, ponte=True, meia=1.5, dy=0.0):
     nb = _na_ponte if ponte else (lambda x, z: False)
     P = reamostrar(pts, 0.4, False); N = normais(P, False); n = len(P)
     comp = np.concatenate([[0], np.cumsum(np.hypot(*(P[1:] - P[:-1]).T))])
-    meia_largura = 1.5  # 3,0 m, igual à largura das escadas
+    meia_largura = meia  # 3,0 m (padrão), igual à largura das escadas
+    y0 = y0 + dy
 
     def mundo_de(u, v):
         x = np.interp(u, comp, P[:, 0]); z = np.interp(u, comp, P[:, 1])
@@ -1121,7 +1160,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
         if nb(*P[i]) or nb(*P[i + 1]): continue
         q = [mundo_de(a, -meia_largura), mundo_de(b, -meia_largura),
              mundo_de(b, meia_largura), mundo_de(a, meia_largura)]
-        v = [(x, y0 + 0.006, z) for x, z in q]
+        v = [(x, y0 + 0.014, z) for x, z in q]      # v159: sobre a grama (antes 0,006 sobre pedra)
         cols = [cor_grama(x, z, nivel_piso) for x, _, z in v]
         for t in ((0, 1, 2), (0, 2, 3)):
             _tri_cor(mundo, tuple(v[j] for j in t), tuple(cols[j] for j in t), PISO_CAMINHO)
@@ -1132,7 +1171,7 @@ def _faixa(mundo, pts, y0=0.0, ponte=True):
     n_lajes = max(1, int(round(comp[-1] / passo)))
     limites = np.linspace(0.0, float(comp[-1]), n_lajes + 1)
     placas = (0x969b9a, 0x929796, 0x999e9d, 0x8e9495, 0x9ca09f)
-    y_base, y_topo, chanfro = y0 + 0.008, y0 + 0.032, 0.035
+    y_base, y_topo, chanfro = y0 + 0.016, y0 + 0.040, 0.035
     for k, (u0, u1) in enumerate(zip(limites, limites[1:])):
         if nb(*mundo_de((u0 + u1) * 0.5, 0.0)): continue
         a = float(u0) + (0.0 if k == 0 else junta / 2)
@@ -1174,7 +1213,7 @@ def _penhasco(mundo, I, reta, curva):
                 if i % 5 == 2 and fora is not None:     # pedra grande facetada ao pé do paredão
                     r = 0.5 + 0.35 * _h(i, k, 67)
                     x, z = px + nx * 0.45, pz + nz * 0.45
-                    if _perto_caminho(x, z, _caminho(curva)) > 3.0:
+                    if _perto_caminho(x, z, _polilinhas(curva)) > 3.0:
                         _rochedo(mundo, x, fora, z, r, i + k)
                 if i % 9 == 4:   # raiz retorcida descendo da borda
                     tx, tz = -nz, nx; ant = None
@@ -1384,7 +1423,7 @@ def _fil_pos(lat, w, t, sv):
 
 def _magia(mundo, col_ext, G, reta, curva):
     import jardim
-    pts = _caminho(curva)
+    pts = _polilinhas(curva)
     TERR = _caminho_terraco()
     def livre(x, z, folga=0.0):
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
@@ -1466,10 +1505,10 @@ def _topos(mundo, I):
     for k in range(4):
         for t in I.topos[k]:
             pts = [(x, HN[k], z) for x, z in t]
-            if k == 1:                      # plataforma da casa: gramado
-                for q0 in _subdiv(t, 2):
+            if k <= 1:                      # plataforma da casa e praça de baixo (v159): gramado
+                for q0 in _subdiv(t, 2 if k == 1 else 1):      # v159: nível 0 com malha mais leve (cor suave a cada 0,75 m)
                     # v142: a grama não passa por baixo da casa (o assoalho está exatamente na altura dela e piscava)
-                    for q in _fora_da_casa(q0):
+                    for q in (_fora_da_casa(q0) if k == 1 else [q0]):
                         pq = [(x, HN[k], z) for x, z in q]
                         _tri_cor(mundo, pq, [_cor_relva(x, z) for x, z in q], RELVA)
             else:
@@ -1479,11 +1518,11 @@ def _topos(mundo, I):
             pts = [(x, leito(x, z), z) for x, z in q]
             cols = []
             for x, y, z in pts:
-                if y > -0.05: cols.append(cor_grama(x, z)); continue
+                if y > -0.05: cols.append(_cor_relva(x, z)); continue      # v159: a margem da lagoa é grama como o resto do piso
                 u = math.atan2(z - CRAT[1], x - CRAT[0]) * 19
                 c = mulc((0xc9b196, 0xa99aa6, 0x93a3ad)[int(_h(math.floor(u), 2) * 3) % 3], 0.75 + 0.35 * vn(u * 2, y * 0.8))
                 cols.append(mixc(c, 0x1b2a55, suave(-y / 13)))
-            _tri_cor(mundo, pts, cols, GRAMA if min(p[1] for p in pts) > -0.3 else CORTICA)
+            _tri_cor(mundo, pts, cols, RELVA if min(p[1] for p in pts) > -0.3 else CORTICA)
 
 
 def _cristal(mundo, bri, x, y, z, r, h):
@@ -1588,7 +1627,7 @@ def sys_eu():
 
 def _vegetacao(m, I, reta, curva):
     """capim em moitas no gramado de baixo; arbustos e rochedos ao pé dos paredões"""
-    cam = _caminho(curva); degraus = [(d[0], d[1]) for d in reta + curva]
+    cam = _polilinhas(curva); degraus = [(d[0], d[1]) for d in reta + curva]
 
     def livre(x, z, f):
         if nivel(x, z) != 0 or _perto_caminho(x, z, cam) < 2.6 + f: return False
@@ -1658,8 +1697,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
     CP.construir_cercas(mundo, runs, cor=_cor_cerca, pedra=PEDRA, pedra_esc=CERCA_BASE,
                         pedra_clara=CERCA_BASE, bola_cor=CERCA_PEDRAS[1], anchors=ancoras_cerca)
-    # Ponte preservada sem os caminhos de lajes.
-    _ponte(mundo)
+    # v159: gramado de baixo com caminhos de pedra ligando escadas, pontes e a porta da biblioteca (a ponte grande vem junto)
+    _trilha(mundo, curva)
     # v136: biblioteca dentro do platô redondo (a casca de fora não muda)
     import sys
     BIB.construir(mundo, sys.modules[__name__])
