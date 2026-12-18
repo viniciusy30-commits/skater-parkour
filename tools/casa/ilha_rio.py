@@ -163,9 +163,13 @@ _A = np.array(RIO[:-1]); _B = np.array(RIO[1:])
 _L = np.hypot(*(_B - _A).T); _S0 = np.concatenate([[0], np.cumsum(_L)])[:-1]; S_FIM = float(_L.sum())
 
 
+DV = 2.7          # v154: profundidade visual única (rio, túnel, canal e lagoa saturam no mesmo azul)
+BED_COL = 0x72808b   # v154: leito igual no túnel e no canal (antes o tabuleiro de cores aparecia como listras)
+
+
 def dprof(u, h):
     """v153: profundidade visual da água (a mesma do rio da ilha: BED_FIM*2,9 no meio, suave até a margem)"""
-    return float(min(2.3, BED_FIM * 2.9) * suave((1 - abs(u)) * h / 1.5)) + .1
+    return float(DV * suave((1 - abs(u)) * h / 1.5)) + .1
 
 
 def _rio_dist(X, Z):
@@ -328,7 +332,7 @@ def agua_chao(A):
     cor = []
     for di, dj in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0)):
         i, j = qi + di, qj + dj
-        x, z = X[i, j], Z[i, j]; d = np.minimum(2.3, D[i, j] * 2.9)     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
+        x, z = X[i, j], Z[i, j]; d = DV * suave(D[i, j] / .45)     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
         fx, fz = fluxo(x, z)
         imp = np.maximum(.12, np.hypot(z - QUEDA_Z, x - PORT['x']) - 2.5)
         cor.append(np.stack([x, np.full_like(x, WL), z, d, imp, np.zeros_like(x), fx, fz, np.zeros_like(x), np.full_like(x, POOL)], 1))
@@ -776,7 +780,7 @@ def fachada(G, lado):
         for q in range(4):
             yc = PL + 1.6 + q * 1.5; uc = (a + b) / 2
             _qo(m, P(uc, yc + .2, .25), P(uc + .13, yc, .25), P(uc, yc - .2, .25), P(uc - .13, yc, .25), 0x70f0ff if q % 2 == 0 else 0xa8f8ff, CRIST, out)
-        IN._lanterna(m, XT + (a + b) / 2, YC + .38, zf(XT + (a + b) / 2) + sg * .2)
+        # v154: lanterna (pilar com cristal azul) removida
     # 3) arco: aduelas alternadas, pedra-chave, moldura e jambas
     N = 15
     for k in range(N):
@@ -849,8 +853,8 @@ def tunel(G):
         xa, xb = XT - RW + i * 2 * RW / 6, XT - RW + (i + 1) * 2 * RW / 6
         for k in range(NT):
             ta, tb = k / NT, (k + 1) / NT
-            c = FUNDOS[(i * 5 + k * 3) % len(FUNDOS)]
-            _qo(m, (xa, BED_Y, zz(xa, ta)), (xb, BED_Y, zz(xb, ta)), (xb, BED_Y, zz(xb, tb)), (xa, BED_Y, zz(xa, tb)), mulc(c, .85 + .25 * (((i * 13 + k * 7) % 5) / 4)), ROCHA, (0, 1, 0))
+            c = BED_COL
+            _qo(m, (xa, BED_Y, zz(xa, ta)), (xb, BED_Y, zz(xb, ta)), (xb, BED_Y, zz(xb, tb)), (xa, BED_Y, zz(xa, tb)), mulc(c, .97 + .06 * (((i * 13 + k * 7) % 5) / 4)), PEDRA, (0, 1, 0))
     # ---- banquetas (caminho de pedra dos dois lados), frente da banqueta e paredes
     for s in (-1, 1):
         xin, xout = XT + s * RW, XT + s * HT
@@ -1071,14 +1075,13 @@ def canal(G):
     tris_leito, tris_agua = [], []
     def Vb(i, u, y=BED_Y):
         x, z = P[i]; nx, nz, tx, tz = N[i]; h = meia_canal(i, k)
-        return np.array([x + nx * u * h, y, z + nz * u * h, 0, 1, 0, *rgb(FUNDOS[(i // 3 + int((u + 1) * 4)) % 5]), PEDRA], float)
+        return np.array([x + nx * u * h, y, z + nz * u * h, 0, 1, 0, *rgb(mulc(BED_COL, .97 + .06 * (((i // 3) * 7 + int((u + 1) * 4) * 3) % 5) / 4)), PEDRA], float)
     def Va(i, u):
         x, z = P[i]; nx, nz, tx, tz = N[i]; h = meia_canal(i, k)
         r = _raio_lagoa(x + nx * u * h, z + nz * u * h)
         d = dprof(u, h)
-        d = d * float(suave((r - R_LAGOA) / 3.2)) + .48 * (1 - float(suave((r - R_LAGOA) / 3.2)))      # no círculo a profundidade vira a da lagoa (.48)
         return np.array([x + nx * u * h, WL, z + nz * u * h, d, 99.0, 0.0, .5 + .5 * tx, .5 + .5 * tz, 0.0, POOL], float)
-    i0 = next(i for i, p in enumerate(P) if p[1] >= float(zfS(XT)) - .2)
+    i0 = ZW0_I()
     for i in range(i0, kk):
         for a, b in zip(cols, cols[1:]):
             tris_leito += [[Vb(i, a), Vb(i, b), Vb(i + 1, b)], [Vb(i, a), Vb(i + 1, b), Vb(i + 1, a)]]
@@ -1094,10 +1097,15 @@ def canal(G):
     return P[k]
 
 
+def ZW0_I():
+    """v154: primeira amostra do canal (z >= 16,7): a água do túnel termina exatamente nela (sem faixa dupla nem fresta)"""
+    return next(i for i, p in enumerate(canal_pts()) if p[1] >= 16.7)
+
+
 def agua_tunel(G):
     """a água do túnel: uma faixa só, do fim do rio da ilha até o começo do canal (mesma pintura e mesma correnteza)"""
     agua = G['agua']
-    z0 = Z_JUNTA; z1 = float(zfS(XT)) + .3
+    z0 = Z_JUNTA; z1 = canal_pts()[ZW0_I()][1]
     zs = np.arange(z0, z1 + 1e-6, 1.0)
     if zs[-1] < z1: zs = np.append(zs, z1)
     cols = np.linspace(-1.0, 1.0, 9)
@@ -1188,54 +1196,46 @@ def vegetacao(G):
 
 
 BRIDGE_PL = []
-BR_Z, BR_W, BR_L = 21.6, 3.4, 5.4
+BR_Z, BR_M, BR_H = 20.0, 4.6, 1.1       # v154: eixo na altura da porta da biblioteca (z = 20), meio vão e altura do arco
 
 
 def _alt_ponte(x):
-    """altura do tabuleiro: arco suave, rente ao piso (0,12) nas cabeceiras e 1,0 no meio"""
-    d = (x - XT) / BR_L
-    return .12 + .9 * max(0.0, 1 - d * d)
+    return BR_H * (1 - ((x - XT) / BR_M) ** 2)
 
 
 def ponte_canal(G):
-    """v153: ponte de pedra em arco, reta, perpendicular ao canal, com muretas maciças e chão andável contínuo"""
-    m = G['mundo']
-    z, W, L = BR_Z, BR_W, BR_L
-    n = 24
-    xs = np.linspace(XT - L, XT + L, n + 1)
-    alt = _alt_ponte
-    for k, (a, b) in enumerate(zip(xs, xs[1:])):
-        ya, yb = alt(a), alt(b)
-        c = mulc(PEDRAS[k % len(PEDRAS)], 1.08)
-        cl = mulc(CLARA, .96 + .06 * (k % 2))
-        z0, z1 = z - W / 2, z + W / 2
-        m.quad((a, ya, z0), (b, yb, z0), (b, yb, z1), (a, ya, z1), c, PEDRA)                          # piso
-        m.quad((a, ya - .55, z1), (b, yb - .55, z1), (b, yb + .8, z1), (a, ya + .8, z1), mulc(CLARA, .86), PEDRA)   # face externa (sul)
-        m.quad((b, yb - .55, z0), (a, ya - .55, z0), (a, ya + .8, z0), (b, yb + .8, z0), mulc(CLARA, .86), PEDRA)   # face externa (norte)
-        m.quad((a, ya - .55, z0), (b, yb - .55, z0), (b, yb - .55, z1), (a, ya - .55, z1), 0x4c5058, PEDRA)          # sob o arco
-        for sg in (-1, 1):
-            zi, zo = z + sg * (W / 2 - .3), z + sg * W / 2
-            m.quad((a, ya, zi), (b, yb, zi), (b, yb + .8, zi), (a, ya + .8, zi), mulc(c, .9), PEDRA)                 # face interna da mureta
-            m.quad((a, ya + .8, zi), (b, yb + .8, zi), (b, yb + .8, zo), (a, ya + .8, zo), cl, PEDRA)                 # topo da mureta
-    # pilares nas cabeceiras e no meio da mureta, com lanternas
-    for sg in (-1, 1):
-        zz = z + sg * (W / 2 - .15)
-        for x in (XT - L, XT - L / 2, XT, XT + L / 2, XT + L):
-            m.caixa(x, alt(x) + .8 + .22, zz, .5, .44, .5, mulc(CLARA, 1.04), PEDRA)
-    IN._lanterna(m, XT - L, alt(XT - L) + 1.25, z - W / 2 + .15); IN._lanterna(m, XT + L, alt(XT + L) + 1.25, z + W / 2 - .15)
-    # cabeceiras: dois degraus largos de cada lado, para a ponte nascer do piso
-    for sg in (-1, 1):
-        xe = XT + sg * L
-        m.quad((xe, 0.0, z - W / 2), (xe + sg * .5, 0.0, z - W / 2), (xe + sg * .5, 0.0, z + W / 2), (xe, 0.0, z + W / 2), mulc(CLARA, 1.0), PEDRA)
+    """v154: a MESMA ponte de pedra em arco da ilha nova (tabuleiro em 3 faixas, meio-fio, mureta e balaústres), reta e alinhada com a porta"""
+    m = G['mundo']; z = BR_Z; M = BR_M; H = BR_H
+    n = 26; passo = 2 * M / n
+    pecas = []
+    for i in range(n):
+        a = -M + i * passo; b = a + passo
+        pecas.append((XT + a, XT + b, H * (1 - (a / M) ** 2), H * (1 - (b / M) ** 2)))
+    for i, (x0, x1, y0, y1) in enumerate(pecas):
+        q = lambda za, zb: [(x0, za), (x1, za), (x1, zb), (x0, zb)]
+        ys = [y0, y1, y1, y0]
+        IN._bloco(m, q(z - 1.9, z + 1.9), [y - 0.45 for y in ys], [y - 0.03 for y in ys], IN.PONTE_BASE)
+        larg = [-1.85, -0.75 + 0.35 * (i % 2), 0.45 + 0.35 * (i % 2), 1.85]
+        for j, (za, zb) in enumerate(zip(larg, larg[1:])):
+            IN._bloco(m, q(z + za + 0.002, z + zb - 0.002), [y - 0.1 for y in ys], [y + 0.04 for y in ys], IN._cor_ponte(i, j, 21))
+        for s_, (za, zb) in enumerate(((z - 2.25, z - 1.85), (z + 1.85, z + 2.25))):
+            IN._bloco(m, q(za, zb), [y - 0.6 for y in ys], [y + 0.2 for y in ys], IN._cor_ponte(i, s_, 22))
+            IN._bloco(m, q(za - 0.03, zb + 0.03), [y + 0.78 for y in ys], [y + 0.98 for y in ys], IN._cor_ponte(i // 2, s_, 23))
+        if i % 3 == 0:
+            for s_ in (-2.05, 2.05):
+                m.torno(x0, y0, z + s_, [(0.17, 0), (0.1, 0.25), (0.15, 0.55), (0.11, 0.82)], IN.PONTE_BASE, PEDRA, 10)
+    for sx in (-1, 1):
+        for sz in (-2.05, 2.05):
+            IN._pilar(m, XT + sx * M, 0.0, z + sz, 1.0, IN.PONTE_PEDRAS, IN.PONTE_BASE, IN.PONTE_BASE)
     # chão andável: fatias de 25 cm (registradas DEPOIS do corte do canal, ver construir)
     BRIDGE_PL.clear()
-    xf = np.arange(XT - L, XT + L - 1e-6, .25)
+    xf = np.arange(XT - M, XT + M - 1e-6, .25)
     for a in xf:
         b = a + .25
-        BRIDGE_PL.append((float(a), float(b), z - W / 2 + .3, z + W / 2 - .3, round(alt((a + b) / 2) - .02, 3)))
+        BRIDGE_PL.append((float(a), float(b), z - 1.85, z + 1.85, round(_alt_ponte((a + b) / 2) + .03, 3)))
     # as muretas seguram quem anda
     for sg in (-1, 1):
-        G['col_ext'](XT, z + sg * (W / 2 - .15), L, .15, ytopo=alt(XT) + .9)
+        G['col_ext'](XT, z + sg * 2.05, M, .2, ytopo=H + 1.0)
     return XT, z
 
 
@@ -1315,6 +1315,32 @@ def _abrir_cerca(m):
     return int(tira.sum())
 
 
+PAREDE = (103 / 255, 110 / 255, 114 / 255)      # cor da parede da praça ao redor do arco (código CASCA)
+
+
+def _igualar_parede(m, i0):
+    """v154: o arco/portal da fachada tinha pedra clara e outro material; agora usa a cor e o material da parede ao redor"""
+    A = np.array(m.v[i0:], dtype=float).reshape(-1, 3, 10)
+    if not len(A): return
+    pedra = np.abs(A[:, 0, 9] - PEDRA) < .003
+    lum = (A[:, :, 6:9] * np.array([.3, .59, .11])).sum(2).mean(1)
+    f = np.clip(1 + .45 * (lum / .54 - 1), .78, 1.22)
+    for k in np.nonzero(pedra)[0]:
+        for v in range(3):
+            A[k, v, 6:9] = np.clip(np.array(PAREDE) * f[k], 0, 1); A[k, v, 9] = CASCA
+    m.v[i0:] = [tuple(v) for tr in A for v in tr]
+    print('ilha do rio: triângulos da fachada com a cor da parede', int(pedra.sum()))
+
+
+REMENDOS = [(5.4, 6.7, 17.4, 19.6), (13.0, 14.6, 16.6, 18.7), (5.3, 5.8, 16.5, 17.5), (14.2, 14.6, 16.5, 17.4)]
+
+
+def _remendos_piso(m):
+    """v154: buracos no piso da praça ao lado da boca sul do túnel (dava para ver por dentro)"""
+    for x0, x1, z0, z1 in REMENDOS:
+        _qo(m, (x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1), 0x999e9d, .047, (0, 1, 0))
+
+
 def construir(G):
     """chamado por gen_casa.py no fim de tudo (depois de finalizar a biblioteca)"""
     m = G['mundo']; agua = G['agua']
@@ -1327,7 +1353,10 @@ def construir(G):
     chao(m); corpo(m); agua_chao(agua); cachoeira_agua(agua)
     penhasco(G); portal(G)
     vegetacao(G)
+    i_f = len(m.v)
     fachada(G, 'N'); fachada(G, 'S')
+    _igualar_parede(m, i_f)
+    _remendos_piso(m)
     tunel(G)
     canal(G)
     agua_tunel(G)

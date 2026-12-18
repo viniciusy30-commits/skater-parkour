@@ -1204,7 +1204,10 @@ def _agua(agua, I):
                 if z > 52: fx *= 0.15
                 l = math.hypot(fx, fz) or 1
                 cor = (int((fx / l / 1.15 + 1) * 127.5) << 16) | (int((fz / l / 1.15 + 1) * 127.5) << 8)
-                agua.vert((x, AGUA_Y, z), cor, 0.0, (max(0.09, AGUA_Y - leito(x, z)), 99.0, 0))   # v153: a cachoeira antiga saiu: sem anéis nem ondas de impacto
+                dd = max(0.09, AGUA_Y - leito(x, z))
+                import ilha_rio as _R
+                dd = max(dd, (1 - float(_R.suave((_R.dist_corredor(x, z) - 2.6) / 2.2))) * _R.DV)    # v154: na boca do canal a lagoa tem a mesma profundidade (cor e sem linha branca)
+                agua.vert((x, AGUA_Y, z), cor, 0.0, (dd, 99.0, 0))   # v153: a cachoeira antiga saiu: sem anéis nem ondas de impacto
 
 
 def _fita(agua, pts, larg, tipo):
