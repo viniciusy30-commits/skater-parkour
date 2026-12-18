@@ -346,6 +346,7 @@ def exportar_kotlin():
 import biblioteca as _BIBAG
 _BIBAG.finalizar(mundo)         # limpa o miolo e abre as portas depois de TUDO ter sido construído
 _BIBAG.filtrar_agua(agua)     # v137: sem água dentro da biblioteca
+import ilha_rio; ilha_rio.construir(globals())   # v151: a Ilha do Rio (atrás da plataforma da casa): rio, cachoeira, túnel sob a plataforma e canal
 CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua,agua2,agua3]
 if __name__=="__main__":
     raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
