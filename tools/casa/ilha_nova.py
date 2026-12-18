@@ -534,7 +534,7 @@ def paredes(I, mundo, bri, saida):
                     sc = float(S[melhor[1]] + melhor[2] * d[melhor[1]])
                     if not (CASC_BOCA_MEIA < sc < S[-1] - CASC_BOCA_MEIA):
                         raise RuntimeError('Abertura da cachoeira cruza o início da cadeia da parede')
-                    abertura = (sc, CASC_BOCA_MEIA, CASC_BOCA_ALT[0], CASC_BOCA_ALT[1])
+                    abertura = None      # v152: a cachoeira da biblioteca saiu; a parede fica inteira (sem buraco)
                 else:
                     raise RuntimeError('A borda do platô não coincide com a saída prevista da cachoeira')
             for i in range(ncol):
@@ -1255,6 +1255,15 @@ def _borda_c(th):
 
 
 def _cachoeira(mundo, agua, G):
+    """v152: a cachoeira da plataforma da biblioteca foi retirada (a água agora vem da Ilha do Rio, por túnel e canal);
+    sobra só o rio que escorre da lagoa até o fim do mundo."""
+    cx = CRAT[0]
+    queda_fim = [(cx, AGUA_Y, RIO_FIM - 0.6)] + [(cx, AGUA_Y - 190 * t ** 2, RIO_FIM + 9 * math.sqrt(t)) for t in (i / 36 for i in range(1, 37))]
+    _fita(agua, queda_fim, 3.5, 0.2)
+    _fita(agua, [(x, y, z + 0.4) for x, y, z in queda_fim], 2.2, 0.3)
+
+
+def _cachoeira_antiga(mundo, agua, G):
     """v128: cachoeira de verdade. Um rio largo vem do fundo do platô, abre em leque, passa o beiral (que acompanha a borda
     curva do platô) e despenca em véus sobrepostos: cortina principal, cortina da frente, filetes brilhantes e cascatinhas
     nas laterais, com névoa e espuma grande na lagoa."""
