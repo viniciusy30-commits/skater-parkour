@@ -481,7 +481,16 @@ def rotas_baixo(I):
     sul = I._bez((hx, hz), (hx, hz + 19.0), (2.5, PZ), oe, 70) + [oe, (oe[0] + 2.2, PZ)]
     xa = RIO.XT - RIO.BR_M                                      # ponta oeste da ponte do canal (x = 6)
     xb = RIO.XT + RIO.BR_M                                      # ponta leste (x = 14)
-    ramal = _cadeia([((hx, hz), _dir(-25.2)), ((0.56, 28.8), _dir(-84.9)), ((4.21, RIO.BR_Z), (1, 0)), ((xa + 3.0, RIO.BR_Z), (1, 0))], k=1.34)
+    # v164: o ramal sai RETO e perpendicular ao tronco e curva em ARCOS DE CÍRCULO (curvatura uniforme: lajes e meio-fio sem leque nem quina)
+    def _arco(c, r, a0, a1, n=48):
+        return [(c[0] + r * math.cos(a0 + (a1 - a0) * k / n), c[1] + r * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+    x0r, R1, R2 = hx + 1.0, 5.4, 3.6
+    xN = x0r + R1
+    ramal = _arco((x0r, hz - R1), R1, PI / 2, 0.0)                                  # leste -> norte (z diminui para o norte)
+    z2 = RIO.BR_Z + R2
+    ramal += [(xN, hz - R1 + (z2 - (hz - R1)) * k / 10) for k in range(1, 10)]      # reta para o norte
+    ramal += _arco((xN + R2, z2), R2, PI, 1.5 * PI)                                 # norte -> leste, chega em z = BR_Z
+    ramal += [(xN + R2 + (xa + 3.0 - (xN + R2)) * k / 8, RIO.BR_Z) for k in range(1, 9)]
     (fx, fz), (ux, uz) = I._porta_baixo()
     porta = _cadeia([((xb - 1.0, RIO.BR_Z), (1, 0)), ((fx + ux * 3.4, fz + uz * 3.4), (-ux, -uz)), ((fx, fz), (-ux, -uz)), ((fx - ux * 1.0, fz - uz * 1.0), (-ux, -uz))], k=1.0, n=24)
     Ne = (b[0] - 1.4 * db[0], b[1] - 1.4 * db[1])
