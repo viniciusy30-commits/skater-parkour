@@ -52,7 +52,8 @@ def zfN(x):
 
 
 def zfS(x):
-    return 18.0 - .13 * (np.asarray(x, float) - 5.0)
+    # v158: a parede real da boca sul fica ~1,5 m atrás do plano antigo (18 - .13 (x - 5)): o portal ficava "afastado" da parede
+    return 16.6 - .17 * (np.asarray(x, float) - 6.0)
 
 
 # ------------------------------------------------------------------ utilidades
@@ -629,7 +630,7 @@ def _abrir_vao(m):
         arco_y = SPR + np.sqrt(np.maximum(0.0, (HT + .02) ** 2 - np.minimum(dx, HT + .02) ** 2))
         dentro_ = (dx < HT + .02) & (Pt[:, :, 1] > BED_Y - .08) & (Pt[:, :, 1] < arco_y - .02)
         zn = zfN(Pt[:, :, 0]); zs = zfS(Pt[:, :, 0])
-        r = (dentro_ & (Pt[:, :, 2] > zn - .7) & (Pt[:, :, 2] < -22.2)).any(1) | (dentro_ & (Pt[:, :, 2] > 14.0) & (Pt[:, :, 2] < zs + .7)).any(1)
+        r = (dentro_ & (Pt[:, :, 2] > zn - .7) & (Pt[:, :, 2] < -22.2)).any(1) | (dentro_ & (Pt[:, :, 2] > 14.0) & (Pt[:, :, 2] < zs + 2.4)).any(1)
         rem = np.zeros(len(A), bool); rem[idx[r]] = True
         tot[0] += int(rem.sum())
         return A[~rem]
@@ -727,7 +728,7 @@ def fachada(G, lado):
     YC = 8.2                     # onde começa a cornija
     yb0 = -.6 if lado == 'N' else -.1
     PL = 0.75                    # altura do plinto
-    K = .3 if lado == 'S' else 1.0          # v155: na boca sul tudo sai só ~30% do que saía (o portal ficava grande e encostava na ponte)
+    K = .6 if lado == 'S' else 1.0          # v158: com o plano na parede real, o portal sul sai 60% do que saía (v155: 30% com o plano ainda 1,5 m à frente)
     P = lambda u, y, d=0.0: (XT + u, y, zf(XT + u) + sg * d * K)     # ponto na face; d = quanto sai da parede
 
     def bloco_face(u0, u1, y0, y1, d, col, e=PEDRA, bot=False):
