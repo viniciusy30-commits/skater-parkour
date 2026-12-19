@@ -303,7 +303,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val gm = gP!!
         // o adversário é uma figura branca, da cor do lugar
         desenharPersonagemSala(g.P.f, gm, 0f)
-        s.adversario?.let { desenharPersonagemSala(it.f, gm, 0.75f) }
+        s.adversario?.let { desenharPersonagemSala(it, gm, 0.75f) }
         glBindVertexArray(0)
         gfx.drawTransparente(s, VP, g.cam)
         // respingos, gotas e bolhas do nado
