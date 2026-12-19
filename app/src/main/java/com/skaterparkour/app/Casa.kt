@@ -86,7 +86,7 @@ object Casa {
         var d = 12f * suave((15f - hypot(x - 22f, z - 40f)) / 2.6f)
         if (z > 40f && z < RIO_FIM) d = max(d, 1.8f * suave((3.8f - abs(x - 22f)) / 1.2f))
         val dc = distCanal(x, z)
-        if (dc < 0.8f) d = max(d, 0.6f * suave((0.8f - dc) / 0.8f))   // v157: fundo do túnel e do canal (a água fica 48 cm acima dele), liso até a cratera
+        if (dc < 0.1f) d = max(d, 0.6f * suave((0.05f - dc) / 0.1f))   // v166: o nado acaba na borda visual da água do canal (antes a faixa de 0,8 m deixava nadar sobre a margem de pedra)
         return -d
     }
     private const val RIO_FIM = 76.70f

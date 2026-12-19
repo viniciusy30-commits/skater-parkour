@@ -12,6 +12,70 @@ FLORES = (0xff8fb4, 0xffd0e0, 0xfff6f0, 0xc9a2ff)
 MADEIRA, CASCA = 0xc9925f, 0x6e4a3c
 
 
+HERA_TALO = 0x3b5f2c
+HERA_FOLHAS = (0x3f8a46, 0x4f9e48, 0x62b354, 0x2f7a3c, 0x75c25e)
+HERA_FLOR = (0xffb3d1, 0xfff0a0)
+
+
+def _cruz(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _folha(m, p, d, up, tam, cor):
+    """folha de hera em coração/losango: base no talo, duas abas largas e ponta (d = direção, up = lado de cima)"""
+    # d, up: vetores unitários ortogonais; a folha fica num plano levemente inclinado para fora da parede
+    pt = tuple(p[i] + d[i] * tam * 1.15 for i in range(3))                       # ponta
+    ml = tuple(p[i] + d[i] * tam * .45 + up[i] * tam * .62 for i in range(3))    # aba esquerda
+    mr = tuple(p[i] + d[i] * tam * .45 - up[i] * tam * .62 for i in range(3))    # aba direita
+    bl = tuple(p[i] + up[i] * tam * .22 - d[i] * tam * .08 for i in range(3))    # lobo de trás esquerdo
+    br = tuple(p[i] - up[i] * tam * .22 - d[i] * tam * .08 for i in range(3))
+    claro = cor
+    escuro = ((cor >> 16 & 255) * 8 // 10) << 16 | ((cor >> 8 & 255) * 8 // 10) << 8 | ((cor & 255) * 8 // 10)
+    for a, b, c, col in ((p, ml, pt, claro), (p, pt, mr, escuro), (p, bl, ml, escuro), (p, mr, br, claro)):
+        m.tri(a, b, c, col, 0); m.tri(a, c, b, col, 0)      # dupla face (a folha não some de trás)
+
+
+def _hera(m, x, y, z, ox, oz, tx, tz, comp, rr):
+    """uma trepadeira: talo principal com folhas alternadas, 1-2 ramos curtos e ponta enrolada
+    (ox, oz) = para fora da parede; (tx, tz) = ao longo da parede"""
+    def talo(x0, y0, z0, c, fase, esp, esc):
+        n = max(3, int(c / .3)); px, py, pz = x0, y0, z0
+        for j in range(n):
+            f = j / n
+            ny = y0 - (j + 1) * .3
+            sw = math.sin(j * .85 + fase) * .09 * (1 - f * .4)                    # serpenteia
+            nx = x0 + tx * sw + ox * .03 * math.sin(j * 1.3 + fase)
+            nz = z0 + tz * sw + oz * .03 * math.sin(j * 1.3 + fase)
+            w = .028 * (1 - f * .6) * esc                                         # afina até a ponta
+            m.quad((px - tx * w, py, pz - tz * w), (px + tx * w, py, pz + tz * w), (nx + tx * w, ny, nz + tz * w), (nx - tx * w, ny, nz - tz * w), HERA_TALO, 0)
+            m.quad((px - tx * w, py, pz - tz * w), (nx - tx * w, ny, nz - tz * w), (nx + tx * w, ny, nz + tz * w), (px + tx * w, py, pz + tz * w), HERA_TALO, 0)
+            # folhas alternadas, uma de cada lado, apontando para baixo e para o lado
+            tam = (.30 - .12 * f) * esc * rr.uniform(.8, 1.2)
+            lado = 1 if (j + int(fase * 3)) % 2 else -1
+            cor = rr.choice(HERA_FOLHAS)
+            d = (tx * lado * .75 + ox * .25, -.65, tz * lado * .75 + oz * .25)
+            ln = math.sqrt(sum(v * v for v in d)); d = tuple(v / ln for v in d)
+            up = _cruz(d, (ox, 0.0, oz))                                          # largura da folha: perpendicular à direção, no plano da parede
+            ul = math.sqrt(sum(v * v for v in up)) or 1; up = tuple(v / ul for v in up)
+            _folha(m, (nx + ox * .04, ny, nz + oz * .04), d, up, tam, cor)
+            if j % 3 == 1:                                                        # segunda folha, do lado oposto (nó duplo)
+                d2 = (-tx * lado * .75 + ox * .25, -.6, -tz * lado * .75 + oz * .25)
+                ln = math.sqrt(sum(v * v for v in d2)); d2 = tuple(v / ln for v in d2)
+                _folha(m, (nx + ox * .04, ny, nz + oz * .04), d2, up, tam * .85, rr.choice(HERA_FOLHAS))
+            if esp and j > 1 and j % 4 == 2 and f < .75:                          # ramo lateral curto
+                talo(nx, ny, nz, c * rr.uniform(.25, .4), fase + 1.7 + j, False, .75)
+            if esp and j == n - 1 and rr.random() < .4:                           # florzinha na ponta
+                _folha(m, (nx, ny - .05, nz + oz * .05), (0, -1, 0), (tx, 0, tz), .09, rr.choice(HERA_FLOR))
+            px, py, pz = nx, ny, nz
+        # ponta: folhinha pequena fechando
+        _folha(m, (px, py, pz), (0, -1, 0), (tx, 0, tz), .1 * esc, HERA_FOLHAS[4])
+    # 2-3 talos por ponto, espalhados ao longo da parede, de comprimentos diferentes
+    nt = rr.choice((2, 3, 3))
+    for q in range(nt):
+        off = (q - (nt - 1) / 2) * rr.uniform(.35, .55)
+        talo(x + tx * off, y - rr.uniform(0, .15), z + tz * off, comp * rr.uniform(.55, 1.1), rr.uniform(0, 6.28), True, 1.0)
+
+
 def construir(m, bri, col, segs):
     y, r = I.BASE, random.Random(2026)
     import biblioteca as B
@@ -214,9 +278,15 @@ def construir(m, bri, col, segs):
         if I.nivel(x + ox * .8, z + oz * .8) >= 1: ox, oz = -ox, -oz
         if I.nivel(x + ox * .8, z + oz * .8) >= 1: continue
         if k % 3 == 0:
-            for j in range(r.randint(3, 11)):
-                m.bola(x + ox * .5 + r.uniform(-.25, .25), y - .2 - j * .42, z + oz * .5 + r.uniform(-.25, .25),
-                       r.uniform(.16, .36) * (1 - j * .05), r.choice(FOLHAS), 0, 6, 4, .8)
+            # v166: hera pendurada de verdade (antes eram bolas verdes soltas): talo fino que serpenteia colado na pedra,
+            # com folhas em formato de coração, ramos laterais e uma ponta; folhas menores e mais claras perto da ponta.
+            # Os sorteios de `r` são os mesmos de antes (r.randint + 4 uniform por nó) para o resto do mapa não mudar.
+            nj = r.randint(3, 11)
+            for j in range(nj):
+                for _ in range(2): r.uniform(-.25, .25)
+                r.uniform(.16, .36)
+                r.choice(FOLHAS)
+            _hera(m, x + ox * .5, y - .05, z + oz * .5, ox, oz, dx / l, dz / l, nj * .42 + .6, random.Random(k * 7919 + 13))
         if k % 11 == 5:
             cor = (0x5fe8ff, 0xffd36a)[(k // 11) % 2]
             cy = y - r.uniform(2.0, 5.5)

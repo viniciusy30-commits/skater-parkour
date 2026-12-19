@@ -778,10 +778,7 @@ def fachada(G, lado):
         bloco_face(a, b, PL, YC - .42, .22, _pc(3, 5, 1.04))                       # fuste
         bloco_face(a - .1, b + .1, PL, PL + .34, .32, CLARA)                      # base
         bloco_face(a - .1, b + .1, YC - .42, YC - .08, .34, CLARA)                # capitel
-        # friso de cristal no fuste
-        for q in range(4):
-            yc = PL + 1.6 + q * 1.5; uc = (a + b) / 2
-            _qo(m, P(uc, yc + .2, .25), P(uc + .13, yc, .25), P(uc, yc - .2, .25), P(uc - .13, yc, .25), 0x70f0ff if q % 2 == 0 else 0xa8f8ff, CRIST, out)
+        # v166: friso de cristal no fuste removido (o arco fica só de pedra)
         # v154: lanterna (pilar com cristal azul) removida
     # 3) arco: aduelas alternadas, pedra-chave, moldura e jambas
     N = 15
@@ -826,7 +823,7 @@ def fachada(G, lado):
         bloco_face(a, b, 6.75, 7.85, .12, mulc(CLARA, .98))
         bloco_face(a + .14, b - .14, 6.89, 7.71, .2, 0x6e777b)
         uc = (a + b) / 2
-        _qo(m, P(uc, 7.62, .23), P(uc + .26, 7.3, .23), P(uc, 6.98, .23), P(uc - .26, 7.3, .23), 0x80f4ff, CRIST, out)
+        # v166: cristal do painel removido
         for yy, ww in ((6.98, .36), (7.62, .36)):
             pass
     # 4) cornija com dentículos
@@ -837,10 +834,7 @@ def fachada(G, lado):
         bloco_face(u - .1, u + .1, YC - .3, YC - .05, .3, mulc(CLARA, .82))
     # tampa da cornija (entra na parede)
     _qo(m, P(-W - .3, YC + .52, .3), P(W + .3, YC + .52, .3), P(W + .3, YC + .52, -1.6), P(-W - .3, YC + .52, -1.6), 0xc4cccd, PEDRA, (0, 1, 0))
-    # cristais ao pé das pilastras
-    for s in (-1, 1):
-        cristal(XT + s * (W + .6), yb0 + .62, zf(XT + s * (W + .6)) + sg * .5, .8, 0x70e0ff)
-        cristal(XT + s * (W + .1), yb0 + .62, zf(XT + s * (W + .1)) + sg * .85, .55, 0xa8f0ff)
+    # v166: cristais ao pé das pilastras removidos
 
 
 # ------------------------------------------------------------------ o túnel por dentro
@@ -1027,14 +1021,14 @@ def dist_corredor(x, z):
     return best
 
 
-def _clip_fora_circulo(tris):
-    """tris: lista de triângulos [3 vetores de 10 números]; devolve só o que está FORA do círculo da lagoa (x = v[0], z = v[2])"""
-    circ = _circulo_poly()
+def _clip_fora_circulo(tris, r=R_LAGOA):
+    """tris: lista de triângulos [3 vetores de 10 números]; devolve só o que está FORA do círculo de raio r em torno da lagoa (x = v[0], z = v[2])"""
+    circ = _circulo_poly(r=r)
     res = []
     for tri in tris:
         rem = [np.asarray(v, float) for v in tri]
         c = np.mean([(v[0] - IN.CRAT[0]) ** 2 + (v[2] - IN.CRAT[1]) ** 2 for v in rem])
-        if min((v[0] - IN.CRAT[0]) ** 2 + (v[2] - IN.CRAT[1]) ** 2 for v in rem) > (R_LAGOA + .2) ** 2:
+        if min((v[0] - IN.CRAT[0]) ** 2 + (v[2] - IN.CRAT[1]) ** 2 for v in rem) > (r + .2) ** 2:
             res.append(rem); continue
         fora = []
         for e in range(len(circ)):
@@ -1048,9 +1042,47 @@ def _clip_fora_circulo(tris):
     return res
 
 
+def _raio_fundo_canal():
+    """v166: raio (a partir do centro da lagoa) em que o fundo da lagoa (IN.leito) chega ao fundo do canal (BED_Y): daí para dentro a lagoa é mais funda"""
+    lo, hi = R_LAGOA - 3.0, R_LAGOA
+    for _ in range(40):
+        md = (lo + hi) / 2
+        if IN.leito(IN.CRAT[0] + md, IN.CRAT[1]) < BED_Y: lo = md
+        else: hi = md
+    return (lo + hi) / 2
+
+
+def _achatar_labio(m, k):
+    """v166: na boca do canal o fundo da lagoa sobe até y = 0 na borda (leito) e furava a água do canal como uma faixa de terra.
+    Dentro do corredor do canal (encolhido 15 cm para não pegar as paredes) todo vértice acima do fundo do canal desce até ele."""
+    quads = corredor_quads(-.15)
+    cx, cz = IN.CRAT[0], IN.CRAT[1]; tot = [0]
+    def fn(A):
+        V = A[:, :, :3].astype(float)
+        rr = np.hypot(V[:, :, 0] - cx, V[:, :, 2] - cz)
+        cand = (V[:, :, 1] > BED_Y + 1e-3) & (V[:, :, 1] < .45) & (rr > R_LAGOA - 3.0) & (rr < R_LAGOA + 1.2) & (V[:, :, 2] > 24.0) & (V[:, :, 2] < 38.0)
+        if not cand.any(): return A
+        dentro = np.zeros(cand.shape, bool)
+        for q in quads:
+            a = np.array(q); sg = 1.0 if sum(a[i][0] * a[(i + 1) % 4][1] - a[(i + 1) % 4][0] * a[i][1] for i in range(4)) >= 0 else -1.0
+            ok = cand.copy()
+            for e in range(4):
+                p0, p1 = a[e], a[(e + 1) % 4]
+                ok &= sg * ((p1[0] - p0[0]) * (V[:, :, 2] - p0[1]) - (p1[1] - p0[1]) * (V[:, :, 0] - p0[0])) >= 0
+            dentro |= ok
+        if not dentro.any(): return A
+        tot[0] += int(dentro.sum())
+        B = A.copy(); Y = B[:, :, 1]; Y[dentro] = BED_Y
+        return B
+    _em_todas_as_camadas(m, fn)
+    return tot[0]
+
+
 def canal(G):
     m = G['mundo']; agua = G['agua']
     P = canal_pts(); N = _normais(P); k = _cruza(P)
+    r_bed = _raio_fundo_canal()
+    print('ilha do rio: raio em que o fundo da lagoa encosta no do canal', round(r_bed, 3), '| vértices do lábio achatados', _achatar_labio(m, k))
     # ---- paredes de pedra dos dois lados (do fundo até o nível do piso, que desce junto com a borda da lagoa) e coping
     cops = {}
     for s in (-1, 1):
@@ -1098,7 +1130,7 @@ def canal(G):
         for a, b in zip(cols, cols[1:]):
             tris_leito += [[Vb(i, a), Vb(i, b), Vb(i + 1, b)], [Vb(i, a), Vb(i + 1, b), Vb(i + 1, a)]]
             tris_agua += [[Va(i, a), Va(i, b), Va(i + 1, b)], [Va(i, a), Va(i + 1, b), Va(i + 1, a)]]
-    tl = _clip_fora_circulo(tris_leito); ta_ = _clip_fora_circulo(tris_agua)
+    tl = _clip_fora_circulo(tris_leito, r_bed + .01); ta_ = _clip_fora_circulo(tris_agua)   # v166: o leito vai até onde a lagoa chega ao mesmo fundo (sem fresta)
     if tl:
         A = np.array([np.stack(t) for t in tl], np.float32).reshape(-1, 10)
         m.raw.append(A)

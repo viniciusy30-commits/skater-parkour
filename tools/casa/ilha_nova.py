@@ -1530,14 +1530,17 @@ def _topos(mundo, I):
             else:
                 _tri_cor(mundo, pts, [cor_grama(x, z, k) for x, z in t], GRAMA)
     for t in I.bacia:
-        for q in _subdiv(t, 2):
+        for q in _subdiv(t, 3):       # v166: malha mais fina na parede da lagoa (antes 2): a encosta íngreme saía em espinhos longos
             pts = [(x, leito(x, z), z) for x, z in q]
             cols = []
             for x, y, z in pts:
-                if y > -0.05: cols.append(_cor_relva(x, z)); continue      # v159: a margem da lagoa é grama como o resto do piso
+                # v166: cor contínua do gramado da margem para a rocha (antes: troca seca em y = -0,05 e faixas por floor(u): espinhos verdes e mosaico de blocos)
                 u = math.atan2(z - CRAT[1], x - CRAT[0]) * 19
-                c = mulc((0xc9b196, 0xa99aa6, 0x93a3ad)[int(_h(math.floor(u), 2) * 3) % 3], 0.75 + 0.35 * vn(u * 2, y * 0.8))
-                cols.append(mixc(c, 0x1b2a55, suave(-y / 13)))
+                t3 = vn(u * 0.35, 4.7) * 2.0
+                c = mixc(mixc(0xc9b196, 0xa99aa6, suave(t3)), 0x93a3ad, suave(t3 - 1.0))
+                c = mulc(c, 0.85 + 0.2 * vn(u * 0.8, y * 0.5))
+                c = mixc(c, 0x1b2a55, suave(-y / 13))
+                cols.append(mixc(_cor_relva(x, z), c, suave((-y - 0.02) / 0.45)))
             _tri_cor(mundo, pts, cols, RELVA if min(p[1] for p in pts) > -0.3 else CORTICA)
 
 
