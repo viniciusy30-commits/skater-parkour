@@ -8,6 +8,7 @@ alimentam dois canos que se juntam em um só e seguem até a boca da cachoeira.
 As aberturas das portas são recortadas na malha publicada (ver portas()).
 """
 import math
+import sys
 import numpy as np
 
 CX, CZ = 44.0, 17.0
@@ -1061,6 +1062,8 @@ def construir(mundo, IN):
     w1 = len(mundo.v)
     _abrir_portas_lista(mundo, w0, w1)                  # a parede de dentro também tem os vãos das portas
     _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo)
+    import fachada_biblioteca as _FB
+    _FB.construir(mundo, IN, sys.modules[__name__])      # v169: contrafortes, cornijas, janelas, friso, ameias e detalhes das portas
     # Piso original de pedra uniforme até as duas entradas.
     _FAIXA[1] = len(mundo.v)
     return []

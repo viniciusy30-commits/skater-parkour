@@ -2,6 +2,7 @@
 """Quintal do casal na plataforma da casa: gramado, caminho, cerejeira com banco, laguinho,
 piquenique, fogueira, varal de luzes, canteiros e musgo/cristais no paredão."""
 import math, random
+import numpy as np
 import ilha_nova as I
 import lar_moveis as LM
 
@@ -286,7 +287,10 @@ def construir(m, bri, col, segs):
                 for _ in range(2): r.uniform(-.25, .25)
                 r.uniform(.16, .36)
                 r.choice(FOLHAS)
-            _hera(m, x + ox * .5, y - .05, z + oz * .5, ox, oz, dx / l, dz / l, nj * .42 + .6, random.Random(k * 7919 + 13))
+            # v167: parede da biblioteca (contorno do nível 2, a torre redonda) fica sem hera: vai ganhar detalhes de arquitetura
+            na_biblioteca = abs(float(I.campos(np.float64(x), np.float64(z))[2])) < 1.5
+            if not na_biblioteca:
+                _hera(m, x + ox * .5, y - .05, z + oz * .5, ox, oz, dx / l, dz / l, nj * .42 + .6, random.Random(k * 7919 + 13))
         if k % 11 == 5:
             cor = (0x5fe8ff, 0xffd36a)[(k // 11) % 2]
             cy = y - r.uniform(2.0, 5.5)
