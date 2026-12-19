@@ -18,6 +18,9 @@ class Skel(val md: ModelData, val anims: AnimSet) {
     private val tmp = FloatArray(16)
     private val tq = FloatArray(4)
     private val th = FloatArray(3)
+    private val reachS = FloatArray(3)
+    private val reachE = FloatArray(3)
+    private val reachH = FloatArray(3)
     val hips = anims.hipsNode
 
     /** Amostra o clipe no tempo t (segundos). Se loop, o tempo dá a volta. */
@@ -76,7 +79,7 @@ class Skel(val md: ModelData, val anims: AnimSet) {
      * levando junto todos os nós abaixo (mão e dedos mantêm a forma).
      */
     fun reach(root: Int, mid: Int, end: Int, tx: Float, ty: Float, tz: Float, w: Float) {
-        val s = FloatArray(3); val e = FloatArray(3); val h = FloatArray(3); local(root, s); local(mid, e); local(end, h)
+        val s = reachS; val e = reachE; val h = reachH; local(root, s); local(mid, e); local(end, h)
         val gx = h[0] + (tx - h[0]) * w; val gy = h[1] + (ty - h[1]) * w; val gz = h[2] + (tz - h[2]) * w
         val ux = s[0] - e[0]; val uy = s[1] - e[1]; val uz = s[2] - e[2]
         val vx = h[0] - e[0]; val vy = h[1] - e[1]; val vz = h[2] - e[2]

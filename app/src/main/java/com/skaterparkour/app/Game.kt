@@ -479,8 +479,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
-        for (p in parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= p.grav * dt }
-        parts.removeAll { it.life <= 0 }
+        tickParts(dt, integrate = true)
         puddleTick()
         shake = max(0f, shake - dt * 4.5f)
         if (fever && t > feverUntil) { fever = false; groove = 0.25f; say("FIM DO FEVER", Color.rgb(176, 112, 255)) }
@@ -493,8 +492,23 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         publish()
     }
 
+    private fun tickParts(dt: Float, integrate: Boolean) {
+        var write = 0
+        val size = parts.size
+        for (i in 0 until size) {
+            val p = parts[i]
+            p.life -= dt
+            if (integrate) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= p.grav * dt }
+            if (p.life <= 0f) continue
+            if (write != i) parts[write] = p
+            write++
+        }
+        while (parts.size > write) parts.removeAt(parts.lastIndex)
+    }
+
+    private val trailBones = arrayOf("Head", "Spine1", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot")
     private fun trail() {
-        for (b in arrayOf("Head", "Spine1", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot")) {
+        for (b in trailBones) {
             P.f.bone(b, tmpA); parts.add(Part(tmpA[0], tmpA[1], tmpA[2], 0f, 0.15f, 0f, 0.28f, 0.28f, 1f, 0.24f, 0.9f, if (b == "Spine1" || b == "Hips") 0.3f else 0.17f))
         }
     }
@@ -577,7 +591,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val it = vCats[vCat].second[vIdx]
         if (!it.loop && P.f.done && vEnd < 0f) vEnd = t
         if (vEnd > 0f && t - vEnd > 0.7f) vPlay()
-        for (p in parts) { p.life -= dt }; parts.removeAll { it.life <= 0 }
+        tickParts(dt, integrate = false)
         // câmera orbital livre (arraste para girar)
         camYaw -= input.camDX * 0.006f; input.camDX = 0f
         camPitch = M.clamp(camPitch + input.camDY * 0.003f, 0.02f, 1.2f); input.camDY = 0f
@@ -622,6 +636,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun strikeAt(e: Actor) = if (e.ect != null) e.ectStrike else e.impact0
+
+    private fun nearestThreat(): Actor? {
+        var best: Actor? = null; var bestStrike = Float.POSITIVE_INFINITY
+        for (e in enemies) if (e.active && e.telegraphing) {
+            val strike = strikeAt(e)
+            if (strike < bestStrike) { best = e; bestStrike = strike }
+        }
+        return best
+    }
 
     /** ícones sobre a cabeça (contra-ataque / vermelho = esquive) e marcador do alvo */
     private fun markers() {
@@ -702,22 +725,36 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
     }
 
-    private fun nearest(maxD: Float): Actor? = enemies.filter { it.targetable && level(it) && dist(P, it) < maxD }.minByOrNull { dist(P, it) }
+    private fun nearest(maxD: Float): Actor? {
+        var best: Actor? = null; var bestDist = maxD
+        for (e in enemies) {
+            if (!e.targetable || !level(e)) continue
+            val d = dist(P, e)
+            if (d < bestDist) { best = e; bestDist = d }
+        }
+        return best
+    }
 
     /** alvo estilo free flow: direção do analógico manda; sem analógico, continua no alvo atual ou o mais perto */
     private fun pickTarget(): Actor? {
         if (lockMode) { val l = P.tgt; if (l != null && l.targetable) return l }
-        val m = stickMag()
-        val cands = enemies.filter { it.targetable && level(it) && dist(P, it) < 8.5f }
-        if (cands.isEmpty()) return null
-        if (m > 0.35f) {
-            val sy = stickYaw()
-            val best = cands.minByOrNull { abs(M.angDiff(faceYaw(P, it), sy)) * 2.4f + dist(P, it) * 0.28f }!!
-            return if (abs(M.angDiff(faceYaw(P, best), sy)) < 1.15f) best else null
+        val moving = stickMag() > 0.35f
+        val sy = if (moving) stickYaw() else 0f
+        var found = false; var best: Actor? = null; var bestScore = Float.POSITIVE_INFINITY
+        for (e in enemies) {
+            if (!e.targetable || !level(e)) continue
+            val d = dist(P, e)
+            if (d >= 8.5f) continue
+            found = true
+            val score = if (moving) abs(M.angDiff(faceYaw(P, e), sy)) * 2.4f + d * 0.28f
+                else d + abs(M.angDiff(faceYaw(P, e), P.f.yaw)) * 0.6f
+            if (score < bestScore) { best = e; bestScore = score }
         }
+        if (!found) return null
+        if (moving) { val target = best ?: return null; return if (abs(M.angDiff(faceYaw(P, target), sy)) < 1.15f) target else null }
         val cur = P.tgt
         if (cur != null && cur.targetable && dist(P, cur) < 3.5f) return cur
-        return cands.minByOrNull { dist(P, it) + abs(M.angDiff(faceYaw(P, it), P.f.yaw)) * 0.6f }
+        return best
     }
 
     // =====================================================================
@@ -1077,7 +1114,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 P.move = null; queued.clear()
         val m = stickMag()
         // alvo de referência: quem está atacando (ou o mais perto)
-        val threat = enemies.filter { it.active && it.telegraphing }.minByOrNull { strikeAt(it) } ?: nearest(6f)
+        val threat = nearestThreat() ?: nearest(6f)
         val lock = lockTarget() ?: threat
         val faceY = if (lock != null && dist(P, lock) < 6f) faceYaw(P, lock) else P.f.yaw
         val dir: String; val moveYaw: Float
@@ -5791,7 +5828,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val pe = pairE
         // centro do grupo próximo
         var cx = 0f; var cz = 0f; var n = 0; var spread = 0f
-        for (e in enemies) if (e.active && e.alive && dist(P, e) < 7.5f) { cx += e.f.x; cz += e.f.z; n++; spread = max(spread, dist(P, e)) }
+        for (e in enemies) if (e.active && e.alive) { val d = dist(P, e); if (d < 7.5f) { cx += e.f.x; cz += e.f.z; n++; spread = max(spread, d) } }
         val fight = n > 0 || pe != null
         var tx = P.f.x; var tz = P.f.z
         if (pe != null) { tx = (P.f.x + pe.f.x) / 2; tz = (P.f.z + pe.f.z) / 2 }
@@ -5815,7 +5852,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         } else { piv[0] += (tx - piv[0]) * follow; piv[2] += (tz - piv[2]) * follow; piv[1] += ((if (pe != null) 1.0f else 1.15f) + P.f.y - piv[1]) * follow }
         if (!dragging) {
             val lk = lockTarget()
-            val threat = enemies.filter { it.active && it.telegraphing }.minByOrNull { strikeAt(it) }
             val m = stickMag()
             if (lk != null) {
                 camYaw += M.angDiff(faceYaw(P, lk) + PI.toFloat(), camYaw) * min(1f, dt * 3f)

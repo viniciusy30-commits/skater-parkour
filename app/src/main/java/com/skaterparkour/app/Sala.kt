@@ -481,6 +481,13 @@ class SalaGfx(ctx: Context) {
     private val fogo = criarFogo()
     private val t0 = System.nanoTime()
     private var prog = 0
+    private val uniformLocations = HashMap<String, Int>()
+    private val attributeLocations = HashMap<String, Int>()
+    private val cometas = arrayOf(
+        floatArrayOf(-55f, 30f, -52f, 11f, 0f),
+        floatArrayOf(-48f, 18f, -58f, 17f, 6f),
+        floatArrayOf(-40f, 26f, 50f, 23f, 3f)
+    )
     private val texIlha = IntArray(3)
     private fun amarrarIlha() {
         for (k in 0..2) { glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k]) }
@@ -637,7 +644,7 @@ class SalaGfx(ctx: Context) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
-            glUniform1i(glGetUniformLocation(prog, arrayOf("tg", "tc", "tp")[k]), 6 + k)
+            glUniform1i(uni(arrayOf("tg", "tc", "tp")[k]), 6 + k)
         }
         glActiveTexture(GL_TEXTURE0)
     }
@@ -790,24 +797,23 @@ class SalaGfx(ctx: Context) {
     }
 
     private fun desenhar(b: FloatBuffer, n: Int, x: Float, y: Float, z: Float) {
-        glUniform3f(glGetUniformLocation(prog, "desl"), x, y, z)
-        for ((nome, info) in listOf("p" to (0 to 3), "n" to (3 to 3), "c" to (6 to 4))) {
-            val loc = glGetAttribLocation(prog, nome)
-            b.position(info.first)
-            glVertexAttribPointer(loc, info.second, GL_FLOAT, false, 40, b)
-            glEnableVertexAttribArray(loc)
-        }
+        glUniform3f(uni("desl"), x, y, z)
+        val p = attr("p"); val nrm = attr("n"); val c = attr("c")
+        b.position(0); glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, b); glEnableVertexAttribArray(p)
+        b.position(3); glVertexAttribPointer(nrm, 3, GL_FLOAT, false, 40, b); glEnableVertexAttribArray(nrm)
+        b.position(6); glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, b); glEnableVertexAttribArray(c)
         glDrawArrays(GL_TRIANGLES, 0, n)
-        for (nome in listOf("p", "n", "c")) glDisableVertexAttribArray(glGetAttribLocation(prog, nome))
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(nrm); glDisableVertexAttribArray(c)
     }
 
-    private fun uni(nome: String) = glGetUniformLocation(prog, nome)
+    private fun uni(nome: String): Int = uniformLocations.getOrPut(nome) { glGetUniformLocation(prog, nome) }
+    private fun attr(nome: String): Int = attributeLocations.getOrPut(nome) { glGetAttribLocation(prog, nome) }
 
     private fun camada(i: Int, x: Float = 0f, y: Float = 0f, z: Float = 0f) {
         if (casa.n[i] == 0) return
         glUniform3f(uni("desl"), x, y, z)
         glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[i])
-        val p = glGetAttribLocation(prog, "p"); val n = glGetAttribLocation(prog, "n"); val c = glGetAttribLocation(prog, "c")
+        val p = attr("p"); val n = attr("n"); val c = attr("c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
         // vértice quantizado de 20 bytes (gen_casa.py): pos f32x3, normal i8x3, cor/brilho u8x4
         glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
@@ -832,7 +838,7 @@ class SalaGfx(ctx: Context) {
         camada(CasaMalhas.CEU_BRILHO, cam[0], cam[1], cam[2])
         val t = ((System.nanoTime() - t0) / 1_000_000_000.0).toFloat()
         // x, y, z de partida, intervalo (s), atraso (s)
-        for (k in arrayOf(floatArrayOf(-55f, 30f, -52f, 11f, 0f), floatArrayOf(-48f, 18f, -58f, 17f, 6f), floatArrayOf(-40f, 26f, 50f, 23f, 3f))) {
+        for (k in cometas) {
             val d = ((t + k[4]) % k[3]) * 16f
             if (d < 110f) camada(CasaMalhas.COMETA, cam[0] + k[0] + d * 0.963f, cam[1] + k[1] - d * 0.27f, cam[2] + k[2])
         }

@@ -66,6 +66,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var floorVao = 0; private var barVao = 0; private var barN = 0; private var fxVao = 0; private var fxBuf = 0
     private var fxData = ByteBuffer.allocateDirect(4096 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val PM = FloatArray(16); private val VM = FloatArray(16); private val VP = FloatArray(16)
+    private val salaModel = FloatArray(16)
     private var w = 1; private var h = 1
     private var last = 0L
     @Volatile private var loaded = false
@@ -266,7 +267,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
         }
         val t1 = System.nanoTime()
-        if (!paused) g.step(dt) else { g.P.f.pose(); for (e in g.active) e.f.pose() }
+        if (!paused) g.step(dt) else {
+            g.P.f.pose()
+            for (i in g.enemies.indices) { val e = g.enemies[i]; if (e.active) e.f.pose() }
+        }
         val t2 = System.nanoTime()
         draw(g)
         if (hud.showPerf) {
@@ -298,15 +302,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform1f(skinP.u("uRobot"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f); glUniform1f(skinP.u("uHoloD"), 0f); glUniform1f(skinP.u("uPower"), 1f)
         val gm = gP!!
         // o adversário é uma figura branca, da cor do lugar
-        for ((f, branco) in listOfNotNull(g.P.f to 0f, s.adversario?.let { it to 0.75f })) {
-            glActiveTexture(GL_TEXTURE1); gm.uploadJoints(f.skel.jointMats)
-            // as ilhas flutuam: o personagem sobe e desce junto com o chão onde pisa
-            val mm = f.model.copyOf(); mm[13] += Flutua.em(f.x)
-            glUniformMatrix4fv(skinP.u("uM"), 1, false, mm, 0)
-            glUniform1f(skinP.u("uFlash"), branco)
-            glActiveTexture(GL_TEXTURE0)
-            for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
-        }
+        desenharPersonagemSala(g.P.f, gm, 0f)
+        s.adversario?.let { desenharPersonagemSala(it.f, gm, 0.75f) }
         glBindVertexArray(0)
         gfx.drawTransparente(s, VP, g.cam)
         // respingos, gotas e bolhas do nado
@@ -315,6 +312,17 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glDisable(GL_BLEND); glDepthMask(true); glBindVertexArray(0)
         gfx.veu(g.camUnder)
         gfx.flash(g.tpFlash)
+    }
+
+    private fun desenharPersonagemSala(f: Fighter, gm: GpuModel, flash: Float) {
+        glActiveTexture(GL_TEXTURE1); gm.uploadJoints(f.skel.jointMats)
+        // as ilhas flutuam: o personagem sobe e desce junto com o chão onde pisa
+        System.arraycopy(f.model, 0, salaModel, 0, 16)
+        salaModel[13] += Flutua.em(f.x)
+        glUniformMatrix4fv(skinP.u("uM"), 1, false, salaModel, 0)
+        glUniform1f(skinP.u("uFlash"), flash)
+        glActiveTexture(GL_TEXTURE0)
+        for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
     }
 
     private fun desenharPartes(g: Game, naCasa: Boolean = false) {
@@ -363,7 +371,12 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniformMatrix4fv(floorP.u("uVP"), 1, false, VP, 0)
         glUniform3f(floorP.u("uEye"), g.cam[0], g.cam[1], g.cam[2]); glUniform2f(floorP.u("uA"), g.bodyX, g.bodyZ); glUniform2f(floorP.u("uB"), g.warnX, g.warnZ)
         val sh = shBuf; java.util.Arrays.fill(sh, 0f); var ns = 0
-        for (e in g.active) { if (ns >= 8) break; sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++ }
+        for (i in g.enemies.indices) {
+            if (ns >= 8) break
+            val e = g.enemies[i]
+            if (!e.active) continue
+            sh[ns * 2] = e.f.x; sh[ns * 2 + 1] = e.f.z; ns++
+        }
         glUniform2fv(floorP.u("uS"), 8, sh, 0); glUniform1i(floorP.u("uN"), ns)
         glUniform2f(floorP.u("uRing"), g.warnPhase, 0f); glUniform1f(floorP.u("uWarn"), g.warn)
         glUniform1f(floorP.u("uBeat"), beat); glUniform1f(floorP.u("uBar"), floor(g.t / Audio.BEAT))
@@ -475,19 +488,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
         glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
         glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), beat)
-        for (a in g.drawList()) { val gm = if (a.isPlayer) gP!! else gE!!
-            glActiveTexture(GL_TEXTURE1); gm.uploadJoints(a.f.skel.jointMats)
-            glUniformMatrix4fv(skinP.u("uM"), 1, false, a.f.model, 0)
-            val robot = !a.isPlayer
-            glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
-            val tele = robot && a.teleK > 0f
-            glUniform3f(skinP.u("uGlow"), a.glow[0], a.glow[1], a.glow[2])
-            val tpH = a.isPlayer && g.tpHolo > -5f
-            glUniform2f(skinP.u("uHolo"), if (tpH) g.tpHolo else if (a.isPlayer && g.holoP >= 0f && g.mode == 3) g.holoP else -1f, a.f.y)
-            glUniform1f(skinP.u("uHoloD"), if (tpH) g.tpHoloD else 0f)
-            glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
-            glActiveTexture(GL_TEXTURE0)
-            for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
+        if (!g.editing) {
+            desenharAtor(g, g.P)
+            for (i in g.enemies.indices) { val a = g.enemies[i]; if (a.active) desenharAtor(g, a) }
         }
         if (pools) {   // superfície da água, com transparência
             val wp = waterP!!
@@ -520,5 +523,21 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (g.mode != 3 || g.viewer) { glBindVertexArray(barVao); glDrawArrays(GL_TRIANGLES, 0, barN) }
         desenharPartes(g)
         glDepthMask(true); glBindVertexArray(0)
+    }
+
+    private fun desenharAtor(g: Game, a: Actor) {
+        val gm = if (a.isPlayer) gP!! else gE!!
+        glActiveTexture(GL_TEXTURE1); gm.uploadJoints(a.f.skel.jointMats)
+        glUniformMatrix4fv(skinP.u("uM"), 1, false, a.f.model, 0)
+        val robot = !a.isPlayer
+        glUniform1f(skinP.u("uRobot"), if (robot) 1f else 0f); glUniform1f(skinP.u("uFlash"), a.f.flash)
+        val tele = robot && a.teleK > 0f
+        glUniform3f(skinP.u("uGlow"), a.glow[0], a.glow[1], a.glow[2])
+        val tpH = a.isPlayer && g.tpHolo > -5f
+        glUniform2f(skinP.u("uHolo"), if (tpH) g.tpHolo else if (a.isPlayer && g.holoP >= 0f && g.mode == 3) g.holoP else -1f, a.f.y)
+        glUniform1f(skinP.u("uHoloD"), if (tpH) g.tpHoloD else 0f)
+        glUniform1f(skinP.u("uPower"), if (a.st == St.DOWN) 0.05f else if (tele) 1.25f + a.teleK * 0.9f else 1f)
+        glActiveTexture(GL_TEXTURE0)
+        for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
     }
 }

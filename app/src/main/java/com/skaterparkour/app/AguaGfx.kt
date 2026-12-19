@@ -8,12 +8,33 @@ import android.opengl.GLES30.*
  */
 class AguaGfx {
     private val prog: Int = glCreateProgram()
+    private val clipCorners = FloatArray(32)
+    private val uM: Int
+    private val uEye: Int
+    private val uTv: Int
+    private val uTf: Int
+    private val uPulse: Int
+    private val uPulseF: Int
+    private val uFl: Int
+    private val aP: Int
+    private val aN: Int
+    private val aC: Int
 
     init {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); return s }
         glAttachShader(prog, sh(GL_VERTEX_SHADER, VERTICE))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, FRAGMENTO))
         glLinkProgram(prog)
+        uM = glGetUniformLocation(prog, "m")
+        uEye = glGetUniformLocation(prog, "olho")
+        uTv = glGetUniformLocation(prog, "tv")
+        uTf = glGetUniformLocation(prog, "tf")
+        uPulse = glGetUniformLocation(prog, "pulso")
+        uPulseF = glGetUniformLocation(prog, "pulsof")
+        uFl = glGetUniformLocation(prog, "fl")
+        aP = glGetAttribLocation(prog, "p")
+        aN = glGetAttribLocation(prog, "n")
+        aC = glGetAttribLocation(prog, "c")
     }
 
     /** caixa de cada camada de água (x0, x1, y0, y1, z0, z1): fora do campo de visão a camada nem é desenhada */
@@ -24,18 +45,21 @@ class AguaGfx {
 
     /** a caixa aparece (mesmo que em parte) na tela? teste dos 8 cantos contra os 6 planos do campo de visão */
     private fun visivel(vp: FloatArray, b: FloatArray): Boolean {
-        val cx = FloatArray(8); val cy = FloatArray(8); val cz = FloatArray(8); val cw = FloatArray(8)
+        val clip = clipCorners
         for (i in 0 until 8) {
             val x = if ((i and 1) == 0) b[0] else b[1]; val y = if ((i and 2) == 0) b[2] else b[3]; val z = if ((i and 4) == 0) b[4] else b[5]
-            cx[i] = vp[0] * x + vp[4] * y + vp[8] * z + vp[12]
-            cy[i] = vp[1] * x + vp[5] * y + vp[9] * z + vp[13]
-            cz[i] = vp[2] * x + vp[6] * y + vp[10] * z + vp[14]
-            cw[i] = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
+            val o = i * 4
+            clip[o] = vp[0] * x + vp[4] * y + vp[8] * z + vp[12]
+            clip[o + 1] = vp[1] * x + vp[5] * y + vp[9] * z + vp[13]
+            clip[o + 2] = vp[2] * x + vp[6] * y + vp[10] * z + vp[14]
+            clip[o + 3] = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]
         }
         for (plano in 0 until 6) {
             var fora = 0
             for (i in 0 until 8) {
-                val v = when (plano) { 0 -> cx[i] + cw[i]; 1 -> cw[i] - cx[i]; 2 -> cy[i] + cw[i]; 3 -> cw[i] - cy[i]; 4 -> cz[i] + cw[i]; else -> cw[i] - cz[i] }
+                val o = i * 4
+                val x = clip[o]; val y = clip[o + 1]; val z = clip[o + 2]; val w = clip[o + 3]
+                val v = when (plano) { 0 -> x + w; 1 -> w - x; 2 -> y + w; 3 -> w - y; 4 -> z + w; else -> w - z }
                 if (v < 0f) fora++
             }
             if (fora == 8) return false
@@ -50,28 +74,27 @@ class AguaGfx {
         for (k in CAMADAS.indices) if (n[CAMADAS[k]] > 0 && visivel(vp, CAIXAS[k])) { algum = true; break }
         if (!algum) return
         glUseProgram(prog)
-        glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, vp, 0)
-        glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
-        glUniform1f(glGetUniformLocation(prog, "tv"), tempo)
-        glUniform1f(glGetUniformLocation(prog, "tf"), tempo)
-        glUniform1f(glGetUniformLocation(prog, "pulso"), pulso)
-        glUniform1f(glGetUniformLocation(prog, "pulsof"), pulso)
-        glUniform2f(glGetUniformLocation(prog, "fl"), Flutua.a(), Flutua.b())
+        glUniformMatrix4fv(uM, 1, false, vp, 0)
+        glUniform3f(uEye, cam[0], cam[1], cam[2])
+        glUniform1f(uTv, tempo)
+        glUniform1f(uTf, tempo)
+        glUniform1f(uPulse, pulso)
+        glUniform1f(uPulseF, pulso)
+        glUniform2f(uFl, Flutua.a(), Flutua.b())
         glBindVertexArray(0)
-        val p = glGetAttribLocation(prog, "p"); val d = glGetAttribLocation(prog, "n"); val c = glGetAttribLocation(prog, "c")
-        glEnableVertexAttribArray(p); glEnableVertexAttribArray(d); glEnableVertexAttribArray(c)
+        glEnableVertexAttribArray(aP); glEnableVertexAttribArray(aN); glEnableVertexAttribArray(aC)
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
         for (k in CAMADAS.indices) {
             val i = CAMADAS[k]
             if (n[i] == 0 || !visivel(vp, CAIXAS[k])) continue
             glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
-            glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
-            glVertexAttribPointer(d, 3, GL_FLOAT, false, 40, 12)
-            glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+            glVertexAttribPointer(aP, 3, GL_FLOAT, false, 40, 0)
+            glVertexAttribPointer(aN, 3, GL_FLOAT, false, 40, 12)
+            glVertexAttribPointer(aC, 4, GL_FLOAT, false, 40, 24)
             glDrawArrays(GL_TRIANGLES, 0, n[i])  // n = nvert das camadas de agua (float40, formato 1)
         }
         glDisable(GL_BLEND); glDepthMask(true)
-        glDisableVertexAttribArray(p); glDisableVertexAttribArray(d); glDisableVertexAttribArray(c)
+        glDisableVertexAttribArray(aP); glDisableVertexAttribArray(aN); glDisableVertexAttribArray(aC)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
 
@@ -85,17 +108,19 @@ class AguaGfx {
             glAttachShader(flashProg, sh(GL_VERTEX_SHADER, "attribute vec2 p; varying vec2 q; void main() { q = p; gl_Position = vec4(p, 0., 1.); }"))
             glAttachShader(flashProg, sh(GL_FRAGMENT_SHADER, "precision mediump float; varying vec2 q; uniform float k; void main() { float r = clamp(length(q) * .72, 0., 1.); vec3 c = mix(vec3(.92, 1., 1.), vec3(.25, .85, 1.), r); gl_FragColor = vec4(c, k * (.55 + .45 * r)); }"))
             glLinkProgram(flashProg)
+            flashK = glGetUniformLocation(flashProg, "k"); flashP = glGetAttribLocation(flashProg, "p")
         }
         glUseProgram(flashProg)
-        glUniform1f(glGetUniformLocation(flashProg, "k"), k.coerceAtMost(1f))
+        glUniform1f(flashK, k.coerceAtMost(1f))
         glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
-        val a = glGetAttribLocation(flashProg, "p")
-        glEnableVertexAttribArray(a); glVertexAttribPointer(a, 2, GL_FLOAT, false, 0, tela)
+        glEnableVertexAttribArray(flashP); glVertexAttribPointer(flashP, 2, GL_FLOAT, false, 0, tela)
         glDisable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glDrawArrays(GL_TRIANGLES, 0, 3)
-        glDisableVertexAttribArray(a); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST)
+        glDisableVertexAttribArray(flashP); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST)
     }
     private var flashProg = 0
+    private var flashK = -1
+    private var flashP = -1
 
     /** véu azul por cima de tudo quando a câmera está debaixo d'água (k de 0 a 1) */
     fun veu(k: Float) {
@@ -106,17 +131,19 @@ class AguaGfx {
             glAttachShader(veuProg, sh(GL_VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }"))
             glAttachShader(veuProg, sh(GL_FRAGMENT_SHADER, "precision mediump float; uniform float k; void main() { gl_FragColor = vec4(.02, .28, .45, k); }"))
             glLinkProgram(veuProg)
+            veuK = glGetUniformLocation(veuProg, "k"); veuP = glGetAttribLocation(veuProg, "p")
         }
         glUseProgram(veuProg)
-        glUniform1f(glGetUniformLocation(veuProg, "k"), 0.42f * k.coerceAtMost(1f))
+        glUniform1f(veuK, 0.42f * k.coerceAtMost(1f))
         glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
-        val a = glGetAttribLocation(veuProg, "p")
-        glEnableVertexAttribArray(a); glVertexAttribPointer(a, 2, GL_FLOAT, false, 0, tela)
+        glEnableVertexAttribArray(veuP); glVertexAttribPointer(veuP, 2, GL_FLOAT, false, 0, tela)
         glDisable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glDrawArrays(GL_TRIANGLES, 0, 3)
-        glDisableVertexAttribArray(a); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST)
+        glDisableVertexAttribArray(veuP); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST)
     }
     private var veuProg = 0
+    private var veuK = -1
+    private var veuP = -1
     private val tela = java.nio.ByteBuffer.allocateDirect(24).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().apply { put(floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)); position(0) }
 
     private companion object {
