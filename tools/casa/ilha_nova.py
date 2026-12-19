@@ -792,7 +792,7 @@ def paredes(I, mundo, bri, saida):
         u = (b - a) / vao
         nvec = np.array((-u[1], u[0]))
         ext = 0.04
-        half = 0.055
+        half = 0.02
         pa, pb_ = a - u * ext, b + u * ext
         def canto(p, side, y):
             return (float(p[0] + side * nvec[0] * half), float(y),
@@ -803,10 +803,10 @@ def paredes(I, mundo, bri, saida):
         bm, bp = canto(pb_, -1, bbott), canto(pb_, 1, bbott)
         at_m, at_p = canto(pa, -1, ta), canto(pa, 1, ta)
         bt_m, bt_p = canto(pb_, -1, tb), canto(pb_, 1, tb)
-        pedra_painel = 0x6d7378   # v165: painel da cor da parede (era bege)
+        pedra_painel = 0x62696e   # v168: exatamente a cor da argamassa da muralha (sem faixa clara)
         # v167: a ligação volta como parede lisa (sem relevo), fechando o vão entre as muralhas.
         # Faces desenhadas nos dois sentidos para não haver lado transparente.
-        for q_ in ((am, at_m, bt_m, bm), (ap, bp, bt_p, at_p), (at_m, at_p, bt_p, bt_m)):
+        for q_ in ((am, at_m, bt_m, bm), (ap, bp, bt_p, at_p)):
             mundo.quad(*q_, pedra_painel, CORTICA)
             mundo.quad(*q_[::-1], pedra_painel, CORTICA)
 
