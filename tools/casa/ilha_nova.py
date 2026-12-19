@@ -436,7 +436,7 @@ def _blocos(m, P, N, S, n, fechada, info, k, perto_escada):
         i = f + 1; b += 1
 
 
-def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
+def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None, aberturas=None):
     """revestimento de cantaria em fiadas irregulares, sem nichos que leiam como janelas"""
     n = len(P); ncol = n if fechada else n - 1
     runs = []
@@ -476,7 +476,12 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
                 cruza_abertura = (abertura is not None and b > abertura[0] - abertura[1]
                                   and a < abertura[0] + abertura[1]
                                   and yb > abertura[2] and ya < abertura[3])
-                if b - a > 0.34 and yb - ya > 0.28 and not cruza_abertura:
+                cruza_janela = False
+                for q in (aberturas or ()):
+                    centros = (q['s'] - S[-1], q['s'], q['s'] + S[-1]) if fechada else (q['s'],)
+                    if yb > q['y0'] and ya < q['y1'] and any(b > cc - q['meia'] and a < cc + q['meia'] for cc in centros):
+                        cruza_janela = True; break
+                if b - a > 0.34 and yb - ya > 0.28 and not cruza_abertura and not cruza_janela:
                     inset = 0.035
                     # pedra ligeiramente chanfrada, avançando pouco sobre a junta escura
                     base_a, base_b = ponto(a, 0.008, ya), ponto(b, 0.008, ya)
@@ -496,9 +501,34 @@ def _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura=None):
             y = y1; row += 1
 
 
-def paredes(I, mundo, bri, saida):
+def _localizar_janelas_bib(P, S, d, fechada, janelas):
+    """projeta cada vão da biblioteca na estação exata da parede de nível 2"""
+    if not janelas: return []
+    import fachada_biblioteca as FB
+    n = len(P); ncol = n if fechada else n - 1
+    perimetro = float(S[-1]); res = []
+    for q in janelas:
+        # Recortar as duas fileiras; sem isto, o paredão externo bloqueia os vãos baixos.
+        th = q['th']; r = BIB.R(th) + BIB.ESP
+        alvo = np.array((BIB.CX + r * math.cos(th), BIB.CZ + r * math.sin(th)))
+        melhor = None
+        for i in range(ncol):
+            j = (i + 1) % n; v = P[j] - P[i]
+            t = min(1.0, max(0.0, float(np.dot(alvo - P[i], v) / (np.dot(v, v) or 1.0))))
+            p = P[i] + t * v; erro = float(np.linalg.norm(alvo - p))
+            if melhor is None or erro < melhor[0]: melhor = (erro, float(S[i] + t * d[i]))
+        if melhor is None: continue
+        meia = q['r'] if q['kind'] == 'circular' else q['w']
+        y0 = q['cy'] - q['r'] if q['kind'] == 'circular' else q['sill']
+        y1 = q['cy'] + q['r'] if q['kind'] == 'circular' else q['sill'] + q['h_reta'] + math.sqrt(3.0) * q['w']
+        res.append({'s': melhor[1], 'spec': q, 'meia': meia + 0.32, 'y0': y0 - 0.08, 'y1': y1 + 0.08})
+    return res
+
+
+def paredes(I, mundo, bri, saida, janelas=None):
     """muralhas de pedra em todos os contornos + beiral; devolve o anel da base da silhueta"""
     import cidade
+    import fachada_biblioteca as FB
     sil = None
     deg = [(d[0], d[1]) for l in escadas() for d in l]
     def perto_escada(p): return any(math.hypot(p[0] - a, p[1] - b) < 3.0 for a, b in deg)
@@ -515,7 +545,14 @@ def paredes(I, mundo, bri, saida):
             N = normais(P, fechada); n = len(P)
             d = np.hypot(*(np.roll(P, -1, 0) - P).T) if fechada else np.hypot(*(P[1:] - P[:-1]).T)
             S = np.concatenate([[0], np.cumsum(d)])
+            perimetro = float(S[-1])
             ncol = n if fechada else n - 1
+            aberturas_janela = _localizar_janelas_bib(P, S, d, fechada, janelas) if k == 2 and fechada else []
+
+            def dist_station(a, b):
+                v = abs(a - b)
+                return min(v, perimetro - v) if fechada else v
+
             ring0 = {}; info = {}; abertura = None; omitidos = set()
             if k == 2 and fechada:
                 # Ancorar a boca na mesma borda analítica usada pela queda. Se o
@@ -590,13 +627,31 @@ def paredes(I, mundo, bri, saida):
                                 mundo.tri3(a3, b3, c3, (ca, ca, cb), CORTICA)
                                 mundo.tri3(a3, c3, d3, (ca, cb, cb), CORTICA)
                 else:
-                    verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in (((top, 1.0), (bot, 1.0)) if k in (1, 2, 3) else ((top, 1.05), (bot, 0.82)))] for v, bot in zip((i, j), bots)]
-                    nr = len(verts[0]) - 1
-                    for r in range(nr):
-                        a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
-                        if omitir: continue
-                        mundo.tri3(a[0], b[0], c[0], (a[1], b[1], c[1]), CORTICA)
-                        mundo.tri3(a[0], c[0], dq[0], (a[1], c[1], dq[1]), CORTICA)
+                    sm = (S[i] + S[i + 1]) * 0.5
+                    perto_janela = k == 2 and any(dist_station(sm, q['s']) < q['meia'] + 0.65 for q in aberturas_janela)
+                    if perto_janela:
+                        ya = min(bots); passo_y = 0.12
+                        while ya < top - 1e-6:
+                            yb = min(top, ya + passo_y); ym = (ya + yb) * 0.5
+                            aberto = any(dist_station(sm, q['s']) < FB.largura_abertura(q['spec'], ym) + 0.035 for q in aberturas_janela)
+                            if not aberto and not omitir:
+                                a0, b0 = max(ya, bots[0]), max(ya, bots[1])
+                                a1, b1 = min(yb, top), min(yb, top)
+                                if a1 > a0 + 1e-5 and b1 > b0 + 1e-5:
+                                    a3 = (P[i][0], a0, P[i][1]); b3 = (P[j][0], b0, P[j][1])
+                                    c3 = (P[j][0], b1, P[j][1]); d3 = (P[i][0], a1, P[i][1])
+                                    col = mulc(junta, 1.0)
+                                    mundo.tri3(a3, b3, c3, (col, col, col), CORTICA)
+                                    mundo.tri3(a3, c3, d3, (col, col, col), CORTICA)
+                            ya = yb
+                    else:
+                        verts = [[((P[v][0], y, P[v][1]), mulc(junta, sh)) for y, sh in (((top, 1.0), (bot, 1.0)) if k in (1, 2, 3) else ((top, 1.05), (bot, 0.82)))] for v, bot in zip((i, j), bots)]
+                        nr = len(verts[0]) - 1
+                        for r in range(nr):
+                            a, b = verts[0][r], verts[1][r]; c, dq = verts[1][r + 1], verts[0][r + 1]
+                            if omitir: continue
+                            mundo.tri3(a[0], b[0], c[0], (a[1], b[1], c[1]), CORTICA)
+                            mundo.tri3(a[0], c[0], dq[0], (a[1], c[1], dq[1]), CORTICA)
 
                 if silh:
                     saida.setdefault('ring0', {})[i] = verts[0][nr][0]
@@ -681,7 +736,7 @@ def paredes(I, mundo, bri, saida):
                                boca_ponto(ss, 0.55, abertura[3]), boca_ponto(ss, -0.65, abertura[3]), 0x626b70, CORTICA)
                 _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura)
             elif k in (1, 2, 3):
-                _alvenaria_pedra(mundo, P, N, S, info, fechada)
+                _alvenaria_pedra(mundo, P, N, S, info, fechada, aberturas=aberturas_janela)
             else:
                 cidade.muralha(mundo, P, N, n, info, perto_escada)
             if k == 0 and fechada: saida['sil'] = (P, N, S, n)
@@ -1682,8 +1737,10 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     mundo, bri, agua, col_ext, viga = G['mundo'], G['bri'], G['agua'], G['col_ext'], G['viga']
     globals()['viga'] = viga
     I = construir_base(); saida = {}
+    BIB.preparar(sys.modules[__name__])
+    janelas_bib = BIB.especificacoes_janelas(sys.modules[__name__])
     _topos(mundo, I)
-    paredes(I, mundo, bri, saida)
+    paredes(I, mundo, bri, saida, janelas_bib)
     _baixo(mundo, bri, saida)
     reta, curva = escadas()
     _degraus(mundo, reta); _degraus(mundo, curva)
@@ -1720,8 +1777,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # v159: gramado de baixo com caminhos de pedra ligando escadas, pontes e a porta da biblioteca (a ponte grande vem junto)
     _trilha(mundo, curva)
     # v136: biblioteca dentro do platô redondo (a casca de fora não muda)
-    import sys
-    BIB.construir(mundo, sys.modules[__name__])
+    BIB.construir(mundo, sys.modules[__name__], vidro=G['vidro'], janelas=janelas_bib)
     _vegetacao(mundo, I, reta, curva)
     import cidade
     # Rosáceas de piso removidas a pedido; mantém caminhos e escadas inalterados.

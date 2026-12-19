@@ -575,12 +575,12 @@ class SalaGfx(ctx: Context) {
             "q.y-=f*(p.y-9.05);q.x+=.9*sin(f*9.+h*6.3)*f;q.z+=.7*cos(f*7.+h*6.3)*f;}" +
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf;uniform sampler2D tg,tc,tp;" +
+            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro;uniform sampler2D tg,tc,tp;" +
             "float luzinha(vec3 l){float k=max(0.,1.-length(T-l)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
             "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
-            "void main(){" +
+            "void main(){if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
             "vec3 n=normalize(N);vec3 v=olho-P;float dist=length(v);if(dot(n,v)<0.)n=-n;" +
             "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
             "float fade=1.-smoothstep(6.,22.,dist);" +
@@ -625,7 +625,7 @@ class SalaGfx(ctx: Context) {
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
             "if(abs(C.a-.985)<.003)cor*=.91+.09*sin(tf*12.+T.x*9.+T.y*6.);" +
             "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
-            "gl_FragColor=vec4(cor*esc,1.);}"))
+            "gl_FragColor=vec4(cor*esc,modoVidro>.5?alphaVidro:1.);}"))
         glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }
         // texturas da ilha, nas unidades 6, 7 e 8
         glUseProgram(prog); glGenTextures(3, texIlha, 0)
@@ -866,6 +866,7 @@ class SalaGfx(ctx: Context) {
         tempo = seg
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         glUniform1f(uni("flOn"), 0f)
+        glUniform1f(uni("modoVidro"), 0f)
         ceu(cam)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
@@ -911,6 +912,7 @@ class SalaGfx(ctx: Context) {
         glBindVertexArray(0)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
+        glUniform1f(uni("modoVidro"), 0f)
         somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
         // ondinhas em volta de quem está na água
         if (j.naAgua(pos)) {
@@ -919,6 +921,12 @@ class SalaGfx(ctx: Context) {
             desenhar(ondas[fase].first, ondas[fase].second, pos[0], Casa.AGUA + 0.035f, pos[2])
         }
         somar(false)
+        // O alpha real fica restrito ao código de material exclusivo da biblioteca.
+        // Outros vidros e brilhos continuam no passe aditivo legado acima.
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
+        glUniform1f(uni("modoVidro"), 1f); glUniform1f(uni("alphaVidro"), 0.28f)
+        camada(CasaMalhas.VIDRO)
+        glDepthMask(true); glDisable(GL_BLEND); glUniform1f(uni("modoVidro"), 0f)
     }
 }
 

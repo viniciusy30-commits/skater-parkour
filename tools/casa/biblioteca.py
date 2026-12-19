@@ -146,6 +146,15 @@ def preparar(IN):
     _R[:] = [round(IN._borda2(2 * math.pi * i / N_R) - ESP, 3) for i in range(N_R)]
 
 
+def especificacoes_janelas(IN=None):
+    """retorna a planta compartilhada das janelas da biblioteca"""
+    import fachada_biblioteca as FB
+    IN = IN or _IN
+    F = FB.Fachada(None, IN, sys.modules[__name__])
+    todos = [(FB.BAY_OFF + FB.BAY_STEP * k) % 360.0 for k in range(FB.N_BAYS)]
+    return FB.especificacoes_janelas(F, todos)
+
+
 def R(th):
     f = (th % (2 * math.pi)) / (2 * math.pi) * N_R
     i = int(f); a = f - i
@@ -182,15 +191,65 @@ def obox(m, cx, cy, cz, sx, sy, sz, cor, ang, e=0.0):
 
 
 # ---------------------------------------------------------------- casca
-def _paredes(m):
+def _paredes(m, janelas=None):
+    import fachada_biblioteca as FB
+    janelas = janelas if janelas is not None else especificacoes_janelas()
+    def abertura(th, y):
+        for q in janelas:
+            lateral = abs((th - q['th'] + math.pi) % (2 * math.pi) - math.pi) * (R(th) + ESP)
+            if lateral < FB.largura_abertura(q, y): return True
+        return False
     n = 240
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        th = (a + b) / 2
+        perto = any(abs((th - q['th'] + math.pi) % (2 * math.pi) - math.pi) * (R(th) + ESP) < 1.5 for q in janelas)
         for y0, y1, c in ((0.0, 1.2, 0xb9ad99), (1.2, 8.6, 0xe6dcc8), (8.6, 9.3, 0xa89b86), (9.3, TETO, 0xddd2bd)):
-            quad(m, pol(a, R(a), y0), pol(b, R(b), y0), pol(b, R(b), y1), pol(a, R(a), y1), c, canal=PEDRA)
-        if i % 12 == 0:                                  # pilastras
+            if not perto:
+                quad(m, pol(a, R(a), y0), pol(b, R(b), y0), pol(b, R(b), y1), pol(a, R(a), y1), c, canal=PEDRA)
+                continue
+            y = y0
+            while y < y1 - 1e-6:
+                yy = min(y1, y + 0.12)
+                ym = (y + yy) / 2
+                if not abertura(th, ym):
+                    quad(m, pol(a, R(a), y), pol(b, R(b), y), pol(b, R(b), yy), pol(a, R(a), yy), c, canal=PEDRA)
+                y = yy
+        passo_bay = n // FB.N_BAYS
+        inicio_bay = round(FB.BAY_OFF / 360.0 * n)
+        if (i - inicio_bay) % passo_bay == 0:            # pilastras alinhadas à fachada e às estantes
             p = pol(a, R(a) - 0.14, TETO / 2)
-            obox(m, p[0], p[1], p[2], 0.7, TETO, 0.34, 0xcbbfa8, a + math.pi / 2)
+            obox(m, p[0], p[1], p[2], 0.72, TETO, 0.34, 0xc5beae, a + math.pi / 2)
+
+
+def _molduras_janelas(m, janelas):
+    """caixilhos internos, peitoris de madeira e montantes alinhados ao vão"""
+    import fachada_biblioteca as FB
+    F = FB.Fachada(m, _IN, sys.modules[__name__])
+    d0, d1 = -ESP - 0.24, -ESP + 0.03
+    for q in janelas:
+        th = q['th']
+        if q['kind'] == 'circular':
+            n = 24; r = q['r']; cy = q['cy']
+            for i in range(n):
+                a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+                F.prisma_vy(th, [((r - 0.03) * math.cos(a0), cy + (r - 0.03) * math.sin(a0)),
+                                 ((r - 0.03) * math.cos(a1), cy + (r - 0.03) * math.sin(a1)),
+                                 ((r + 0.15) * math.cos(a1), cy + (r + 0.15) * math.sin(a1)),
+                                 ((r + 0.15) * math.cos(a0), cy + (r + 0.15) * math.sin(a0))], d0, d1, 0x72563c, e=0.0)
+            F.caixa_c(th, -0.035, 0.035, cy - r + 0.12, cy + r - 0.12, d0, d1, 0x49382a, e=0.0)
+            F.caixa_c(th, -r + 0.08, r - 0.08, cy - 0.035, cy + 0.035, d0, d1, 0x49382a, e=0.0)
+            continue
+        sill, h, w = q['sill'], q['h_reta'], q['w']
+        dentro = FB._arco_ogival(w, h)
+        fora_ = FB._arco_ogival(w + 0.15, h + 0.04)
+        for i in range(len(dentro) - 1):
+            pts = [(dentro[i][0], sill + dentro[i][1]), (fora_[i][0], sill + fora_[i][1]),
+                   (fora_[i + 1][0], sill + fora_[i + 1][1]), (dentro[i + 1][0], sill + dentro[i + 1][1])]
+            F.prisma_vy(th, pts, d0, d1, (0x72563c, 0x84674a)[i % 2], e=0.0)
+        F.caixa_c(th, -w - 0.15, w + 0.15, sill - 0.15, sill - 0.04, d0 - 0.08, d1, 0x77563b, e=0.0)
+        F.caixa_c(th, -0.035, 0.035, sill + 0.08, sill + h + math.sqrt(3) * w - 0.12, d0, d1, 0x49382a, e=0.0)
+        F.caixa_c(th, -w + 0.04, w - 0.04, sill + h - 0.035, sill + h + 0.035, d0, d1, 0x49382a, e=0.0)
 
 
 def _disco(m, y, z_min, z_max, cores, passo, canal):
@@ -558,12 +617,13 @@ def _estante(m, x, z, a, y0, alt, larg, seed, dep=0.9, escada=False):
         D.luzes.append((round(px, 2), round(y0 + alt - 0.55, 2), round(pz, 2)))
 
 
-def _estantes_parede(m, y0, alt, filtro):
-    # Módulos levemente sobrepostos para uma parede de estantes sem frestas visuais.
+def _estantes_parede(m, y0, alt, filtro, janelas=None):
+    import fachada_biblioteca as FB
+    # Cada módulo ocupa um eixo estrutural da mesma grade usada pela fachada.
     larg = 3.15
-    n = int(2 * math.pi * (R(0.0) - 1.0) / (larg - 0.12))
+    n = FB.N_BAYS
     for i in range(n):
-        th = 2 * math.pi * i / n
+        th = math.radians(FB.BAY_OFF + FB.BAY_STEP * i)
         meio = (larg / 2 + 0.15) / R(th)
         e0, e1 = pol(th - meio, R(th - meio) - 0.1, 0), pol(th + meio, R(th + meio) - 0.1, 0)
         a = math.atan2(e1[2] - e0[2], e1[0] - e0[0])                           # alinhada à parede de verdade
@@ -580,7 +640,14 @@ def _estantes_parede(m, y0, alt, filtro):
         # são gerados separadamente em _escada() e permanecem intactos.
         inicio = pol(ESC_TH0, R(ESC_TH0) - 0.1, 0.0)
         estante_no_pe = y0 < 1.0 and math.hypot(x - inicio[0], z - inicio[2]) < 2.5
-        if _perto_porta(th, R(th), y0, y0 + alt) or not filtro(x, z) or estante_no_pe: continue
+        janela_na_frente = False
+        for q in janelas or ():
+            amostras = (y0, y0 + alt * 0.25, y0 + alt * 0.5, y0 + alt * 0.75, y0 + alt)
+            meia = max(FB.largura_abertura(q, yy) for yy in amostras)
+            dist = abs((th - q['th'] + math.pi) % (2 * math.pi) - math.pi) * (R(th) + ESP)
+            if meia > 0 and dist < meia + larg * 0.5 + 0.18:
+                janela_na_frente = True; break
+        if _perto_porta(th, R(th), y0, y0 + alt) or janela_na_frente or not filtro(x, z) or estante_no_pe: continue
         _estante(m, x, z, a, y0, alt, larg, i * 7 + int(y0), escada=(i % 5 == 0 and y0 < 1.0))
         for u in (-0.75, 0.75):                                                 # não dá para atravessar a estante
             px, pz = x + math.cos(a) * u - math.sin(a) * 0.45, z + math.sin(a) * u + math.cos(a) * 0.45
@@ -677,25 +744,26 @@ def _arvore(m, x, z):
         _viga(m, (x + 0.35 * math.cos(a), 0.75, z + 0.35 * math.sin(a)),
               (x + 0.13 * math.cos(a + 0.18), 5.9, z + 0.13 * math.sin(a + 0.18)), 0.055, 0.045, (0x76563a, 0x59402d)[i % 2])
     for i in range(6):
-        a = i * 1.05 + 0.3; y = 3.0 + 0.45 * (i % 3); d = 2.1 + 0.5 * (i % 2)
+        a = i * 2 * math.pi / 6; y = 3.0 + 0.45 * (i % 3); d = 2.35
         fim = (x + d * math.cos(a), y + 1.5, z + d * math.sin(a))
         _viga(m, (x, y, z), fim, 0.2, 0.18, 0x6a4a30)
         _folhas(m, fim[0], fim[1] + 0.3, fim[2], 1.25, i)
         box(m, fim[0] - 0.012, fim[0] + 0.012, fim[1] - 1.3, fim[1], fim[2] - 0.012, fim[2] + 0.012, 0x3a2e24)
         _IN._orbe(m, fim[0], fim[1] - 1.45, fim[2], 0.17, (0xffd890, 0x8ff0e0, 0xffb0d0)[i % 3], 0.95)
-    # Copa estratificada com vários volumes menores, preenchendo os vãos entre galhos.
-    for i, (dx, dy, dz, r) in enumerate(((0, 6.8, 0, 1.7), (0.9, 5.7, 0.6, 1.2), (-1.0, 5.9, -0.5, 1.3),
-                                         (1.1, 6.7, -0.6, 1.0), (-1.15, 6.8, 0.55, 1.05), (0.1, 7.8, 0.2, 1.05),
-                                         (1.5, 5.8, 0.2, 0.9), (-1.6, 5.4, -0.3, 0.9))):
+    # Copa com massas espelhadas em torno do tronco central.
+    for i, (dx, dy, dz, r) in enumerate(((0, 6.8, 0, 1.7), (1.15, 5.9, 0, 1.15), (-1.15, 5.9, 0, 1.15),
+                                         (0, 5.9, 1.15, 1.1), (0, 5.9, -1.15, 1.1), (0, 7.8, 0, 1.05),
+                                         (1.65, 5.3, 0, 0.9), (-1.65, 5.3, 0, 0.9))):
         _folhas(m, x + dx, dy, z + dz, r, i + 7)
     D.luzes.append((round(x, 2), 3.6, round(z + 2.0, 2)))
-    for i in range(7):
-        a = i * 0.9; _livro_voando(m, x + 3.2 * math.cos(a), 2.6 + 0.55 * (i % 4), z + 3.2 * math.sin(a), a + 1.2, LIVROS[(i * 3) % len(LIVROS)])
-    for i in range(34):                                                        # vaga-lumes
-        a = i * 2.39; r = 1.2 + 2.6 * _h(i, 3)
-        _IN._orbe(m, x + r * math.cos(a), 1.3 + 4.5 * _h(i, 9), z + r * math.sin(a), 0.035, 0xfff2a0, 0.98)
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        _livro_voando(m, x + 3.15 * math.cos(a), 2.9, z + 3.15 * math.sin(a), a + math.pi / 2, LIVROS[(i * 2) % len(LIVROS)])
+    for i in range(24):                                                        # anel regular de vaga-lumes
+        a = 2 * math.pi * i / 24
+        _IN._orbe(m, x + 3.05 * math.cos(a), 2.0 + 1.4 * (i % 2), z + 3.05 * math.sin(a), 0.035, 0xfff2a0, 0.98)
     for i in range(3):
-        a = 1.1 + 2.1 * i; _pilha(m, x + 1.5 * math.cos(a), 0.56, z + 1.5 * math.sin(a), 3, i * 4)
+        a = 2 * math.pi * i / 3; _pilha(m, x + 1.5 * math.cos(a), 0.56, z + 1.5 * math.sin(a), 3, i * 4)
     _colr(x, z, 1.55, 0.0, 6.0)
 
 
@@ -734,7 +802,7 @@ def _lareira(m):
     for lx in (-0.72, -0.36, 0.0, 0.36, 0.72):
         px, pz = P(lx, 0.40); m.caixa(px, 0.48, pz, 0.055, 0.55, 0.055, 0x51453b)
     # Línguas estáticas de malha; a animação posterior pode substituí-las usando fogo_lareira().
-    tongues = ((-0.64, 0.43, 0.76), (-0.25, 0.48, 1.28), (0.12, 0.42, 1.02), (0.50, 0.43, 1.40), (0.76, 0.44, 0.70))
+    tongues = ((-0.72, 0.44, 0.82), (-0.36, 0.44, 1.12), (0.0, 0.44, 1.42), (0.36, 0.44, 1.12), (0.72, 0.44, 0.82))
     for i, (lx, base, h) in enumerate(tongues):
         px, pz = P(lx, 0.46 + 0.025 * (i % 2))
         m.torno(px, base, pz, [(0.12, 0), (0.19, 0.18), (0.14, h * 0.62), (0.075, h * 0.84), (0.0, h)],
@@ -744,12 +812,12 @@ def _lareira(m):
         _IN._orbe(m, px, 0.36 + 0.04 * (i % 3), pz, 0.045, (0xff4d18, 0xff821c, 0xffc044)[i % 3], 0.98)
     fx, fy, fz, *_ = fogo_lareira()
     D.luzes.append((fx, 1.15, fz))
-    # Moldura e pequeno retrato acima do manto.
+    # Moldura e retrato centrados acima do manto.
     b(0, 4.45, 0.82, 1.9, 1.5, 0.1, 0xc79a48); b(0, 4.45, 0.89, 1.66, 1.26, 0.06, 0x2c4a62)
-    b(-0.35, 4.2, 0.93, 0.5, 0.55, 0.03, 0x2e2a30); b(-0.35, 4.6, 0.93, 0.34, 0.3, 0.03, 0x2e2a30)
+    b(0, 4.20, 0.93, 0.50, 0.55, 0.03, 0x2e2a30); b(0, 4.61, 0.93, 0.34, 0.30, 0.03, 0x2e2a30)
     for side in (-1, 1):
-        b(-0.35 + side * 0.12, 4.8, 0.93, 0.09, 0.14, 0.03, 0x2e2a30)
-        b(-0.35 + side * 0.08, 4.63, 0.95, 0.05, 0.04, 0.02, 0xffd040, 0.0, 0.9)
+        b(side * 0.12, 4.80, 0.93, 0.09, 0.14, 0.03, 0x2e2a30)
+        b(side * 0.08, 4.63, 0.95, 0.05, 0.04, 0.02, 0xffd040, 0.0, 0.9)
     _col(x - 2.6, x + 2.6, z - 1.3, z + 0.2, 0.0, 3.3)
 
 
@@ -817,44 +885,29 @@ def _ficheiro(m, x, z, ang):
 
 
 def _balcao(m):
-    """balcão curvo do bibliotecário, no canto do fundo (o gato falante vai ficar atrás dele)"""
-    th0, th1 = math.radians(-58), math.radians(-30); n = 9; tm = (th0 + th1) / 2
-    for k in range(n):
-        th = th0 + (th1 - th0) * (k + 0.5) / n; rr = R(th) - 3.7
-        ang = th + math.pi / 2; larg = rr * (th1 - th0) / n + 0.06
-        c = pol(th, rr, 0); b, P = _local(m, c[0], c[2], ang)                  # +lz = para o centro do salão
-        b(0, 0.62, 0, larg, 1.0, 0.7, 0x6b4426); b(0, 0.06, 0, larg, 0.12, 0.62, 0x2f1d12)
-        b(0, 0.62, 0.36, larg - 0.24, 0.66, 0.05, 0x9a6b43); b(0, 0.62, 0.39, larg - 0.42, 0.48, 0.03, 0x4a2c1a)
-        b(0, 0.62, 0.42, 0.13, 0.13, 0.03, 0xd8b45a, 0.785)
-        b(0, 1.17, 0.04, larg + 0.04, 0.1, 0.95, 0x9a6b43); b(0, 1.13, 0.53, larg + 0.04, 0.05, 0.05, 0xd8b45a)
-        if k % 2 == 0: px, pz = P(0, 0.55); _IN._orbe(m, px, 0.95, pz, 0.07, 0xffd890, 0.95)
-        _colr(c[0], c[2], 0.55, 0.0, 1.22)
-        px, pz = P(0, 0)
-        if k == 1: _pilha(m, px, 1.22, pz, 5, 6)
-        if k == 2: m.torno(px, 1.22, pz, [(0.001, 0), (0.17, 0), (0.13, 0.1), (0.05, 0.14), (0.0, 0.17)], 0xd8b45a, 0.0, 12)
-        if k == 4:                                                             # almofada do gato
-            m.torno(px, 1.22, pz, [(0.45, 0), (0.5, 0.1), (0.38, 0.18), (0.3, 0.1), (0.0, 0.1)], 0x7a2f3a, 0.0, 18)
-        if k == 6: b(-0.14, 1.25, 0, 0.3, 0.04, 0.42, 0xf2ead8, 0.1); b(0.17, 1.25, 0, 0.3, 0.04, 0.42, 0xf2ead8, -0.1); _vela(m, px + 0.4, 1.22, pz, 0.14)
-        if k == 7:
-            m.torno(px, 1.22, pz, [(0.12, 0), (0.26, 0.14), (0.24, 0.34), (0.13, 0.44), (0.15, 0.48)], 0x8fd0e8, 0.35, 14)   # aquário
-            _IN._orbe(m, px, 1.46, pz, 0.08, 0xff8a30, 0.9)
-        if k == 8: _vela(m, px, 1.22, pz, 0.34)
-    c = pol(tm, R(tm) - 2.3, 0); _tapete(m, c[0], c[2], 0.04, 1.7, 0x2f4a62, 0x7a2f3a)
-    b, P = _local(m, c[0], c[2], tm + math.pi / 2)                            # arranhador do gato
-    for lx, hh in ((-1.5, 1.0), (-2.1, 1.7)):
-        px, pz = P(lx, 0); m.torno(px, 0, pz, [(0.13, 0), (0.13, hh)], 0xc8a878, 0.0, 10)
-        m.torno(px, hh, pz, [(0.42, 0), (0.45, 0.09), (0.0, 0.11)], 0x7a2f3a, 0.0, 14)
-    px, pz = P(1.6, 0.2); m.torno(px, 0.04, pz, [(0.18, 0), (0.22, 0.1), (0.15, 0.1), (0.0, 0.06)], 0xd8d0c0, 0.0, 12)
-    c = pol(tm, R(tm) - 4.4, 0)                                               # placa pendurada
-    for s in (-0.7, 0.7): box(m, c[0] + s * 0.7 - 0.012, c[0] + s * 0.7 + 0.012, 4.0, F1 - LAJE, c[2] + s * 0.7 - 0.012, c[2] + s * 0.7 + 0.012, 0x3a2e24)
-    obox(m, c[0], 3.65, c[2], 2.4, 0.75, 0.14, 0x6a4529, tm + math.pi / 2)
-    obox(m, c[0], 3.65, c[2], 2.15, 0.52, 0.18, 0xc79a48, tm + math.pi / 2)
-    obox(m, c[0], 3.65, c[2], 1.95, 0.36, 0.2, 0x3b2616, tm + math.pi / 2)
+    """balcão reto, centrado em um módulo de parede e com detalhes espelhados"""
+    th = math.radians(315.0)
+    rr = R(th) - 3.7
+    c = pol(th, rr, 0.0)
+    ang = th + math.pi / 2
+    b, P = _local(m, c[0], c[2], ang)
+    b(0, 0.54, 0.0, 5.6, 0.98, 0.92, 0x6b4426)
+    b(0, 1.08, 0.06, 5.9, 0.14, 1.08, 0x9a6b43)
+    b(0, 0.58, 0.48, 3.8, 0.62, 0.08, 0x3b2616)
+    b(0, 0.58, 0.54, 3.3, 0.06, 0.03, 0xc79a48)
+    for side in (-1, 1):
+        b(side * 1.65, 0.59, 0.58, 0.12, 0.50, 0.04, 0xd8b45a)
+        px, pz = P(side * 1.25, 0.08)
+        _pilha(m, px, 1.16, pz, 4, 6)
+    b(0, 1.26, 0.12, 1.25, 0.07, 0.58, 0xc79a48)
+    b(0, 1.26, 0.15, 0.98, 0.04, 0.42, 0x3b2616)
+    b(0, 1.36, 0.18, 0.24, 0.15, 0.04, 0xd8b45a)
+    sign = pol(th, R(th) - 1.45, 0.0)
+    obox(m, sign[0], 3.55, sign[2], 2.4, 0.72, 0.14, 0x6a4529, ang)
+    obox(m, sign[0], 3.55, sign[2], 2.08, 0.48, 0.18, 0xc79a48, ang)
+    obox(m, sign[0], 3.55, sign[2], 1.9, 0.32, 0.2, 0x3b2616, ang)
     D.luzes.append((round(c[0], 2), 3.0, round(c[2], 2)))
-    b, P = _local(m, c[0], c[2], tm - math.pi / 2 if math.cos(tm) < 0 else tm + math.pi / 2)   # cara de gato na placa
-    for lz in (0.12, -0.12):
-        b(0, 3.62, lz, 0.3, 0.22, 0.02, 0xd8b45a)
-        for k in (-1, 1): b(k * 0.1, 3.77, lz, 0.09, 0.12, 0.02, 0xd8b45a); b(k * 0.07, 3.64, lz * 1.15, 0.05, 0.04, 0.02, 0x2a1c14)
+    _colr(c[0], c[2], 2.9, 0.0, 1.25)
 
 
 def _estante_ilha(m, x, z, ang, larg, seed):
@@ -898,60 +951,61 @@ def _mesa_longa(m, x, z, ang):
 
 
 def _planetas(m):
-    """móbile do sistema solar pendurado no vão alto"""
+    """móbile do sistema solar centrado e distribuído em órbitas regulares"""
     cx, cz, y = 44.0, 25.0, 13.3
     box(m, cx - 0.02, cx + 0.02, y, TETO, cz - 0.02, cz + 0.02, 0x2e2a2c)
     _IN._orbe(m, cx, y, cz, 0.75, 0xffc040, 0.97)
-    for i, (d, r, c) in enumerate(((1.6, 0.2, 0xb08a70), (2.5, 0.32, 0xe0b060), (3.5, 0.36, 0x4a90d0), (4.5, 0.27, 0xd06040), (5.8, 0.55, 0xd8b890))):
-        a = 1.3 * i + 0.4
+    d = 3.7
+    for i, (r, c) in enumerate(((0.22, 0xb08a70), (0.30, 0xe0b060), (0.34, 0x4a90d0), (0.27, 0xd06040), (0.42, 0xd8b890), (0.24, 0x8fc0e8))):
+        a = 2 * math.pi * i / 6 - math.pi / 2
         _viga(m, (cx, y + 0.1, cz), (cx + d * math.cos(a), y + 0.1, cz + d * math.sin(a)), 0.05, 0.05, 0xc79a48)
         _IN._orbe(m, cx + d * math.cos(a), y - 0.2, cz + d * math.sin(a), r, c, 0.5)
-        for k in range(40):
-            a0, a1 = 2 * math.pi * k / 40, 2 * math.pi * (k + 1) / 40
-            _viga(m, (cx + d * math.cos(a0), y - 0.2, cz + d * math.sin(a0)), (cx + d * math.cos(a1), y - 0.2, cz + d * math.sin(a1)), 0.025, 0.025, 0x8a6a2c)
+    for k in range(48):
+        a0, a1 = 2 * math.pi * k / 48, 2 * math.pi * (k + 1) / 48
+        _viga(m, (cx + d * math.cos(a0), y - 0.2, cz + d * math.sin(a0)), (cx + d * math.cos(a1), y - 0.2, cz + d * math.sin(a1)), 0.025, 0.025, 0x8a6a2c)
 
 
 def _extras(m):
-    for x, z, ang, larg, sd in ((35.0, 10.8, math.pi / 2, 3.6, 11), (50.0, 10.2, math.pi / 2, 3.6, 17), (33.0, 25.0, 0.55, 3.4, 23)):
-        _estante_ilha(m, x, z, ang, larg, sd)
-    _mesa_longa(m, 52.0, 29.5, -0.75)
-    _mesa_longa(m, 42.5, 8.0, math.pi / 2)
-    _estatua_gato(m, 30.5, 23.0, 0.03); _estatua_gato(m, 30.5, 17.0, 0.03)
-    for x, z in ((37.0, 22.8), (37.0, 17.2), (38.5, 30.5), (50.0, 33.0), (30.0, 12.0)):   # luminárias de chão
+    """mobiliário em pares espelhados, alinhados nos eixos x/z da sala"""
+    _mesa_longa(m, 36.5, 25.0, 0.0)
+    _mesa_longa(m, 51.5, 25.0, math.pi)
+    _estante_ilha(m, 36.5, 11.5, 0.0, 3.2, 11)
+    _estante_ilha(m, 51.5, 11.5, math.pi, 3.2, 11)
+    _estatua_gato(m, 36.5, 32.0, 0.03); _estatua_gato(m, 51.5, 32.0, 0.03)
+    for x, z in ((36.5, 20.0), (51.5, 20.0)):
         m.torno(x, 0.03, z, [(0.34, 0), (0.08, 0.12), (0.05, 2.0), (0.16, 2.08), (0.0, 2.1)], 0xc79a48, 0.0, 10)
         _IN._orbe(m, x, 2.45, z, 0.27, 0xffe2a8, 0.95); _colr(x, z, 0.25, 0.0, 2.6)
-    for i in range(22):                                                        # velas flutuando
-        a, r = i * 2.39, 5.5 + 4.0 * _h(i, 11)
-        x, z, y = 44.0 + r * math.cos(a), 25.0 + 0.8 * r * math.sin(a), 6.2 + 3.0 * _h(i, 12)
-        if z > MEZ_Z + 1 and math.hypot(x - CX, z - CZ) < R(math.atan2(z - CZ, x - CX)) - 3.6: _vela(m, x, y, z, 0.3)
-    _tapete(m, 33.0, 20.0, 0.052, 2.6, 0x2f4a62, 0x8e3b32)                       # medalhão na entrada
+    for i in range(16):                                                        # velas em anel regular
+        a = 2 * math.pi * i / 16
+        x, z = 44.0 + 7.6 * math.cos(a), 25.0 + 7.6 * math.sin(a)
+        _vela(m, x, 6.2, z, 0.3)
     _planetas(m)
 
 
-def _mobilia(m):
+def _mobilia(m, janelas=None):
     baixo = portas()[0]
-    # Passadeira de entrada preservada sobre o carpete.
-    quad(m, fora(baixo, -0.5, 0.045, -1.3), fora(baixo, -14, 0.045, -1.3), fora(baixo, -14, 0.045, 1.3), fora(baixo, -0.5, 0.045, 1.3), 0x7a2f3a)
-    # Frisos dourados removidos; carpete e passadeira vinho mantidos.
+    # Passadeira alinhada ao eixo do portal, com tapete de chegada centrado sobre ela.
+    quad(m, fora(baixo, -0.5, 0.045, -1.35), fora(baixo, -16.0, 0.045, -1.35), fora(baixo, -16.0, 0.045, 1.35), fora(baixo, -0.5, 0.045, 1.35), 0x7a2f3a)
+    chegada = fora(baixo, -9.0, 0.052)
+    _tapete(m, chegada[0], chegada[2], 0.052, 1.75, 0x2f4a62, 0x8e3b32)
 
     def livre(x, z):
         th = math.atan2(z - CZ, x - CX)
         # Vãos somente para portas, escada e lareira; as demais paredes são estantes.
         return not (math.radians(-4) < th < math.radians(69) or abs(th - math.pi / 2) < 0.17)
-    _estantes_parede(m, 0.03, 8.0, livre)
-    _estantes_parede(m, F1, 6.9, lambda x, z: z < MEZ_Z - 0.6 and not (x > 57 and z > 11.5))
+    _estantes_parede(m, 0.03, 8.0, livre, janelas)
+    _estantes_parede(m, F1, 6.9, lambda x, z: z < MEZ_Z - 0.6 and not (x > 57 and z > 11.5), janelas)
 
-    # Permanecem apenas a árvore central, a lareira e o balcão do bibliotecário.
+    # Foco central e marcos da sala seguem os mesmos eixos da fachada.
     _balcao(m)
-    _arvore(m, 45.0, 25.0)
+    _arvore(m, 44.0, 25.0)
     _lareira(m)
+    _extras(m)
 
-    # Lustres mantidos como iluminação arquitetônica, não como mobília.
-    for x, z in ((36.0, 25.0), (54.0, 25.0), (50.0, 12.0), (34.0, 20.0)):
-        box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c); _lustre(m, x, TETO - 3.1, z, 1.2, 10)
-    for x, z in ((32.0, 11.0), (47.0, 8.0), (57.0, 10.0)):
-        _lustre(m, x, TETO, z, 0.9, 8)
-    for x, z in ((34.0, 8.0), (46.0, 10.0), (55.0, 8.0)):
+    # Quatro lustres superiores em grade 2×2 e um par alinhado sob o mezanino.
+    for x, z in ((38.0, 20.0), (50.0, 20.0), (38.0, 30.0), (50.0, 30.0)):
+        box(m, x - 0.02, x + 0.02, TETO - 4.0, TETO, z - 0.02, z + 0.02, 0x2e2a2c); _lustre(m, x, TETO - 3.1, z, 1.0, 8)
+    for x, z in ((38.0, 10.0), (50.0, 10.0)):
         _lustre(m, x, F1 - LAJE, z, 0.7, 6)
 
 
@@ -1053,17 +1107,18 @@ def caminhos(IN):
 _FAIXA = [0, 0]
 
 
-def construir(mundo, IN):
+def construir(mundo, IN, vidro=None, janelas=None):
     preparar(IN)
+    janelas = janelas if janelas is not None else especificacoes_janelas(IN)
     D.limpar()
     _FAIXA[0] = len(mundo.v)
     w0 = len(mundo.v)
-    _paredes(mundo)
+    _paredes(mundo, janelas)
     w1 = len(mundo.v)
     _abrir_portas_lista(mundo, w0, w1)                  # a parede de dentro também tem os vãos das portas
-    _pisos(mundo); _escada(mundo); _molduras(mundo); _mobilia(mundo)
+    _pisos(mundo); _escada(mundo); _molduras(mundo); _molduras_janelas(mundo, janelas); _mobilia(mundo, janelas)
     import fachada_biblioteca as _FB
-    _FB.construir(mundo, IN, sys.modules[__name__])      # v169: contrafortes, cornijas, janelas, friso, ameias e detalhes das portas
+    _FB.construir(mundo, IN, sys.modules[__name__], vidro, janelas)  # fachada e vãos usam a mesma planta
     # Piso original de pedra uniforme até as duas entradas.
     _FAIXA[1] = len(mundo.v)
     return []

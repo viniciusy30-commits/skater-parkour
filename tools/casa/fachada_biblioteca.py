@@ -21,17 +21,21 @@ CX, CZ = 44.0, 17.0
 TOPO = 18.0                     # topo da parede do nível 2 (o beiral de cantaria fica aqui)
 PEDRA = 0.11                    # canal de textura de pedra (igual ao resto da biblioteca)
 BRILHO = 0.8                    # canal de brilho: vidro das janelas e lanternas
+VIDRO_ALPHA = 0.273             # código exclusivo da biblioteca para o passe alfa, sem misturar os outros vidros
+N_BAYS = 20                     # grade única compartilhada com as estantes internas
+BAY_OFF = 3.0
+BAY_STEP = 360.0 / N_BAYS
 
-# paleta: pedra clara e quente sobre a cantaria cinza-azulada da muralha; dourado discreto
-P_BASE = 0x6f777a
-P_MEIO = 0x8a9091
-P_CLARA = 0xb8b2a4
-P_PALIDA = 0xd0cabb
-P_SOMBRA = 0x555c60
+# paleta curta: base ardósia, cantaria clara, metal escuro e um único acento
+P_BASE = 0x59666c
+P_MEIO = 0x818b8d
+P_CLARA = 0xc5beae
+P_PALIDA = 0xe2dccd
+P_SOMBRA = 0x49545a
 OURO = 0xc79a48
 OURO_E = 0xe6c06a
 AZUL = 0x2d3a55
-FERRO = 0x3a3f46
+FERRO = 0x34414a
 
 
 def _mulc(c, f):
@@ -163,87 +167,40 @@ class Fachada:
 
 # ===================================================================== peças
 def _embasamento(F):
-    """plinto em duas fiadas, sem passar pela escada nem pelas portas"""
-    ang = 0.0
-    passo = 2.5
-    while ang < 360.0:
-        a0, a1 = ang, ang + passo
-        ang += passo
-        meio = (a0 + a1) / 2
-        if F.em_escada(meio, 2.0) or F.perto_porta_larga(meio, 9.0, 8.5): continue
-        ys = [F.nivel_base(math.radians(a)) for a in (a0, meio, a1)]
-        if max(ys) - min(ys) > 0.2: continue
-        yb = ys[1]
-        cor = _mulc(P_BASE, 0.94 + 0.12 * _h(int(a0 / passo), 1))
-        F.faixa(a0, a1, yb - 0.6, yb + 1.0, -0.2, 0.40, cor, passo=passo, cor_topo=_mulc(cor, 1.1))
-        F.faixa(a0, a1, yb + 1.0, yb + 1.28, -0.2, 0.30, _mulc(P_CLARA, 0.92), passo=passo)
+    """plinto uniforme que ancora a torre sem invadir escada ou entradas"""
+    passo = 3.0
+    for k in range(int(360 / passo)):
+        a0, a1 = k * passo, (k + 1) * passo
+        meio = (a0 + a1) * 0.5
+        if F.em_escada(meio, 2.0) or F.perto_porta_larga(meio, 10.0, 10.0): continue
+        th = math.radians(meio)
+        yb = F.nivel_base(th)
+        F.faixa(a0, a1, yb - 0.18, yb + 0.72, -0.18, 0.48, P_BASE, passo=passo, cor_topo=P_MEIO)
+        F.faixa(a0, a1, yb + 0.72, yb + 0.88, -0.16, 0.42, P_CLARA, passo=passo)
 
 
 def _cornija_media(F):
-    """cornija entre térreo e andar de cima (y 9,8..10,15): faixa, cimácio e filete dourado"""
-    passo = 2.5
-    ang = 0.0
-    while ang < 360.0:
-        a0, a1 = ang, ang + passo
-        ang += passo
-        meio = (a0 + a1) / 2
-        if -24.0 <= _ang(meio) <= 46.0: continue                       # a escada sobe junto da parede até aqui
-        if _dif(meio, math.degrees(F.B.portas()[1]['th'])) < 10.5: continue   # portal de cima chega a y 16
-        if any((F.chao(math.radians(a), o) or 0.0) > 3.0 for a in (a0, meio, a1) for o in (0.4, 1.5, 3.0)): continue
-        k = int(a0 / passo)
-        F.faixa(a0, a1, 9.70, 9.78, -0.2, 0.33, OURO, passo=passo)
-        F.faixa(a0, a1, 9.78, 9.98, -0.2, 0.30, _mulc(P_CLARA, 0.96), passo=passo)
-        F.faixa(a0, a1, 9.98, 10.14, -0.2, 0.40, _mulc(P_PALIDA, 0.94), passo=passo)
-        # dentículos: um a cada fatia, logo sob a faixa clara
-        th = math.radians(meio)
-        F.caixa_c(th, -0.12, 0.12, 9.50, 9.70, -0.2, 0.28, _mulc(P_CLARA, 0.85))
+    """faixa horizontal contínua e nivelada entre os dois pavimentos"""
+    passo = 3.0
+    for k in range(int(360 / passo)):
+        a0, a1 = k * passo, (k + 1) * passo
+        meio = (a0 + a1) * 0.5
+        if F.em_escada(meio, 3.0) or F.perto_porta_larga(meio, 8.0, 11.0): continue
+        F.faixa(a0, a1, 9.30, 9.52, -0.18, 0.52, P_CLARA, passo=passo)
+        F.faixa(a0, a1, 9.52, 9.60, 0.43, 0.50, OURO, e=0.3, passo=passo)
 
 
 def _contrafortes(F, angs):
-    """pilar escalonado: 3 fiadas de blocos; cobertura inclinada; segundo lance mais fino; capa piramidal"""
+    """pilastras limpas e verticais, centradas nos mesmos eixos dos módulos internos"""
     for k, ang in enumerate(angs):
         th = math.radians(ang)
-        yb = F.nivel_base(th)
-        base = yb - 0.6
-        cor0 = 0x858a8a
-        # lance inferior: v ±0,80, d até 0,98, até y = 12,6
-        alt1 = 12.6
-        n1 = max(3, int(round((alt1 - base) / 0.85)))
-        for b in range(n1):
-            ya = base + (alt1 - base) * b / n1
-            yb2 = base + (alt1 - base) * (b + 1) / n1
-            cor = _mulc(cor0, 0.9 + 0.2 * _h(k, b, 3))
-            desl = 0.06 * (_h(k, b, 4) - 0.5)
-            F.caixa_c(th, -0.80 + desl, 0.80 + desl, ya + 0.02, yb2 - 0.02, -0.2, 0.98, cor)
-        # quinas claras (silhares alternados) em cada lado
-        for b in range(n1):
-            ya = base + (alt1 - base) * b / n1
-            yb2 = base + (alt1 - base) * (b + 1) / n1
-            for s in (-1, 1):
-                larg = 0.34 + 0.18 * (b % 2)
-                v0, v1 = (s * (0.80 - larg), s * 0.80) if s > 0 else (-0.80, -0.80 + larg)
-                F.caixa_c(th, v0, v1, ya + 0.02, yb2 - 0.02, 0.96 - 0.0, 1.02, _mulc(P_CLARA, 0.88 + 0.1 * (b % 2)))
-        # cobertura inclinada (lance inferior -> lance superior)
-        tb = [F.P(th, v, d, alt1) for v, d in ((-0.80, -0.2), (0.80, -0.2), (0.80, 0.98), (-0.80, 0.98))]
-        tt = [F.P(th, v, d, alt1 + 0.5) for v, d in ((-0.58, -0.2), (0.58, -0.2), (0.58, 0.66), (-0.58, 0.66))]
-        F.solido(tb, tt, _mulc(P_CLARA, 0.95), cor_topo=_mulc(P_PALIDA, 0.9))
-        F.caixa_c(th, -0.66, 0.66, alt1 + 0.5, alt1 + 0.58, -0.2, 0.74, _mulc(P_PALIDA, 0.9))
-        # lance superior: v ±0,58, d até 0,66, de 13,1 a 16,0
-        a2, b2 = alt1 + 0.58, 16.0
-        n2 = int(round((b2 - a2) / 0.8))
-        for b in range(n2):
-            ya = a2 + (b2 - a2) * b / n2
-            yb2 = a2 + (b2 - a2) * (b + 1) / n2
-            cor = _mulc(cor0, 0.95 + 0.2 * _h(k, b, 9))
-            F.caixa_c(th, -0.58, 0.58, ya + 0.02, yb2 - 0.02, -0.2, 0.66, cor)
-        # capa: tronco inclinado e pirâmide baixa sob a coroa
-        c0 = [F.P(th, v, d, 16.0) for v, d in ((-0.58, -0.2), (0.58, -0.2), (0.58, 0.66), (-0.58, 0.66))]
-        c1 = [F.P(th, v, d, 16.45) for v, d in ((-0.42, -0.2), (0.42, -0.2), (0.42, 0.46), (-0.42, 0.46))]
-        F.solido(c0, c1, _mulc(P_CLARA, 0.98), cor_topo=_mulc(P_PALIDA, 0.9))
-        F.caixa_c(th, -0.50, 0.50, 16.45, 16.52, -0.2, 0.54, _mulc(P_PALIDA, 0.92))
-        # filete dourado na face do lance superior (discreto)
-        F.caixa_c(th, -0.02, 0.02, 13.35, 15.7, 0.66, 0.685, OURO, e=0.3)
-        F.esfera(th, 0.0, 0.69, 15.85, 0.065, OURO_E, 0.45)
+        base = F.nivel_base(th)
+        if base >= TOPO - 1.0: continue
+        F.caixa_c(th, -0.38, 0.38, base - 0.08, TOPO - 0.10, -0.18, 0.56, P_MEIO)
+        F.caixa_c(th, -0.52, 0.52, base - 0.08, base + 0.34, -0.20, 0.66, P_BASE)
+        for y in (9.18, 16.28):
+            F.caixa_c(th, -0.50, 0.50, y, y + 0.22, -0.20, 0.70, P_CLARA)
+        F.caixa_c(th, -0.045, 0.045, max(base + 0.5, 0.9), 16.25, 0.56, 0.61, OURO, e=0.3)
 
 
 def _arco_ogival(w, h_reta, n=9):
@@ -264,16 +221,49 @@ def _arco_ogival(w, h_reta, n=9):
     return pts
 
 
-def _janela(F, ang, sill, h_reta, w=0.80, brilho=BRILHO, semente=0):
-    th = math.radians(ang)
+def especificacoes_janelas(F, todos=None):
+    """planta única das aberturas, reutilizada no exterior, na casca interna e no vidro"""
+    if todos is None:
+        todos = [(BAY_OFF + BAY_STEP * k) % 360.0 for k in range(N_BAYS)]
+    ordem = sorted(todos)
+    ps = F.B.portas()
+    specs = []
+    for k, (a, b) in enumerate(zip(ordem, ordem[1:] + [ordem[0] + 360.0])):
+        meio = ((a + b) / 2) % 360.0
+        if _dif(meio, math.degrees(ps[0]['th'])) < 19.0 or _dif(meio, math.degrees(ps[1]['th'])) < 20.0: continue
+        t = _ang(meio)
+        yb = F.nivel_base(math.radians(meio))
+        # A fiada baixa respeita terreno e escada; a alta mantém a cadência mesmo acima dela.
+        if yb < 3.0 and not F.em_escada(meio, 5.0):
+            specs.append(dict(kind='ogival', th=math.radians(meio), sill=3.5, h_reta=3.1, w=0.90, seed=k))
+        specs.append(dict(kind='ogival', th=math.radians(meio), sill=11.7, h_reta=2.3, w=0.90, seed=k + 50))
+    # rosácea central da entrada: também é um vão real, não uma placa sobre a parede.
+    specs.append(dict(kind='circular', th=ps[0]['th'], cy=13.0, r=1.45, sill=11.55, seed=900))
+    return specs
+
+
+def largura_abertura(spec, y):
+    """meia-largura do vão na altura y; zero fora do contorno ogival/circular"""
+    if spec['kind'] == 'circular':
+        dy = y - spec['cy']
+        return math.sqrt(max(0.0, spec['r'] * spec['r'] - dy * dy)) if abs(dy) < spec['r'] else 0.0
+    dy = y - spec['sill']
+    h, w = spec['h_reta'], spec['w']
+    if dy < 0.0 or dy > h + math.sqrt(3.0) * w: return 0.0
+    if dy <= h: return w
+    return max(0.0, w - math.sqrt(max(0.0, 4.0 * w * w - (dy - h) ** 2)))
+
+
+def _janela(F, spec, vidro):
+    th = spec['th']
+    sill, h_reta, w = spec['sill'], spec['h_reta'], spec['w']
     r = 2 * w
     apice = h_reta + math.sqrt(3) * w
-    # placa de fundo escura e vidro aceso (fan a partir do centro)
+    # Sem placa atrás: o vidro fica na camada alfa e revela o interior/exterior.
     contorno = [(v, y + sill) for v, y in _arco_ogival(w, h_reta)]
-    F.prisma_vy(th, contorno_hull(contorno), -0.2, 0.03, 0x3a3f46)
     centro = (0.0, sill + h_reta * 0.55)
-    quente = 0xffe3a6
-    borda = 0xe0a14e
+    quente = 0x9fd9e5
+    borda = 0x6daebe
     seq = contorno + [contorno[0]]
     for (v0, y0), (v1, y1) in zip(seq, seq[1:]):
         a = F.P(th, centro[0], 0.07, centro[1])
@@ -282,34 +272,10 @@ def _janela(F, ang, sill, h_reta, w=0.80, brilho=BRILHO, semente=0):
         nrm = np.cross(np.subtract(b, a), np.subtract(c, a))
         out = np.array(F.P(th, 0, 1.0, centro[1])) - np.array(a)
         if np.dot(nrm, out) < 0: b, c = c, b
-        F.m.tri3(a, b, c, (quente, borda, borda), brilho)
-    # chumbo em losangos na parte reta
-    esp = 0.62
-    k = -int((2 * w + h_reta) / esp) - 1
-    while k <= int((2 * w + h_reta) / esp) + 1:
-        for s in (-1, 1):
-            # y' = s*v + k*esp
-            seg = _recorta(s, k * esp, -w + 0.04, w - 0.04, 0.05, h_reta - 0.02)
-            if seg:
-                (va, ya), (vb, yb) = seg
-                dv, dy = vb - va, yb - ya
-                l = math.hypot(dv, dy) or 1.0
-                nv, ny = -dy / l * 0.022, dv / l * 0.022
-                F.prisma_vy(th, [(va + nv, sill + ya + ny), (vb + nv, sill + yb + ny), (vb - nv, sill + yb - ny), (va - nv, sill + ya - ny)],
-                            0.045, 0.085, FERRO)
-        k += 1
-    # travessa horizontal e montante central
-    F.caixa_c(th, -w + 0.02, w - 0.02, sill + h_reta - 0.05, sill + h_reta + 0.04, 0.0, 0.11, FERRO)
-    F.caixa_c(th, -0.04, 0.04, sill + 0.04, sill + apice - 0.55, 0.0, 0.12, FERRO)
-    # rosácea no cabeçalho do arco: anel de 12 pedras e miolo
-    cy = sill + h_reta + 0.52
-    rr = 0.25
-    for i in range(12):
-        a0, a1 = 2 * math.pi * i / 12, 2 * math.pi * (i + 1) / 12
-        pts = [((rr + 0.045) * math.cos(a0), cy + (rr + 0.045) * math.sin(a0)), ((rr + 0.045) * math.cos(a1), cy + (rr + 0.045) * math.sin(a1)),
-               ((rr - 0.03) * math.cos(a1), cy + (rr - 0.03) * math.sin(a1)), ((rr - 0.03) * math.cos(a0), cy + (rr - 0.03) * math.sin(a0))]
-        F.prisma_vy(th, pts, 0.045, 0.10, _mulc(P_CLARA, 1.0))
-    F.esfera(th, 0.0, 0.12, cy, 0.05, OURO_E, 0.45)
+        vidro.tri3(a, b, c, (quente, borda, borda), VIDRO_ALPHA)
+    # Grade mínima de montantes: deixa o vidro legível e ainda transparente.
+    F.caixa_c(th, -0.045, 0.045, sill + 0.04, sill + apice - 0.10, 0.0, 0.12, FERRO)
+    F.caixa_c(th, -w + 0.02, w - 0.02, sill + h_reta - 0.05, sill + h_reta + 0.04, 0.0, 0.12, FERRO)
     # ombreiras (jambas)
     F.caixa_c(th, -w - 0.26, -w - 0.02, sill - 0.02, sill + h_reta, -0.2, 0.30, _mulc(P_CLARA, 0.95))
     F.caixa_c(th, w + 0.02, w + 0.26, sill - 0.02, sill + h_reta, -0.2, 0.30, _mulc(P_CLARA, 0.95))
@@ -326,10 +292,9 @@ def _janela(F, ang, sill, h_reta, w=0.80, brilho=BRILHO, semente=0):
             F.prisma_vy(th, qd, -0.2, 0.30, (P_CLARA, _mulc(P_PALIDA, 0.92))[(i + lado) % 2])
             qh = [pto(a0, r + 0.28), pto(a1, r + 0.28), pto(a1, r + 0.40), pto(a0, r + 0.40)]
             F.prisma_vy(th, qh, -0.2, 0.18, _mulc(P_PALIDA, 0.88))
-    # fecho do arco: pedra clara e uma conta dourada
+    # fecho central do arco
     ap = sill + apice
-    F.prisma_vy(th, [(-0.13, ap + 0.04), (0.13, ap + 0.04), (0.10, ap + 0.34), (-0.10, ap + 0.34)], -0.2, 0.36, _mulc(P_PALIDA, 1.0))
-    F.esfera(th, 0.0, 0.37, ap + 0.2, 0.045, OURO_E, 0.45)
+    F.prisma_vy(th, [(-0.12, ap + 0.03), (0.12, ap + 0.03), (0.09, ap + 0.28), (-0.09, ap + 0.28)], -0.2, 0.36, P_PALIDA)
     # peitoril com dois cachorros
     F.caixa_c(th, -w - 0.40, w + 0.40, sill - 0.20, sill - 0.04, -0.2, 0.50, _mulc(P_CLARA, 0.9), cor_topo=_mulc(P_PALIDA, 0.95))
     for s in (-1, 1):
@@ -366,30 +331,19 @@ def contorno_hull(pts):
     return low[:-1] + up[:-1]
 
 
-def _janelas(F, todos):
-    """uma janela no meio de cada vão entre contrafortes teóricos; duas fiadas onde o chão é baixo.
-    Junto da escada (que é uma massa de pedra subindo rente à parede) só a fiada de cima, e só onde a escada ainda está baixa."""
-    ordem = sorted(todos)
-    ps = F.B.portas()
-    for k, (a, b) in enumerate(zip(ordem, ordem[1:] + [ordem[0] + 360.0])):
-        meio = ((a + b) / 2) % 360.0
-        if _dif(meio, math.degrees(ps[0]['th'])) < 19.0 or _dif(meio, math.degrees(ps[1]['th'])) < 20.0: continue
-        t = _ang(meio)
-        if -30.0 < t < 44.0: continue                     # escada alta demais
-        yb = F.nivel_base(math.radians(meio))
-        if yb < 3.0 and not (-30.0 < t < 96.0):
-            _janela(F, meio, 3.5, 3.1, 0.78, semente=k)
-        _janela(F, meio, 11.7, 2.3, 0.78, semente=k + 50)
+def _janelas(F, todos, vidro, specs=None):
+    """janelas centradas nos vãos, com a mesma planta usada para cortar as paredes"""
+    for spec in specs if specs is not None else especificacoes_janelas(F, todos):
+        if spec['kind'] == 'ogival': _janela(F, spec, vidro)
 
 
-def _rosacea(F, ang, yc, R):
+def _rosacea(F, ang, yc, R, vidro):
     """rosácea acima da porta de baixo: vidro aceso em leque, 12 raios de pedra, anel interno com contas douradas,
     moldura de aduelas e capialço"""
     th = math.radians(ang)
     N = 24
     def pv(r, a): return (r * math.cos(a), yc + r * math.sin(a))
-    # fundo escuro (polígono convexo) e vidro em leque com gradiente do centro para a borda
-    F.prisma_vy(th, [pv(R - 0.02, 2 * math.pi * i / N) for i in range(N)], -0.2, 0.03, 0x3a3f46)
+    # O leque colorido também é vidro; o fundo escuro foi removido para não tapar a vista.
     for i in range(N):
         a0, a1 = 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N
         c0 = F.P(th, 0.0, 0.07, yc)
@@ -397,8 +351,8 @@ def _rosacea(F, ang, yc, R):
         c = F.P(th, pv(R - 0.02, a1)[0], 0.07, pv(R - 0.02, a1)[1])
         nrm = np.cross(np.subtract(b, c0), np.subtract(c, c0))
         if np.dot(nrm, np.array(F.P(th, 0, 1.0, yc)) - np.array(c0)) < 0: b, c = c, b
-        borda = (0xe0a14e, 0xd49440)[i % 2]
-        F.m.tri3(c0, b, c, (0xffe8b8, borda, borda), BRILHO)
+        borda = (0x8ecad8, 0x5f9fb0)[i % 2]
+        vidro.tri3(c0, b, c, (0xc1e8ec, borda, borda), VIDRO_ALPHA)
     # raios de pedra
     for i in range(12):
         a = 2 * math.pi * i / 12 + math.pi / 12
@@ -427,109 +381,76 @@ def _rosacea(F, ang, yc, R):
 
 
 def _coroa(F):
-    """friso, cornija de modilhões e capa; ameias sobre o beiral"""
-    passo = 2.4
-    ang = 0.0
-    while ang < 360.0:
-        a0, a1 = ang, ang + passo
-        ang += passo
-        meio = (a0 + a1) / 2
-        k = int(a0 / passo)
-        if -24.0 <= _ang(meio) <= 14.0: continue                         # chegada da escada ao topo
-        # a portada de cima chega perto da coroa: deixa um respiro
-        pcima = F.B.portas()[1]
-        if _dif(meio, math.degrees(pcima['th'])) < 9.5: continue
-        th = math.radians(meio)
-        F.faixa(a0, a1, 16.30, 16.42, -0.2, 0.28, _mulc(P_CLARA, 0.92), passo=passo)       # cordão
-        F.faixa(a0, a1, 16.42, 16.86, -0.2, 0.17, _mulc(P_PALIDA, 0.9), passo=passo)       # friso
-        F.faixa(a0, a1, 16.60, 16.67, 0.17, 0.19, OURO, e=0.3, passo=passo)                 # filete dourado
-        F.faixa(a0, a1, 17.50, 17.70, -0.2, 0.72, _mulc(P_PALIDA, 0.95), passo=passo)      # capa
-        # modilhão em três degraus
-        F.caixa_c(th, -0.19, 0.19, 17.30, 17.50, -0.2, 0.60, _mulc(P_CLARA, 0.88))
-        F.caixa_c(th, -0.16, 0.16, 17.08, 17.30, -0.2, 0.42, _mulc(P_CLARA, 0.82))
-        F.caixa_c(th, -0.13, 0.13, 16.86, 17.08, -0.2, 0.26, _mulc(P_CLARA, 0.76))
-        # losango dourado no friso, de dois em dois
-        if k % 2 == 0:
-            F.prisma_vy(th, [(0.0, 16.64 - 0.15), (0.15, 16.64), (0.0, 16.64 + 0.15), (-0.15, 16.64)], 0.17, 0.205, OURO, e=0.3)
+    """coroamento em três linhas niveladas e acento repetido em cada módulo"""
+    passo = 3.0
+    for k in range(int(360 / passo)):
+        a0, a1 = k * passo, (k + 1) * passo
+        meio = (a0 + a1) * 0.5
+        if F.em_escada(meio, 3.0) or F.perto_porta_larga(meio, 6.0, 10.0): continue
+        F.faixa(a0, a1, 16.45, 16.62, -0.18, 0.38, P_CLARA, passo=passo)
+        F.faixa(a0, a1, 16.62, 16.72, 0.36, 0.42, OURO, e=0.3, passo=passo)
+        F.faixa(a0, a1, 17.42, 17.68, -0.18, 0.62, P_PALIDA, passo=passo)
+    for k in range(N_BAYS):
+        ang = (BAY_OFF + BAY_STEP * k) % 360.0
+        if F.em_escada(ang, 4.0) or F.perto_porta_larga(ang, 8.0, 9.0): continue
+        th = math.radians(ang)
+        F.caixa_c(th, -0.22, 0.22, 16.92, 17.42, -0.14, 0.48, P_MEIO)
 
 
 def _ameias(F):
-    """merlões baixos sobre o beiral de cantaria (por fora da cerca), com pausa na saída da escada e na boca da cachoeira"""
+    """merlões baixos, alinhados com as pilastras da fachada"""
     IN = F.IN
     try:
         _, rb, cb, sb = IN._queda()
         casc = (CX + cb * rb, CZ + sb * rb)
     except Exception:
         casc = None
-    passo = 1.0                                 # metros de arco por merlão+vão
-    ang = 0.0
-    i = 0
-    while ang < 360.0:
+    for k in range(N_BAYS):
+        ang = (BAY_OFF + BAY_STEP * k) % 360.0
         th = math.radians(ang)
-        r = F.RO(th)
-        da = math.degrees(passo / r)
-        meio = ang + da / 2
-        ang += da
-        i += 1
-        if -14.0 <= _ang(meio) <= 8.0: continue
-        pt = F.pt(math.radians(meio), 0.0)
+        if F.em_escada(ang, 4.0) or F.perto_porta_larga(ang, 8.0, 9.0): continue
+        pt = F.pt(th, 0.0)
         if casc and math.hypot(pt[0] - casc[0], pt[1] - casc[1]) < IN.CASC_BOCA_MEIA + 1.0: continue
-        thm = math.radians(meio)
-        F.caixa_c(thm, -0.30, 0.30, TOPO - 0.05, TOPO + 0.62, 0.06, 0.37, _mulc(P_CLARA, 0.9 + 0.12 * _h(i, 5)), cor_topo=_mulc(P_PALIDA, 0.95))
-        F.caixa_c(thm, -0.33, 0.33, TOPO + 0.62, TOPO + 0.70, 0.04, 0.39, _mulc(P_PALIDA, 0.92))
+        F.caixa_c(th, -0.28, 0.28, TOPO - 0.02, TOPO + 0.52, 0.04, 0.42, P_CLARA)
+        F.caixa_c(th, -0.32, 0.32, TOPO + 0.52, TOPO + 0.60, 0.02, 0.44, P_PALIDA)
 
 
 def _portas(F):
-    """lanternas e estandartes em volta das duas portas (azul-marinho e dourado, como o friso dos portais)"""
-    for pi, p in enumerate(F.B.portas()):
+    """pares de lanternas e emblema central: mesmos offsets nos dois portais"""
+    for p in F.B.portas():
         th = p['th']
         w = p['meia']
-        sw = w + 0.95
         y0 = p['y0']
         h = p['alt']
         for s in (-1, 1):
-            # lanterna: console de ferro, caixa de vidro quente e tampa dourada
-            v = s * (sw + 0.95)
-            ya = y0 + (h * 0.62)
-            F.caixa_c(th, v - 0.04, v + 0.04, ya - 0.05, ya + 0.04, -0.15, 0.42, FERRO)
-            F.caixa_c(th, v - 0.07, v + 0.07, ya - 0.34, ya - 0.22, 0.30, 0.50, FERRO)
-            F.caixa_c(th, v - 0.12, v + 0.12, ya - 0.22, ya + 0.20, 0.27, 0.53, 0xffd88a, e=BRILHO)
-            for q in (-1, 1):
-                F.caixa_c(th, v + q * 0.12 - 0.015, v + q * 0.12 + 0.015, ya - 0.22, ya + 0.20, 0.26, 0.54, FERRO)
-            F.prisma_vy(th, [(v - 0.16, ya + 0.20), (v + 0.16, ya + 0.20), (v + 0.05, ya + 0.34), (v - 0.05, ya + 0.34)], 0.24, 0.56, OURO, e=0.3)
-            F.esfera(th, v, 0.40, ya + 0.40, 0.04, OURO_E, 0.45)
-            # estandarte: barra, tecido azul com orla dourada, rabo de andorinha e losango no centro
-            vb = s * (sw + 2.05)
-            topo = y0 + h + 0.6
-            comp = 2.7 if pi == 0 else 2.4
-            F.caixa_c(th, vb - 0.50, vb + 0.50, topo, topo + 0.08, 0.08, 0.20, OURO, e=0.3)
-            for q in (-1, 1): F.esfera(th, vb + q * 0.52, 0.14, topo + 0.04, 0.05, OURO_E, 0.45)
-            F.prisma_vy(th, [(vb - 0.42, topo), (vb + 0.42, topo), (vb + 0.42, topo - comp), (vb, topo - comp + 0.42), (vb - 0.42, topo - comp)], 0.03, 0.075, AZUL, e=PEDRA)
-            F.prisma_vy(th, [(vb - 0.36, topo - 0.10), (vb + 0.36, topo - 0.10), (vb + 0.36, topo - 0.15), (vb - 0.36, topo - 0.15)], 0.075, 0.095, OURO, e=0.3)
-            F.prisma_vy(th, [(vb, topo - comp * 0.5 - 0.22), (vb + 0.18, topo - comp * 0.5), (vb, topo - comp * 0.5 + 0.22), (vb - 0.18, topo - comp * 0.5)], 0.075, 0.10, OURO, e=0.3)
+            v = s * (w + 0.82)
+            ya = y0 + h * 0.64
+            F.caixa_c(th, v - 0.15, v + 0.15, ya - 0.20, ya + 0.20, 0.24, 0.52, FERRO)
+            F.caixa_c(th, v - 0.10, v + 0.10, ya - 0.15, ya + 0.15, 0.52, 0.63, 0xffd88a, e=BRILHO)
+            F.caixa_c(th, v - 0.18, v + 0.18, ya + 0.20, ya + 0.28, 0.22, 0.61, OURO, e=0.3)
+        topo = y0 + h + 0.28
+        F.prisma_vy(th, [(-0.22, topo), (0.0, topo + 0.22), (0.22, topo), (0.0, topo - 0.22)], 0.25, 0.40, OURO, e=0.3)
 
 
 # ===================================================================== entrada
-def construir(m, IN, BIB):
+def construir(m, IN, BIB, vidro=None, specs=None):
     F = Fachada(m, IN, BIB)
+    vidro = vidro or m
     n0 = len(m.v)
-    # contrafortes: 20 em volta; tira os que caem na escada ou em frente às portas
-    N = 20
-    off = 3.0
     angs = []
-    for k in range(N):
-        a = off + 360.0 * k / N
+    for k in range(N_BAYS):
+        a = BAY_OFF + BAY_STEP * k
         if F.em_escada(a, 4.0): continue
         if F.perto_porta_larga(a, 14.5, 12.5): continue
         angs.append(a % 360.0)
-    # vãos: precisamos dos ângulos de TODOS os contrafortes teóricos para posicionar as janelas entre eles
-    todos = [(off + 360.0 * k / N) % 360.0 for k in range(N)]
+    # Todos os detalhes usam o mesmo passo e o mesmo deslocamento da grade.
+    todos = [(BAY_OFF + BAY_STEP * k) % 360.0 for k in range(N_BAYS)]
     _embasamento(F)
     _cornija_media(F)
     _contrafortes(F, angs)
-    # janelas só nos vãos cujos DOIS contrafortes vizinhos existem ou que estão longe da escada/portas
-    _janelas(F, todos)
-    _rosacea(F, math.degrees(BIB.portas()[0]['th']), 13.0, 1.45)
+    specs = specs if specs is not None else especificacoes_janelas(F, todos)
+    _janelas(F, todos, vidro, specs)
+    _rosacea(F, math.degrees(BIB.portas()[0]['th']), 13.0, 1.45, vidro)
     _coroa(F)
     _ameias(F)
     _portas(F)
