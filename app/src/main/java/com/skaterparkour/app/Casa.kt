@@ -480,7 +480,38 @@ class CasaMalhas(c: Context) {
      *  abrir o mapa; indexado+quantizado são ~24 MB no total. */
     val n = IntArray(19)
     val nvert = IntArray(19)
-    data class MundoChunk(val firstIndex: Int, val indexCount: Int, val bounds: FloatArray)
+    /** Um pedaço espacial da camada MUNDO (gerado por tools/casa/otimiza_casa.py).
+     *  lodFirst/lodCount: faixa de índices de cada nível de detalhe (0 = completo; 1 e 2 = simplificados para o que está longe).
+     *  flags: bit 0 = tem vértices animados no vertex shader (balanço); bit 1 = tem folhas caindo. */
+    class MundoChunk(val firstIndex: Int, val indexCount: Int, val bounds: FloatArray, val flags: Int = 0,
+                     val lodFirst: IntArray = intArrayOf(firstIndex), val lodCount: IntArray = intArrayOf(indexCount)) {
+        /** caixa com folga para tudo que o vertex shader desloca (flutuação do reino, balanço, folhas): só para o teste de visibilidade */
+        val pad = FloatArray(6)
+        /** quantas luzes pontuais (CasaDados.LUZ, raio 5) alcançam este chunk */
+        val nLuz: Int
+        /** posições das 4 primeiras luzes que alcançam o chunk (as que sobram ficam longe, 1e5, e não somam nada) */
+        val luz4 = FloatArray(12) { 100000f }
+        init {
+            var gx = 0f; var gy = 0.3f
+            if (flags and 1 != 0) { gx = 1f; gy = 0.8f }
+            pad[0] = bounds[0] - gx; pad[1] = bounds[1] - gy; pad[2] = bounds[2] - gx
+            pad[3] = bounds[3] + gx; pad[4] = bounds[4] + gy; pad[5] = bounds[5] + gx
+            if (flags and 2 != 0) { pad[1] = min(pad[1], 8.5f); pad[4] = max(pad[4], 9.6f) }   // a folha cai até o chão (y = 9,05)
+            val l = CasaDados.LUZ; var achadas = 0
+            var i = 0
+            while (i + 2 < l.size) {
+                val dx = max(max(bounds[0] - 0.3f - l[i], l[i] - bounds[3] - 0.3f), 0f)
+                val dy = max(max(bounds[1] - 0.3f - l[i + 1], l[i + 1] - bounds[4] - 0.3f), 0f)
+                val dz = max(max(bounds[2] - 0.3f - l[i + 2], l[i + 2] - bounds[5] - 0.3f), 0f)
+                if (dx * dx + dy * dy + dz * dz < 25f) {
+                    if (achadas < 4) { luz4[achadas * 3] = l[i]; luz4[achadas * 3 + 1] = l[i + 1]; luz4[achadas * 3 + 2] = l[i + 2] }
+                    achadas++
+                }
+                i += 3
+            }
+            nLuz = achadas
+        }
+    }
     val mundoChunks = ArrayList<MundoChunk>()
     init {
         // O gerador escreve casa.binz como gzip interno; este é o único asset da casa.
@@ -518,19 +549,30 @@ class CasaMalhas(c: Context) {
                     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo[i]); subir(GL_ELEMENT_ARRAY_BUFFER, n[i] * 4) }
                 val e = glGetError(); require(e == GL_NO_ERROR) { "glGetError=$e na camada $i" }
             }
-            // Trailer opcional: chunks MUNDO para frustum culling. Assets antigos não o têm.
+            // Trailer opcional: chunks MUNDO para frustum culling e níveis de detalhe. Assets antigos não o têm.
+            //   MCH3: chunks, níveis extras; por chunk: first, count, bounds[6], flags, (first, count) por nível extra
+            //   MCH2: chunks; por chunk: first, count, bounds[6], flags
+            //   MCH1: chunks; por chunk: first, count, bounds[6]
             try {
                 val tag = ByteArray(4); s.readFully(tag)
-                if (tag.contentEquals(byteArrayOf(77, 67, 72, 49))) { // MCH1
+                val versao = if (tag.contentEquals(byteArrayOf(77, 67, 72, 51))) 3 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 50))) 2 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 49))) 1 else 0
+                if (versao > 0) {
                     val quantidade = Integer.reverseBytes(s.readInt())
+                    val niveis = if (versao == 3) Integer.reverseBytes(s.readInt()) else 0
                     require(quantidade in 0..4096) { "MUNDO chunks invalidos: $quantidade" }
+                    require(niveis in 0..4) { "MUNDO niveis invalidos: $niveis" }
                     repeat(quantidade) {
                         val inicio = Integer.reverseBytes(s.readInt())
                         val indices = Integer.reverseBytes(s.readInt())
                         val bounds = FloatArray(6) { java.lang.Float.intBitsToFloat(Integer.reverseBytes(s.readInt())) }
-                        require(inicio >= 0 && indices > 0 && indices % 3 == 0 && inicio + indices <= n[MUNDO]) { "range MUNDO invalido" }
+                        val flags = if (versao >= 2) Integer.reverseBytes(s.readInt()) else 0
+                        val lodFirst = IntArray(niveis + 1); val lodCount = IntArray(niveis + 1)
+                        lodFirst[0] = inicio; lodCount[0] = indices
+                        for (l in 1..niveis) { lodFirst[l] = Integer.reverseBytes(s.readInt()); lodCount[l] = Integer.reverseBytes(s.readInt()) }
+                        for (l in 0..niveis) require(lodFirst[l] >= 0 && lodCount[l] >= 0 && lodCount[l] % 3 == 0 && lodFirst[l] + lodCount[l] <= n[MUNDO]) { "range MUNDO invalido (nivel $l)" }
+                        require(indices > 0) { "range MUNDO invalido" }
                         require(bounds.none { it.isNaN() || it.isInfinite() } && bounds[0] <= bounds[3] && bounds[1] <= bounds[4] && bounds[2] <= bounds[5]) { "bounds MUNDO invalidos" }
-                        mundoChunks.add(MundoChunk(inicio, indices, bounds))
+                        mundoChunks.add(MundoChunk(inicio, indices, bounds, flags, lodFirst, lodCount))
                     }
                 }
             } catch (_: java.io.EOFException) { mundoChunks.clear() }

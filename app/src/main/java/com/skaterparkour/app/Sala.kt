@@ -471,6 +471,92 @@ private val LUZES_GLSL: String = run {
     sb.append(");").toString()
 }
 
+private fun luzesFs(nl: Int): String {
+    if (nl < 0) return LUZES_GLSL
+    if (nl == 0) return ""
+    val sb = StringBuilder("luz+=vec3(.62,.40,.16)*(")
+    for (i in 0 until nl) { if (i > 0) sb.append('+'); sb.append("luzinha(uL[").append(i).append("])") }
+    return sb.append(");").toString()
+}
+
+/** vertex shader do mapa da casa. anim = inclui o balanço de folhagem/capim/vagalumes/chamas/árvore/folhas
+ *  (chunks sem esses vértices usam a variante sem animação, bem mais barata) */
+private fun vsCasa(anim: Boolean): String =
+            "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N,T;varying vec4 C;" +
+            "void main(){vec3 q=p+desl;T=q;float a=c.a;" +
+            (if (anim) (
+            // folhagem balança, ponta do capim balança mais, vagalumes flutuam
+            "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
+            "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
+            "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
+            // código de brilho .985 reservado às chamas: deformação contínua e barata por vértice
+            "else if(abs(a-.985)<.003){float h=clamp((p.y-.45)/1.35,0.,1.);float f=tv*7.+p.x*13.+p.z*8.;q.x+=(.02+.055*h)*sin(f);q.y+=.018*sin(tv*11.+p.x*17.+p.z*9.)+.025*h*sin(tv*5.+p.x*7.);q.z+=.022*sin(tv*8.+p.x*9.+p.y*8.);}" +
+            // árvore mágica: copa ao vento (.0392) e folhas caindo (.0314)
+            "if(abs(a-.0392)<.003){q.x+=.13*sin(tv*1.3+p.y*.6+p.z*.25);q.z+=.09*sin(tv*1.05+p.x*.3+p.y*.4);q.y+=.045*sin(tv*2.1+p.x*.8+p.z*.7);}" +
+            "else if(abs(a-.0314)<.003){vec2 k=floor(p.xz*2.);float h=fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453);float f=fract(tv*(.07+.04*h)+h);" +
+            "q.y-=f*(p.y-9.05);q.x+=.9*sin(f*9.+h*6.3)*f;q.z+=.7*cos(f*7.+h*6.3)*f;}"
+            ) else "") +
+            "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"
+
+/** fragment shader do mapa da casa. nl < 0 = as 20 luzes fixas (legado); nl > 0 = só as nl luzes passadas em uL (as do chunk) */
+private fun fsCasa(nl: Int): String =
+            "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro;uniform sampler2D tg,tc,tp;" +
+            (if (nl > 0) "uniform vec3 uL[$nl];" else "") +
+            "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
+            "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
+            "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
+            "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
+            "void main(){if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
+            "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
+            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
+            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
+            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);gl_FragColor=vec4(cor*esc,1.);return;}" +
+            "vec3 n=normalize(N);if(dot(n,v)<0.)n=-n;" +
+            "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
+            "float fade=1.-smoothstep(6.,22.,dist);" +
+            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
+            // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
+            "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
+            // oclusão falsa: cantos e pés de parede mais escuros
+            "if(an.y<.5&&T.y>8.5&&T.y<15.4){float ay=T.y-9.-3.4*floor((T.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
+            "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
+            "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
+            luzesFs(nl) +
+            "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
+            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
+            // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
+            "if(abs(C.a-.03)<.004&&dist<64.){if(dist<40.){float e1=vn(vec2((T.x+T.z)*.5,T.y*2.4));float e2=vn(uv*3.5+1.3);float e3=vn(uv*1.3+7.);" +
+            "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));}" +
+            "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
+            "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
+            // gramado: manchas claras/escuras e fios finos perto da câmera
+            "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float detalhe=1.;" +
+            "if(fade>0.)detalhe=1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade;cor*=(.86+.2*a1+.12*a2)*detalhe;}" +
+            // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
+            "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
+            "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
+            "vec3 toon=mix(vec3(.76,.76,.93),vec3(1.07,1.03,.96),sol);" +
+            // caminho da ilha: mesma pedra natural clara do piso, com placas maiores
+            "if(C.a<.07){float s=abs(C.a-.064)<.004?.055:.11;vec3 g=texture2D(tg,T.xz*s,-.3).rgb;" +
+            "cor=g*C.rgb*toon*1.3*(.9+.2*vn(T.xz*.11+4.));}" +
+            "else if(C.a<.1){vec3 g;if(an.y>=.75)g=texture2D(tc,T.xz*.15).rgb;else{float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
+            "g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);}" +
+            "cor=g*C.rgb*toon*1.28;" +
+            "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
+            "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
+            "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
+            // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
+            "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(T.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(T.xz*3.1-vec2(tf*.25,tf*.4));" +
+            "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
+            "else{float q=vn(vec2(T.z*9.,(T.y-T.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
+            // cristais pulsam
+            "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+T.x+T.z);" +
+            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
+            "if(abs(C.a-.985)<.003)cor*=.91+.09*sin(tf*12.+T.x*9.+T.y*6.);" +
+            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
+            "gl_FragColor=vec4(cor*esc,modoVidro>.5?alphaVidro:1.);}"
+
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
@@ -481,8 +567,22 @@ class SalaGfx(ctx: Context) {
     private val fogo = criarFogo()
     private val t0 = System.nanoTime()
     private var prog = 0
-    private val uniformLocations = HashMap<String, Int>()
-    private val attributeLocations = HashMap<String, Int>()
+    /** programa completo (20 luzes + animação): ceú, casa, plantas, e os chunks que pegam mais de 4 luzes */
+    private var progH = 0
+    /** programas só para os chunks do MUNDO: 4 luzes por chunk; S = sem animação de vértice, A = com animação */
+    private var progS = 0; private var progA = 0
+    private val uniformLocations = HashMap<Int, HashMap<String, Int>>()
+    private val attributeLocations = HashMap<Int, HashMap<String, Int>>()
+
+    private fun criarProg(anim: Boolean, nl: Int): Int {
+        fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
+        val pr = glCreateProgram()
+        glAttachShader(pr, sh(GL_VERTEX_SHADER, vsCasa(anim)))
+        glAttachShader(pr, sh(GL_FRAGMENT_SHADER, fsCasa(nl)))
+        glLinkProgram(pr); val okL = IntArray(1); glGetProgramiv(pr, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(pr) }
+        return pr
+    }
+    private fun usar(p: Int) { prog = p; glUseProgram(p) }
     private val cometas = arrayOf(
         floatArrayOf(-55f, 30f, -52f, 11f, 0f),
         floatArrayOf(-48f, 18f, -58f, 17f, 6f),
@@ -569,77 +669,8 @@ class SalaGfx(ctx: Context) {
     }
 
     init {
-        fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
-        prog = glCreateProgram()
-        glAttachShader(prog, sh(GL_VERTEX_SHADER, "uniform mat4 m;uniform vec3 desl;uniform float tv;uniform vec2 fl;uniform float flOn;attribute vec3 p,n;attribute vec4 c;varying vec3 P,N,T;varying vec4 C;" +
-            "void main(){vec3 q=p+desl;T=q;float a=c.a;" +
-            // folhagem balança, ponta do capim balança mais, vagalumes flutuam
-            "if(abs(a-.071)<.004){q.x+=.032*sin(tv*1.6+q.x*1.3+q.z*1.7+q.y*2.);q.z+=.024*cos(tv*1.3+q.x*1.9+q.z);}" +
-            "else if(abs(a-.14)<.004){q.x+=.07*sin(tv*2.2+q.x*1.1+q.z*.9);q.z+=.05*sin(tv*1.7+q.z*1.4+q.x*.5);}" +
-            "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
-            // código de brilho .985 reservado às chamas: deformação contínua e barata por vértice
-            "else if(abs(a-.985)<.003){float h=clamp((p.y-.45)/1.35,0.,1.);float f=tv*7.+p.x*13.+p.z*8.;q.x+=(.02+.055*h)*sin(f);q.y+=.018*sin(tv*11.+p.x*17.+p.z*9.)+.025*h*sin(tv*5.+p.x*7.);q.z+=.022*sin(tv*8.+p.x*9.+p.y*8.);}" +
-            // árvore mágica: copa ao vento (.0392) e folhas caindo (.0314)
-            "if(abs(a-.0392)<.003){q.x+=.13*sin(tv*1.3+p.y*.6+p.z*.25);q.z+=.09*sin(tv*1.05+p.x*.3+p.y*.4);q.y+=.045*sin(tv*2.1+p.x*.8+p.z*.7);}" +
-            "else if(abs(a-.0314)<.003){vec2 k=floor(p.xz*2.);float h=fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453);float f=fract(tv*(.07+.04*h)+h);" +
-            "q.y-=f*(p.y-9.05);q.x+=.9*sin(f*9.+h*6.3)*f;q.z+=.7*cos(f*7.+h*6.3)*f;}" +
-            "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
-        glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro;uniform sampler2D tg,tc,tp;" +
-            "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
-            "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
-            "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
-            "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
-            "void main(){if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
-            "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
-            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
-            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
-            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);gl_FragColor=vec4(cor*esc,1.);return;}" +
-            "vec3 n=normalize(N);if(dot(n,v)<0.)n=-n;" +
-            "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
-            "float fade=1.-smoothstep(6.,22.,dist);" +
-            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
-            // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
-            "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
-            // oclusão falsa: cantos e pés de parede mais escuros
-            "if(an.y<.5&&T.y>8.5&&T.y<15.4){float ay=T.y-9.-3.4*floor((T.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
-            "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
-            "vec3 luz=hemi+vec3(.38,.35,.32)*max(dot(n,normalize(vec3(.35,1.,.45))),0.);" +
-            LUZES_GLSL +
-            "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
-            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
-            // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
-            "if(abs(C.a-.03)<.004&&dist<64.){if(dist<40.){float e1=vn(vec2((T.x+T.z)*.5,T.y*2.4));float e2=vn(uv*3.5+1.3);float e3=vn(uv*1.3+7.);" +
-            "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));}" +
-            "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
-            "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
-            // gramado: manchas claras/escuras e fios finos perto da câmera
-            "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float detalhe=1.;" +
-            "if(fade>0.)detalhe=1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade;cor*=(.86+.2*a1+.12*a2)*detalhe;}" +
-            // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
-            "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
-            "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
-            "vec3 toon=mix(vec3(.76,.76,.93),vec3(1.07,1.03,.96),sol);" +
-            // caminho da ilha: mesma pedra natural clara do piso, com placas maiores
-            "if(C.a<.07){float s=abs(C.a-.064)<.004?.055:.11;vec3 g=texture2D(tg,T.xz*s,-.3).rgb;" +
-            "cor=g*C.rgb*toon*1.3*(.9+.2*vn(T.xz*.11+4.));}" +
-            "else if(C.a<.1){vec3 g;if(an.y>=.75)g=texture2D(tc,T.xz*.15).rgb;else{float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
-            "g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);}" +
-            "cor=g*C.rgb*toon*1.28;" +
-            "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
-            "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
-            "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
-            // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
-            "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(T.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(T.xz*3.1-vec2(tf*.25,tf*.4));" +
-            "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
-            "else{float q=vn(vec2(T.z*9.,(T.y-T.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
-            // cristais pulsam
-            "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+T.x+T.z);" +
-            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
-            "if(abs(C.a-.985)<.003)cor*=.91+.09*sin(tf*12.+T.x*9.+T.y*6.);" +
-            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);" +
-            "gl_FragColor=vec4(cor*esc,modoVidro>.5?alphaVidro:1.);}"))
-        glLinkProgram(prog); val okL = IntArray(1); glGetProgramiv(prog, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(prog) }
+        prog = criarProg(true, -1); progH = prog
+        progS = criarProg(false, 4); progA = criarProg(true, 4)
         // texturas da ilha, nas unidades 6, 7 e 8
         glUseProgram(prog); glGenTextures(3, texIlha, 0)
         for ((k, nome) in arrayOf("grama", "casca", "pedra").withIndex()) {
@@ -652,6 +683,11 @@ class SalaGfx(ctx: Context) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
             glUniform1i(uni(arrayOf("tg", "tc", "tp")[k]), 6 + k)
         }
+        for (pp in intArrayOf(progS, progA)) {
+            glUseProgram(pp)
+            for (k in 0..2) glUniform1i(glGetUniformLocation(pp, arrayOf("tg", "tc", "tp")[k]), 6 + k)
+        }
+        glUseProgram(prog)
         glActiveTexture(GL_TEXTURE0)
     }
 
@@ -812,8 +848,8 @@ class SalaGfx(ctx: Context) {
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(nrm); glDisableVertexAttribArray(c)
     }
 
-    private fun uni(nome: String): Int = uniformLocations.getOrPut(nome) { glGetUniformLocation(prog, nome) }
-    private fun attr(nome: String): Int = attributeLocations.getOrPut(nome) { glGetAttribLocation(prog, nome) }
+    private fun uni(nome: String): Int = uniformLocations.getOrPut(prog) { HashMap() }.getOrPut(nome) { glGetUniformLocation(prog, nome) }
+    private fun attr(nome: String): Int = attributeLocations.getOrPut(prog) { HashMap() }.getOrPut(nome) { glGetAttribLocation(prog, nome) }
 
     private fun camada(i: Int, x: Float = 0f, y: Float = 0f, z: Float = 0f) {
         if (casa.n[i] == 0) return
@@ -857,30 +893,78 @@ class SalaGfx(ctx: Context) {
         return true
     }
 
-    private fun camadaMundo(vp: FloatArray) {
+    private var mundoDist = FloatArray(0)
+    private var grupoIdx = Array(3) { IntArray(0) }
+    private val grupoN = IntArray(3)
+
+    /** MUNDO: só os chunks visíveis (frustum com folga), do mais perto para o mais longe (early-Z), com nível de detalhe
+     *  pela distância e o programa mais barato que serve para cada chunk (4 luzes, com ou sem animação de vértice). */
+    private fun camadaMundo(vp: FloatArray, cam: FloatArray, seg: Float) {
         mundoTrianglesDrawn = 0
         if (casa.n[CasaMalhas.MUNDO] == 0) return
         if (casa.mundoChunks.isEmpty()) {
-            camada(CasaMalhas.MUNDO) // compatibilidade com assets antigos sem trailer MCH1
+            camada(CasaMalhas.MUNDO) // compatibilidade com assets antigos sem trailer de chunks
             mundoTrianglesDrawn = casa.n[CasaMalhas.MUNDO] / 3
             return
         }
         extrairPlanosMundo(vp)
-        glUniform3f(uni("desl"), 0f, 0f, 0f)
-        glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[CasaMalhas.MUNDO])
-        val p = attr("p"); val n = attr("n"); val c = attr("c")
-        glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
-        glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
-        glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
-        glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[CasaMalhas.MUNDO])
-        for (chunk in casa.mundoChunks) if (mundoVisivel(chunk.bounds)) {
-            glDrawElements(GL_TRIANGLES, chunk.indexCount, GL_UNSIGNED_INT, chunk.firstIndex * 4)
-            mundoTrianglesDrawn += chunk.indexCount / 3
+        val chunks = casa.mundoChunks
+        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(3) { IntArray(chunks.size) } }
+        grupoN[0] = 0; grupoN[1] = 0; grupoN[2] = 0
+        val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
+        for (k in chunks.indices) {
+            val ch = chunks[k]
+            if (!mundoVisivel(ch.pad)) continue
+            val b = ch.bounds
+            val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
+            val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
+            mundoDist[k] = d
+            val g = if (ch.nLuz > 4) 0 else if (ch.flags and 1 != 0) 2 else 1
+            val lista = grupoIdx[g]; var i = grupoN[g]++
+            while (i > 0 && mundoDist[lista[i - 1]] > d) { lista[i] = lista[i - 1]; i-- }   // inserção ordenada: poucas centenas
+            lista[i] = k
         }
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
-        glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
-        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+        glDepthFunc(GL_LEQUAL)
+        for (g in 0..2) {
+            if (grupoN[g] == 0) continue
+            val pr = if (g == 0) progH else if (g == 1) progS else progA
+            if (g != 0) {
+                usar(pr)
+                glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
+                glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
+                glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
+                glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
+                glUniform1f(uni("tv"), seg); glUniform1f(uni("tf"), seg); glUniform1f(uni("flOn"), 1f)
+                glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
+                glUniform1f(uni("modoVidro"), 0f); glUniform1f(uni("alphaVidro"), 0.28f)
+                glUniform3f(uni("desl"), 0f, 0f, 0f)
+            }
+            val locLuz = if (g != 0) uni("uL") else -1
+            glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[CasaMalhas.MUNDO])
+            val p = attr("p"); val n = attr("n"); val c = attr("c")
+            glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
+            glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
+            glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
+            glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[CasaMalhas.MUNDO])
+            val lista = grupoIdx[g]
+            for (q in 0 until grupoN[g]) {
+                val k = lista[q]; val ch = chunks[k]; val d2 = mundoDist[k]
+                var nivel = if (d2 < 1600f) 0 else if (d2 < 6400f) 1 else 2      // detalhe completo até 40 m, médio até 80 m, simplificado além
+                if (nivel >= ch.lodFirst.size) nivel = ch.lodFirst.size - 1
+                val cnt = ch.lodCount[nivel]
+                if (cnt == 0) continue
+                if (locLuz >= 0) glUniform3fv(locLuz, 4, ch.luz4, 0)
+                glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
+                mundoTrianglesDrawn += cnt / 3
+            }
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
+            glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+        }
+        glDepthFunc(GL_LESS)
+        usar(progH)
     }
 
     private fun somar(liga: Boolean) {
@@ -933,7 +1017,7 @@ class SalaGfx(ctx: Context) {
         ceu(cam)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
-        camadaMundo(vp)
+        camadaMundo(vp, cam, seg)
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
