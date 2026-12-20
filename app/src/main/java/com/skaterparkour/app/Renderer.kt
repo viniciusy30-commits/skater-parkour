@@ -321,7 +321,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 hud.perf = String.format("%.0f fps · quadro %.1f ms · pico %.0f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
                 val imageScale = if (baseW > 0 && baseH > 0) Math.round(min(w.toFloat() / baseW, h.toFloat() / baseH) * 100f) else Math.round(resScale[resIdx] * 100f)
                 hud.perf2 = if (g.sala != null) {
-                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk · vidro alpha %s %d tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
+                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk [pedaços %d/%d · níveis %d · por nível %d/%d/%d/%dk] · vidro alpha %s %d tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, salaGfx?.mundoChunksVisiveis ?: 0, salaGfx?.mundoChunksTotal ?: 0, salaGfx?.mundoNiveis ?: 0, (salaGfx?.mundoTrisNivel?.get(0) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(1) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(2) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(3) ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
                 } else {
                     String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
                 }

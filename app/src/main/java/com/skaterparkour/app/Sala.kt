@@ -600,6 +600,11 @@ class SalaGfx(ctx: Context) {
     private val pos = FloatArray(3)
     private val planosMundo = FloatArray(24)
     var mundoTrianglesDrawn = 0; private set
+    /** diagnóstico (linha do HUD): chunks totais, visíveis, níveis de detalhe no arquivo e triângulos desenhados por nível */
+    var mundoChunksTotal = 0; private set
+    var mundoChunksVisiveis = 0; private set
+    var mundoNiveis = 0; private set
+    val mundoTrisNivel = IntArray(5)
     var glassAlphaTrianglesSubmitted = 0; private set
 
     /** quadros das ondinhas: três anéis que abrem e somem */
@@ -911,6 +916,8 @@ class SalaGfx(ctx: Context) {
         val chunks = casa.mundoChunks
         if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(3) { IntArray(chunks.size) } }
         grupoN[0] = 0; grupoN[1] = 0; grupoN[2] = 0
+        mundoChunksTotal = chunks.size; mundoNiveis = chunks[0].lodFirst.size - 1; mundoChunksVisiveis = 0
+        for (q in 0..4) mundoTrisNivel[q] = 0
         val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
         for (k in chunks.indices) {
             val ch = chunks[k]
@@ -923,6 +930,7 @@ class SalaGfx(ctx: Context) {
             val lista = grupoIdx[g]; var i = grupoN[g]++
             while (i > 0 && mundoDist[lista[i - 1]] > d) { lista[i] = lista[i - 1]; i-- }   // inserção ordenada: poucas centenas
             lista[i] = k
+            mundoChunksVisiveis++
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         glDepthFunc(GL_LEQUAL)
@@ -957,7 +965,7 @@ class SalaGfx(ctx: Context) {
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, 4, ch.luz4, 0)
                 glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
-                mundoTrianglesDrawn += cnt / 3
+                mundoTrianglesDrawn += cnt / 3; mundoTrisNivel[min(nivel, 4)] += cnt / 3
             }
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
             glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
