@@ -244,7 +244,12 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f)
 
     override fun onDrawFrame(gl: GL10?) {
-        val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
+        val now = System.nanoTime()
+        val rawDt = if (last == 0L) 0.016f else (now - last) / 1e9f
+        last = now
+        // Ignora intervalos de inatividade/retomada; o jogo continua usando dt limitado para não saltar a simulação.
+        val sampleDt = if (rawDt in 0f..0.25f) rawDt else 0f
+        val dt = rawDt.coerceIn(0.001f, 0.05f)
         val d = data
         if (d != null && (gP == null || game == null)) {
             gP = null; skinIdx = -1; applySkin(savedSkinIndex()); gE = GpuModel(d.third.first)
@@ -307,16 +312,18 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }
         val t2 = System.nanoTime()
         draw(g)
-        if (hud.showPerf) {
+        if (sampleDt == 0f) { pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L }
+        if (hud.showPerf && sampleDt > 0f) {
             val t3 = System.nanoTime()
-            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2
+            pfAcc += sampleDt; pfN++; if (sampleDt > pfWorst) pfWorst = sampleDt; pfStep += t2 - t1; pfDraw += t3 - t2
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
-                hud.perf = String.format("%.0f fps · quadro %.1f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
+                hud.perf = String.format("%.0f fps · quadro %.1f ms · pico %.0f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
+                val imageScale = if (baseW > 0 && baseH > 0) Math.round(min(w.toFloat() / baseW, h.toFloat() / baseH) * 100f) else Math.round(resScale[resIdx] * 100f)
                 hud.perf2 = if (g.sala != null) {
-                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk · vidro alpha %s %d tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
+                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk · vidro alpha %s %d tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
                 } else {
-                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
+                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
                 }
                 pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
             }

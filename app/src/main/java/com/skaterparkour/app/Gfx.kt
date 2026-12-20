@@ -137,10 +137,11 @@ void street(){
 void main(){for(int i=0;i<12;i++){if(i>=uNP)break;if(w.x>uPool[i].x&&w.x<uPool[i].y&&w.z>uPool[i].z&&w.z<uPool[i].w)discard;}
  if(uMaskOn>.5){vec2 mq=(w.xz-uMaskR.xy)/uMaskR.zw;if(mq.x>0.&&mq.x<1.&&mq.y>0.&&mq.y<1.&&texture(uMask,mq).r>.5)discard;}
  if(uPk>.5){street();return;}
- vec2 p=w.xz,g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
+ vec2 p=w.xz;float d=length(p-uC);if(d>=40.){o=vec4(.028,.018,.062,1.);return;} // a mistura final já era exatamente o fundo além do fade
+ vec2 g=abs(fract(p)-.5),fw=fwidth(p);float line=max(1.-smoothstep(0.,fw.x*1.8,.5-g.x),1.-smoothstep(0.,fw.y*1.8,.5-g.y));
  vec2 id=floor(p);float h=fract(sin(dot(id+floor(uBar),vec2(12.9,78.2)))*43758.5);
  vec3 tile=mix(vec3(1.,.15,.8),vec3(.15,.75,1.),step(.5,fract(h*7.)))*step(.82,h)*(.05+.2*uBeat);
- float d=length(p-uC),fade=1.-smoothstep(9.,20.,d);vec3 c=vec3(.025,.018,.055)+tile*fade+vec3(.85,.25,1.)*line*(.25+.4*uBeat)*fade;
+ float fade=1.-smoothstep(9.,20.,d);vec3 c=vec3(.025,.018,.055)+tile*fade+vec3(.85,.25,1.)*line*(.25+.4*uBeat)*fade;
  c+=vec3(.9,.2,1.)*exp(-abs(d-12.)*5.)*(.4+uBeat*.5)*(1.-uPk);
  float sh=smoothstep(.62,.05,length(p-uA))*.75;for(int i=0;i<8;i++){if(i>=uN)break;sh+=smoothstep(.62,.05,length(p-uS[i]))*.75;}c*=1.-min(sh,.8);
  c+=vec3(1.,.15,.25)*exp(-abs(length(p-uB)-(.45+uRing.x*.9))*22.)*uWarn;
