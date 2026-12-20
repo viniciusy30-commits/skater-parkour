@@ -15,7 +15,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     @Volatile private var pendingAction: String? = null
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
     private lateinit var boxP: Gl.Prog; private var boxVao = 0
-    private lateinit var wallP: Gl.Prog; private var wallMesh = emptyList<Pair<Int, Int>>()
+    private lateinit var wallP: Gl.Prog; private var wallVao = 0; private var wallN = 0; private var wallBuilt = false
     private lateinit var skyP: Gl.Prog; private var skyVao = 0; private var skyN = 0; private var skyVao2 = 0; private var skyN2 = 0
     /** malha de uma caixa da pista, com o centro e o raio para não desenhar o que está longe */
     private class CityMesh(val box: Box, val vao: Int, val n: Int, val x: Float, val z: Float, val r: Float, val lvao: Int = 0, val ln: Int = 0) { var key = 0f }
@@ -122,7 +122,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             }
         }
         boxVao = vao(cube.toFloatArray(), intArrayOf(3, 3))
-        wallP = Gl.Prog(Shaders.WALL_VS, Shaders.WALL_FS); wallMesh = emptyList(); city = emptyList()
+        wallP = Gl.Prog(Shaders.WALL_VS, Shaders.WALL_FS); wallVao = 0; wallN = 0; wallBuilt = false; city = emptyList()
         skyP = Gl.Prog(Shaders.SKY_VS, Shaders.SKY_FS)
         TechCity.skyline().let { skyVao = vao(it, intArrayOf(3, 3, 3)); skyN = it.size / TechWall.STRIDE }
         TechCity.skyline(false).let { skyVao2 = vao(it, intArrayOf(3, 3, 3)); skyN2 = it.size / TechWall.STRIDE }
@@ -349,11 +349,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             neon?.release(); neon = null; neonFail = false
             if (cityFor >= 0) {   // libera a GPU das malhas do mapa anterior
                 for (m in city) { freeVao(m.vao); freeVao(m.lvao) }
-                for (wm in wallMesh) freeVao(wm.first)
+                if (wallVao != 0) freeVao(wallVao)
                 for (pg in poolGpu) { freeVao(pg.shell); freeVao(pg.water) }
                 cityOrder = ArrayList(); cityOrderSrc = null
             }
-            cityFor = g.courseVer; city = emptyList(); wallMesh = emptyList(); poolsFor = -1; poolGpu = emptyList()
+            cityFor = g.courseVer; city = emptyList(); wallVao = 0; wallN = 0; wallBuilt = false; poolsFor = -1; poolGpu = emptyList()
         }
         val street = g.mode == 3 && !g.viewer
         if (street) {   // céu e cidade ao fundo
@@ -426,11 +426,22 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         // obstáculos (o vidro, transparente, por último)
         if (!g.viewer) {
             if (g.mode == 3) {
-                if (wallMesh.isEmpty()) wallMesh = (g.course.walls.map { TechWall.build(it) } + g.course.panels.map { TechWall.build(it) })
-                    .map { vao(it, intArrayOf(3, 3, 3)) to it.size / TechWall.STRIDE }
+                if (!wallBuilt) {
+                    wallBuilt = true
+                    val meshes = ArrayList<FloatArray>(g.course.walls.size + g.course.panels.size)
+                    for (wall in g.course.walls) meshes.add(TechWall.build(wall))
+                    for (panel in g.course.panels) meshes.add(TechWall.build(panel))
+                    var total = 0
+                    for (mesh in meshes) total += mesh.size
+                    if (total > 0) {
+                        val merged = FloatArray(total); var offset = 0
+                        for (mesh in meshes) { System.arraycopy(mesh, 0, merged, offset, mesh.size); offset += mesh.size }
+                        wallVao = vao(merged, intArrayOf(3, 3, 3)); wallN = total / TechWall.STRIDE
+                    }
+                }
                 glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
                 glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
-                for ((id, n) in wallMesh) { glBindVertexArray(id); glDrawArrays(GL_TRIANGLES, 0, n) }
+                if (wallVao != 0) { glBindVertexArray(wallVao); glDrawArrays(GL_TRIANGLES, 0, wallN) }
                 // corte: atrás da câmera, fora do campo de visão e longe demais (mais perto quando o quadro demora)
                 val far = if (frameDt > 0.024f) 66f else if (frameDt > 0.019f) 78f else 90f
                 val cx = g.cam[0]; val cz = g.cam[2]

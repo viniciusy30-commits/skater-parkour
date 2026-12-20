@@ -583,12 +583,16 @@ class SalaGfx(ctx: Context) {
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
             "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro;uniform sampler2D tg,tc,tp;" +
-            "float luzinha(vec3 l){float k=max(0.,1.-length(T-l)/5.);return k*k;}" +
+            "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
             "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
             "void main(){if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
-            "vec3 n=normalize(N);vec3 v=olho-P;float dist=length(v);if(dot(n,v)<0.)n=-n;" +
+            "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
+            "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
+            "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
+            "cor=mix(cor,vec3(.05,.04,.11),smoothstep(70.,140.,dist)*.55);gl_FragColor=vec4(cor*esc,1.);return;}" +
+            "vec3 n=normalize(N);if(dot(n,v)<0.)n=-n;" +
             "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
             "float fade=1.-smoothstep(6.,22.,dist);" +
             "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
@@ -602,13 +606,13 @@ class SalaGfx(ctx: Context) {
             "vec3 cor=mix(C.rgb*tex*luz,C.rgb,C.a);" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             // pedra do penhasco: estratos, granulado, musgo por cima e base molhada
-            "if(abs(C.a-.03)<.004&&dist<64.){float e1=vn(vec2((T.x+T.z)*.5,T.y*2.4));float e2=vn(uv*3.5+1.3);float e3=vn(uv*1.3+7.);" +
-            "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));" +
+            "if(abs(C.a-.03)<.004&&dist<64.){if(dist<40.){float e1=vn(vec2((T.x+T.z)*.5,T.y*2.4));float e2=vn(uv*3.5+1.3);float e3=vn(uv*1.3+7.);" +
+            "cor*=1.-(1.-(.8+.14*e1+.07*e2+.06*e3))*(1.-smoothstep(10.,40.,dist));}" +
             "cor=mix(cor,vec3(.36,.52,.30)*luz,smoothstep(.45,.8,n.y)*smoothstep(.42,.62,vn(T.xz*1.2)));" +
             "cor*=mix(.68,1.,smoothstep(-.1,1.1,T.y));}" +
             // gramado: manchas claras/escuras e fios finos perto da câmera
-            "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float a3=vn(T.xz*vec2(23.,21.));" +
-            "cor*=(.86+.2*a1+.12*a2)*(1.+(a3-.5)*.3*fade);}" +
+            "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float detalhe=1.;" +
+            "if(fade>0.)detalhe=1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade;cor*=(.86+.2*a1+.12*a2)*detalhe;}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
             "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
@@ -616,9 +620,8 @@ class SalaGfx(ctx: Context) {
             // caminho da ilha: mesma pedra natural clara do piso, com placas maiores
             "if(C.a<.07){float s=abs(C.a-.064)<.004?.055:.11;vec3 g=texture2D(tg,T.xz*s,-.3).rgb;" +
             "cor=g*C.rgb*toon*1.3*(.9+.2*vn(T.xz*.11+4.));}" +
-            "else if(C.a<.1){float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
-            "vec3 g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);" +
-            "g=mix(g,texture2D(tc,T.xz*.15).rgb,step(.75,an.y));" +
+            "else if(C.a<.1){vec3 g;if(an.y>=.75)g=texture2D(tc,T.xz*.15).rgb;else{float w=smoothstep(.3,.7,an.x/(an.x+an.z+.001));" +
+            "g=mix(texture2D(tc,vec2(T.x,-T.y)*.15,.3).rgb,texture2D(tc,vec2(T.z,-T.y)*.15+.5,.3).rgb,w);}" +
             "cor=g*C.rgb*toon*1.28;" +
             "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
             "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +

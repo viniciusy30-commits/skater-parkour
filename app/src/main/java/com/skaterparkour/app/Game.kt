@@ -75,8 +75,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     var bodyX = 0f; var bodyZ = 0f   // onde está o corpo (quadril) no chão: sombra e câmera
     val cam = FloatArray(6)
     // efeitos
-    class Part(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val max: Float, val r: Float, val g: Float, val b: Float, val s: Float, val grav: Float = 6f)
+    class Part(var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, var max: Float, var r: Float, var g: Float, var b: Float, var s: Float, var grav: Float = 6f)
     val parts = ArrayList<Part>()
+    private val recycledParts = ArrayDeque<Part>()
+    private fun emitPart(x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, life: Float, max: Float, r: Float, g: Float, b: Float, s: Float, grav: Float = 6f) {
+        val part = if (recycledParts.isEmpty()) Part(x, y, z, vx, vy, vz, life, max, r, g, b, s, grav) else recycledParts.removeLast().apply {
+            this.x = x; this.y = y; this.z = z; this.vx = vx; this.vy = vy; this.vz = vz
+            this.life = life; this.max = max; this.r = r; this.g = g; this.b = b; this.s = s; this.grav = grav
+        }
+        parts.add(part)
+    }
     var shake = 0f; var slow = 1f; var slowUntil = 0f
     // ritmo / combo
     var combo = 0; var chain = 0; var lastAtkT = -9f; var comboT = -9f
@@ -499,7 +507,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val p = parts[i]
             p.life -= dt
             if (integrate) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= p.grav * dt }
-            if (p.life <= 0f) continue
+            if (p.life <= 0f) {
+                if (recycledParts.size < 4096) recycledParts.addLast(p)
+                continue
+            }
             if (write != i) parts[write] = p
             write++
         }
@@ -509,7 +520,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private val trailBones = arrayOf("Head", "Spine1", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot")
     private fun trail() {
         for (b in trailBones) {
-            P.f.bone(b, tmpA); parts.add(Part(tmpA[0], tmpA[1], tmpA[2], 0f, 0.15f, 0f, 0.28f, 0.28f, 1f, 0.24f, 0.9f, if (b == "Spine1" || b == "Hips") 0.3f else 0.17f))
+            P.f.bone(b, tmpA); emitPart(tmpA[0], tmpA[1], tmpA[2], 0f, 0.15f, 0f, 0.28f, 0.28f, 1f, 0.24f, 0.9f, if (b == "Spine1" || b == "Hips") 0.3f else 0.17f)
         }
     }
 
@@ -656,16 +667,21 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 e.f.bone("Head", tmpA)
                 val window = l < 0.45f
                 val pulse = 0.5f + 0.5f * sin(t * 30f)
-                val (r, g, b) = when { e.unblock -> Triple(1f, 0.12f, 0.15f); window -> Triple(0.2f, 0.95f, 1f); else -> Triple(1f, 0.85f, 0.2f) }
+                val red: Float; val green: Float; val blue: Float
+                when {
+                    e.unblock -> { red = 1f; green = 0.12f; blue = 0.15f }
+                    window -> { red = 0.2f; green = 0.95f; blue = 1f }
+                    else -> { red = 1f; green = 0.85f; blue = 0.2f }
+                }
                 val s = if (window) 0.55f + pulse * 0.2f else 0.38f
-                parts.add(Part(tmpA[0], tmpA[1] + 0.42f, tmpA[2], 0f, 0f, 0f, 0.02f, 0.02f, r, g, b, s))
-                parts.add(Part(tmpA[0], tmpA[1] + 0.42f, tmpA[2], 0f, 0f, 0f, 0.02f, 0.02f, 1f, 1f, 1f, s * 0.35f))
+                emitPart(tmpA[0], tmpA[1] + 0.42f, tmpA[2], 0f, 0f, 0f, 0.02f, 0.02f, red, green, blue, s)
+                emitPart(tmpA[0], tmpA[1] + 0.42f, tmpA[2], 0f, 0f, 0f, 0.02f, 0.02f, 1f, 1f, 1f, s * 0.35f)
             } else e.teleK = max(0f, e.teleK - 0.1f)
-            if (e.st == St.STUN) { e.f.bone("Head", tmpA); parts.add(Part(tmpA[0] + sin(t * 6f) * 0.25f, tmpA[1] + 0.3f, tmpA[2] + cos(t * 6f) * 0.25f, 0f, 0f, 0f, 0.02f, 0.02f, 1f, 0.85f, 0.2f, 0.18f)) }
+            if (e.st == St.STUN) { e.f.bone("Head", tmpA); emitPart(tmpA[0] + sin(t * 6f) * 0.25f, tmpA[1] + 0.3f, tmpA[2] + cos(t * 6f) * 0.25f, 0f, 0f, 0f, 0.02f, 0.02f, 1f, 0.85f, 0.2f, 0.18f) }
         }
         val tg = P.tgt
         if (tg != null && tg.targetable && dist(P, tg) < 8f && P.st != St.PAIR)
-            parts.add(Part(tg.f.x, 0.04f, tg.f.z, 0f, 0f, 0f, 0.02f, 0.02f, 1f, 0.24f, 0.9f, 0.55f))
+            emitPart(tg.f.x, 0.04f, tg.f.z, 0f, 0f, 0f, 0.02f, 0.02f, 1f, 0.24f, 0.9f, 0.55f)
     }
 
     // =====================================================================
@@ -5604,12 +5620,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun separate() {
-        val all = drawList()
-        for (i in all.indices) for (j in i + 1 until all.size) {
-            val a = all[i]; val b = all[j]
-            if (a.st == St.PAIR || b.st == St.PAIR || a.st == St.DOWN || b.st == St.DOWN || a.ect != null || b.ect != null) continue
-            val dx = b.f.x - a.f.x; val dz = b.f.z - a.f.z; val d = max(1e-3f, hypot(dx, dz))
-            if (d < 0.65f) { val m = (0.65f - d) / 2; a.f.x -= dx / d * m; a.f.z -= dz / d * m; b.f.x += dx / d * m; b.f.z += dz / d * m }
+        if (editing) return
+        for (i in -1 until enemies.size) {
+            val a = if (i < 0) P else enemies[i]
+            if (i >= 0 && !a.active) continue
+            for (j in i + 1 until enemies.size) {
+                val b = enemies[j]
+                if (!b.active || a.st == St.PAIR || b.st == St.PAIR || a.st == St.DOWN || b.st == St.DOWN || a.ect != null || b.ect != null) continue
+                val dx = b.f.x - a.f.x; val dz = b.f.z - a.f.z; val d = max(1e-3f, hypot(dx, dz))
+                if (d < 0.65f) { val m = (0.65f - d) / 2; a.f.x -= dx / d * m; a.f.z -= dz / d * m; b.f.x += dx / d * m; b.f.z += dz / d * m }
+            }
         }
     }
 

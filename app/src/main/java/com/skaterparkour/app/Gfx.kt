@@ -109,7 +109,7 @@ float hs(vec2 q){vec3 k=fract(vec3(q.xyx)*.1031);k+=dot(k,k.yzx+33.33);return fr
 float ln(float x,float half_,float f){return 1.-smoothstep(half_,half_+f*1.5,abs(x));}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 void street(){
- vec2 p=w.xz,fw=fwidth(p);float d=length(p-uC),px=max(fw.x,fw.y);
+ vec2 p=w.xz;float d=length(p-uC);if(d>=60.){o=vec4(.15,.083,.062,1.);return;}vec2 fw=fwidth(p);float px=max(fw.x,fw.y);
  float fine=clamp(1.-px*14.,0.,1.);
  vec3 c=vec3(.098,.09,.083)*(.74+.34*vn(p*.45)+.18*vn(p*2.7));
  c*=1.+fine*.12*(hs(floor(p*34.))-.5);
