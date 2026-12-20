@@ -24,9 +24,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var neon: DiscoMesh? = null; private var neonFail = false
     private val rip = FloatArray(16)
     private val shBuf = FloatArray(16); private val haBuf = FloatArray(32); private val hbBuf = FloatArray(32)
-    // medidor de desempenho (menu > Medidor): quadro, tempo de CPU da lógica e do envio de desenho, triângulos
-    private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L
-    private var msaaSamples = 0; private var cityTriangles = 0; private var wallTriangles = 0
+    // Medidor: inclui uma barreira diagnóstica para estimar trabalho pendente da GPU/fila.
+    private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L; private var pfGpuSync = 0L
+    private var msaaSamples = 0; private var cityTriangles = 0; private var wallTriangles = 0; private var neonTriangles = 0
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
     private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
@@ -277,12 +277,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         draw(g)
         if (hud.showPerf) {
             val t3 = System.nanoTime()
-            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2
+            val syncStart = System.nanoTime()
+            glFinish() // Diagnóstico apenas: aguarda comandos GL antes do swap feito internamente pela GLSurfaceView.
+            val t4 = System.nanoTime()
+            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2; pfGpuSync += t4 - syncStart
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
-                hud.perf = String.format("%.0f fps · quadro %.1f ms (pior %.0f) · lógica %.1f ms · desenho(CPU) %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
-                hud.perf2 = String.format("imagem %d%% · MSAA %dx · cidade %dk + paredes %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, cityTriangles / 1000, wallTriangles / 1000)
-                pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
+                hud.perf = String.format("%.0f fps · quadro %.1f ms · lógica %.1f · desenho CPU %.1f · GPU/fila %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f, pfGpuSync / n / 1e6f)
+                hud.perf2 = String.format("imagem %d%% · MSAA %dx · cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
+                pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L; pfGpuSync = 0L
             }
         }
     }
@@ -340,7 +343,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     }
 
     private fun draw(g: Game) {
-        cityTriangles = 0; wallTriangles = 0
+        cityTriangles = 0; wallTriangles = 0; neonTriangles = 0
         val asp = w / h.toFloat()
         val naSala = g.sala != null   // dentro da casa: plano de corte mais longe => o chão e as paredes não piscam
         M.perspective(g.fov * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (naSala) 150f else 110f, PM)
@@ -486,6 +489,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                         for (i in 0 until g.enemies.size) { val e = g.enemies[i]; if (e.active && e.alive) n.feet(i + 1, e.f.x, e.f.y, e.f.z, e.st == St.DANCE) }
                     }
                     neon?.draw(VP, g.cam[0], g.cam[1], g.cam[2], beat)
+                    neonTriangles = neon?.trisDrawn ?: 0
                 }
             }
             glUseProgram(boxP.id); glUniformMatrix4fv(boxP.u("uVP"), 1, false, VP, 0); glUniform1f(boxP.u("uBeat"), beat)
