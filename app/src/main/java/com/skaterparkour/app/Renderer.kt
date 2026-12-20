@@ -304,7 +304,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
                 hud.perf = String.format("%.0f fps · quadro %.1f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
-                hud.perf2 = String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
+                hud.perf2 = if (g.sala != null) {
+                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk · vidro alpha %s %d tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
+                } else {
+                    String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
+                }
                 pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
             }
         }
@@ -330,7 +334,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         desenharPersonagemSala(g.P.f, gm, 0f)
         s.adversario?.let { desenharPersonagemSala(it, gm, 0.75f) }
         glBindVertexArray(0)
-        gfx.drawTransparente(s, VP, g.cam)
+        gfx.drawTransparente(s, VP, g.cam, hud.skipGlassAlphaForTest)
         // respingos, gotas e bolhas do nado
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(false)
         desenharPartes(g, true)

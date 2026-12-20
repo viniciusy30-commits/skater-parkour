@@ -32,6 +32,7 @@ class HudState {
     @Volatile var paused = false; @Volatile var title = ""; @Volatile var skinName = ""
     @Volatile var grade = ""
     @Volatile var showPerf = false; @Volatile var perf = ""; @Volatile var perf2 = ""
+    @Volatile var skipGlassAlphaForTest = false
     @Volatile var viewer = false; @Volatile var training = false
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
@@ -279,7 +280,10 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         menuRects.clear()
         val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
             "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update")
-        items.forEachIndexed { i, (label, act) ->
+        val debugItems: List<Pair<String, String>> = if (hud.showPerf) listOf(
+            "Vidro alpha (casa): ${if (hud.skipGlassAlphaForTest) "OFF" else "ON"}" to "glass"
+        ) else emptyList()
+        (items + debugItems).forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2
             val r = RectF(w / 2 - 62 * u + col * 64 * u, h * 0.16f + row * 8.3f * u, w / 2 - 2 * u + col * 64 * u, h * 0.16f + row * 8.3f * u + 7.3f * u)
             p.color = 0x402a1450; c.drawRoundRect(r, 2 * u, 2 * u, p)

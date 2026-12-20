@@ -500,6 +500,7 @@ class SalaGfx(ctx: Context) {
     private val pos = FloatArray(3)
     private val planosMundo = FloatArray(24)
     var mundoTrianglesDrawn = 0; private set
+    var glassAlphaTrianglesSubmitted = 0; private set
 
     /** quadros das ondinhas: três anéis que abrem e somem */
     private val ondas: Array<Pair<FloatBuffer, Int>> = Array(8) { q ->
@@ -967,7 +968,7 @@ class SalaGfx(ctx: Context) {
     fun flash(k: Float) = agua.flash(k)
 
     /** transparentes da água e brilhos */
-    fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
+    fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
         agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
         glUseProgram(prog); amarrarIlha()
@@ -976,6 +977,7 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("modoVidro"), 0f)
         somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
+        glassAlphaTrianglesSubmitted = 0
         // ondinhas em volta de quem está na água
         if (j.naAgua(pos)) {
             glBindBuffer(GL_ARRAY_BUFFER, 0)
@@ -985,9 +987,12 @@ class SalaGfx(ctx: Context) {
         somar(false)
         // O alpha real fica restrito ao código de material exclusivo da biblioteca.
         // Outros vidros e brilhos continuam no passe aditivo legado acima.
-        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
-        glUniform1f(uni("modoVidro"), 1f); glUniform1f(uni("alphaVidro"), 0.28f)
-        camada(CasaMalhas.VIDRO)
+        if (!skipGlassAlpha) {
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
+            glUniform1f(uni("modoVidro"), 1f); glUniform1f(uni("alphaVidro"), 0.28f)
+            glassAlphaTrianglesSubmitted = casa.n[CasaMalhas.VIDRO] / 3
+            camada(CasaMalhas.VIDRO)
+        }
         glDepthMask(true); glDisable(GL_BLEND); glUniform1f(uni("modoVidro"), 0f)
     }
 }
