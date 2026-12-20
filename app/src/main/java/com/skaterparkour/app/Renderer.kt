@@ -26,6 +26,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private val shBuf = FloatArray(16); private val haBuf = FloatArray(32); private val hbBuf = FloatArray(32)
     // medidor de desempenho (menu > Medidor): quadro, tempo de CPU da lógica e do envio de desenho, triângulos
     private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L
+    private var msaaSamples = 0; private var cityTriangles = 0; private var wallTriangles = 0
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
     private class PoolGpu(val pool: Pool, val shell: Int, val shellN: Int, val water: Int, val waterN: Int)
@@ -111,6 +112,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         floorP = Gl.Prog(Shaders.FLOOR_VS, Shaders.FLOOR_FS)
         barP = Gl.Prog(Shaders.BAR_VS, Shaders.BAR_FS)
         fxP = Gl.Prog(Shaders.FX_VS, Shaders.FX_FS)
+        val samples = IntArray(1); glGetIntegerv(GL_SAMPLES, samples, 0); msaaSamples = samples[0]
         // caixas do parkour: cubo unitário com normais
         boxP = Gl.Prog(Shaders.BOX_VS, Shaders.BOX_FS)
         val cube = ArrayList<Float>()
@@ -279,7 +281,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
                 hud.perf = String.format("%.0f fps · quadro %.1f ms (pior %.0f) · lógica %.1f ms · desenho(CPU) %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
-                hud.perf2 = String.format("imagem %d%% · %d mil triângulos do mapa", Math.round(resScale[resIdx] * 100f), (neon?.trisDrawn ?: 0) / 1000)
+                hud.perf2 = String.format("imagem %d%% · MSAA %dx · cidade %dk + paredes %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, cityTriangles / 1000, wallTriangles / 1000)
                 pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
             }
         }
@@ -338,6 +340,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     }
 
     private fun draw(g: Game) {
+        cityTriangles = 0; wallTriangles = 0
         val asp = w / h.toFloat()
         val naSala = g.sala != null   // dentro da casa: plano de corte mais longe => o chão e as paredes não piscam
         M.perspective(g.fov * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (naSala) 150f else 110f, PM)
@@ -362,8 +365,11 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             glUniform3f(skyP.u("uOff"), g.cam[0], 0f, g.cam[2]); if (g.course.map >= 1) { glBindVertexArray(skyVao2); glDrawArrays(GL_TRIANGLES, 0, skyN2) } else { glBindVertexArray(skyVao); glDrawArrays(GL_TRIANGLES, 0, skyN) }; glEnable(GL_DEPTH_TEST)
             val meshLvl = g.course.level?.mesh?.isNotEmpty() == true
             if (city.isEmpty() && cityBuilt != g.courseVer) { cityBuilt = g.courseVer; city = g.course.boxes.filter { TechCity.has(it) && !(meshLvl && it.tint != null) }.map { b ->
-                val m = TechCity.build(b, g.course)
-                CityMesh(b, vao(m, intArrayOf(3, 3, 3)), m.size / TechWall.STRIDE, (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f)
+                val detailed = TechCity.build(b, g.course)
+                val lowDetail = if (b.style == 10 || b.style == 12) TechCity.lite(b) else null
+                CityMesh(b, vao(detailed, intArrayOf(3, 3, 3)), detailed.size / TechWall.STRIDE,
+                    (b.x0 + b.x1) / 2f, (b.z0 + b.z1) / 2f, hypot(b.x1 - b.x0, b.z1 - b.z0) / 2f + 1f,
+                    lowDetail?.let { vao(it, intArrayOf(3, 3, 3)) } ?: 0, lowDetail?.size?.div(TechWall.STRIDE) ?: 0)
             } }
         }
         // chão
@@ -441,7 +447,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 }
                 glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
                 glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
-                if (wallVao != 0) { glBindVertexArray(wallVao); glDrawArrays(GL_TRIANGLES, 0, wallN) }
+                if (wallVao != 0) { wallTriangles = wallN / 3; glBindVertexArray(wallVao); glDrawArrays(GL_TRIANGLES, 0, wallN) }
                 // corte: atrás da câmera, fora do campo de visão e longe demais (mais perto quando o quadro demora)
                 val far = if (frameDt > 0.024f) 66f else if (frameDt > 0.019f) 78f else 90f
                 val cx = g.cam[0]; val cz = g.cam[2]
@@ -450,6 +456,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 val cull = hl > 0.5f && abs(g.cam[4] - g.cam[1]) < hl * 0.6f
                 if (cull) { fx /= hl; fz /= hl }
                 val tanH = tan(g.fov * PI.toFloat() / 360f) * asp * 1.2f
+                val detailRange = if (frameDt > 0.036f) 18f else if (frameDt > 0.024f) 26f else 34f
                 // do mais perto para o mais longe: o que fica atrás de uma parede é descartado antes de rodar o shader caro
                 if (cityOrderSrc !== city) { cityOrder = ArrayList(city); cityOrderSrc = city }
                 if (++sortN % 6 == 0) {
@@ -465,7 +472,10 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                         val fw = dx * fx + dz * fz; val lat = abs(-dx * fz + dz * fx)
                         if (fw < -m.r - 1f || lat - m.r > max(fw, 0f) * tanH + 4f) continue
                     }
-                    glBindVertexArray(m.vao); glDrawArrays(GL_TRIANGLES, 0, m.n)
+                    val low = m.lvao != 0 && dist > detailRange
+                    val count = if (low) m.ln else m.n
+                    cityTriangles += count / 3
+                    glBindVertexArray(if (low) m.lvao else m.vao); glDrawArrays(GL_TRIANGLES, 0, count)
                 }
                 val lm = g.course.level?.mesh
                 if (!lm.isNullOrEmpty()) {
