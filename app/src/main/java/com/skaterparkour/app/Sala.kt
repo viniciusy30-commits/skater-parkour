@@ -951,7 +951,7 @@ class SalaGfx(ctx: Context) {
             val lista = grupoIdx[g]
             for (q in 0 until grupoN[g]) {
                 val k = lista[q]; val ch = chunks[k]; val d2 = mundoDist[k]
-                var nivel = if (d2 < 1600f) 0 else if (d2 < 6400f) 1 else 2      // detalhe completo até 40 m, médio até 80 m, simplificado além
+                var nivel = if (d2 < 100f) 0 else if (d2 < 400f) 1 else if (d2 < 1600f) 2 else 3      // completo até 10 m, depois 20 m, 40 m, e simplificado além
                 if (nivel >= ch.lodFirst.size) nivel = ch.lodFirst.size - 1
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue

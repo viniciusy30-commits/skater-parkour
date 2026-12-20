@@ -136,7 +136,7 @@ if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     max_tri = int(sys.argv[3]) if len(sys.argv) > 3 else 3000
     max_ext = float(sys.argv[4]) if len(sys.argv) > 4 else 14.0
-    celulas = [float(x) for x in sys.argv[5].split(',')] if len(sys.argv) > 5 else [0.5, 1.0]
+    celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 else [0.6, 1.5, 3.0]
     layers, tr = cb.ler(src)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
