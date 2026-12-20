@@ -115,6 +115,16 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     val sala: SalaJogo? get() = game?.takeIf { it.mode == 3 && !it.viewer && !it.editing }?.sala
 
     override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
+        // Nomes GL e caches pertencem ao contexto anterior; não podem ser reutilizados.
+        vaoBuf.clear()
+        gP = null; gE = null; salaGfx = null
+        city = emptyList(); cityFor = -1; cityBuilt = -1
+        cityOrder = ArrayList(); cityOrderSrc = null; sortN = 0
+        wallVao = 0; wallN = 0; wallBuilt = false
+        neon = null; neonFail = false
+        poolP = null; waterP = null; uwP = null; poolFail = false
+        poolGpu = emptyList(); poolsFor = -1; rectPools = emptyList(); maskPool = null; maskTex = 0; uwVao = 0
+        last = 0L
         skinP = Gl.Prog(Shaders.SKIN_VS, Shaders.SKIN_FS)
         floorP = Gl.Prog(Shaders.FLOOR_VS, Shaders.FLOOR_FS)
         barP = Gl.Prog(Shaders.BAR_VS, Shaders.BAR_FS)
@@ -157,7 +167,6 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_FLOAT, false, 32, 28)
         glBindVertexArray(0)
         // recarrega GPU (o contexto pode ter sido recriado)
-        gP = null; gE = null; salaGfx = null
         if (data == null) startLoading()
     }
 

@@ -85,6 +85,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         parts.add(part)
     }
+    private fun clearParts() {
+        for (part in parts) if (recycledParts.size < 4096) recycledParts.addLast(part)
+        parts.clear()
+    }
     var shake = 0f; var slow = 1f; var slowUntil = 0f
     // ritmo / combo
     var combo = 0; var chain = 0; var lastAtkT = -9f; var comboT = -9f
@@ -180,7 +184,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun goSpot(i: Int) {
         val n = course.spots.size; course.spot = ((i % n) + n) % n
         val s = course.spots[course.spot]
-        resetLoco(); queued.clear(); parts.clear(); P.f.gripW = 0f
+        resetLoco(); queued.clear(); clearParts(); P.f.gripW = 0f
         P.st = St.LOCO; P.stT = t; P.move = null; P.spd = 0f; P.f.vx = 0f; P.f.vz = 0f
         P.f.swTilt = 0f; swPhase = 0; swAir = 1f; swClip = ""; swTrans = ""; svx = 0f; svz = 0f
         P.f.x = s.x; P.f.y = max(s.y, Arena.terrain(s.x, s.z)); P.f.z = s.z; P.f.yaw = s.yaw
@@ -562,7 +566,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         buildViewer(); if (vCats.isEmpty()) return
         if (!viewer) vPrevMode = mode
         P.f.aimW = 0f; P.f.gripW = 0f; P.f.leanW.fill(0f)
-        viewer = true; party = false; pair = null; pairE = null; queued.clear(); warn = 0f; parts.clear()
+        viewer = true; party = false; pair = null; pairE = null; queued.clear(); warn = 0f; clearParts()
         for (e in enemies) { e.active = false; e.ect = null }
         vPlay()
     }
@@ -823,7 +827,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.yaw += M.angDiff(face, P.f.yaw) * min(1f, dt * 20f)
         val step = min(15f * dt, max(0f, d - 1.25f))
         P.f.x += sin(face) * step; P.f.z += cos(face) * step
-        if (rnd.nextFloat() < 0.8f) { P.f.bone("Spine1", tmpA); parts.add(Part(tmpA[0], tmpA[1], tmpA[2], 0f, 0.2f, 0f, 0.22f, 0.22f, 1f, 0.24f, 0.9f, 0.16f)) }
+        if (rnd.nextFloat() < 0.8f) { P.f.bone("Spine1", tmpA); emitPart(tmpA[0], tmpA[1], tmpA[2], 0f, 0.2f, 0f, 0.22f, 0.22f, 1f, 0.24f, 0.9f, 0.16f) }
         if (d <= 1.35f || t >= P.until) doAttack(tg, lungeKind, true)
     }
 
@@ -940,7 +944,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             rips.add(Rip(x, z, t, e))
             repeat(2 + (e * 5f).toInt()) {
                 val a = rnd.nextFloat() * 6.283f; val v = (0.25f + rnd.nextFloat() * 0.5f) * (0.5f + e)
-                parts.add(Part(x, 0.03f, z, cos(a) * v, 0.9f + rnd.nextFloat() * 0.9f * e, sin(a) * v, 0.38f + rnd.nextFloat() * 0.12f, 0.5f, 0.55f, 0.82f, 1f, 0.028f + rnd.nextFloat() * 0.022f))
+                emitPart(x, 0.03f, z, cos(a) * v, 0.9f + rnd.nextFloat() * 0.9f * e, sin(a) * v, 0.38f + rnd.nextFloat() * 0.12f, 0.5f, 0.55f, 0.82f, 1f, 0.028f + rnd.nextFloat() * 0.022f)
             }
         }
     }
@@ -1192,8 +1196,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val n = (dt * 110f + rnd.nextFloat()).toInt().coerceAtMost(6)
         repeat(n) {
             val a = rnd.nextFloat() * 6.283f; val r = 0.12f + rnd.nextFloat() * 0.5f
-            parts.add(Part(f.x + cos(a) * r, f.y + 2.1f * linha.coerceIn(0f, 1.05f) + (rnd.nextFloat() - 0.5f) * 0.12f, f.z + sin(a) * r,
-                cos(a) * 0.25f, sobe * (0.5f + rnd.nextFloat() * 0.9f), sin(a) * 0.25f, 0.5f + rnd.nextFloat() * 0.5f, 0.9f, 0.25f, 0.9f, 1f, 0.03f + rnd.nextFloat() * 0.035f, 0f))
+            emitPart(f.x + cos(a) * r, f.y + 2.1f * linha.coerceIn(0f, 1.05f) + (rnd.nextFloat() - 0.5f) * 0.12f, f.z + sin(a) * r,
+                cos(a) * 0.25f, sobe * (0.5f + rnd.nextFloat() * 0.9f), sin(a) * 0.25f, 0.5f + rnd.nextFloat() * 0.5f, 0.9f, 0.25f, 0.9f, 1f, 0.03f + rnd.nextFloat() * 0.035f, 0f)
         }
     }
 
@@ -4812,12 +4816,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val n = (6 + power * 26f).toInt()
         repeat(n) {
             val a = rnd.nextFloat() * 6.283f; val v = (0.4f + rnd.nextFloat() * 1.3f) * (0.55f + power * 0.45f)
-            parts.add(Part(x + cos(a) * 0.2f, p.wl + 0.04f, z + sin(a) * 0.2f, cos(a) * v * 0.55f, 2f + rnd.nextFloat() * 3f * power.coerceAtMost(1.3f), sin(a) * v * 0.55f, 0.55f + rnd.nextFloat() * 0.4f, 0.9f, 0.62f, 0.86f, 1f, 0.03f + rnd.nextFloat() * 0.03f))
+            emitPart(x + cos(a) * 0.2f, p.wl + 0.04f, z + sin(a) * 0.2f, cos(a) * v * 0.55f, 2f + rnd.nextFloat() * 3f * power.coerceAtMost(1.3f), sin(a) * v * 0.55f, 0.55f + rnd.nextFloat() * 0.4f, 0.9f, 0.62f, 0.86f, 1f, 0.03f + rnd.nextFloat() * 0.03f)
         }
     }
     private fun bubble(p: Pool, x: Float, y: Float, z: Float) {
         val life = ((p.wl - y) / 1.1f).coerceIn(0.2f, 3.2f)
-        parts.add(Part(x + (rnd.nextFloat() - 0.5f) * 0.12f, y, z + (rnd.nextFloat() - 0.5f) * 0.12f, (rnd.nextFloat() - 0.5f) * 0.12f, 0.5f + rnd.nextFloat() * 0.3f, (rnd.nextFloat() - 0.5f) * 0.12f, life, life, 0.55f, 0.85f, 1f, 0.026f + rnd.nextFloat() * 0.026f, -1.2f))
+        emitPart(x + (rnd.nextFloat() - 0.5f) * 0.12f, y, z + (rnd.nextFloat() - 0.5f) * 0.12f, (rnd.nextFloat() - 0.5f) * 0.12f, 0.5f + rnd.nextFloat() * 0.3f, (rnd.nextFloat() - 0.5f) * 0.12f, life, life, 0.55f, 0.85f, 1f, 0.026f + rnd.nextFloat() * 0.026f, -1.2f)
     }
 
     private fun poolTick(dt: Float): Boolean {
@@ -5125,7 +5129,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         clampPool(p)
         if (dive && !input.held[Btn.AGACHAR.ordinal]) swDiveB = !swDiveB
         // efeitos: marola atrás de quem nada, bolhas de quem está embaixo
-        if (!under && a.spd > 0.5f) { swWake += dt; if (swWake > 0.32f) { swWake = 0f; ripple(f.x - svx * 0.1f, f.z - svz * 0.1f, 0.3f + a.spd * 0.12f); repeat(2) { parts.add(Part(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * -0.15f, 0.9f + rnd.nextFloat() * 0.8f, svz * -0.15f, 0.3f + rnd.nextFloat() * 0.2f, 0.4f, 0.7f, 0.9f, 1f, 0.026f)) } } }
+        if (!under && a.spd > 0.5f) { swWake += dt; if (swWake > 0.32f) { swWake = 0f; ripple(f.x - svx * 0.1f, f.z - svz * 0.1f, 0.3f + a.spd * 0.12f); repeat(2) { emitPart(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * -0.15f, 0.9f + rnd.nextFloat() * 0.8f, svz * -0.15f, 0.3f + rnd.nextFloat() * 0.2f, 0.4f, 0.7f, 0.9f, 1f, 0.026f) } } }
         if (under) { swBub += dt; if (swBub > (if (swPhase >= 1) 0.08f else 0.45f)) { swBub = 0f; bubble(p, tmpB[0], headY, tmpB[2]) } }
         // fundo raso: volta a andar
         val dep = p.wl - floorY
@@ -5164,7 +5168,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         f.x += svx * dt; f.z += svz * dt
         a.spd = hypot(svx, svz)
         swPlay(if (!moving && a.spd < 0.3f) "idle_C" else if (walk) "walk_forward" else "Run_forward", 0.25f, true, rate)
-        if (a.spd > 0.5f) { swWake += dt; if (swWake > 0.3f) { swWake = 0f; ripple(f.x, f.z, 0.3f + 0.15f * min(dep, 1.2f)); repeat(2) { parts.add(Part(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * 0.1f, 1f + rnd.nextFloat(), svz * 0.1f, 0.35f + rnd.nextFloat() * 0.2f, 0.5f, 0.7f, 0.9f, 1f, 0.028f)) } } }
+        if (a.spd > 0.5f) { swWake += dt; if (swWake > 0.3f) { swWake = 0f; ripple(f.x, f.z, 0.3f + 0.15f * min(dep, 1.2f)); repeat(2) { emitPart(f.x + (rnd.nextFloat() - 0.5f) * 0.5f, p.wl + 0.03f, f.z + (rnd.nextFloat() - 0.5f) * 0.5f, svx * 0.1f, 1f + rnd.nextFloat(), svz * 0.1f, 0.35f + rnd.nextFloat() * 0.2f, 0.5f, 0.7f, 0.9f, 1f, 0.028f) } } }
         if (dep > 1.3f) { swPhase = 0; enterSwim(p, 0f) }
     }
 
@@ -5744,9 +5748,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun burst(p: FloatArray, r: Float, g: Float, b: Float, n: Int, spd: Float) {
         repeat(n) {
             val a = rnd.nextFloat() * 6.283f; val y = rnd.nextFloat() * 2 - 1; val rr = sqrt(1 - y * y); val v = spd * (0.35f + rnd.nextFloat() * 0.65f)
-            parts.add(Part(p[0], p[1], p[2], cos(a) * rr * v, y * v + 0.8f, sin(a) * rr * v, 0.25f + rnd.nextFloat() * 0.35f, 0.6f, r, g, b, 0.035f + rnd.nextFloat() * 0.05f))
+            emitPart(p[0], p[1], p[2], cos(a) * rr * v, y * v + 0.8f, sin(a) * rr * v, 0.25f + rnd.nextFloat() * 0.35f, 0.6f, r, g, b, 0.035f + rnd.nextFloat() * 0.05f)
         }
-        parts.add(Part(p[0], p[1], p[2], 0f, 0f, 0f, 0.16f, 0.16f, r, g, b, 0.85f))
+        emitPart(p[0], p[1], p[2], 0f, 0f, 0f, 0.16f, 0.16f, r, g, b, 0.85f)
     }
 
     // =====================================================================

@@ -42,6 +42,92 @@ class Ledge(val box: Box, val ex: Float, val ez: Float, val nx: Float, val nz: F
 object Arena {
     const val LOW = 0.86f
     const val HIGH = 2.14f
+    private const val CELL_SIZE = 8f
+    private const val MAX_CELLS_PER_ITEM = 256L
+    private const val MAX_CELLS_PER_QUERY = 256L
+
+    private data class Bounds(val x0: Float, val x1: Float, val z0: Float, val z1: Float) {
+        fun valid() = x0.isFinite() && x1.isFinite() && z0.isFinite() && z1.isFinite() && x0 <= x1 && z0 <= z1
+    }
+
+    private class QueryScratch(size: Int) {
+        var indices = IntArray(size)
+        private var marks = IntArray(size)
+        private var generation = 0
+        var count = 0
+            private set
+
+        fun begin(size: Int) {
+            if (indices.size < size) indices = IntArray(size)
+            if (marks.size < size) marks = IntArray(size)
+            count = 0
+            if (generation == Int.MAX_VALUE) { marks.fill(0); generation = 1 } else generation++
+        }
+
+        fun add(index: Int) {
+            if (marks[index] == generation) return
+            marks[index] = generation
+            indices[count++] = index
+        }
+    }
+
+    /** Grade imutável por mapa; scratch é por thread para não alocar listas a cada consulta. */
+    private class SpatialIndex<T>(private val items: List<T>, boundsOf: (T) -> Bounds) {
+        private val cellKeys: LongArray
+        private val cellValues: Array<IntArray>
+        private val broad: IntArray
+        private val scratch = object : ThreadLocal<QueryScratch>() {
+            override fun initialValue() = QueryScratch(items.size)
+        }
+
+        init {
+            val building = HashMap<Long, ArrayList<Int>>()
+            val broadItems = ArrayList<Int>()
+            for (i in items.indices) {
+                val b = boundsOf(items[i])
+                if (!b.valid()) { broadItems.add(i); continue }
+                val x0 = cell(b.x0); val x1 = cell(b.x1); val z0 = cell(b.z0); val z1 = cell(b.z1)
+                val nx = x1.toLong() - x0 + 1L; val nz = z1.toLong() - z0 + 1L
+                if (nx <= 0L || nz <= 0L || nx > Arena.MAX_CELLS_PER_ITEM || nz > Arena.MAX_CELLS_PER_ITEM || nx * nz > Arena.MAX_CELLS_PER_ITEM) {
+                    broadItems.add(i)
+                    continue
+                }
+                for (cx in x0..x1) for (cz in z0..z1) {
+                    building.getOrPut(key(cx, cz)) { ArrayList() }.add(i)
+                }
+            }
+            cellKeys = building.keys.toLongArray()
+            java.util.Arrays.sort(cellKeys)
+            cellValues = Array(cellKeys.size) { i -> building.getValue(cellKeys[i]).toIntArray() }
+            broad = broadItems.toIntArray()
+        }
+
+        fun query(x0: Float, x1: Float, z0: Float, z1: Float): QueryScratch {
+            val out = scratch.get()
+            out.begin(items.size)
+            if (!x0.isFinite() || !x1.isFinite() || !z0.isFinite() || !z1.isFinite()) return all(out)
+            val loX = min(x0, x1); val hiX = max(x0, x1); val loZ = min(z0, z1); val hiZ = max(z0, z1)
+            val cx0 = cell(loX); val cx1 = cell(hiX); val cz0 = cell(loZ); val cz1 = cell(hiZ)
+            val nx = cx1.toLong() - cx0 + 1L; val nz = cz1.toLong() - cz0 + 1L
+            if (nx <= 0L || nz <= 0L || nx > Arena.MAX_CELLS_PER_QUERY || nz > Arena.MAX_CELLS_PER_QUERY || nx * nz > Arena.MAX_CELLS_PER_QUERY) return all(out)
+            for (i in broad) out.add(i)
+            for (cx in cx0..cx1) for (cz in cz0..cz1) {
+                val bucket = java.util.Arrays.binarySearch(cellKeys, key(cx, cz))
+                if (bucket >= 0) for (i in cellValues[bucket]) out.add(i)
+            }
+            java.util.Arrays.sort(out.indices, 0, out.count)
+            return out
+        }
+
+        private fun all(out: QueryScratch): QueryScratch {
+            for (i in items.indices) out.add(i)
+            return out
+        }
+
+        private fun cell(v: Float) = floor(v / Arena.CELL_SIZE).toInt()
+        private fun key(x: Int, z: Int) = (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
+    }
+
     val fight = listOf(
         // muretas finas (saltar por cima)
         Box(-9f, -4.5f, 6.0f, 6.3f, LOW), Box(4.5f, 9f, -6.3f, -6.0f, LOW), Box(-11.3f, -11f, -3f, 2f, LOW),
@@ -57,8 +143,16 @@ object Arena {
         Box(11.5f, 15f, 4.2f, 7f, LOW)
     )
 
+    private class BoxSnapshot(items: List<Box>) {
+        val items = items.toList()
+        val spatial = SpatialIndex(this.items) { Bounds(it.x0, it.x1, it.z0, it.z1) }
+    }
+    @Volatile private var boxSnapshot = BoxSnapshot(fight)
+
     /** obstáculos em uso (arena de luta ou pista de parkour) */
-    @Volatile var boxes: List<Box> = fight
+    var boxes: List<Box>
+        get() = boxSnapshot.items
+        set(value) { boxSnapshot = BoxSnapshot(value) }
 
     @Volatile var ramps: List<Ramp> = emptyList()
 
@@ -69,31 +163,70 @@ object Arena {
     @Volatile var refY = Float.NaN
     fun poolAt(x: Float, z: Float): Pool? { for (p in pools) if (p.has(x, z) && !(p.glass && refY < p.floorAt(z) - 0.45f)) return p; return null }
 
+    private class HillSnapshot(items: List<Hill>) {
+        val items = items.toList()
+        val spatial = SpatialIndex(this.items) { Bounds(it.x - abs(it.rx), it.x + abs(it.rx), it.z - abs(it.rz), it.z + abs(it.rz)) }
+    }
+    @Volatile private var hillSnapshot = HillSnapshot(emptyList())
+
     /** morros do mapa em uso (a cidade tem ladeiras) */
-    @Volatile var hills: List<Hill> = emptyList()
+    var hills: List<Hill>
+        get() = hillSnapshot.items
+        set(value) { hillSnapshot = HillSnapshot(value) }
     /** na casa flutuante o chão tem camadas (varanda, escada, jardim) */
     @Volatile var naCasa = false
-    fun terrain(x: Float, z: Float, y: Float = Float.NaN): Float { if (naCasa) return Casa.altura(x, z, y); var t = 0f; for (h in hills) t += h.at(x, z); return t }
+    fun terrain(x: Float, z: Float, y: Float = Float.NaN): Float {
+        if (naCasa) return Casa.altura(x, z, y)
+        val snapshot = hillSnapshot
+        val candidates = snapshot.spatial.query(x, x, z, z)
+        var t = 0f
+        for (i in 0 until candidates.count) t += snapshot.items[candidates.indices[i]].at(x, z)
+        return t
+    }
 
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = if (hills.isEmpty() && !naCasa) 0f else terrain(x, z, y)
         for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(x, z)
-        for (b in boxes) if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
+        val boxState = boxSnapshot
+        val boxCandidates = boxState.spatial.query(x - 0.08f, x + 0.08f, z - 0.08f, z + 0.08f)
+        for (i in 0 until boxCandidates.count) {
+            val b = boxState.items[boxCandidates.indices[i]]
+            if (b.solid && x >= b.x0 - 0.08f && x <= b.x1 + 0.08f && z >= b.z0 - 0.08f && z <= b.z1 + 0.08f && b.h <= y + 0.3f) g = max(g, b.h)
+        }
         for (r in ramps) if (x >= r.x0 && x <= r.x1 && z > r.z0 && z < r.end && r.surface(z) <= y + 0.3f) g = max(g, r.surface(z))
         return g
     }
 
+    private fun pushBox(b: Box, y: Float, tall: Float, pos: FloatArray): Boolean {
+        if (!b.solid || y >= b.h - 0.25f || y + tall <= b.y0) return false
+        val px = pos[0]; val pz = pos[1]
+        val r = if (b.style == 6) 0.46f else 0.28f
+        if (px <= b.x0 - r || px >= b.x1 + r || pz <= b.z0 - r || pz >= b.z1 + r) return false
+        val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
+        val m = min(min(l, rr), min(d, u))
+        if (m == l) pos[0] = b.x0 - r else if (m == rr) pos[0] = b.x1 + r else if (m == d) pos[1] = b.z0 - r else pos[1] = b.z1 + r
+        return true
+    }
+
     /** impede de atravessar as caixas; out = posição corrigida */
     fun push(x: Float, y: Float, z: Float, out: FloatArray, tall: Float = 1.5f): Box? {
-        var px = x; var pz = z; var hit: Box? = null
-        for (b in boxes) {
-            if (!b.solid || y >= b.h - 0.25f || y + tall <= b.y0) continue
-            val r = if (b.style == 6) 0.46f else 0.28f   // barra na altura do peito: para um pouco antes
-            if (px <= b.x0 - r || px >= b.x1 + r || pz <= b.z0 - r || pz >= b.z1 + r) continue
-            val l = px - (b.x0 - r); val rr = b.x1 + r - px; val d = pz - (b.z0 - r); val u = b.z1 + r - pz
-            val m = min(min(l, rr), min(d, u)); hit = b
-            if (m == l) px = b.x0 - r else if (m == rr) px = b.x1 + r else if (m == d) pz = b.z0 - r else pz = b.z1 + r
+        val boxState = boxSnapshot
+        out[0] = x; out[1] = z
+        val nearby = boxState.spatial.query(x - 0.46f, x + 0.46f, z - 0.46f, z + 0.46f)
+        var hit: Box? = null
+        for (i in 0 until nearby.count) {
+            val index = nearby.indices[i]
+            val b = boxState.items[index]
+            if (!pushBox(b, y, tall, out)) continue
+            hit = b
+            // Ao primeiro contato, percorre a cauda original em ordem para preservar colisões encadeadas.
+            for (j in index + 1 until boxState.items.size) {
+                val next = boxState.items[j]
+                if (pushBox(next, y, tall, out)) hit = next
+            }
+            break
         }
+        var px = out[0]; var pz = out[1]
         // debaixo da rampa não se entra: só se anda nela vindo de cima
         for (r in ramps) {
             if (px <= r.x0 - 0.28f || px >= r.x1 + 0.28f || pz <= r.z0 || pz >= r.end || y >= r.surface(pz) - 0.06f) continue
@@ -108,7 +241,11 @@ object Arena {
     /** beirada mais próxima à frente (direção fx, fz), até maxDist, com topo entre minRise e maxRise acima de y */
     fun ledge(x: Float, y: Float, z: Float, fx: Float, fz: Float, maxDist: Float, minRise: Float, maxRise: Float, any: Boolean = false): Ledge? {
         var best: Ledge? = null
-        for (b in boxes) {
+        val boxState = boxSnapshot
+        val range = max(0f, maxDist) + 0.2f
+        val candidates = boxState.spatial.query(x - range, x + range, z - range, z + range)
+        for (i in 0 until candidates.count) {
+            val b = boxState.items[candidates.indices[i]]
             if (!b.solid || (b.y0 > 0.1f && !b.deck) || (!b.auto && !any && !b.deck)) continue
             val rise = b.h - y
             if (rise < minRise || rise > maxRise) continue

@@ -85,6 +85,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun setPaused(p: Boolean) {
         hud.paused = p; renderer.paused = p; audio.paused = p
+        if (::glView.isInitialized) {
+            glView.renderMode = if (p) GLSurfaceView.RENDERMODE_WHEN_DIRTY else GLSurfaceView.RENDERMODE_CONTINUOUSLY
+            if (p) glView.requestRender()
+        }
     }
 
     private fun menu(a: String) {
@@ -102,12 +106,13 @@ class MainActivity : AppCompatActivity() {
             "fight", "train", "train2", "viewer", "parkour", "neon", "sala" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
         }
+        if (hud.paused && a != "pause") glView.requestRender()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
     override fun onPause() { super.onPause(); glView.onPause(); if (!hud.loading) setPaused(true); audio.paused = true }
     override fun onResume() {
-        super.onResume(); glView.onResume(); if (!hud.paused) audio.paused = false
+        super.onResume(); glView.onResume(); glView.requestRender(); if (!hud.paused) audio.paused = false
         if (LevelStore.playNow) { LevelStore.playNow = false; renderer.action("custom"); setPaused(false) }
     }
     override fun onDestroy() { audio.stop(); super.onDestroy() }
