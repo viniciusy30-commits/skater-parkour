@@ -24,8 +24,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var neon: DiscoMesh? = null; private var neonFail = false
     private val rip = FloatArray(16)
     private val shBuf = FloatArray(16); private val haBuf = FloatArray(32); private val hbBuf = FloatArray(32)
-    // Medidor: inclui uma barreira diagnóstica para estimar trabalho pendente da GPU/fila.
-    private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L; private var pfGpuSync = 0L
+    // Medidor sem glFinish: não força a sincronização da fila nem altera o pacing do quadro.
+    private var pfAcc = 0f; private var pfN = 0; private var pfWorst = 0f; private var pfStep = 0L; private var pfDraw = 0L
     private var msaaSamples = 0; private var cityTriangles = 0; private var wallTriangles = 0; private var neonTriangles = 0
     private var poolP: Gl.Prog? = null; private var waterP: Gl.Prog? = null; private var uwP: Gl.Prog? = null
     private var poolFail = false
@@ -81,7 +81,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (k == skinIdx && gP != null) return
         gP?.release(); gP = GpuModel(l[k].md); skinIdx = k
         hud.skinName = l[k].name
-        ctx.getSharedPreferences("skin", 0).edit().putInt("idx", k).apply()
+        ctx.getSharedPreferences("skin", 0).edit().putInt("idx", k).putBoolean("idx_v2", true).apply()
+    }
+    private fun savedSkinIndex(): Int {
+        val prefs = ctx.getSharedPreferences("skin", 0)
+        if (prefs.getBoolean("idx_v2", false)) return prefs.getInt("idx", 0).coerceIn(0, 1)
+        val migrated = when (prefs.getInt("idx", 0)) { 1 -> 0; 2 -> 1; else -> 0 }
+        prefs.edit().putInt("idx", migrated).putBoolean("idx_v2", true).apply()
+        return migrated
     }
     @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
     private var gameJson = ""
@@ -174,7 +181,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             try {
                 val am = ctx.assets
                 hud.loadMsg = "Carregando o Neon Drift…"
-                val mp = ModelData(am.readAll("g/player.mdl")); val ap = AnimSet(am.readAll("g/player.anm"))
+                val mp = ModelData(am.readAll("g/player_rebel.mdl")); val ap = AnimSet(am.readAll("g/player.anm"))
                 hud.loadMsg = "Carregando as animações…"
                 ap.merge(AnimSet(am.readAll("g/gasp.anm")))
                 ap.merge(AnimSet(am.readAll("g/bar.anm")))
@@ -213,10 +220,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 hud.loadMsg = "Carregando o Cyan Sentinel…"
                 val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
-                val sl = ArrayList<Skin>(); sl.add(Skin("Tidal Ink", mp))
-                try { sl.add(Skin("Clássica", ModelData(am.readAll("g/player_classic.mdl")))) } catch (_: Throwable) {}
-                try { sl.add(Skin("Midnight Rebel", ModelData(am.readAll("g/player_rebel.mdl")))) } catch (_: Throwable) {}
-                skins = sl
+                val classic = ModelData(am.readAll("g/player_classic.mdl"))
+                skins = listOf(Skin("Clássica", classic), Skin("Midnight Rebel", mp))
                 data = Triple(mp, ap, me to ae)
                 hud.loadMsg = "Preparando a arena…"
             } catch (e: Throwable) { error = e.toString(); hud.loadMsg = "Erro ao carregar: " + e.message }
@@ -233,7 +238,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val now = System.nanoTime(); var dt = if (last == 0L) 0.016f else (now - last) / 1e9f; last = now; dt = dt.coerceIn(0.001f, 0.05f)
         val d = data
         if (d != null && (gP == null || game == null)) {
-            gP = null; skinIdx = -1; applySkin(ctx.getSharedPreferences("skin", 0).getInt("idx", 0)); gE = GpuModel(d.third.first)
+            gP = null; skinIdx = -1; applySkin(savedSkinIndex()); gE = GpuModel(d.third.first)
             if (game == null) {
                 val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson); motion?.let { g.loadMotion(it) }; motion = null
                 barTrack?.let { g.loadBar(it) }; barTrack = null
@@ -259,7 +264,25 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
-        pendingAction?.let { a -> pendingAction = null; if (a != "editor") g.stopEditor(); when (a) { "skin" -> applySkin(skinIdx + 1); "sala" -> try { g.openSala() } catch (t: Throwable) { CrashCasa.registrar(ctx, "openSala", t) }; "restart" -> g.reset(); "dance" -> g.startParty(); "fight" -> g.startFight(); "train" -> g.startTraining(false); "train2" -> g.startTraining(true); "viewer" -> g.startViewer(); "parkour" -> g.openParkour(false); "city" -> g.openParkour(true); "roofs" -> g.openMap(1); "editor" -> g.startEditor(ctx); "custom" -> g.openCustom(LevelStore.load(ctx)); "hemlock" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/hemlock.json"), Charsets.UTF_8)))); "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8)))); else -> if (a.startsWith("v:")) g.viewerCmd(a) } }
+        pendingAction?.let { a ->
+            pendingAction = null
+            if (a != "editor") g.stopEditor()
+            when (a) {
+                "skin" -> applySkin(skinIdx + 1)
+                "sala" -> try { g.openSala() } catch (t: Throwable) { CrashCasa.registrar(ctx, "openSala", t) }
+                "restart" -> g.reset()
+                "dance" -> g.startParty()
+                "fight" -> g.startFight()
+                "train" -> g.startTraining(false)
+                "train2" -> g.startTraining(true)
+                "viewer" -> g.startViewer()
+                "parkour" -> g.openParkour(false)
+                "editor" -> g.startEditor(ctx)
+                "custom" -> g.openCustom(LevelStore.load(ctx))
+                "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8))))
+                else -> if (a.startsWith("v:")) g.viewerCmd(a)
+            }
+        }
         frameDt += (dt - frameDt) * 0.05f
         if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 60) {
             if (frameDt > 0.036f) slowT += dt else slowT = 0f
@@ -277,15 +300,12 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         draw(g)
         if (hud.showPerf) {
             val t3 = System.nanoTime()
-            val syncStart = System.nanoTime()
-            glFinish() // Diagnóstico apenas: aguarda comandos GL antes do swap feito internamente pela GLSurfaceView.
-            val t4 = System.nanoTime()
-            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2; pfGpuSync += t4 - syncStart
+            pfAcc += dt; pfN++; if (dt > pfWorst) pfWorst = dt; pfStep += t2 - t1; pfDraw += t3 - t2
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
-                hud.perf = String.format("%.0f fps · quadro %.1f ms · lógica %.1f · desenho CPU %.1f · GPU/fila %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f, pfGpuSync / n / 1e6f)
-                hud.perf2 = String.format("imagem %d%% · MSAA %dx · cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
-                pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L; pfGpuSync = 0L
+                hud.perf = String.format("%.0f fps · quadro %.1f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
+                hud.perf2 = String.format("imagem %d%% · MSAA %dx · MUNDO %dk + cidade %dk + paredes %dk + DMSH %dk tri", Math.round(resScale[resIdx] * 100f), msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, cityTriangles / 1000, wallTriangles / 1000, neonTriangles / 1000)
+                pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L
             }
         }
     }

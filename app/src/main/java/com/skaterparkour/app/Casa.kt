@@ -480,13 +480,11 @@ class CasaMalhas(c: Context) {
      *  abrir o mapa; indexado+quantizado são ~24 MB no total. */
     val n = IntArray(19)
     val nvert = IntArray(19)
+    data class MundoChunk(val firstIndex: Int, val indexCount: Int, val bounds: FloatArray)
+    val mundoChunks = ArrayList<MundoChunk>()
     init {
-        // v121: asset .gz e descompactado pelo aapt2 e guardado sem o .gz; procurar
-        // "casa.bin.gz" no APK dava FileNotFoundException = crash ao entrar (v109-v120).
-        // O gerador escreve casa.binz (gzip por dentro); fallbacks p/ builds antigos.
-        val fluxo = try { java.util.zip.GZIPInputStream(c.assets.open("g/casa.binz").buffered()) }
-            catch (_: Exception) { try { c.assets.open("g/casa.bin").buffered() }
-                catch (_: Exception) { java.util.zip.GZIPInputStream(c.assets.open("g/casa.bin.gz").buffered()) } }
+        // O gerador escreve casa.binz como gzip interno; este é o único asset da casa.
+        val fluxo = java.util.zip.GZIPInputStream(c.assets.open("g/casa.binz").buffered())
         DataInputStream(fluxo).use { s ->
             val total = Integer.reverseBytes(s.readInt())
             glGenBuffers(vbo.size, vbo, 0)
@@ -520,6 +518,22 @@ class CasaMalhas(c: Context) {
                     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo[i]); subir(GL_ELEMENT_ARRAY_BUFFER, n[i] * 4) }
                 val e = glGetError(); require(e == GL_NO_ERROR) { "glGetError=$e na camada $i" }
             }
+            // Trailer opcional: chunks MUNDO para frustum culling. Assets antigos não o têm.
+            try {
+                val tag = ByteArray(4); s.readFully(tag)
+                if (tag.contentEquals(byteArrayOf(77, 67, 72, 49))) { // MCH1
+                    val quantidade = Integer.reverseBytes(s.readInt())
+                    require(quantidade in 0..4096) { "MUNDO chunks invalidos: $quantidade" }
+                    repeat(quantidade) {
+                        val inicio = Integer.reverseBytes(s.readInt())
+                        val indices = Integer.reverseBytes(s.readInt())
+                        val bounds = FloatArray(6) { java.lang.Float.intBitsToFloat(Integer.reverseBytes(s.readInt())) }
+                        require(inicio >= 0 && indices > 0 && indices % 3 == 0 && inicio + indices <= n[MUNDO]) { "range MUNDO invalido" }
+                        require(bounds.none { it.isNaN() || it.isInfinite() } && bounds[0] <= bounds[3] && bounds[1] <= bounds[4] && bounds[2] <= bounds[5]) { "bounds MUNDO invalidos" }
+                        mundoChunks.add(MundoChunk(inicio, indices, bounds))
+                    }
+                }
+            } catch (_: java.io.EOFException) { mundoChunks.clear() }
             glBindBuffer(GL_ARRAY_BUFFER, 0)
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
         }

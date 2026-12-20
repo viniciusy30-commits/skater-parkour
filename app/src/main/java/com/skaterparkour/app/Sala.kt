@@ -498,6 +498,8 @@ class SalaGfx(ctx: Context) {
     private var versao = -1; private var movendo: Lance? = null
     private val portasBuf = arrayOfNulls<FloatBuffer>(Portas.N); private val nPortas = IntArray(Portas.N); private val portasVer = IntArray(Portas.N) { -1 }; private val portasMalha = Array(Portas.N) { Malha() }
     private val pos = FloatArray(3)
+    private val planosMundo = FloatArray(24)
+    var mundoTrianglesDrawn = 0; private set
 
     /** quadros das ondinhas: três anéis que abrem e somem */
     private val ondas: Array<Pair<FloatBuffer, Int>> = Array(8) { q ->
@@ -829,6 +831,57 @@ class SalaGfx(ctx: Context) {
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
 
+    private fun extrairPlanosMundo(vp: FloatArray) {
+        for (i in 0..5) {
+            val linha = i / 2; val sinal = if (i % 2 == 0) 1f else -1f; val o = i * 4
+            var a = vp[3] + sinal * vp[linha]
+            var b = vp[7] + sinal * vp[4 + linha]
+            var c = vp[11] + sinal * vp[8 + linha]
+            var d = vp[15] + sinal * vp[12 + linha]
+            val tam = sqrt(a * a + b * b + c * c)
+            if (tam > 1e-6f) { a /= tam; b /= tam; c /= tam; d /= tam }
+            else { a = 0f; b = 0f; c = 0f; d = 1f }
+            planosMundo[o] = a; planosMundo[o + 1] = b; planosMundo[o + 2] = c; planosMundo[o + 3] = d
+        }
+    }
+
+    private fun mundoVisivel(bounds: FloatArray): Boolean {
+        for (i in 0..5) {
+            val o = i * 4; val a = planosMundo[o]; val b = planosMundo[o + 1]; val c = planosMundo[o + 2]; val d = planosMundo[o + 3]
+            val x = if (a >= 0f) bounds[3] else bounds[0]
+            val y = if (b >= 0f) bounds[4] else bounds[1]
+            val z = if (c >= 0f) bounds[5] else bounds[2]
+            if (a * x + b * y + c * z + d < -0.001f) return false
+        }
+        return true
+    }
+
+    private fun camadaMundo(vp: FloatArray) {
+        mundoTrianglesDrawn = 0
+        if (casa.n[CasaMalhas.MUNDO] == 0) return
+        if (casa.mundoChunks.isEmpty()) {
+            camada(CasaMalhas.MUNDO) // compatibilidade com assets antigos sem trailer MCH1
+            mundoTrianglesDrawn = casa.n[CasaMalhas.MUNDO] / 3
+            return
+        }
+        extrairPlanosMundo(vp)
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+        glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[CasaMalhas.MUNDO])
+        val p = attr("p"); val n = attr("n"); val c = attr("c")
+        glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
+        glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
+        glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[CasaMalhas.MUNDO])
+        for (chunk in casa.mundoChunks) if (mundoVisivel(chunk.bounds)) {
+            glDrawElements(GL_TRIANGLES, chunk.indexCount, GL_UNSIGNED_INT, chunk.firstIndex * 4)
+            mundoTrianglesDrawn += chunk.indexCount / 3
+        }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
     private fun somar(liga: Boolean) {
         if (liga) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false) } else { glDisable(GL_BLEND); glDepthMask(true) }
     }
@@ -879,7 +932,7 @@ class SalaGfx(ctx: Context) {
         ceu(cam)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
-        camada(CasaMalhas.MUNDO)
+        camadaMundo(vp)
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }

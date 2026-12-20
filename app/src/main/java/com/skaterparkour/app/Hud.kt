@@ -277,7 +277,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         p.color = 0xc0070510.toInt(); c.drawRect(0f, 0f, w, h, p)
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
-        val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "PISTA DE PARKOUR" to "parkour", "NIGHT CITY" to "city", "TELHADOS DA NIGHT CITY" to "roofs", "NEON ROOFTOP DISTRICT" to "neon", "HEMLOCK: ESTAÇÃO DEVO" to "hemlock", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
+        val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
             "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update")
         items.forEachIndexed { i, (label, act) ->
             val col = i % 2; val row = i / 2

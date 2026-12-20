@@ -364,18 +364,38 @@ if __name__=="__main__":
     # int32 nvert, int32 nidx, vértices (20 B), índices uint32 little-endian.
     # v121: NUNCA nomear o asset *.gz: o aapt2 descompacta e guarda sem o .gz (casa.bin),
     # e o jogo procurava casa.bin.gz -> FileNotFoundException e crash ao entrar no mapa (v109-v120).
+    # MUNDO mantém a mesma geometria e VBO; apenas ordena triângulos por células XZ de 16 m.
+    # O trailer MCH1 guarda ranges do IBO e bounds conservadores para culling por frustum.
+    mundo_chunks=[]
     with gzip_deterministico(os.path.join(raiz,'casa.binz'), compresslevel=6) as f:
         f.write(struct.pack('<i',len(CAMADAS)))
         for ci,m in enumerate(CAMADAS):
             partes=[np.array(m.v,'<f4').reshape(-1,10)]+[np.asarray(r,'<f4').reshape(-1,10) for r in m.raw]
             a=np.concatenate(partes) if len(partes)>1 else partes[0]
             n=len(a)
+            ordem_mundo=None
             q=np.zeros((n,20),dtype=np.uint8)
             if n:
                 q[:,:12]=a[:,:3].copy().view(np.uint8).reshape(n,12)
                 q[:,12:15]=np.clip(np.round(a[:,3:6]*127),-127,127).astype(np.int8).view(np.uint8)
                 q[:,16:20]=np.clip(np.round(a[:,6:10]*255),0,255).astype(np.uint8)
                 uniq,inv=np.unique(q,axis=0,return_inverse=True)
+                if ci==3:
+                    tri=a.reshape(-1,3,10)
+                    xyz=tri[:,:,:3]
+                    centros=xyz.mean(axis=1)
+                    celulas=np.floor(centros[:,[0,2]]/16.0).astype(np.int32)
+                    _,grupo=np.unique(celulas,axis=0,return_inverse=True)
+                    ordem_mundo=np.argsort(grupo,kind='mergesort')
+                    contagens=np.bincount(grupo)
+                    inicio=0
+                    for quantidade in contagens:
+                        ids=ordem_mundo[inicio:inicio+quantidade]
+                        pontos=xyz[ids].reshape(-1,3)
+                        minimo=pontos.min(axis=0)-1.5
+                        maximo=pontos.max(axis=0)+1.5
+                        mundo_chunks.append((inicio*3,int(quantidade)*3,*minimo.tolist(),*maximo.tolist()))
+                        inicio+=int(quantidade)
             else:
                 uniq,inv=q,np.zeros(0,dtype=np.int64)
             if ci>=16:
@@ -385,7 +405,14 @@ if __name__=="__main__":
             else:
                 f.write(struct.pack('<3i',len(uniq),n,0))
                 f.write(np.ascontiguousarray(uniq).tobytes())
-                f.write(inv.astype('<u4').tobytes())
+                if ci==3 and ordem_mundo is not None:
+                    indices=inv.reshape(-1,3)[ordem_mundo].reshape(-1)
+                else:
+                    indices=inv
+                f.write(indices.astype('<u4').tobytes())
+        f.write(b'MCH1')
+        f.write(struct.pack('<I',len(mundo_chunks)))
+        for chunk in mundo_chunks: f.write(struct.pack('<2i6f',*chunk))
     with open(os.path.join(raiz,'plataformas.bin'),'wb') as f:
         f.write(struct.pack('<i',len(reino.PLATAFORMAS)))
         for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))
