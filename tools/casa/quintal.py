@@ -244,6 +244,8 @@ def construir(m, bri, col, segs):
     # Trilha de pedras espaçadas (caminho.py): uma só rota da escada até a casa.
     import caminho
     corredores = caminho.construir(m, y, I, B, col)
+    import balanco
+    corredores += balanco.construir(m, I, y, col)
 
     def livre(x, z):
         x0, x1, z0, z1 = CASA_BOX
