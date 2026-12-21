@@ -60,6 +60,16 @@ jobs:
             adb shell screencap -p /sdcard/02-after-select-20s.png
             adb pull /sdcard/02-after-select-20s.png 02-after-select-20s.png
             sleep 70
+            adb shell input tap 1165 410
+            sleep 2
+            adb shell input swipe 130 580 130 465 2200
+            sleep 4
+            adb shell screencap -p /sdcard/03-after-forward.png
+            adb pull /sdcard/03-after-forward.png 03-after-forward.png
+            adb shell input swipe 1172 598 1172 598 2000
+            sleep 2
+            adb shell input swipe 850 280 850 520 700
+            sleep 5
             adb shell screencap -p /sdcard/caminho-previa-real.png
             adb pull /sdcard/caminho-previa-real.png caminho-previa-real.png
             adb shell logcat -d -s PreviewNav:I CrashCasa:E AndroidRuntime:E > preview-logcat.txt
@@ -72,6 +82,7 @@ jobs:
             00-after-launch.png
             01-pause-menu.png
             02-after-select-20s.png
+            03-after-forward.png
             preview-logcat.txt
           if-no-files-found: error
           retention-days: 7
