@@ -513,11 +513,11 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "void main(){" +
             // sem "discard" no programa, a GPU pula os pixels escondidos antes de pintar (early-Z)
             (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
-            // Ilha da Casa: some com as paredes, janelas e muretas do castelo vizinho (acima de y=10,85 e a faixa clara da fachada);
-            // só o arco da porta (creme, dourado e o painel azul) fica, para o futuro portal; os pilares/trilhos antigos da borda nesse trecho
-            // também saem (a cerca nova, completa, vem do complemento da plataforma)
-            (if (recorte) "if(ilhaCircular>.5&&T.x>21.5){bool arco=T.x<26.9&&T.z>4.8&&T.z<11.2&&T.y<17.2;bool claro=C.r>.75&&C.g>.62;bool azul=C.b>C.r+.12;" +
-            "if(arco){if(T.y>10.85&&!claro&&!azul)discard;}else if(T.y>10.85||(claro&&T.z>-1.&&T.z<14.&&campoCasa(T.xz)<4.)||(T.y>9.15&&T.z>1.&&T.z<12.4&&campoCasa(T.xz)<2.3))discard;}" else "") +
+            // Ilha da Casa: (1) some com o castelo vizinho e o arco antigo (ele foi para a entrada sul); (2) some com a cerca e a
+            // borda antigas numa faixa de 1,15 m, que PlataformaCasa refaz inteira (só o caminho sul atravessa a faixa)
+            (if (recorte) "if(ilhaCircular>.5){if((T.x>21.5&&T.y>10.85)||(T.x>22.8&&T.y>9.16)||(T.x>21.&&T.z>11.&&T.y>9.3)||(T.x>24.&&T.z<4.8&&T.y>9.015&&C.r<.45))discard;" +
+            "if(T.y>8.9&&!(abs(T.x+4.15)<1.8&&T.z>12.&&T.y<9.16)){vec2 o=T.xz-vec2(-1.,-4.);vec2 u=abs(o/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);" +
+            "if(r>.92&&campoCasa(T.xz)*length(o)/(18.45*r)<1.15)discard;}}" else "") +
             (if (vidro) "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" else "") +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
@@ -572,7 +572,6 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
     private val agua = AguaGfx()
-    private val plataformaCasaCircular by lazy(LazyThreadSafetyMode.NONE) { PlataformaCasa.criarMalha() }
     private var tempo = 0f
     private val foco = FloatArray(3)
     /** malha pequena, em primeiro plano dentro da cavidade da lareira; só a GPU anima os vértices */
@@ -1007,6 +1006,38 @@ class SalaGfx(ctx: Context) {
         usar(progH)
     }
 
+    private val vboBorda = IntArray(1); private var nBorda = 0
+
+    /** Ilha da Casa: borda de pedra, cerca e o arco da entrada sul. Nenhuma luz da casa chega lá, então usa o
+     *  programa mais barato (4 luzes, todas "longe") e a malha fica guardada na GPU. */
+    private fun bordaEArco(vp: FloatArray, cam: FloatArray, seg: Float) {
+        if (nBorda == 0) {
+            val (malha, vertices) = PlataformaCasa.criarMalha()
+            glGenBuffers(1, vboBorda, 0); glBindBuffer(GL_ARRAY_BUFFER, vboBorda[0])
+            malha.position(0); glBufferData(GL_ARRAY_BUFFER, vertices * 40, malha, GL_STATIC_DRAW)
+            glBindBuffer(GL_ARRAY_BUFFER, 0); nBorda = vertices
+        }
+        usar(progMundo[1])
+        glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
+        glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
+        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg)
+        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
+        glUniform1f(uni("ilhaCircular"), 0f)
+        glUniform3fv(uni("uL"), 4, FloatArray(12) { 100000f }, 0)
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+        val p = attr("p"); val n = attr("n"); val c = attr("c")
+        glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, vboBorda[0])
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
+        glVertexAttribPointer(n, 3, GL_FLOAT, false, 40, 12)
+        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+        glDrawArrays(GL_TRIANGLES, 0, nBorda)
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        camada(CasaMalhas.MOVEIS2)   // o arco (otimiza_casa.py guarda a cópia nesta camada)
+        usar(progH)
+    }
+
     private fun somar(liga: Boolean) {
         if (liga) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false) } else { glDisable(GL_BLEND); glDepthMask(true) }
     }
@@ -1061,10 +1092,7 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("tv"), seg)
         if (j.ilhaCasaRedonda) {
             mundoTrianglesDrawn = 0
-            val (malha, triangulos) = plataformaCasaCircular
-            glUniform1f(uni("ilhaCircular"), 0f)
-            desenhar(malha, triangulos, 0f, 0f, 0f)
-            glUniform1f(uni("ilhaCircular"), 1f)
+            bordaEArco(vp, cam, seg)
         }
         camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
@@ -1075,7 +1103,6 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("corta"), corta)
         camada(CasaMalhas.PAREDES)
         camada(CasaMalhas.ANDAR2)
-        camada(CasaMalhas.MOVEIS2)
         glUniform1f(uni("corta"), 0f)
         // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
         camada(CasaMalhas.TELHADO)

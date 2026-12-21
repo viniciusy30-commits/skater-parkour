@@ -22,6 +22,10 @@ object PlataformaCasa {
     private const val PEDRA = 28f / 255f
     private const val PISO_NIVEL_CASA = 0x999e9d
     private const val RODAPE = -2.2f
+    /** arco da entrada sul (mesmos números de tools/casa/otimiza_casa.py) */
+    const val ARCO_X = -4.0f
+    const val ARCO_Z = 15.55f
+    private const val LARGURA_BORDA = 1.15f   // mesma do recorte no shader (Sala.kt)
 
     private val FREQUENCIAS = intArrayOf(2, 3, 4, 6, 9)
     private val FASES_CASA = floatArrayOf(5.8109284f, 5.9600902f, 5.6071587f, 0.5249489f, 3.7197070f)
@@ -96,7 +100,7 @@ object PlataformaCasa {
     fun criarMalha(): Pair<FloatBuffer, Int> {
         val m = Malha()
         val passo = 2f * PI.toFloat() / SEGMENTOS
-        val yPiso = Casa.BASE - 0.035f
+        val yPiso = Casa.BASE - 0.006f
 
         fun ponto(theta: Float, y: Float, fora: Float = 0f): FloatArray {
             val r = raio(theta) + fora
@@ -156,52 +160,51 @@ object PlataformaCasa {
                 ), cores[faixa], PEDRA)
             }
         }
-        // Trecho(s) da borda cobertos pelo complemento (campo vizinho > 0 no contorno): faixa de pedra e cerca,
-        // iguais às do resto da ilha (pedra cinza + pilares a cada ~3,2 m com dois trilhos).
-        var i0 = -1
-        for (i in 0..SEGMENTOS) {
-            val ativo = i < SEGMENTOS && run {
-                val meio = (i + 0.5f) * passo
-                val r = raio(meio)
-                campoVizinho(CENTRO_X + r * cos(meio.toDouble()).toFloat(), CENTRO_Z + r * sin(meio.toDouble()).toFloat()) > 0f
-            }
-            if (ativo && i0 < 0) i0 = i
-            if (!ativo && i0 >= 0) { bordaECerca(m, i0, i - 1, passo, yPiso); i0 = -1 }
-        }
+        bordaECerca(m, Casa.BASE - 0.002f)
         return m.buffer() to (m.n / 10)
     }
 
     private val PEDRAS_CERCA = intArrayOf(0x626b70, 0x666e73, 0x5d666b, 0x697176, 0x60696e)
 
-    /** faixa de pedra (largura 0,95 m) e cerca ao longo dos segmentos [ini, fim] do contorno */
-    private fun bordaECerca(m: Malha, ini: Int, fim: Int, passo: Float, yPiso: Float) {
-        // faixa de pedra clara colada na borda
-        for (i in ini..fim) {
-            val a = i * passo; val b = (i + 1) * passo
-            val ra = raio(a) - 0.05f; val rb = raio(b) - 0.05f
-            fun pt(t: Float, r: Float, y: Float) = floatArrayOf(CENTRO_X + r * cos(t.toDouble()).toFloat(), y, CENTRO_Z + r * sin(t.toDouble()).toFloat())
-            val y = yPiso + 0.02f
-            val ia = pt(a, ra - 0.95f, y); val ib = pt(b, rb - 0.95f, y); val ob = pt(b, rb, y); val oa = pt(a, ra, y)
+    /** ângulo (metade sul do contorno) em que a linha da cerca passa por x */
+    private fun anguloDaCerca(x: Float): Float {
+        var lo = 0.3f; var hi = 2.8f
+        repeat(40) {
+            val t = (lo + hi) / 2f
+            if (CENTRO_X + (raio(t) - 0.45f) * cos(t) > x) lo = t else hi = t
+        }
+        return lo
+    }
+
+    /** faixa de pedra em toda a volta e uma cerca única, que começa num pilar do arco e termina no outro */
+    private fun bordaECerca(m: Malha, yPiso: Float) {
+        val volta = 2f * PI.toFloat()
+        fun pt(t: Float, r: Float, y: Float) = floatArrayOf(CENTRO_X + r * cos(t), y, CENTRO_Z + r * sin(t))
+        for (i in 0 until SEGMENTOS) {
+            val a = i * volta / SEGMENTOS; val b = (i + 1) * volta / SEGMENTOS
+            val ra = raio(a); val rb = raio(b)
+            val ia = pt(a, ra - LARGURA_BORDA, yPiso); val ib = pt(b, rb - LARGURA_BORDA, yPiso)
+            val ob = pt(b, rb, yPiso); val oa = pt(a, ra, yPiso)
             m.quad(floatArrayOf(ia[0], ia[1], ia[2], ib[0], ib[1], ib[2], ob[0], ob[1], ob[2], oa[0], oa[1], oa[2]), 0x909090, PEDRA)
         }
-        // linha da cerca, recuada 0,45 m da borda
-        val px = ArrayList<Float>(); val pz = ArrayList<Float>()
-        for (i in ini..fim + 1) {
-            val t = i * passo; val r = raio(t) - 0.45f
-            px.add(CENTRO_X + r * cos(t.toDouble()).toFloat()); pz.add(CENTRO_Z + r * sin(t.toDouble()).toFloat())
+        // as pontas da cerca entram 20 cm dentro dos pilares do arco
+        val ini = anguloDaCerca(ARCO_X - 2.5f)
+        val fim = anguloDaCerca(ARCO_X + 2.5f) + volta
+        val passos = 600
+        val px = FloatArray(passos + 1); val pz = FloatArray(passos + 1); val acum = FloatArray(passos + 1)
+        for (i in 0..passos) {
+            val t = ini + (fim - ini) * i / passos; val r = raio(t) - 0.45f
+            px[i] = CENTRO_X + r * cos(t); pz[i] = CENTRO_Z + r * sin(t)
+            if (i > 0) acum[i] = acum[i - 1] + hypot(px[i] - px[i - 1], pz[i] - pz[i - 1])
         }
-        val acum = FloatArray(px.size)
-        for (k in 1 until px.size) acum[k] = acum[k - 1] + hypot((px[k] - px[k - 1]).toDouble(), (pz[k] - pz[k - 1]).toDouble()).toFloat()
-        val total = acum[acum.size - 1]
-        if (total < 0.8f) return
+        val total = acum[passos]
         val n = max(1, ceil(total / 3.2f).toInt())
         val postX = FloatArray(n + 1); val postZ = FloatArray(n + 1)
         var seg = 0
         for (k in 0..n) {
             val alvo = total * k / n
-            while (seg < acum.size - 2 && acum[seg + 1] < alvo) seg++
-            val span = max(1e-6f, acum[seg + 1] - acum[seg])
-            val u = ((alvo - acum[seg]) / span).coerceIn(0f, 1f)
+            while (seg < passos - 1 && acum[seg + 1] < alvo) seg++
+            val u = ((alvo - acum[seg]) / max(1e-6f, acum[seg + 1] - acum[seg])).coerceIn(0f, 1f)
             postX[k] = px[seg] + (px[seg + 1] - px[seg]) * u
             postZ[k] = pz[seg] + (pz[seg + 1] - pz[seg]) * u
         }
@@ -212,7 +215,7 @@ object PlataformaCasa {
             bola[k * 2 + 1] = 0.23f * sin(f.toDouble()).toFloat()
         }
         val capa = floatArrayOf(0.34f, 0f, 0.45f, 0.06f, 0.45f, 0.16f, 0.34f, 0.22f, 0f, 0.22f)
-        for (k in 0..n) {
+        for (k in 1 until n) {
             val x = postX[k]; val z = postZ[k]
             val cor = PEDRAS_CERCA[(abs(x * 7f).toInt() * 31 + abs(z * 7f).toInt() * 17 + k) % PEDRAS_CERCA.size]
             m.caixa(x, yPiso + 0.575f, z, 0.6f, 1.15f, 0.6f, cor, PEDRA)

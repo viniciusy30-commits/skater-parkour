@@ -325,6 +325,17 @@ object Casa {
             val limite = PlataformaCasa.raio(angulo) - RAIO - 0.04f
             if (d > limite && d > 1e-4f) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
         }
+        // Ilha da Casa: os dois pilares do arco na entrada sul
+        if (Arena.somentePlataformaCasa && f.y < BASE + 4.4f) for (lado in intArrayOf(-1, 1)) {
+            val cx = PlataformaCasa.ARCO_X + lado * 2.08f
+            val x0 = cx - 0.63f - RAIO; val x1 = cx + 0.63f + RAIO
+            val z0 = PlataformaCasa.ARCO_Z - 0.5f - RAIO; val z1 = PlataformaCasa.ARCO_Z + 0.45f + RAIO
+            if (f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1) {
+                val e = f.x - x0; val d = x1 - f.x; val perto = f.z - z0; val longe = z1 - f.z
+                val m = min(min(e, d), min(perto, longe))
+                if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == perto) f.z = z0 else f.z = z1
+            }
+        }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
@@ -535,11 +546,11 @@ class CasaMalhas(c: Context) {
             val casaMax = raio(longe(-1f, x0, x1), longe(-4f, z0, z1), 32f, 20.5f, 2.3f)
             val platoMin = raio(perto(44f, x0, x1), perto(17f, z0, z1), 22.5f, 19.5f, 2.1f)
             val platoMax = raio(longe(44f, x0, x1), longe(17f, z0, z1), 22.5f, 19.5f, 2.1f)
-            val castelo = x0 > 21.55f && y0 > 10.9f && (x0 > 26.95f || z1 < 4.75f || z0 > 11.25f || y0 > 17.25f)
+            val castelo = x0 > 21.55f && y0 > 10.9f
             foraIlha = casaMin > 1.095f || platoMax < 0.925f || castelo
             val dentro = x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
                 hypot(perto(30f, x0, x1), perto(7f, z0, z1)) > 3.35f &&
-                !(x1 > 21.45f && (y1 > 9.1f || (z1 > -1.05f && z0 < 14.05f)))
+                !(x1 > 20.95f && y1 > 9.1f)
             recorteIlha = !dentro
         }
     }

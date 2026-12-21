@@ -88,6 +88,36 @@ def dividir_grandes(V, T):
         V = np.concatenate([V, np.array(dados[n:], dtype=cb.VDT)])
     return V, np.concatenate([T[~alvo], np.array(prontos, np.int64).reshape(-1, 3)])
 
+# Ilha da Casa: o arco (portal) sai do fim do caminho leste e vai para a entrada sul, ao lado da casa. A cópia vai para a
+# camada 13 (vazia), que o app só desenha na Ilha da Casa; no "Minha Casa" o arco continua onde sempre esteve.
+CAMADA_ARCO = 13
+ARCO_X, ARCO_Z = -4.0, 15.55     # meio da entrada sul, na linha da cerca (Casa.kt e PlataformaCasa.kt usam os mesmos números)
+
+def copiar_arco(layers):
+    M = layers[cb.MUNDO]; A = layers[CAMADA_ARCO]
+    assert A.n == 0, 'camada do arco deveria estar vazia'
+    V = np.frombuffer(M.vbo, dtype=cb.VDT)
+    T = np.frombuffer(M.ibo, dtype='<u4')[:M.n].reshape(-1, 3).astype(np.int64)
+    P = V['p'].astype(np.float64)[T]
+    d = np.array([-0.41441, 0.91009]); n = np.array([0.91009, 0.41441])     # ao longo do arco / para fora
+    rel = P[:, :, [0, 2]] - np.array([24.474, 7.935]); a = rel @ d; b = rel @ n
+    x, y, z = P.mean(1).T
+    c = V['c'][T[:, 0]]; rgb = c[:, :3] / 255.0
+    claro = (rgb[:, 0] > .75) & (rgb[:, 1] > .62); azul = rgb[:, 2] > rgb[:, 0] + .12
+    ymin = P[:, :, 1].min(1); ymax = P[:, :, 1].max(1)
+    k = ((P[:, :, 0].min(1) > 22.0) & (P[:, :, 0].max(1) < 27.5) & (P[:, :, 2].min(1) > 4.4) & (P[:, :, 2].max(1) < 11.6)
+         & (y < 17.2) & (ymin > 8.9) & (ymax > 9.2) & ((y <= 10.85) | claro | azul)
+         & (np.abs(a).max(1) < 3.05) & (b.max(1) < .62) & ~((a.mean(1) < -2.66) & (ymax < 11.0)) & (c[:, 3] != 232)
+         & ~((c[:, 3] == 24) & (rgb[:, 0] < .6) & (rgb[:, 2] > rgb[:, 0]) & (rgb[:, 2] - rgb[:, 0] < .06)))   # restos do trilho antigo
+    assert k.sum() > 1000, ('arco não encontrado', int(k.sum()))
+    v = V[T[k].reshape(-1)].copy()
+    rel = v['p'][:, [0, 2]].astype(np.float64) - np.array([24.474, 7.935])
+    v['p'][:, 0] = ARCO_X - (rel @ d + 0.04); v['p'][:, 2] = ARCO_Z + rel @ n
+    nn = v['n'][:, [0, 2]].astype(np.float64)
+    v['n'][:, 0] = np.clip(np.round(-(nn @ d)), -127, 127); v['n'][:, 2] = np.clip(np.round(nn @ n), -127, 127)
+    A.vbo = v.tobytes(); A.nv = len(v); A.ibo = np.arange(len(v), dtype='<u4').tobytes(); A.n = len(v)
+    print(f"arco copiado para a entrada sul: {int(k.sum())} triângulos")
+
 def construir(layers, max_tri, max_ext):
     M = layers[cb.MUNDO]
     V, idx = dividir_grandes(*juntar_casa(layers))
@@ -189,6 +219,7 @@ if __name__ == '__main__':
     # 5º argumento: tamanhos de célula dos níveis de detalhe, ou "none" (padrão) para não gerar nenhum (geometria sempre completa)
     celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 and sys.argv[5] != "none" else []
     layers, tr = cb.ler(src)
+    copiar_arco(layers)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
     assert len(I2) >= M.n, (len(I2), M.n)

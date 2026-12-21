@@ -19,3 +19,7 @@
 ## v177 (lag dentro da casa)
 - Camadas 4, 12 e 14 (casa) entram no MUNDO no `otimiza_casa.py`; dentro da casa os pedaços têm no máximo ~3,5 m.
 - Cada pedaço calcula só as luzes que o alcançam (4, 8, 12 ou 20).
+
+## v178 (Ilha da Casa)
+- O arco foi para a entrada sul: cópia na camada 13 (`copiar_arco`), desenhada só na Ilha da Casa.
+- Borda e cerca são uma peça só (PlataformaCasa.kt); o shader apaga a antiga numa faixa de 1,15 m.
