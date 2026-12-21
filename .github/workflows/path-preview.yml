@@ -61,11 +61,18 @@ jobs:
             adb pull /sdcard/02-after-select-20s.png 02-after-select-20s.png
             sleep 70
             adb shell input tap 1165 410
-            sleep 2
+            sleep 1
+            adb shell screencap -p /sdcard/03-flight-enabled.png
+            adb pull /sdcard/03-flight-enabled.png 03-flight-enabled.png
             adb shell input swipe 130 580 130 465 2200
-            sleep 4
-            adb shell screencap -p /sdcard/03-after-forward.png
-            adb pull /sdcard/03-after-forward.png 03-after-forward.png
+            adb shell input swipe 130 580 130 465 1600
+            sleep 1
+            adb shell screencap -p /sdcard/04-after-forward.png
+            adb pull /sdcard/04-after-forward.png 04-after-forward.png
+            adb shell input swipe 130 580 130 465 1600
+            sleep 1
+            adb shell screencap -p /sdcard/05-after-forward.png
+            adb pull /sdcard/05-after-forward.png 05-after-forward.png
             adb shell input swipe 1172 598 1172 598 2000
             sleep 2
             adb shell input swipe 850 280 850 520 700
@@ -82,7 +89,9 @@ jobs:
             00-after-launch.png
             01-pause-menu.png
             02-after-select-20s.png
-            03-after-forward.png
+            03-flight-enabled.png
+            04-after-forward.png
+            05-after-forward.png
             preview-logcat.txt
           if-no-files-found: error
           retention-days: 7
