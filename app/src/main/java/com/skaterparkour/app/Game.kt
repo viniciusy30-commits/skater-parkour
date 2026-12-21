@@ -718,6 +718,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun press(b: Btn) {
+        if (b == Btn.VOAR) android.util.Log.i("PreviewFlight", "VOAR input mode=$mode intro=$introT party=$party down=$playerDownT wave=$waveClearT fly=$fly pos=${P.f.x},${P.f.y},${P.f.z}")
         if (introT >= 0f && b != Btn.PAUSA) { if (introT > 1f && b == Btn.PULAR) introT = 99f; return }
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
@@ -1169,6 +1170,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // PULO, QUEDA E PARKOUR
     private var airKind = "Stand"; private var airDir = "F"; private var airPhase = 0; private var vy = 0f; private var peakY = 0f
     private var fly = false; private var vooVy = 0f   // voo livre (botão VOAR): sem colisão nem gravidade
+    private var previewFlightLogT = -2f
     private var landT = 0f; private var landLen = 0f; private var landRoot = false; private var takeoffT = 0f
     private var leftFoot = false; private var vaultTurn = false
     private fun foot(): String { leftFoot = !leftFoot; return if (leftFoot) "Lfoot" else "Rfoot" }
@@ -1432,6 +1434,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun toggleFly() {
         val f = P.f
         fly = !fly
+        android.util.Log.i("PreviewFlight", "toggle fly=$fly mode=$mode pos=${f.x},${f.y},${f.z}")
         if (fly) {
             P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; vooVy = 0f
             if (gs.containsKey("GS_Jump_Loop_Fall")) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
@@ -1446,6 +1449,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** voo livre: analógico anda (atravessa paredes e chão, sem gravidade); segurando PULAR sobe, AGACHAR desce */
     private fun vooTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
+        if (t - previewFlightLogT > 1f) { previewFlightLogT = t; android.util.Log.i("PreviewFlight", "tick moving=$moving stick=${input.stickX},${input.stickY} pos=${f.x},${f.y},${f.z} yaw=$moveYaw") }
         val target = if (moving) 6.5f * m else 0f
         val wx = if (moving) sin(moveYaw) * target else 0f
         val wz = if (moving) cos(moveYaw) * target else 0f
