@@ -241,7 +241,7 @@ def construir(m, bri, col, segs):
     for i, c in enumerate((0xd92d45, 0xffb03d, 0xd92d45, 0x9bd24a, 0x8a4fd0, 0x8a4fd0)):
         m.bola(px - .1 + .17 * math.cos(i * 1.1), y + .17, pz + .75 + .17 * math.sin(i * 1.1), .09, c, 0, 7, 5)
 
-    # v142: caminho de pedra novo (caminho.py): escada -> praça -> casa / biblioteca / piquenique
+    # Trilha de pedras espaçadas (caminho.py): uma só rota da escada até a casa.
     import caminho
     corredores = caminho.construir(m, y, I, B, col)
 

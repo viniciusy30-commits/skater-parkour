@@ -1,17 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Caminho de pedra do quintal (v142), no lugar das pedrinhas soltas.
+"""Trilha de pedras espaçadas no quintal, com a grama entre elas.
 
-Uma rede só, ligada de verdade às três pontas:
-  tronco     do último degrau da escada até a praça redonda (mesma largura da escada, 3 m)
-  casa       da praça até a laje de entrada da varanda
-  biblioteca da praça até a borda do tapete da porta de cima (alarga como um leque)
-
-O piso usa o mesmo canal e a mesma paleta de pedra cinza dos degraus (PEDRAS/PEDRA_CLARA), em lajes irregulares
-com junta, chanfro e altura variada, meio-fio de blocos, praça com rosácea e anel de luz, lanternas e canteiros.
+Uma rota única, sem praça: do último degrau da escada até a laje de entrada,
+com largura constante de 3 m e pedras facetadas em fiadas alternadas.
 """
 import math, random
 import numpy as np
-
 PI = math.pi
 PRAÇA_R = 3.0            # raio do piso da praça
 MEIO_FIO_L = 0.27        # largura do meio-fio
@@ -45,7 +39,7 @@ def rotas(I, B=None):
 
 
 def caminho_terraco(I):
-    """escada -> praça -> laje da casa (era a rota única do terraço)"""
+    """Linha única e contínua da escada até a laje de entrada da casa."""
     R = rotas(I)
     return list(R['tronco']) + list(R['casa'][1:])
 
@@ -322,117 +316,76 @@ def _lanterna(m, I, x, z, y, col):
     col(x, z, .42, ytopo=y + 2.2)
 
 
+def _pedra_passo(m, I, via, u, v, y, rng):
+    """Pedra irregular, baixa e facetada; não há piso sob os intervalos de grama."""
+    tx, tz = via.tang(u)
+    nx, nz = tz, -tx
+    cx, cz = via.pt(u, v)
+    meio_comp = rng.uniform(.42, .53)
+    meio_larg = rng.uniform(.39, .49)
+    altura = rng.uniform(.052, .078)
+    n = rng.choice((6, 7, 8))
+    fase = rng.uniform(0.0, 2 * PI)
+    base, topo = [], []
+    for i in range(n):
+        a = fase + 2 * PI * i / n
+        r = rng.uniform(.88, 1.08)
+        du, dv = meio_comp * r * math.cos(a), meio_larg * r * math.sin(a)
+        x, z = cx + tx * du + nx * dv, cz + tz * du + nz * dv
+        base.append((x, y + .006, z))
+        du2, dv2 = du * .91, dv * .91
+        xt, zt = cx + tx * du2 + nx * dv2, cz + tz * du2 + nz * dv2
+        topo.append((xt, y + altura + rng.uniform(-.006, .006), zt))
+
+    cor = I.mixc(rng.choice(I.PEDRAS), rng.choice(I.LAJES), rng.uniform(.42, .60))
+    lateral = I.mulc(cor, .70)
+    centro_topo = (cx, y + altura, cz)
+    for i in range(n):
+        j = (i + 1) % n
+        m.quad(base[i], base[j], topo[j], topo[i], lateral, I.PEDRA)
+        m.tri(centro_topo, topo[i], topo[j], I.mulc(cor, rng.uniform(.97, 1.06)), I.PEDRA)
+
+
 # ---------------------------------------------------------------- tudo junto
 def construir(m, y, I, B, col):
-    """desenha o caminho inteiro e devolve (corredores, funcao_livre): corredores = [(x, z, raio)] para o quintal não plantar em cima"""
-    R = rotas(I, B)
+    """Gera pedras espaçadas em uma só rota e devolve os corredores protegidos do quintal."""
+    R = rotas(I)
     rng = random.Random(1422)
-    hx, hz = HUB
-    Rpf = PRAÇA_R + .05 + MEIO_FIO_L
+    S = R['S']
+    linha = list(R['tronco']) + list(R['casa'][1:])
+    via = Via(I, linha, 1.5)  # 3 m constantes, incluindo o trecho junto à casa
+    f_inicio = lambda x, z: S[1] - z
+    f_fim = lambda x, z: x + 6.5
+    u0 = via.cruza(f_inicio, 0.0, True)
+    u1 = via.cruza(f_fim, 0.0, False)
 
-    def f_fora_praca(x, z): return math.hypot(x - hx, z - hz) - (PRAÇA_R + .045)
-    def f_fora_arco(x, z): return math.hypot(x - hx, z - hz) - (Rpf + .03)
-
-    S, w_esc = R['S'], R['w_esc']
-    hw_t = w_esc / 2
-    tronco = Via(I, R['tronco'], hw_t)
-    casa = Via(I, R['casa'], 1.5)
-    biblio_tmp = Via(I, R['biblio'], 1.25)
-    Lb = biblio_tmp.L
-    def flare(u):                                   # alarga em leque e segue reto (patamar) até a parede
-        t = min(1.0, max(0.0, (u - (Lb - 1.0 - 7.2)) / 4.2))
-        return 1.25 + (PAT_MEIA - 1.25) * t * t * (3 - 2 * t)
-    biblio = Via(I, R['biblio'], flare)
-    d = R['d']; E = R['E']
-
-    # restrições de início/fim de cada via (cada uma termina exatamente onde a vizinha começa)
-    f_tronco_ini = lambda x, z: S[1] - z                       # nasce no fim do último degrau (valido para z <= S[1])
-    f_tronco_fim = f_fora_praca                                # termina na borda da praça
-    f_casa_ini = f_fora_praca
-    f_casa_fim = lambda x, z: x + 6.5                          # encosta no assoalho da varanda (x = -6.5)
-    f_bib_ini = f_fora_praca
-    f_bib_fim = lambda x, z: -((x - E[0]) * d[0] + (z - E[1]) * d[1])   # termina na borda de fora do tapete
-
-    for via, ini, fim in ((tronco, f_tronco_ini, f_tronco_fim), (casa, f_casa_ini, f_casa_fim), (biblio, f_bib_ini, f_bib_fim)):
-        _junta(m, I, via, y, ini=ini, fim=fim)
-        _pavimento(m, I, via, y, rng, ini=ini, fim=fim)
-
-    # soleira: pedra inteira onde o caminho encosta na varanda (vão de entrada: z -3.8 .. -0.2)
-    for i in range(5):
-        za = -3.6 + i * .64
-        _laje(m, I, [(-6.51, za), (-6.0, za), (-6.0, za + .61), (-6.51, za + .61)], y + .004, .062, I.mulc(I.PEDRA_CLARA, .98 + .04 * (i % 2)), I.PEDRA)
-
-    # losangos de cristal no eixo das vias, na mesma cor do anel da praça
-    for v, u0, u1 in ((tronco, 1.6, tronco.cruza(f_fora_arco, 0.0, False) - .5),
-                      (casa, casa.cruza(f_fora_arco, 0.0, True) + .6, casa.cruza(f_casa_fim, 0.0, False) - 1.0),
-                      (biblio, biblio.cruza(f_fora_arco, 0.0, True) + .8, biblio.L - 6.0)):
-        u = u0
-        while u < u1:
-            for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
-                q = [v.pt(u + tam, 0), v.pt(u, tam * .6), v.pt(u - tam, 0), v.pt(u, -tam * .6)]
-                _poly_chato(m, q, y + alt, cor, e)
-            u += 2.1
-
-    _praca(m, I, hx, hz, y, rng)
-
-    # contorno único: cada borda de via vai da sua ponta até o arco da praça, e o arco liga uma via à outra
-    r0, r1 = PRAÇA_R + .05, Rpf
-    f0 = lambda x, z: math.hypot(x - hx, z - hz) - r0
-    f1 = lambda x, z: math.hypot(x - hx, z - hz) - r1
-    ang = lambda p: math.atan2(p[1] - hz, p[0] - hx)
-    rel = lambda a, b: (a - b + PI) % (2 * PI) - PI
-    bocas = []
-    for via, praca_no_inicio, ponta in ((tronco, False, f_tronco_ini), (casa, True, f_casa_fim), (biblio, True, f_bib_fim)):
-        meio = ang(via.pt(via.cruza(f1, 0.0, True) if praca_no_inicio else via.cruza(f1, 0.0, False), 0.0))
-        lados = []
+    # Duas pedras por fiada, alternadas e sem base contínua: a grama fica visível
+    # tanto entre as pedras quanto no vão central.
+    u, fiada = u0 + .34, 0
+    while u < u1 - .18:
+        hw = via.hw(u)
+        deslocamento = .14 if fiada % 2 else -.14
         for lado in (-1, 1):
-            u = []
-            for fora, fp in ((0.0, f0), (MEIO_FIO_L, f1)):
-                if praca_no_inicio: u.append((_cruzo(via, fp, lado, fora, True), _cruzo(via, ponta, lado, fora, False)))
-                else: u.append((_cruzo(via, ponta, lado, fora, True), _cruzo(via, fp, lado, fora, False)))
-            _meio_fio(m, I, via, y, rng, lado, u[0], u[1])
-            k = 0 if praca_no_inicio else 1
-            ai = ang(via.pt(u[0][k], lado * via.hw(u[0][k])))
-            ao = ang(via.pt(u[1][k], lado * (via.hw(u[1][k]) + MEIO_FIO_L)))
-            lados.append((rel(ai, meio), ai, ao))
-        lados.sort()
-        bocas.append((meio % (2 * PI), lados[0], lados[1]))
-    bocas.sort()
-    for i in range(len(bocas)):
-        _, _, sai = bocas[i]; _, entra, _ = bocas[(i + 1) % len(bocas)]
-        ai0, ao0 = sai[1], sai[2]
-        di = (entra[1] - ai0) % (2 * PI); do = (entra[2] - ao0) % (2 * PI)
-        n = max(1, int(round(di * r0 / .66)))
-        for k in range(n):
-            t0 = (k + (.012 if k else 0)) / n; t1 = (k + 1 - (.012 if k < n - 1 else 0)) / n
-            P = lambda r, a0, d, t: (hx + r * math.cos(a0 + d * t), hz + r * math.sin(a0 + d * t))
-            _bloco(m, I, [P(r0, ai0, di, t0), P(r1, ao0, do, t0), P(r1, ao0, do, t1), P(r0, ai0, di, t1)], y, rng)
+            uu = min(max(u + deslocamento + rng.uniform(-.07, .07), u0 + .20), u1 - .12)
+            vv = lado * hw * .47 + rng.uniform(-.04, .04)
+            _pedra_passo(m, I, via, uu, vv, y, rng)
+        u += rng.uniform(1.15, 1.30)
+        fiada += 1
 
-    lant = []                                       # sem postes nem moitas ao redor do caminho (pedido do usuário)
-
-    # canteiros de flores no fora do meio-fio
-    for via, ini, fim in ((tronco, 1.4, f_tronco_fim), (casa, 0.0, f_casa_fim), (biblio, 0.0, f_bib_fim)):
-        u = ini if isinstance(ini, float) else 0.0
-        u0 = u + (via.cruza(f_fora_arco, 0.0, via is not tronco) if via is not tronco else 0.0) + 1.0
-        u1 = via.cruza(fim, 0.0, False) - 1.4 if fim else via.L - 1.4
-        if via is tronco: u1 = via.cruza(f_fora_arco, 0.0, False) - .8
-        u = u0
-        while u < u1:
-            for s in (-1, 1):
-                if rng.random() < .8:
-                    v = s * (via.hw(u) + MEIO_FIO_L + rng.uniform(.28, .5))
-                    x, z = via.pt(u + rng.uniform(-.3, .3), v)
-                    if math.hypot(x - hx, z - hz) < Rpf + .9: continue
-                    if any(math.hypot(x - a, z - b) < .9 for a, b, _ in lant): continue
-                    _canteiro(m, I, x, z, y, rng)
-            u += rng.uniform(1.1, 2.1)
+    # Pequenos canteiros nas laterais mantêm o caminho integrado ao quintal.
+    u = u0 + 1.0
+    while u < u1 - 1.2:
+        for lado in (-1, 1):
+            if rng.random() < .58:
+                v = lado * (via.hw(u) + rng.uniform(.48, .72))
+                x, z = via.pt(u + rng.uniform(-.28, .28), v)
+                _canteiro(m, I, x, z, y, rng)
+        u += rng.uniform(2.3, 3.2)
 
     corredores = []
-    for v in (tronco, casa, biblio):
-        for i in range(0, len(v.P), 4):
-            corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(v.comp[i]) + MEIO_FIO_L + .5))
-    corredores.append((hx, hz, Rpf + .6))
-    corredores += [(x, z, 1.0) for x, z, _ in lant]
+    for i in range(0, len(via.P), 4):
+        u = float(via.comp[i])
+        corredores.append((float(via.P[i][0]), float(via.P[i][1]), via.hw(u) + .65))
     return corredores
 
 
