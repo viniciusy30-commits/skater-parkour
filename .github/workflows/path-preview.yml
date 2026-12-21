@@ -1,0 +1,50 @@
+name: Preview real do caminho
+on:
+  push:
+    branches: [correcao-trilha-previa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build APK de prévia
+        run: gradle assembleDebug --stacktrace
+      - name: Abrir o jogo e capturar o quintal
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -e
+            adb shell wm size 1280x720
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 1
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.skaterparkour.app/.MainActivity
+            sleep 60
+            adb shell input tap 1230 50
+            sleep 3
+            adb shell input tap 410 201
+            sleep 90
+            adb shell screencap -p /sdcard/caminho-previa-real.png
+            adb pull /sdcard/caminho-previa-real.png caminho-previa-real.png
+      - name: Entregar captura sem publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-real-caminho
+          path: caminho-previa-real.png
+          if-no-files-found: error
+          retention-days: 7

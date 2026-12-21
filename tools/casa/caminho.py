@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Trilha de pedras espaçadas no quintal, com a grama entre elas.
+"""Trilha de pedras espaçadas no quintal, com grama entre as peças.
 
-Uma rota única, sem praça: do último degrau da escada até a laje de entrada,
-com largura constante de 3 m e pedras facetadas em fiadas alternadas.
+Uma única sequência centrada, sem praça nem faixa pavimentada: do último
+degrau da escada até a laje de entrada, seguindo as curvas da referência.
 """
 import math, random
 import numpy as np
@@ -321,8 +321,8 @@ def _pedra_passo(m, I, via, u, v, y, rng):
     tx, tz = via.tang(u)
     nx, nz = tz, -tx
     cx, cz = via.pt(u, v)
-    meio_comp = rng.uniform(.42, .53)
-    meio_larg = rng.uniform(.39, .49)
+    meio_comp = rng.uniform(.34, .41)       # 0,68–0,82 m ao longo da trilha
+    meio_larg = rng.uniform(.45, .53)       # 0,90–1,06 m de largura de passagem
     altura = rng.uniform(.052, .078)
     n = rng.choice((6, 7, 8))
     fase = rng.uniform(0.0, 2 * PI)
@@ -337,7 +337,7 @@ def _pedra_passo(m, I, via, u, v, y, rng):
         xt, zt = cx + tx * du2 + nx * dv2, cz + tz * du2 + nz * dv2
         topo.append((xt, y + altura + rng.uniform(-.006, .006), zt))
 
-    cor = I.mixc(rng.choice(I.PEDRAS), rng.choice(I.LAJES), rng.uniform(.42, .60))
+    cor = I.mixc(rng.choice(I.PEDRAS), rng.choice(I.LAJES), rng.uniform(.64, .76))
     lateral = I.mulc(cor, .70)
     centro_topo = (cx, y + altura, cz)
     for i in range(n):
@@ -351,41 +351,43 @@ def construir(m, y, I, B, col):
     """Gera pedras espaçadas em uma só rota e devolve os corredores protegidos do quintal."""
     R = rotas(I)
     rng = random.Random(1422)
+    canteiro_rng = random.Random(1423)
     S = R['S']
     linha = list(R['tronco']) + list(R['casa'][1:])
-    via = Via(I, linha, 1.5)  # 3 m constantes, incluindo o trecho junto à casa
+    via = Via(I, linha, 0.0)  # só o eixo: não há faixa de 3 m nem fileiras laterais
     f_inicio = lambda x, z: S[1] - z
     f_fim = lambda x, z: x + 6.5
     u0 = via.cruza(f_inicio, 0.0, True)
     u1 = via.cruza(f_fim, 0.0, False)
 
-    # Duas pedras por fiada, alternadas e sem base contínua: a grama fica visível
-    # tanto entre as pedras quanto no vão central.
-    u, fiada = u0 + .34, 0
-    while u < u1 - .18:
-        hw = via.hw(u)
-        deslocamento = .14 if fiada % 2 else -.14
-        for lado in (-1, 1):
-            uu = min(max(u + deslocamento + rng.uniform(-.07, .07), u0 + .20), u1 - .12)
-            vv = lado * hw * .47 + rng.uniform(-.04, .04)
-            _pedra_passo(m, I, via, uu, vv, y, rng)
-        u += rng.uniform(1.15, 1.30)
-        fiada += 1
+    # Uma pedra por passo, centrada no eixo e com intervalos regulares de grama.
+    margem_ponta, passo_alvo = .50, .91
+    primeiro, ultimo = u0 + margem_ponta, u1 - margem_ponta
+    if ultimo <= primeiro:
+        return []
+    quantidade = max(2, int(round((ultimo - primeiro) / passo_alvo)) + 1)
+    passo = (ultimo - primeiro) / (quantidade - 1)
+    for i in range(quantidade):
+        u = primeiro + i * passo
+        if 0 < i < quantidade - 1:
+            u += rng.uniform(-.035, .035)
+        v = rng.uniform(-.055, .055)
+        _pedra_passo(m, I, via, u, v, y, rng)
 
     # Pequenos canteiros nas laterais mantêm o caminho integrado ao quintal.
     u = u0 + 1.0
     while u < u1 - 1.2:
         for lado in (-1, 1):
-            if rng.random() < .58:
-                v = lado * (via.hw(u) + rng.uniform(.48, .72))
-                x, z = via.pt(u + rng.uniform(-.28, .28), v)
-                _canteiro(m, I, x, z, y, rng)
-        u += rng.uniform(2.3, 3.2)
+            if canteiro_rng.random() < .58:
+                v = lado * canteiro_rng.uniform(1.28, 1.55)
+                x, z = via.pt(u + canteiro_rng.uniform(-.28, .28), v)
+                _canteiro(m, I, x, z, y, canteiro_rng)
+        u += canteiro_rng.uniform(2.3, 3.2)
 
     corredores = []
     for i in range(0, len(via.P), 4):
         u = float(via.comp[i])
-        corredores.append((float(via.P[i][0]), float(via.P[i][1]), via.hw(u) + .65))
+        corredores.append((float(via.P[i][0]), float(via.P[i][1]), .95))
     return corredores
 
 
