@@ -1,93 +1,88 @@
 # -*- coding: utf-8 -*-
-"""Cantinho do balanço: balanço de dois lugares com arco de flores, virado para a cerejeira (+x),
-e pedras soltas da varanda até o piquenique. Sorteio próprio, para não embaralhar o resto do quintal."""
+"""Galho baixo da cerejeira com o balanço de dois lugares, mais os detalhes da árvore."""
 import math, random
-import caminho as C
 
-X, Z = -0.6, -8.8                 # centro do balanço
-PASSOS = [(-5.1, -3.9), (-4.0, -5.2), (-2.6, -6.4), (-1.0, -6.6), (.7, -6.5), (2.2, -6.0), (3.6, -5.4), (4.5, -5.1)]
+CX, CZ = 6.0, -11.8                        # centro do balanço
+DX, DZ = -.80, -.60                        # sentido do galho (e da largura do banco)
+FX, FZ = -.60, .80                         # frente do banco (virado para o caminho)
+AREA = [(CX, CZ, 1.6)]                     # sem tufos de grama embaixo
 ESCURA, CLARA, CORDA = 0x8a5a3c, 0xc9925f, 0xe8d8b0
 ROSAS = (0xff8fb4, 0xffd0e0, 0xfff6f0, 0xc9a2ff, 0xf58ab5)
+CASCAS = (0x6e4a3c, 0x7d5647, 0x5f4034)
 
 
-def construir(m, I, y, col):
-    r = random.Random(511)
+def galho_e_balanco(m, I, y, tubo, bez, tufo, pontas, escala, bx, bz, tons):
+    r = random.Random(512)
 
-    def flor(x, h, z, t, cor):
+    def P(lat, h, fr=0.0):                  # ponto no referencial do balanço
+        return (CX + DX * lat + FX * fr, y + h, CZ + DZ * lat + FZ * fr)
+
+    def flor(p, t, cor):
+        x, h, z = p
         for j in range(5):
-            a = j * math.tau / 5 + x
-            p = lambda b: (x + math.cos(b) * t, h, z + math.sin(b) * t)
-            m.tri((x, h + .03, z), p(a + .55), p(a - .55), cor)
-            m.tri((x + .03, h, z), (x, h + math.cos(a + .55) * t, z + math.sin(a + .55) * t),
-                  (x, h + math.cos(a - .55) * t, z + math.sin(a - .55) * t), cor)     # face virada para a árvore
-        m.bola(x, h + .03, z, t * .3, 0xffd86b, .3, 5, 3)
+            a = j * math.tau / 5 + x * 3
+            q = lambda b: (x + math.cos(b) * t, h, z + math.sin(b) * t)
+            m.tri((x, h + .04, z), q(a + .55), q(a - .55), cor)
+        m.bola(x, h + .04, z, t * .32, 0xffd86b, .3, 5, 3)
 
-    # pórtico: dois cavaletes em A e a trave
-    for lado in (-1, 1):
-        zz = Z + lado * 1.55
-        for dx in (-.75, .75):
-            I.viga(m, (X + dx, y, zz), (X, y + 3.0, zz), .18, .18, ESCURA)
-        I.viga(m, (X - .42, y + 1.3, zz), (X + .42, y + 1.3, zz), .1, .1, ESCURA)
-        col(X, zz, .42, ytopo=y + 3.0)
-    I.viga(m, (X, y + 3.0, Z - 1.75), (X, y + 3.0, Z + 1.75), .2, .2, ESCURA)
+    # galho grande: sai do tronco, passa por cima do balanço e termina num tufo florido
+    galho = bez((bx - .5, y + 5.2, bz - .3), (bx - 2.6, y + 6.9, bz - 1.6), P(-.3, 5.35), P(2.3, 5.7), 22)
+    tubo(galho, [.72 - .56 * i / 22 for i in range(23)], CASCAS[0], 10)
+    for k, fim in ((8, (-1.2, 7.4, -.9)), (14, (.6, 7.3, 1.3)), (19, (3.3, 7.0, -.5))):     # ramificações
+        o, f = galho[k], P(*fim)
+        tubo(bez(o, (o[0], o[1] + .9, o[2]), (f[0], f[1] - .7, f[2]), f, 8), [.24 - .024 * j for j in range(9)], CASCAS[1], 6)
+        tufo(f[0], f[1] + .4, f[2], r.uniform(.9, 1.15), r.choice(tons))
+    fim = galho[-1]
+    tufo(fim[0], fim[1] + .35, fim[2], .95, r.choice(tons))
 
-    # banco de dois lugares: assento em ripas, encosto, braços e cordas
+    # gravetos em todos os galhos da copa e brotos nas pontas
+    for p in pontas[1:]:
+        p = escala(p)
+        for _ in range(3):
+            a = r.uniform(0, math.tau)
+            f = (p[0] + 1.5 * math.cos(a), p[1] + r.uniform(-.9, .5), p[2] + 1.5 * math.sin(a))
+            tubo(bez(p, (p[0], p[1] + .4, p[2]), (f[0], f[1] + .4, f[2]), f, 5), [.13, .11, .09, .07, .05, .025], CASCAS[2], 5)
+            for _ in range(5):
+                flor((f[0] + r.uniform(-.3, .3), f[1] + r.uniform(-.25, .2), f[2] + r.uniform(-.3, .3)), r.uniform(.12, .2), r.choice(tons))
+
+    # tronco: nós na casca, oco com brilho e trepadeira florida em espiral
+    for _ in range(26):
+        a, h = r.uniform(0, math.tau), r.uniform(.5, 4.6)
+        rr = 1.9 - .16 * h
+        m.bola(bx - .1 * h + rr * math.cos(a), y + h, bz + rr * math.sin(a), r.uniform(.14, .28), r.choice(CASCAS), 0, 7, 4, 1.4)
+    for i in range(170):
+        f = i / 170
+        a, h = 1.6 + f * math.tau * 2.2, .3 + 4.6 * f
+        rr = 2.12 - .17 * h
+        x, z = bx - .1 * h + rr * math.cos(a), bz + rr * math.sin(a)
+        m.bola(x, y + h + r.uniform(-.1, .1), z, r.uniform(.08, .14), r.choice((0x4f9e48, 0x62b354, 0x3f8a46)), 0, 5, 3, .7)
+        if i % 4 == 0: flor((x + .1 * math.cos(a), y + h + .06, z + .1 * math.sin(a)), r.uniform(.11, .16), r.choice(ROSAS))
+    # cogumelos entre as raízes
+    for _ in range(22):
+        a, d = r.uniform(0, math.tau), r.uniform(2.6, 3.9)
+        x, z, h = bx + d * math.cos(a), bz + d * math.sin(a), r.uniform(.12, .3)
+        m.torno(x, y, z, [(h * .2, 0), (h * .16, h)], 0xfff1e0, 0, 6)
+        m.torno(x, y + h, z, [(h * .6, 0), (h * .4, h * .3), (0, h * .45)], r.choice((0xf58ab5, 0xc9a2ff, 0xff9ab8)), .25, 9)
+
+    # balanço: cordas até o galho, assento em ripas, encosto, braços e almofadas
+    for lado in (-1.05, 1.05):
+        topo = min(galho, key=lambda p: math.hypot(p[0] - P(lado, 0)[0], p[2] - P(lado, 0)[2]))
+        for fr in (-.38, .32):
+            I.viga(m, P(lado, .68, fr), topo, .05, .05, CORDA)
+        m.torno(topo[0], topo[1] - .32, topo[2], [(.46, 0), (.48, .3), (.46, .6)], CORDA, 0, 10)      # amarração no galho
+        for i in range(34):                                                                            # florzinhas subindo na corda
+            f = i / 34
+            a_ = P(lado, .68, .32)
+            q = tuple(a_[k] + (topo[k] - a_[k]) * f for k in range(3))
+            m.bola(q[0] + r.uniform(-.07, .07), q[1], q[2] + r.uniform(-.07, .07), .065, 0x4f9e48, 0, 5, 3)
+            if i % 3 == 0: flor((q[0], q[1] + .04, q[2]), r.uniform(.09, .13), r.choice(ROSAS))
+        I.viga(m, P(lado, 1.02, -.42), P(lado, 1.02, .36), .12, .08, ESCURA)
+        I.viga(m, P(lado, .68, .3), P(lado, 1.02, .3), .08, .08, ESCURA)
     for i in range(4):
-        m.caixa(X - .27 + i * .19, y + .66, Z, .16, .08, 2.1, CLARA)
+        fr = -.28 + i * .19
+        I.viga(m, P(-1.1, .66, fr), P(1.1, .66, fr), .16, .08, CLARA)
     for i in range(3):
-        m.caixa(X - .42 - i * .045, y + .92 + i * .2, Z, .07, .15, 2.1, CLARA)
-    for lado in (-1, 1):
-        zz = Z + lado * 1.05
-        m.caixa(X - .02, y + .96, zz, .8, .07, .12, ESCURA)
-        m.caixa(X + .33, y + .82, zz, .08, .25, .08, ESCURA)
-        for dx in (-.4, .33):
-            I.viga(m, (X + dx, y + .68, zz), (X, y + 3.0, zz), .045, .045, CORDA)
-    for dz, cor in ((-.55, 0xff9ab8), (.55, 0xc9a2ff)):      # almofadas
-        m.bola(X - .28, y + .92, Z + dz, .34, cor, 0, 10, 6, .75)
-
-    # arco de flores por cima, de um pé ao outro
-    N = 46
-    pts = [(X, y + 2.55 + 1.35 * math.sin(math.pi * i / N), Z - 1.75 * math.cos(math.pi * i / N)) for i in range(N + 1)]
-    pts = [(X, y + .1, Z - 1.75)] + pts + [(X, y + .1, Z + 1.75)]
-    for a, b in zip(pts, pts[1:]):
-        I.viga(m, a, b, .07, .07, 0x3f8a46)
-        n = max(2, int(math.dist(a, b) / .07))
-        for k in range(n):
-            f = k / n
-            px, py, pz = (a[i] + (b[i] - a[i]) * f for i in range(3))
-            px += r.uniform(-.2, .2); py += r.uniform(-.14, .14); pz += r.uniform(-.14, .14)
-            if r.random() < .38:
-                flor(px + .06, max(y + .12, py), pz, r.uniform(.09, .15), r.choice(ROSAS))
-            else:
-                m.bola(px, max(y + .1, py), pz, r.uniform(.07, .12), r.choice((0x4f9e48, 0x62b354, 0x3f8a46)), 0, 5, 3, .7)
-
-    # duas lanterninhas na trave
-    for lado in (-1, 1):
-        zz = Z + lado * 1.35
-        m.caixa(X + .1, y + 2.78, zz, .02, .34, .02, ESCURA)
-        m.bola(X + .1, y + 2.52, zz, .13, 0xffd98a, .9, 8, 5, 1.2)
-
-    # flores ao pé dos cavaletes
-    for lado in (-1, 1):
-        for _ in range(26):
-            px, pz = X + r.uniform(-.9, .9), Z + lado * r.uniform(1.75, 2.35)
-            h = y + r.uniform(.12, .34)
-            m.caixa(px, (y + h) / 2, pz, .016, h - y, .016, 0x4f9e48)
-            flor(px, h, pz, r.uniform(.07, .11), r.choice(ROSAS))
-
-    # pedras soltas da varanda ao piquenique
-    dist = [math.dist(a, b) for a, b in zip(PASSOS, PASSOS[1:])]
-    total, s = sum(dist), 0.0
-    protegidos = [(X, Z + d, 1.5) for d in (-1.2, 0, 1.2)]
-    while s <= total:
-        u, i = s, 0
-        while i < len(dist) - 1 and u > dist[i]:
-            u -= dist[i]; i += 1
-        a, b, f = PASSOS[i], PASSOS[i + 1], min(1.0, u / dist[i])
-        cx, cz = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
-        giro = r.uniform(0, 1.5)
-        q = [(cx + (k := r.uniform(.34, .46)) * math.cos(giro + j * math.pi / 2), cz + k * math.sin(giro + j * math.pi / 2)) for j in range(4)]
-        C._laje(m, I, q, y + .004, .05, I.mulc(r.choice(I.PEDRAS), r.uniform(1.0, 1.12)), I.PEDRA)
-        protegidos.append((cx, cz, .6))
-        s += .95
-    return protegidos
+        I.viga(m, P(-1.05, .94 + i * .2, -.4 - i * .05), P(1.05, .94 + i * .2, -.4 - i * .05), .07, .15, CLARA)
+    for lat, cor in ((-.55, 0xff9ab8), (.55, 0xc9a2ff)):
+        p = P(lat, .93, -.2)
+        m.bola(p[0], p[1], p[2], .34, cor, 0, 10, 6, .75)

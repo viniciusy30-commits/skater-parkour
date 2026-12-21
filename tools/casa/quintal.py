@@ -112,6 +112,7 @@ def construir(m, bri, col, segs):
         return [tuple((1 - t) ** 3 * a[k] + 3 * t * (1 - t) ** 2 * b[k] + 3 * t * t * (1 - t) * c[k] + t ** 3 * d[k] for k in range(3))
                 for t in (i / n for i in range(n + 1))]
 
+    n_arvore = len(m.v)
     # tronco grosso e retorcido, com cordões de casca e raízes
     topo = (AX - .3, y + 6.4, AZ)
     tronco = bez((AX + .6, y - .5, AZ), (AX + .6, y + 2.3, AZ), (AX - 1.5, y + 4.2, AZ - .6), topo, 16)
@@ -210,7 +211,15 @@ def construir(m, bri, col, segs):
     for i in range(260):                                  # pétalas no chão
         a, d = r.uniform(0, 6.28), math.sqrt(r.random()) * 7.4
         folha(AX + d * math.cos(a), y + .04, AZ + d * math.sin(a), .1, r.choice(tons), 0, 0)
-    col(AX + .5, AZ, 1.5, ytopo=y + 4)
+    # árvore 30% maior, a partir do pé (as folhas que caem ficam de fora: a animação depende da posição delas)
+    K, bx, bz = 1.3, AX + .6, AZ
+    for i in range(n_arvore, len(m.v)):
+        v = m.v[i]
+        if abs(v[9] - CAI) > .001:
+            m.v[i] = (bx + (v[0] - bx) * K, y + (v[1] - y) * K, bz + (v[2] - bz) * K, *v[3:])
+    import balanco
+    balanco.galho_e_balanco(m, I, y, tubo, bez, tufo, pontas, lambda p: (bx + (p[0] - bx) * K, y + (p[1] - y) * K, bz + (p[2] - bz) * K), bx, bz, tons)
+    col(bx, AZ, 1.95, ytopo=y + 5)
     LM.luz(AX - 1, y + 3.8, AZ + 1)
 
     # piquenique: toalha com barra, almofadas, cesta, bolo, pratos, frutas, suco
@@ -245,7 +254,7 @@ def construir(m, bri, col, segs):
     import caminho
     corredores = caminho.construir(m, y, I, B, col)
     import balanco
-    corredores += balanco.construir(m, I, y, col)
+    corredores += balanco.AREA
 
     def livre(x, z):
         x0, x1, z0, z1 = CASA_BOX
