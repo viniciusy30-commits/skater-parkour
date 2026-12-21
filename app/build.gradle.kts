@@ -65,7 +65,7 @@ val gerarMapa = tasks.register<Exec>("gerarMapa") {
         "python3 tools/casa/gen_casa.py; " +
         // v171: o gerador acima escreve o casa.binz no formato antigo (65 chunks, sem LOD); o otimizador o reparte em chunks
         // pequenos e gera os níveis de detalhe. Sem este passo o APK sairia lento (era o que acontecia na v169/v170).
-        "python3 tools/casa/otimiza_casa.py app/src/main/assets/g/casa.binz app/src/main/assets/g/casa.opt.tmp 3000 14 0.6,1.5,3.0; " +
+        "python3 tools/casa/otimiza_casa.py app/src/main/assets/g/casa.binz app/src/main/assets/g/casa.opt.tmp 3000 14 none; " +
         "mv -f app/src/main/assets/g/casa.opt.tmp app/src/main/assets/g/casa.binz; " +
         "rm -f app/src/main/assets/g/casa.bin app/src/main/assets/g/casa.bin.gz")
 }

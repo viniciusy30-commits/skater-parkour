@@ -909,7 +909,7 @@ class SalaGfx(ctx: Context) {
 
     /** MUNDO: só os chunks visíveis (frustum com folga), do mais perto para o mais longe (early-Z), com nível de detalhe
      *  pela distância e o programa mais barato que serve para cada chunk (4 luzes, com ou sem animação de vértice). */
-    private fun camadaMundo(vp: FloatArray, cam: FloatArray, seg: Float) {
+    private fun camadaMundo(vp: FloatArray, cam: FloatArray, seg: Float, ilhaCircular: Float) {
         mundoTrianglesDrawn = 0
         if (casa.n[CasaMalhas.MUNDO] == 0) return
         if (casa.mundoChunks.isEmpty()) {
@@ -927,6 +927,8 @@ class SalaGfx(ctx: Context) {
         for (k in chunks.indices) {
             val ch = chunks[k]
             if (!mundoVisivel(ch.pad)) continue
+            // Ilha da Casa: tudo que fica fora da caixa da plataforma (mesma do recorte do shader) nem é enviado à GPU
+            if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
             val b = ch.bounds
             val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
@@ -951,6 +953,7 @@ class SalaGfx(ctx: Context) {
                 glUniform1f(uni("tv"), seg); glUniform1f(uni("tf"), seg); glUniform1f(uni("flOn"), 1f)
                 glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
                 glUniform1f(uni("modoVidro"), 0f); glUniform1f(uni("alphaVidro"), 0.28f)
+                glUniform1f(uni("ilhaCircular"), ilhaCircular)   // os programas S/A do mundo também precisam do recorte da ilha
                 glUniform3f(uni("desl"), 0f, 0f, 0f)
             }
             val locLuz = if (g != 0) uni("uL") else -1
@@ -964,8 +967,7 @@ class SalaGfx(ctx: Context) {
             val lista = grupoIdx[g]
             for (q in 0 until grupoN[g]) {
                 val k = lista[q]; val ch = chunks[k]; val d2 = mundoDist[k]
-                var nivel = if (d2 < 100f) 0 else if (d2 < 400f) 1 else if (d2 < 1600f) 2 else 3      // completo até 10 m, depois 20 m, 40 m, e simplificado além
-                if (nivel >= ch.lodFirst.size) nivel = ch.lodFirst.size - 1
+                val nivel = 0   // sem níveis de detalhe: a geometria é sempre completa (perto ou longe)
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, 4, ch.luz4, 0)
@@ -1039,7 +1041,7 @@ class SalaGfx(ctx: Context) {
             desenhar(malha, triangulos, 0f, 0f, 0f)
             glUniform1f(uni("ilhaCircular"), 1f)
         }
-        camadaMundo(vp, cam, seg)
+        camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }

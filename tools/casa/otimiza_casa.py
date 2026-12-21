@@ -136,12 +136,13 @@ if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     max_tri = int(sys.argv[3]) if len(sys.argv) > 3 else 3000
     max_ext = float(sys.argv[4]) if len(sys.argv) > 4 else 14.0
-    celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 else [0.6, 1.5, 3.0]
+    # 5º argumento: tamanhos de célula dos níveis de detalhe, ou "none" (padrão) para não gerar nenhum (geometria sempre completa)
+    celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 and sys.argv[5] != "none" else []
     layers, tr = cb.ler(src)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
     assert len(I2) == M.n, (len(I2), M.n)
-    extra, niveis = construir_lods(V2, I2, ch, celulas)
+    extra, niveis = construir_lods(V2, I2, ch, celulas) if celulas else (np.zeros(0, '<u4'), [])
     for k, c in enumerate(celulas):
         tot = sum(n[1] for n in niveis[k]) // 3
         print(f"  LOD{k+1} (celula {c}): {tot} tris ({100*tot/(len(I2)//3):.1f}% do LOD0)")
