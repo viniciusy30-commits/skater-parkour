@@ -209,6 +209,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         openCustom(LLevel().also { it.name = if (circular) "Ilha da Casa" else "Minha Casa"; it.border = false })
         P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
         P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
+        // TEMP: ponto/câmera de inspeção para capturar a rota real do jogo; remover após a prévia.
+        if (circular) {
+            P.f.x = -3.3f; P.f.y = Casa.BASE; P.f.z = 7f; P.f.yaw = 0f
+            camYaw = -PI.toFloat() / 2f; camPitch = 1.25f; camDist = 32f; camSnap = true
+            android.util.Log.i("PreviewFlight", "preview inspection point=${P.f.x},${P.f.y},${P.f.z} camera=$camYaw,$camPitch,$camDist")
+        }
         sala = SalaJogo(this, circular); Arena.somentePlataformaCasa = circular; padEnd()
         Arena.pools = listOf(if (circular) Lago.piscina() else Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
@@ -5895,7 +5901,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 }
             }
         }
-        val wantD = if (mode == 3) 4.5f else if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
+        val wantD = if (sala?.ilhaCasaRedonda == true) 32f else if (mode == 3) 4.5f else if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
         camDist += (wantD - camDist) * min(1f, dt * 3f)
         fovKick *= (1f - min(1f, dt * 6f))
         fov = 54f + fovKick
