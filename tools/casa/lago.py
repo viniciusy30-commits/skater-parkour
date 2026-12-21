@@ -123,88 +123,6 @@ def falesia(tri, pedra, rng):
         p,lado,fora = ponto(i, MAR+.2, rng.uniform(.2,1.8)); s=rng.uniform(.5,1.6) if rng.random()<.9 else 2.4
         pedra(p[0],MAR+s*.15,p[2],s,s*rng.uniform(.6,1.1),s,[0x55566a,0x474c64,0x6a6672][rng.integers(3)])
 
-def nascente(tri, pedra, rng, agua):
-    """nascente mágica: anel de pedra com runas, espelho d'água encantado, taça, cristal flutuante e luzes"""
-    mx,mz = MORRO; cx,cy = mx-.2, 11.55
-    V = np.array
-    def bloco(a0,a1,r0,r1,x0,x1,rgb,m=28):
-        def p(x,a,r): return (x, cy+r*math.sin(a), mz+r*math.cos(a))
-        k=[p(x,a,r) for x in (x0,x1) for a,r in ((a0,r0),(a1,r0),(a1,r1),(a0,r1))]
-        for f in ((0,1,2,3),(4,5,6,7),(0,1,5,4),(2,3,7,6),(1,2,6,5),(3,0,4,7)):
-            tri(k[f[0]],k[f[1]],k[f[2]],rgb,m); tri(k[f[0]],k[f[2]],k[f[3]],rgb,m)
-    # anel em forma de lua, com runas acesas
-    for i in range(24):
-        a0=math.tau*i/24+.015; a1=math.tau*(i+1)/24-.015
-        bloco(a0,a1,1.45,2.0,cx-.3,cx+.3,[0xd8d2e4,0xc4bdd6,0xe6e0ee][i%3])
-        bloco(a0,a1,1.43,1.52,cx+.28,cx+.38,0x9ff6ff,217)
-        if i%2==0:
-            am=(a0+a1)/2
-            bloco(am-.035,am+.035,1.65,1.88,cx+.29,cx+.34,0x8fe8ff,217)
-    # pontas de cristal em volta do alto do anel
-    for k,a in enumerate(np.linspace(.35,math.pi-.35,7)):
-        h=1.0 if k==3 else .7 if k in (1,5) else .45
-        d=V((0,math.sin(a),math.cos(a))); l=V((0,math.cos(a),-math.sin(a)))
-        b=V((cx,cy,mz))+d*1.95; q=(b+l*.16,b+(.16,0,0),b-l*.16,b-(.16,0,0))
-        for e in range(4): tri(q[e],q[(e+1)%4],b+d*h,0xc08cff if k%2 else 0x66f2ff,217)
-    # espelho mágico girando dentro do anel (tipo 0.4 do AguaGfx)
-    for i in range(32):
-        a,b = math.tau*i/32, math.tau*(i+1)/32
-        for u,v in ((0,0),(math.cos(a),math.sin(a)),(math.cos(b),math.sin(b))):
-            agua.append((cx+.05, cy+1.45*v, mz-1.45*u, u,v,0, .5,.5,0,.4))
-    # taça de pedra em pétalas
-    bx,bz = mx+.75, mz
-    for i in range(16):
-        a,b = math.tau*i/16, math.tau*(i+1)/16; m=(a+b)/2
-        def p(t,r,y): return (bx+r*math.cos(t), y, bz+r*math.sin(t))
-        rgb=0xd8d2e4 if i%2 else 0xc4bdd6
-        for q in ((p(a,.55,9.0),p(b,.55,9.0),p(b,1.15,9.72),p(a,1.15,9.72)),(p(a,1.15,9.72),p(b,1.15,9.72),p(b,.98,9.78),p(a,.98,9.78))):
-            tri(q[0],q[1],q[2],rgb,28); tri(q[0],q[2],q[3],rgb,28)
-        tri(p(a,1.12,9.72),p(b,1.12,9.72),p(m,1.45,10.05),rgb,28)
-        for t,r in ((a,0),(a,1.0),(b,1.0)):
-            x,y,z=p(t,r,9.7); agua.append((x,y,z, .9, 3.0+r*3,0, .5,.5,0,0))
-    # véus d'água: do espelho para a taça e da taça para o lago
-    def veu(pontos, larg):
-        v=0.0
-        for (xa,ya),(xb,yb) in zip(pontos,pontos[1:]):
-            vb=v+math.hypot(xb-xa,yb-ya)
-            for s0,s1 in ((-1,-.33),(-.33,.33),(.33,1)):
-                def p(x,y,s,vv): return (x,y,mz+s*larg, s,vv, 0.0, larg/4,0,0,.2)
-                a,b,c,d = p(xa,ya,s0,v), p(xa,ya,s1,v), p(xb,yb,s1,vb), p(xb,yb,s0,vb)
-                agua.extend([a,b,c,a,c,d])
-            v=vb
-    veu([(cx+.1,10.35),(cx+.45,10.2),(cx+.65,9.95),(cx+.75,9.72)], .55)
-    veu([(mx+1.75,9.74),(mx+2.15,9.62),(mx+2.45,9.25),(mx+2.65,NIVEL)], .7)
-    # base: pedras com musgo, cristais e cogumelos luminosos
-    for dx,dz,s in ((-.7,-1.7,.85),(-.7,1.7,.85),(-1.0,-.8,.7),(-1.0,.8,.7),(.2,-2.5,.55),(.2,2.5,.55),(-.2,-3.1,.35),(-.2,3.1,.35)):
-        pedra(mx+dx,9+s*.45,mz+dz,s,s*.85,s,0x8d8a9c); pedra(mx+dx,9+s*1.05,mz+dz,s*.7,s*.25,s*.7,0x6fae4c,5)
-    for lado in (-1,1):
-        for k in range(7):
-            b=V((mx+rng.uniform(-.3,.6), 9.0, mz+lado*rng.uniform(1.7,2.8)))
-            tip=b+V((rng.uniform(-.3,.3), rng.uniform(.6,1.6), lado*rng.uniform(0,.5)))
-            q=(b+(.13,0,0),b+(0,0,.13),b-(.13,0,0),b-(0,0,.13))
-            for e in range(4): tri(q[e],q[(e+1)%4],tip,[0x66f2ff,0xc08cff,0xff8ee0][k%3],217)
-        for k in range(5):
-            x,z,h = mx+rng.uniform(.8,1.8), mz+lado*rng.uniform(1.5,2.6), rng.uniform(.18,.4)
-            pedra(x,9+h/2,z,.04,h/2,.04,0xf2ead8,0); pedra(x,9+h,z,.16,.08,.16,[0x9ff6ff,0xd6a8ff][k%2],217)
-    # cristal grande flutuando acima, com pedrinhas de luz em volta
-    top,bot = V((cx,15.1,mz)), V((cx,13.75,mz))
-    q=[V((cx+.45*math.cos(a),14.4,mz+.45*math.sin(a))) for a in np.arange(6)*math.tau/6]
-    for e in range(6):
-        for tip in (top,bot): tri(q[e],q[(e+1)%6],tip,0x8ff4ff if e%2 else 0xc9a0ff,217)
-    for k in range(9):
-        a=k*math.tau/9
-        pedra(cx+1.1*math.cos(a),14.4+.3*math.sin(a*3),mz+1.1*math.sin(a),.08,.14,.08,[0x8ff4ff,0xffb8ea,0xfff3a0][k%3],232)
-    # faíscas em espiral (0.8) e facho de luz (0.9)
-    for i in range(46):
-        x,z = mx+.75, mz; f,rr,an = rng.random(), rng.uniform(.3,1.4), rng.uniform(0,6.3)
-        s=rng.uniform(.03,.06)
-        for dy,dz in ((s,0),(-s,-s),(-s,s)):
-            agua.append((x,9.8+dy,z+dz, f,rr,an, .5,.5,0,.8))
-    for i in range(20):
-        a,b = math.tau*i/20, math.tau*(i+1)/20
-        def p(t,h): return (cx+(.32+.25*h)*math.cos(t), 14.6+3.2*h, mz+(.32+.25*h)*math.sin(t), t/math.tau,h,.8, .5,.5,0,.9)
-        agua.extend([p(a,0),p(b,0),p(b,1),p(a,0),p(b,1),p(a,1)])
-
 def construir_lago(layers):
     rng = np.random.default_rng(7)
     P, N, C = [], [], []
@@ -243,11 +161,8 @@ def construir_lago(layers):
     X0,X1,Z0,Z1 = CAIXA
     px,pz,pr = PRACA
     na_praca = lambda x,z,f=.2: math.hypot(x-px, z-pz) < pr+f
-    # meio-fio onde o antigo caminho saía da praça, com o mesmo tom de pedra do resto
-    for a in np.linspace(-.98, -.24, 6):
-        pedra(px+pr*math.cos(a), 9.05, pz+pr*math.sin(a), .23,.1,.23, 0x626769, 28)
     agua = []
-    imp = (MORRO[0]+2.7, MORRO[1])
+    imp = (999.0, 999.0)   # sem queda d'água: nada de espuma nem anéis
     for q in grade(.4, X0,X1,Z0,Z1):
         ds = [dist(*p) for p in q]
         if min(ds) > .9: continue
@@ -279,11 +194,22 @@ def construir_lago(layers):
             vx,vz=bx-ax,bz-az; t=max(0,min(1,((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz)))
             d=min(d,math.hypot(x-ax-vx*t,z-az-vz*t))
         return d
+    G = np.frombuffer(layers[cb.MUNDO].vbo, dtype=cb.VDT)
+    G = G[(G['c'][:,3] == 5) & (np.abs(G['p'][:,1]-9.0) < .02)]
+    G = G[(G['p'][:,0] > -5) & (G['p'][:,0] < 30) & (G['p'][:,2] > -2) & (G['p'][:,2] < 15)]
+    assert len(G) > 100, 'gramado original não encontrado'
+    def cor_do_chao(x,z):
+        d = (G['p'][:,0]-x)**2 + (G['p'][:,2]-z)**2
+        k = np.argpartition(d, 6)[:6]; w = 1/(d[k]+.04)
+        c = (G['c'][k,:3]*w[:,None]).sum(0)/w.sum()
+        return (int(c[0]), int(c[1]), int(c[2]), 5)
     for q in grade(.4, -2.0, 27.0, 0.6, 11.6):
         cx,cz = q[0][0]+.2, q[0][1]+.2
         if dcam(cx,cz) > 3.8 or dist(cx,cz) < .6 or cx < -1.9: continue
-        v=[(x,9.005,z) for x,z in q]
-        tri(v[0],v[1],v[2],0x80c050,5,True); tri(v[0],v[2],v[3],0x80c050,5,True)
+        for t in ((0,1,2),(0,2,3)):
+            v=[np.array((q[i][0],9.005,q[i][1]),float) for i in t]
+            if np.cross(v[1]-v[0],v[2]-v[0])[1] < 0: v[1],v[2] = v[2],v[1]
+            P.extend(v); N.extend([np.array((0.,1.,0.))]*3); C.extend(cor_do_chao(a[0],a[2]) for a in v)
         if rng.random() < .09 and not (cx < 2.0 and dcam(cx,cz) < 1.7):
             x,z = cx+rng.uniform(-.2,.2), cz+rng.uniform(-.2,.2)
             tri((x-.02,9,z),(x+.02,9,z),(x,9.2,z),0x4f9a3a,18)
@@ -343,7 +269,6 @@ def construir_lago(layers):
         y=chao(x,z); rgb=[0x66f2ff,0xc08cff,0xff8ee0][rng.integers(3)]
         for _ in range(3):
             a,b=x+rng.uniform(-.2,.2), z+rng.uniform(-.2,.2); pedra(a,y+.18,b,.07,rng.uniform(.22,.45),.07,rgb,217)
-    nascente(tri, pedra, rng, agua)
     # vaga-lumes sobre a água
     for x,z in sorteio(40, -4.0, .6):
         pedra(x,rng.uniform(9.2,10.6),z,.025,.025,.025,[0xfff3a0,0xa8f8ff,0xffb8ea][rng.integers(3)],232)

@@ -316,34 +316,101 @@ def _lanterna(m, I, x, z, y, col):
     col(x, z, .42, ytopo=y + 2.2)
 
 
-def _pedra_passo(m, I, via, u, v, y, rng):
-    """Pedra irregular, baixa e facetada; não há piso sob os intervalos de grama."""
-    tx, tz = via.tang(u)
-    nx, nz = tz, -tx
-    cx, cz = via.pt(u, v)
-    meio_comp = rng.uniform(.42, .53)
-    meio_larg = rng.uniform(.39, .49)
-    altura = rng.uniform(.052, .078)
-    n = rng.choice((6, 7, 8))
-    fase = rng.uniform(0.0, 2 * PI)
-    base, topo = [], []
-    for i in range(n):
-        a = fase + 2 * PI * i / n
-        r = rng.uniform(.88, 1.08)
-        du, dv = meio_comp * r * math.cos(a), meio_larg * r * math.sin(a)
-        x, z = cx + tx * du + nx * dv, cz + tz * du + nz * dv
-        base.append((x, y + .006, z))
-        du2, dv2 = du * .91, dv * .91
-        xt, zt = cx + tx * du2 + nx * dv2, cz + tz * du2 + nz * dv2
-        topo.append((xt, y + altura + rng.uniform(-.006, .006), zt))
+# calçamento contínuo: lajes claras encaixadas (células de Voronoi), meio-fio de seixos, flores e lanternas
+CLARAS = [0xe8dcc2, 0xdccfb4, 0xf0e6d0, 0xd3c6b0, 0xd9cdd2, 0xe4d3bd]
 
-    cor = I.mixc(rng.choice(I.PEDRAS), rng.choice(I.LAJES), rng.uniform(.42, .60))
-    lateral = I.mulc(cor, .70)
-    centro_topo = (cx, y + altura, cz)
-    for i in range(n):
-        j = (i + 1) % n
-        m.quad(base[i], base[j], topo[j], topo[i], lateral, I.PEDRA)
-        m.tri(centro_topo, topo[i], topo[j], I.mulc(cor, rng.uniform(.97, 1.06)), I.PEDRA)
+def _meio_plano(poly, ax, ay, c):
+    """fica com a parte do polígono em que ax*x + ay*y <= c"""
+    out = []
+    for k, a in enumerate(poly):
+        b = poly[(k+1) % len(poly)]
+        fa, fb = ax*a[0]+ay*a[1]-c, ax*b[0]+ay*b[1]-c
+        if fa <= 0: out.append(a)
+        if (fa <= 0) != (fb <= 0):
+            t = fa/(fa-fb); out.append((a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t))
+    return out
+
+def _seixo(m, I, pts, y0, y1, cor, chanfro):
+    """prisma baixo com as bordas chanfradas"""
+    cx = sum(p[0] for p in pts)/len(pts); cz = sum(p[1] for p in pts)/len(pts)
+    def enc(p, d):
+        r = math.hypot(p[0]-cx, p[1]-cz); k = max(0.0, r-d)/max(r, 1e-6)
+        return (cx+(p[0]-cx)*k, cz+(p[1]-cz)*k)
+    base = [(p[0], y0, p[1]) for p in pts]
+    topo = [(q[0], y1, q[1]) for q in (enc(p, chanfro) for p in pts)]
+    for k in range(len(pts)):
+        n = (k+1) % len(pts)
+        for a, b, c in ((base[k], base[n], topo[n]), (base[k], topo[n], topo[k]), ((cx, y1, cz), topo[k], topo[n])):
+            # face sempre virada para cima/fora
+            ux, uy, uz = (b[i]-a[i] for i in range(3)); vx, vy, vz = (c[i]-a[i] for i in range(3))
+            if uz*vx - ux*vz < 0: b, c = c, b
+            m.tri(a, b, c, cor if a[1] == y1 else I.mulc(cor, .78), I.PEDRA)
+
+def _calcamento(m, I, via, u0, u1, y, rng, col):
+    LARG = 1.12
+    ini, fim = u0 + .12, u1 - .05
+    def mundo(u, v):
+        x, z = via.pt(min(max(u, u0), u1), v); return (float(x), float(z))
+    # rejunte de terra clara
+    N = int((fim-ini)/.3)+1
+    us = [ini+(fim-ini)*k/N for k in range(N+1)]
+    for a, b in zip(us, us[1:]):
+        q = [mundo(a, -LARG), mundo(b, -LARG), mundo(b, LARG), mundo(a, LARG)]
+        _seixo(m, I, q, y+.004, y+.016, 0x9a8c70, 0.0)
+    # sementes em grade desencontrada
+    sem = []; u = ini+.25; fiada = 0
+    while u < fim:
+        for v in ((-.78, -.26, .26, .78) if fiada % 2 == 0 else (-.62, 0.0, .62)):
+            sem.append((u+rng.uniform(-.13, .13), v+rng.uniform(-.09, .09)))
+        u += .48; fiada += 1
+    for su, sv in sem:
+        poly = [(max(ini, su-.8), -LARG+.02), (min(fim, su+.8), -LARG+.02), (min(fim, su+.8), LARG-.02), (max(ini, su-.8), LARG-.02)]
+        for ou, ov in sem:
+            d = math.hypot(ou-su, ov-sv)
+            if 1e-6 < d < 1.4:
+                nx, ny = (ou-su)/d, (ov-sv)/d
+                poly = _meio_plano(poly, nx, ny, nx*(su+ou)/2 + ny*(sv+ov)/2 - .028)   # junta entre as lajes
+                if len(poly) < 3: break
+        if len(poly) < 3: continue
+        cor = I.mulc(rng.choice(CLARAS), rng.uniform(.93, 1.03))
+        _seixo(m, I, [mundo(a, b) for a, b in poly], y+.012, y+rng.uniform(.036, .044), cor, .035)
+    # meio-fio de seixos arredondados
+    for lado in (-1, 1):
+        u = ini+.1
+        while u < fim:
+            comp = rng.uniform(.26, .4); larg = rng.uniform(.17, .22)
+            c = u+comp/2; v = lado*(LARG+.09)
+            pts = [mundo(c+comp*.52*math.cos(a), v+larg*.55*math.sin(a)) for a in (k*math.tau/8 for k in range(8))]
+            _seixo(m, I, pts, y+.004, y+rng.uniform(.07, .1), I.mulc(rng.choice((0xb9b4bc, 0xc9c2c4, 0xa9a6ae)), rng.uniform(.95, 1.05)), .06)
+            u += comp+.05
+    # tufos e flores juntinho das duas bordas
+    u = ini+.5
+    while u < fim-.5:
+        for lado in (-1, 1):
+            x, z = mundo(u+rng.uniform(-.25, .25), lado*(LARG+rng.uniform(.3, .46)))
+            if x > -1.9 and z > .5: continue   # ali o gramado antigo é recortado pelo jogo
+            for _ in range(5):
+                a, b = x+rng.uniform(-.2, .2), z+rng.uniform(-.2, .2); h = rng.uniform(.09, .18)
+                m.tri((a-.03, y, b), (a+.03, y, b), (a+rng.uniform(-.06, .06), y+h, b), 0x5f9e3c, 0)
+                m.tri((a, y, b-.03), (a, y, b+.03), (a, y+h*.85, b+rng.uniform(-.06, .06)), 0x74b047, 0)
+            cor = rng.choice((0xffb4d4, 0xc9a0ff, 0xfff0f6, 0x9fe4ff, 0xffd24a))
+            for _ in range(4):
+                m.bola(x+rng.uniform(-.22, .22), y+rng.uniform(.1, .17), z+rng.uniform(-.22, .22), .045, cor, 0, 6, 4)
+        u += rng.uniform(1.0, 1.5)
+    # lanternas baixas alternando os lados
+    for k, f in enumerate((.13, .34, .56, .82)):
+        u = ini+(fim-ini)*f
+        for lado in ((-1, 1) if k == 0 else ((-1,) if k % 2 else (1,))):
+            x, z = mundo(u, lado*(LARG+.55))
+            if x > -1.9 and z > .5:
+                x, z = mundo(u, -lado*(LARG+.55))
+            m.torno(x, y, z, [(.17, 0), (.14, .08), (.06, .12), (.05, .62)], 0x8d8794, I.PEDRA, 8)
+            m.caixa(x, y+.64, z, .28, .05, .28, 0x6e6878, I.PEDRA)
+            m.caixa(x, y+.78, z, .19, .23, .19, 0xffd98a, .85)
+            for dx in (-.1, .1):
+                for dz in (-.1, .1): m.caixa(x+dx, y+.78, z+dz, .025, .24, .025, 0x6e6878, I.PEDRA)
+            m.torno(x, y+.9, z, [(.22, 0), (.2, .04), (.05, .16), (0, .18)], 0x6e6878, I.PEDRA, 8)
+            col(x, z, .16, ytopo=y+1.1)
 
 
 # ---------------------------------------------------------------- tudo junto
@@ -359,28 +426,7 @@ def construir(m, y, I, B, col):
     u0 = via.cruza(f_inicio, 0.0, True)
     u1 = via.cruza(f_fim, 0.0, False)
 
-    # Duas pedras por fiada, alternadas e sem base contínua: a grama fica visível
-    # tanto entre as pedras quanto no vão central.
-    u, fiada = u0 + .34, 0
-    while u < u1 - .18:
-        hw = via.hw(u)
-        deslocamento = .14 if fiada % 2 else -.14
-        for lado in (-1, 1):
-            uu = min(max(u + deslocamento + rng.uniform(-.07, .07), u0 + .20), u1 - .12)
-            vv = lado * hw * .47 + rng.uniform(-.04, .04)
-            _pedra_passo(m, I, via, uu, vv, y, rng)
-        u += rng.uniform(1.15, 1.30)
-        fiada += 1
-
-    # Pequenos canteiros nas laterais mantêm o caminho integrado ao quintal.
-    u = u0 + 1.0
-    while u < u1 - 1.2:
-        for lado in (-1, 1):
-            if rng.random() < .58:
-                v = lado * (via.hw(u) + rng.uniform(.48, .72))
-                x, z = via.pt(u + rng.uniform(-.28, .28), v)
-                _canteiro(m, I, x, z, y, rng)
-        u += rng.uniform(2.3, 3.2)
+    _calcamento(m, I, via, u0, u1, y, rng, col)
 
     corredores = []
     for i in range(0, len(via.P), 4):

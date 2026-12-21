@@ -336,11 +336,6 @@ object Casa {
                 if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == perto) f.z = z0 else f.z = z1
             }
         }
-        // Ilha da Casa: morro da cascata
-        if (Arena.somentePlataformaCasa && f.y < BASE + 3.4f) {
-            val dx = f.x - (Lago.MORRO_X + 0.5f); val dz = (f.z - Lago.MORRO_Z) * 0.65f; val d = hypot(dx, dz)
-            if (d < 1.9f && d > 1e-4f) { f.x = Lago.MORRO_X + 0.5f + dx / d * 1.9f; f.z = Lago.MORRO_Z + dz / d * 1.9f / 0.65f }
-        }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
