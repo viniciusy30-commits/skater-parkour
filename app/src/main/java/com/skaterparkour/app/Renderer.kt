@@ -237,11 +237,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }.start()
     }
 
-    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h); if (resIdx == 0) { baseW = width; baseH = height } }
-    /** resolução dinâmica: se o quadro demora de forma contínua, a imagem é desenhada em menos pixels (só desce) */
-    var onResize: ((Int, Int) -> Unit)? = null
-    private var baseW = 0; private var baseH = 0; private var resIdx = 0; private var slowT = 0f; private var warm = 0
-    private val resScale = floatArrayOf(1f, 0.86f, 0.74f, 0.64f, 0.54f)
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h) }
+    // a imagem é sempre desenhada na resolução cheia da tela (100%): não há redução automática de qualidade
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
@@ -298,14 +295,6 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 else -> if (a.startsWith("v:")) g.viewerCmd(a)
             }
         }
-        frameDt += (dt - frameDt) * 0.05f
-        if (!paused && baseW > 0 && resIdx < resScale.size - 1 && ++warm > 60) {
-            if (frameDt > 0.036f) slowT += dt else slowT = 0f
-            if (slowT > 0.8f) {
-                resIdx++; slowT = 0f; warm = 0; frameDt = 0.0167f
-                onResize?.invoke((baseW * resScale[resIdx]).toInt(), (baseH * resScale[resIdx]).toInt())
-            }
-        }
         val t1 = System.nanoTime()
         if (!paused) g.step(dt) else {
             g.P.f.pose()
@@ -320,7 +309,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
                 hud.perf = String.format("%.0f fps · quadro %.1f ms · pico %.0f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
-                val imageScale = if (baseW > 0 && baseH > 0) Math.round(min(w.toFloat() / baseW, h.toFloat() / baseH) * 100f) else Math.round(resScale[resIdx] * 100f)
+                val imageScale = 100
                 hud.perf2 = if (g.sala != null) {
                     String.format("imagem %d%% · MSAA %dx · MUNDO %dk [pedaços %d/%d · níveis %d · por nível %d/%d/%d/%dk] · vidro alpha %s %d tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, salaGfx?.mundoChunksVisiveis ?: 0, salaGfx?.mundoChunksTotal ?: 0, salaGfx?.mundoNiveis ?: 0, (salaGfx?.mundoTrisNivel?.get(0) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(1) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(2) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(3) ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
                 } else {
@@ -331,7 +320,6 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }
     }
 
-    private var frameDt = 0.016f
     private var salaGfx: SalaGfx? = null
     private fun desenharSala(g: Game, s: SalaJogo) {
         if (CrashCasa.erro != null) { glClearColor(0.1f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); return }
@@ -492,15 +480,15 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 glUseProgram(wallP.id); glUniformMatrix4fv(wallP.u("uVP"), 1, false, VP, 0); glUniform1f(wallP.u("uBeat"), beat)
                 glUniform3f(wallP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])
                 if (wallVao != 0) { wallTriangles = wallN / 3; glBindVertexArray(wallVao); glDrawArrays(GL_TRIANGLES, 0, wallN) }
-                // corte: atrás da câmera, fora do campo de visão e longe demais (mais perto quando o quadro demora)
-                val far = if (frameDt > 0.024f) 66f else if (frameDt > 0.019f) 78f else 90f
+                // corte: atrás da câmera, fora do campo de visão e longe demais (distância fixa: a qualidade não cai quando o quadro demora)
+                val far = 90f
                 val cx = g.cam[0]; val cz = g.cam[2]
                 var fx = g.cam[3] - cx; var fz = g.cam[5] - cz
                 val hl = hypot(fx, fz)
                 val cull = hl > 0.5f && abs(g.cam[4] - g.cam[1]) < hl * 0.6f
                 if (cull) { fx /= hl; fz /= hl }
                 val tanH = tan(g.fov * PI.toFloat() / 360f) * asp * 1.2f
-                val detailRange = if (frameDt > 0.036f) 18f else if (frameDt > 0.024f) 26f else 34f
+                val detailRange = 34f
                 // do mais perto para o mais longe: o que fica atrás de uma parede é descartado antes de rodar o shader caro
                 if (cityOrderSrc !== city) { cityOrder = ArrayList(city); cityOrderSrc = city }
                 if (++sortN % 6 == 0) {

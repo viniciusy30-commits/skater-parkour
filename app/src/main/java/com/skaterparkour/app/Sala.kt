@@ -499,25 +499,26 @@ private fun vsCasa(anim: Boolean): String =
             "if(flOn>.5)q.y+=(q.x<-23.8)?fl.x:fl.y;P=q;N=n;C=c;gl_Position=m*vec4(q,1.);}"
 
 /** fragment shader do mapa da casa. nl < 0 = as 20 luzes fixas (legado); nl > 0 = só as nl luzes passadas em uL (as do chunk) */
-private fun fsCasa(nl: Int): String =
+private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): String =
             "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro,ilhaCircular;uniform sampler2D tg,tc,tp;" +
+            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro,ilhaCircular;uniform sampler2D tg,tc,tp,tr;" +
             (if (nl > 0) "uniform vec3 uL[$nl];" else "") +
             "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
-            "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
-            "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
-            "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
+            // ruído lido de uma textura 256x256 (1 leitura) em vez de calculado no pixel (4 hashes): mesmo desenho, muito mais barato
+            "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);return texture2D(tr,(i+f+.5)/256.).r;}" +
             "float campoCasa(vec2 q){vec2 u=abs((q-vec2(-1.,-4.))/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);if(r<.91)return 1.;if(r>1.09)return -1.;float t=atan(q.y+4.,q.x+1.);" +
             "float l=.55*sin(2.*t+5.810928376)+.338564714*sin(3.*t+5.960090103)+.254904681*sin(4.*t+5.607158701)+.208411028*sin(6.*t+.524948903)+.178272226*sin(9.*t+3.719707067);return (1.-r)*18.45+l;}" +
             "float campoPlato(vec2 q){vec2 u=abs((q-vec2(44.,17.))/vec2(22.5,19.5));float r=pow(pow(u.x,2.1)+pow(u.y,2.1),.476190476);if(r<.93)return 1.;if(r>1.07)return -1.;float t=atan(q.y-17.,q.x-44.);" +
             "float l=.4*sin(2.*t+4.285034654)+.246228883*sin(3.*t+.575539187)+.185385223*sin(4.*t+3.881740120)+.151571657*sin(6.*t+5.289782760)+.129652528*sin(9.*t+5.243479463);return (1.-r)*17.55+l;}" +
-            "void main(){if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" +
+            "void main(){" +
+            // sem "discard" no programa, a GPU pula os pixels escondidos antes de pintar (early-Z)
+            (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
             // Ilha da Casa: some com as paredes, janelas e muretas do castelo vizinho (acima de y=10,85 e a faixa clara da fachada);
             // só o arco da porta (creme, dourado e o painel azul) fica, para o futuro portal; os pilares/trilhos antigos da borda nesse trecho
             // também saem (a cerca nova, completa, vem do complemento da plataforma)
-            "if(ilhaCircular>.5&&T.x>21.5){bool arco=T.x<26.9&&T.z>4.8&&T.z<11.2&&T.y<17.2;bool claro=C.r>.75&&C.g>.62;bool azul=C.b>C.r+.12;" +
-            "if(arco){if(T.y>10.85&&!claro&&!azul)discard;}else if(T.y>10.85||(claro&&T.z>-1.&&T.z<14.&&campoCasa(T.xz)<4.)||(T.y>9.15&&T.z>1.&&T.z<12.4&&campoCasa(T.xz)<2.3))discard;}" +
-            "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
+            (if (recorte) "if(ilhaCircular>.5&&T.x>21.5){bool arco=T.x<26.9&&T.z>4.8&&T.z<11.2&&T.y<17.2;bool claro=C.r>.75&&C.g>.62;bool azul=C.b>C.r+.12;" +
+            "if(arco){if(T.y>10.85&&!claro&&!azul)discard;}else if(T.y>10.85||(claro&&T.z>-1.&&T.z<14.&&campoCasa(T.xz)<4.)||(T.y>9.15&&T.z>1.&&T.z<12.4&&campoCasa(T.xz)<2.3))discard;}" else "") +
+            (if (vidro) "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" else "") +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
@@ -580,16 +581,17 @@ class SalaGfx(ctx: Context) {
     private var prog = 0
     /** programa completo (20 luzes + animação): ceú, casa, plantas, e os chunks que pegam mais de 4 luzes */
     private var progH = 0
-    /** programas só para os chunks do MUNDO: 4 luzes por chunk; S = sem animação de vértice, A = com animação */
-    private var progS = 0; private var progA = 0
+    /** programas só para os chunks do MUNDO (sem a parte de vidro). Índice = tipo + 3 se precisa do recorte da ilha;
+     *  tipo 0 = 20 luzes, 1 = 4 luzes sem animação de vértice, 2 = 4 luzes com animação */
+    private val progMundo = IntArray(6)
     private val uniformLocations = HashMap<Int, HashMap<String, Int>>()
     private val attributeLocations = HashMap<Int, HashMap<String, Int>>()
 
-    private fun criarProg(anim: Boolean, nl: Int): Int {
+    private fun criarProg(anim: Boolean, nl: Int, recorte: Boolean = true, vidro: Boolean = true): Int {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); val ok = IntArray(1); glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0); require(ok[0] != 0) { "shader casa: " + glGetShaderInfoLog(s) }; return s }
         val pr = glCreateProgram()
         glAttachShader(pr, sh(GL_VERTEX_SHADER, vsCasa(anim)))
-        glAttachShader(pr, sh(GL_FRAGMENT_SHADER, fsCasa(nl)))
+        glAttachShader(pr, sh(GL_FRAGMENT_SHADER, fsCasa(nl, recorte, vidro)))
         glLinkProgram(pr); val okL = IntArray(1); glGetProgramiv(pr, GL_LINK_STATUS, okL, 0); require(okL[0] != 0) { "link casa: " + glGetProgramInfoLog(pr) }
         return pr
     }
@@ -600,8 +602,10 @@ class SalaGfx(ctx: Context) {
         floatArrayOf(-40f, 26f, 50f, 23f, 3f)
     )
     private val texIlha = IntArray(3)
+    private val texRuido = IntArray(1)
     private fun amarrarIlha() {
         for (k in 0..2) { glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k]) }
+        glActiveTexture(GL_TEXTURE0 + 9); glBindTexture(GL_TEXTURE_2D, texRuido[0])
         glActiveTexture(GL_TEXTURE0)
     }
     private var fixa: FloatBuffer? = null; private var nFixa = 0
@@ -686,9 +690,21 @@ class SalaGfx(ctx: Context) {
 
     init {
         prog = criarProg(true, -1); progH = prog
-        progS = criarProg(false, 4); progA = criarProg(true, 4)
+        for (r in 0..1) {
+            progMundo[r * 3] = criarProg(true, -1, r == 1, false)
+            progMundo[r * 3 + 1] = criarProg(false, 4, r == 1, false)
+            progMundo[r * 3 + 2] = criarProg(true, 4, r == 1, false)
+        }
+        // textura de ruído na unidade 9
+        glGenTextures(1, texRuido, 0); glActiveTexture(GL_TEXTURE0 + 9); glBindTexture(GL_TEXTURE_2D, texRuido[0])
+        val sorteio = java.util.Random(7L); val bytes = ByteArray(256 * 256); sorteio.nextBytes(bytes)
+        val ruido = java.nio.ByteBuffer.allocateDirect(bytes.size); ruido.put(bytes); ruido.position(0)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED, GL_UNSIGNED_BYTE, ruido)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
         // texturas da ilha, nas unidades 6, 7 e 8
         glUseProgram(prog); glGenTextures(3, texIlha, 0)
+        glUniform1i(uni("tr"), 9)
         for ((k, nome) in arrayOf("grama", "casca", "pedra").withIndex()) {
             glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k])
             val bmp = ctx.assets.open("g/t_ilha_$nome.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
@@ -699,8 +715,9 @@ class SalaGfx(ctx: Context) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
             glUniform1i(uni(arrayOf("tg", "tc", "tp")[k]), 6 + k)
         }
-        for (pp in intArrayOf(progS, progA)) {
+        for (pp in progMundo) {
             glUseProgram(pp)
+            glUniform1i(glGetUniformLocation(pp, "tr"), 9)
             for (k in 0..2) glUniform1i(glGetUniformLocation(pp, arrayOf("tg", "tc", "tp")[k]), 6 + k)
         }
         glUseProgram(prog)
@@ -910,8 +927,8 @@ class SalaGfx(ctx: Context) {
     }
 
     private var mundoDist = FloatArray(0)
-    private var grupoIdx = Array(3) { IntArray(0) }
-    private val grupoN = IntArray(3)
+    private var grupoIdx = Array(6) { IntArray(0) }
+    private val grupoN = IntArray(6)
 
     /** MUNDO: só os chunks visíveis (frustum com folga), do mais perto para o mais longe (early-Z), com nível de detalhe
      *  pela distância e o programa mais barato que serve para cada chunk (4 luzes, com ou sem animação de vértice). */
@@ -925,8 +942,8 @@ class SalaGfx(ctx: Context) {
         }
         extrairPlanosMundo(vp)
         val chunks = casa.mundoChunks
-        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(3) { IntArray(chunks.size) } }
-        grupoN[0] = 0; grupoN[1] = 0; grupoN[2] = 0
+        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(6) { IntArray(chunks.size) } }
+        grupoN.fill(0)
         mundoChunksTotal = chunks.size; mundoNiveis = chunks[0].lodFirst.size - 1; mundoChunksVisiveis = 0
         for (q in 0..4) mundoTrisNivel[q] = 0
         val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
@@ -935,11 +952,13 @@ class SalaGfx(ctx: Context) {
             if (!mundoVisivel(ch.pad)) continue
             // Ilha da Casa: tudo que fica fora da caixa da plataforma (mesma do recorte do shader) nem é enviado à GPU
             if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
+            // chunks em que o recorte da ilha apagaria todos os pixels: nem vão para a GPU
+            if (ilhaCircular > .5f && ch.foraIlha) continue
             val b = ch.bounds
             val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
             mundoDist[k] = d
-            val g = if (ch.nLuz > 4) 0 else if (ch.flags and 1 != 0) 2 else 1
+            val g = (if (ch.nLuz > 4) 0 else if (ch.flags and 1 != 0) 2 else 1) + (if (ilhaCircular > .5f && ch.recorteIlha) 3 else 0)
             val lista = grupoIdx[g]; var i = grupoN[g]++
             while (i > 0 && mundoDist[lista[i - 1]] > d) { lista[i] = lista[i - 1]; i-- }   // inserção ordenada: poucas centenas
             lista[i] = k
@@ -947,11 +966,10 @@ class SalaGfx(ctx: Context) {
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         glDepthFunc(GL_LEQUAL)
-        for (g in 0..2) {
+        for (g in 0..5) {   // primeiro os programas sem recorte (os que aproveitam early-Z)
             if (grupoN[g] == 0) continue
-            val pr = if (g == 0) progH else if (g == 1) progS else progA
-            if (g != 0) {
-                usar(pr)
+            run {
+                usar(progMundo[g])
                 glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
                 glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
                 glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
@@ -962,7 +980,7 @@ class SalaGfx(ctx: Context) {
                 glUniform1f(uni("ilhaCircular"), ilhaCircular)   // os programas S/A do mundo também precisam do recorte da ilha
                 glUniform3f(uni("desl"), 0f, 0f, 0f)
             }
-            val locLuz = if (g != 0) uni("uL") else -1
+            val locLuz = if (g % 3 != 0) uni("uL") else -1
             glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[CasaMalhas.MUNDO])
             val p = attr("p"); val n = attr("n"); val c = attr("c")
             glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)

@@ -8,3 +8,10 @@
 - Flags por chunk: sem vértices animados usa shader sem animação; até 4 luzes por perto usa shader de 4 luzes.
 - SEM níveis de detalhe: a geometria é sempre completa. (O 5º argumento aceita tamanhos de célula, ex. `0.2,0.45,1.0`,
   se um dia quiser LOD de novo; o app lê os níveis automaticamente.)
+
+## v176
+- Resolução fixa em 100% (sem redução automática) e sem MSAA.
+- Ruído do shader lido de textura 256x256.
+- Programas do MUNDO sem `discard` (early-Z); só os chunks da borda da Ilha da Casa usam o recorte.
+- Chunks totalmente recortados não são enviados à GPU. Se mudar o recorte no shader (Sala.kt), mude também `MundoChunk` (Casa.kt).
+- O MUNDO não pode ter vidro (alpha .2745): os programas dele não tratam vidro.

@@ -501,6 +501,10 @@ class CasaMalhas(c: Context) {
         val pad = FloatArray(6)
         /** quantas luzes pontuais (CasaDados.LUZ, raio 5) alcançam este chunk */
         val nLuz: Int
+        /** Ilha da Casa: o chunk inteiro cai no recorte (não precisa desenhar) */
+        val foraIlha: Boolean
+        /** Ilha da Casa: o chunk encosta na borda do recorte e precisa do shader com "discard" */
+        val recorteIlha: Boolean
         /** posições das 4 primeiras luzes que alcançam o chunk (as que sobram ficam longe, 1e5, e não somam nada) */
         val luz4 = FloatArray(12) { 100000f }
         init {
@@ -522,6 +526,21 @@ class CasaMalhas(c: Context) {
                 i += 3
             }
             nLuz = achadas
+            // mesmas fórmulas do recorte no shader (Sala.kt, campoCasa/campoPlato), com folga, sobre a caixa toda
+            val x0 = pad[0]; val y0 = pad[1]; val z0 = pad[2]; val x1 = pad[3]; val y1 = pad[4]; val z1 = pad[5]
+            fun raio(dx: Float, dz: Float, a: Float, b: Float, e: Float) = (abs(dx / a).pow(e) + abs(dz / b).pow(e)).pow(1f / e)
+            fun perto(c: Float, lo: Float, hi: Float) = c.coerceIn(lo, hi) - c
+            fun longe(c: Float, lo: Float, hi: Float) = max(abs(lo - c), abs(hi - c))
+            val casaMin = raio(perto(-1f, x0, x1), perto(-4f, z0, z1), 32f, 20.5f, 2.3f)
+            val casaMax = raio(longe(-1f, x0, x1), longe(-4f, z0, z1), 32f, 20.5f, 2.3f)
+            val platoMin = raio(perto(44f, x0, x1), perto(17f, z0, z1), 22.5f, 19.5f, 2.1f)
+            val platoMax = raio(longe(44f, x0, x1), longe(17f, z0, z1), 22.5f, 19.5f, 2.1f)
+            val castelo = x0 > 21.55f && y0 > 10.9f && (x0 > 26.95f || z1 < 4.75f || z0 > 11.25f || y0 > 17.25f)
+            foraIlha = casaMin > 1.095f || platoMax < 0.925f || castelo
+            val dentro = x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
+                hypot(perto(30f, x0, x1), perto(7f, z0, z1)) > 3.35f &&
+                !(x1 > 21.45f && (y1 > 9.1f || (z1 > -1.05f && z0 < 14.05f)))
+            recorteIlha = !dentro
         }
     }
     val mundoChunks = ArrayList<MundoChunk>()
