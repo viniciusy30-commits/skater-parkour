@@ -34,7 +34,7 @@ def construir_lago(layers):
         P.extend([a,b,c]); N.extend([n]*3); C.extend([cor(rgb,m)]*3)
     def tom(rgb, k):
         return sum(min(255, int(((rgb>>s)&255)*k)) << s for s in (16,8,0))
-    def pedra(x,y,z,rx,ry,rz,rgb,m=8):
+    def pedra(x,y,z,rx,ry,rz,rgb,m=28):   # 28 = textura de pedra, parada (8 é o código de folha caindo no shader)
         t = (1+5**.5)/2
         v = np.array([(-1,t,0),(1,t,0),(-1,-t,0),(1,-t,0),(0,-1,t),(0,1,t),(0,-1,-t),(0,1,-t),(t,0,-1),(t,0,1),(-t,0,-1),(-t,0,1)],float)
         v /= np.linalg.norm(v[0]); v *= (1 + rng.uniform(-.28,.2,(12,1)))
@@ -72,7 +72,7 @@ def construir_lago(layers):
         p = recortar(q, dist, 0.0)
         if len(p) >= 3:
             k = BASE - chao(cx,cz)
-            rgb, m = (0xd9c48f,0) if k < .7 else (0xb3a67e,0) if k < 1.4 else (0x74877c,8) if k < 2.3 else (0x566f74,8)
+            rgb, m = (0xd9c48f,0) if k < .7 else (0xb3a67e,0) if k < 1.4 else (0x74877c,28) if k < 2.3 else (0x566f74,28)
             rgb = tom(rgb, rng.uniform(.95,1.05))
             v = [(x, chao(x,z), z) for x,z in p]
             for i in range(1,len(v)-1): tri(v[0],v[i],v[i+1],rgb,m,True)
