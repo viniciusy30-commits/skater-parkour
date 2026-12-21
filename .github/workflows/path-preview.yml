@@ -19,6 +19,11 @@ jobs:
           gradle-version: '8.7'
       - name: Build APK de prévia
         run: gradle assembleDebug --stacktrace
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=/dev/kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Abrir o jogo e capturar o quintal
         uses: reactivecircus/android-emulator-runner@v2
         with:
