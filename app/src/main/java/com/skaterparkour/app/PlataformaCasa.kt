@@ -150,9 +150,6 @@ object PlataformaCasa {
         return lo
     }
 
-    /** onde a cerca abre: paredão com a escada (fundo) e entrada do mirante (oeste) */
-    private fun semCerca(x: Float, z: Float) = (x > -13.3f && x < 17.4f && z < -19f) || (x < -28f && z > -9.2f && z < 1.2f)
-
     /** faixa de pedra em toda a volta e uma cerca única, que começa num pilar do arco e termina no outro */
     private fun bordaECerca(m: Malha, yPiso: Float) {
         val volta = 2f * PI.toFloat()
@@ -196,7 +193,6 @@ object PlataformaCasa {
         val capa = floatArrayOf(0.34f, 0f, 0.45f, 0.06f, 0.45f, 0.16f, 0.34f, 0.22f, 0f, 0.22f)
         for (k in 1 until n) {
             val x = postX[k]; val z = postZ[k]
-            if (semCerca(x, z)) continue
             if (x > 24f && Lago.dist(x, z) < 0.6f) continue
             val cor = PEDRAS_CERCA[(abs(x * 7f).toInt() * 31 + abs(z * 7f).toInt() * 17 + k) % PEDRAS_CERCA.size]
             m.caixa(x, yPiso + 0.575f, z, 0.6f, 1.15f, 0.6f, cor, PEDRA)
@@ -209,7 +205,6 @@ object PlataformaCasa {
             val comp = hypot(dx.toDouble(), dz.toDouble()).toFloat() + 0.3f
             val ang = atan2(dz.toDouble(), dx.toDouble()).toFloat()
             val mx = (postX[k] + postX[k + 1]) / 2f; val mz = (postZ[k] + postZ[k + 1]) / 2f
-            if (semCerca(mx, mz) || semCerca(postX[k], postZ[k]) || semCerca(postX[k + 1], postZ[k + 1])) continue
             if (mx > 24f && Lago.dist(mx, mz) < 1.4f) continue
             val cor = PEDRAS_CERCA[(k * 3 + 1) % PEDRAS_CERCA.size]
             for (alt in floatArrayOf(0.40f, 0.78f)) m.caixaRot(mx, yPiso + alt, mz, comp, 0.14f, 0.17f, ang, cor, PEDRA)

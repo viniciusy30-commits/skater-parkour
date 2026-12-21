@@ -8,9 +8,9 @@ object Lago {
     private const val FUNDO = 2.8f
     const val MORRO_X = -1.7f
     const val MORRO_Z = -18.2f
-    const val X0 = -6f; const val X1 = 34f; const val Z0 = -22.5f; const val Z1 = 13f
+    const val X0 = -2f; const val X1 = 34f; const val Z0 = -22.5f; const val Z1 = 13f
     /** x, z, raio */
-    private val CADEIA = floatArrayOf(3f,7.8f,2.6f, 8f,7.6f,3.5f, 13.5f,5.8f,4.2f, 19f,3f,4.8f, 21f,-3f,4.6f, 19f,-9f,4.4f, 16.5f,-14.5f,3.8f, 12f,-17.6f,3.4f, 6f,-18.6f,3f, 1f,-17.8f,2.2f, -1.7f,-19f,2.6f)
+    private val CADEIA = floatArrayOf(3f,7.8f,2.6f, 8f,7.6f,3.5f, 13.5f,5.8f,4.2f, 19f,3f,4.8f, 21f,-3f,4.6f, 19f,-9f,4.4f, 16.5f,-14.5f,3.8f, 12f,-17.6f,3.4f, 6f,-18.6f,3f, 1f,-17.8f,2.2f)
     private val CAMINHO = floatArrayOf(-1.7f,5.45f, -1.5f,5.5f, 3f,6.6f, 6.5f,6.25f, 10.5f,4.75f, 14f,3.5f, 17f,3.9f, 22f,6.25f, 24f,7.4f)
 
     /** distância até a margem; negativa dentro do lago */
@@ -51,7 +51,7 @@ object Lago {
 
     /** trecho de shader: some com o gramado/enfeites dentro do lago e com o antigo caminho leste */
     fun glsl(): String {
-        val s = StringBuilder("if(T.x>-6.&&T.x<34.&&T.z>-22.5&&T.z<13.&&T.y>5.5&&T.y<10.2){float ld=99.,cd=99.,h;vec2 a,v,w=T.xz;")
+        val s = StringBuilder("if(T.x>-2.&&T.x<34.&&T.z>-22.5&&T.z<13.&&T.y>5.5&&T.y<10.2){float ld=99.,cd=99.,h;vec2 a,v,w=T.xz;")
         var i = 0
         while (i + 5 < CADEIA.size) {
             val vx = CADEIA[i + 3] - CADEIA[i]; val vz = CADEIA[i + 4] - CADEIA[i + 1]

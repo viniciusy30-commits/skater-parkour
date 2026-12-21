@@ -159,10 +159,6 @@ object Casa {
         val pl = alturaPlataforma(x, z)
         if (pl > VAZIO && (y.isNaN() || pl <= y + 1.0f)) h = max(h, pl)
         if (naAgua(x, z) && (pl <= VAZIO || (!y.isNaN() && y < pl - 0.8f))) h = max(h, leito(x, z))   // fundo da cratera (nado)
-        if (Arena.somentePlataformaCasa && !y.isNaN()) {   // topo e escada do paredão, mirante
-            val a = Paredao.chao(x, z); if (a > VAZIO && a <= y + 0.45f) h = max(h, a)
-            val b = Quintal.chao(x, z); if (b > VAZIO && b <= y + 0.45f) h = max(h, b)
-        }
         return h
     }
 
@@ -303,7 +299,7 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
-        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z) || Paredao.chao(x, z) > VAZIO || Quintal.noDeck(x, z)
+        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z)
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
         if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
@@ -327,7 +323,7 @@ object Casa {
             val dx = f.x - PlataformaCasa.CENTRO_X; val dz = f.z - PlataformaCasa.CENTRO_Z
             val d = hypot(dx, dz); val angulo = atan2(dz, dx)
             val limite = PlataformaCasa.raio(angulo) - RAIO - 0.04f
-            if (d > limite && d > 1e-4f && !Quintal.noDeck(f.x, f.z) && !Paredao.foraDaBorda(f.x, f.y, f.z)) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
+            if (d > limite && d > 1e-4f) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
         }
         // Ilha da Casa: os dois pilares do arco na entrada sul
         if (Arena.somentePlataformaCasa && f.y < BASE + 4.4f) for (lado in intArrayOf(-1, 1)) {
@@ -340,7 +336,11 @@ object Casa {
                 if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == perto) f.z = z0 else f.z = z1
             }
         }
-        if (Arena.somentePlataformaCasa) { Paredao.prender(f, RAIO); Quintal.prender(f, RAIO, noAr) }
+        // Ilha da Casa: morro da cascata
+        if (Arena.somentePlataformaCasa && f.y < BASE + 3.4f) {
+            val dx = f.x - (Lago.MORRO_X + 0.5f); val dz = (f.z - Lago.MORRO_Z) * 0.65f; val d = hypot(dx, dz)
+            if (d < 1.9f && d > 1e-4f) { f.x = Lago.MORRO_X + 0.5f + dx / d * 1.9f; f.z = Lago.MORRO_Z + dz / d * 1.9f / 0.65f }
+        }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
