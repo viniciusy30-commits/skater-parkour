@@ -581,9 +581,9 @@ class SalaGfx(ctx: Context) {
     private var prog = 0
     /** programa completo (20 luzes + animação): ceú, casa, plantas, e os chunks que pegam mais de 4 luzes */
     private var progH = 0
-    /** programas só para os chunks do MUNDO (sem a parte de vidro). Índice = tipo + 3 se precisa do recorte da ilha;
-     *  tipo 0 = 20 luzes, 1 = 4 luzes sem animação de vértice, 2 = 4 luzes com animação */
-    private val progMundo = IntArray(6)
+    /** programas só para os chunks do MUNDO (sem a parte de vidro). Índice = tipo + 5 se precisa do recorte da ilha;
+     *  tipo 0 = 20 luzes, 1 = 4 luzes sem animação de vértice, 2 = 4, 3 = 8 e 4 = 12 luzes com animação */
+    private val progMundo = IntArray(10)
     private val uniformLocations = HashMap<Int, HashMap<String, Int>>()
     private val attributeLocations = HashMap<Int, HashMap<String, Int>>()
 
@@ -691,9 +691,9 @@ class SalaGfx(ctx: Context) {
     init {
         prog = criarProg(true, -1); progH = prog
         for (r in 0..1) {
-            progMundo[r * 3] = criarProg(true, -1, r == 1, false)
-            progMundo[r * 3 + 1] = criarProg(false, 4, r == 1, false)
-            progMundo[r * 3 + 2] = criarProg(true, 4, r == 1, false)
+            progMundo[r * 5] = criarProg(true, -1, r == 1, false)
+            progMundo[r * 5 + 1] = criarProg(false, 4, r == 1, false)
+            for (t in 2..4) progMundo[r * 5 + t] = criarProg(true, 4 * (t - 1), r == 1, false)
         }
         // textura de ruído na unidade 9
         glGenTextures(1, texRuido, 0); glActiveTexture(GL_TEXTURE0 + 9); glBindTexture(GL_TEXTURE_2D, texRuido[0])
@@ -927,8 +927,8 @@ class SalaGfx(ctx: Context) {
     }
 
     private var mundoDist = FloatArray(0)
-    private var grupoIdx = Array(6) { IntArray(0) }
-    private val grupoN = IntArray(6)
+    private var grupoIdx = Array(10) { IntArray(0) }
+    private val grupoN = IntArray(10)
 
     /** MUNDO: só os chunks visíveis (frustum com folga), do mais perto para o mais longe (early-Z), com nível de detalhe
      *  pela distância e o programa mais barato que serve para cada chunk (4 luzes, com ou sem animação de vértice). */
@@ -942,7 +942,7 @@ class SalaGfx(ctx: Context) {
         }
         extrairPlanosMundo(vp)
         val chunks = casa.mundoChunks
-        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(6) { IntArray(chunks.size) } }
+        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(10) { IntArray(chunks.size) } }
         grupoN.fill(0)
         mundoChunksTotal = chunks.size; mundoNiveis = chunks[0].lodFirst.size - 1; mundoChunksVisiveis = 0
         for (q in 0..4) mundoTrisNivel[q] = 0
@@ -958,7 +958,8 @@ class SalaGfx(ctx: Context) {
             val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
             mundoDist[k] = d
-            val g = (if (ch.nLuz > 4) 0 else if (ch.flags and 1 != 0) 2 else 1) + (if (ilhaCircular > .5f && ch.recorteIlha) 3 else 0)
+            val tipo = if (ch.nLuz > 12) 0 else if (ch.nLuz > 8) 4 else if (ch.nLuz > 4) 3 else if (ch.flags and 1 != 0) 2 else 1
+            val g = tipo + (if (ilhaCircular > .5f && ch.recorteIlha) 5 else 0)
             val lista = grupoIdx[g]; var i = grupoN[g]++
             while (i > 0 && mundoDist[lista[i - 1]] > d) { lista[i] = lista[i - 1]; i-- }   // inserção ordenada: poucas centenas
             lista[i] = k
@@ -966,21 +967,21 @@ class SalaGfx(ctx: Context) {
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         glDepthFunc(GL_LEQUAL)
-        for (g in 0..5) {   // primeiro os programas sem recorte (os que aproveitam early-Z)
+        for (g in 0..9) {   // primeiro os programas sem recorte (os que aproveitam early-Z)
             if (grupoN[g] == 0) continue
-            run {
-                usar(progMundo[g])
-                glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
-                glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
-                glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
-                glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
-                glUniform1f(uni("tv"), seg); glUniform1f(uni("tf"), seg); glUniform1f(uni("flOn"), 1f)
-                glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
-                glUniform1f(uni("modoVidro"), 0f); glUniform1f(uni("alphaVidro"), 0.28f)
-                glUniform1f(uni("ilhaCircular"), ilhaCircular)   // os programas S/A do mundo também precisam do recorte da ilha
-                glUniform3f(uni("desl"), 0f, 0f, 0f)
-            }
-            val locLuz = if (g % 3 != 0) uni("uL") else -1
+            usar(progMundo[g])
+            glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
+            glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
+            glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
+            glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
+            glUniform1f(uni("tv"), seg); glUniform1f(uni("tf"), seg); glUniform1f(uni("flOn"), 1f)
+            glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
+            glUniform1f(uni("modoVidro"), 0f); glUniform1f(uni("alphaVidro"), 0.28f)
+            glUniform1f(uni("ilhaCircular"), ilhaCircular)   // os programas S/A do mundo também precisam do recorte da ilha
+            glUniform3f(uni("desl"), 0f, 0f, 0f)
+            val tipoG = g % 5
+            val locLuz = if (tipoG != 0) uni("uL") else -1
+            val nLuzG = if (tipoG >= 3) 4 * (tipoG - 1) else 4
             glBindBuffer(GL_ARRAY_BUFFER, casa.vbo[CasaMalhas.MUNDO])
             val p = attr("p"); val n = attr("n"); val c = attr("c")
             glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
@@ -994,7 +995,7 @@ class SalaGfx(ctx: Context) {
                 val nivel = 0   // sem níveis de detalhe: a geometria é sempre completa (perto ou longe)
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
-                if (locLuz >= 0) glUniform3fv(locLuz, 4, ch.luz4, 0)
+                if (locLuz >= 0) glUniform3fv(locLuz, nLuzG, ch.luzes, 0)
                 glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
                 mundoTrianglesDrawn += cnt / 3; mundoTrisNivel[min(nivel, 4)] += cnt / 3
             }
@@ -1065,7 +1066,7 @@ class SalaGfx(ctx: Context) {
             desenhar(malha, triangulos, 0f, 0f, 0f)
             glUniform1f(uni("ilhaCircular"), 1f)
         }
-        camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)
+        camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }

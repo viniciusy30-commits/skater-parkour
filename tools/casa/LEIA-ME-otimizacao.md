@@ -15,3 +15,7 @@
 - Programas do MUNDO sem `discard` (early-Z); só os chunks da borda da Ilha da Casa usam o recorte.
 - Chunks totalmente recortados não são enviados à GPU. Se mudar o recorte no shader (Sala.kt), mude também `MundoChunk` (Casa.kt).
 - O MUNDO não pode ter vidro (alpha .2745): os programas dele não tratam vidro.
+
+## v177 (lag dentro da casa)
+- Camadas 4, 12 e 14 (casa) entram no MUNDO no `otimiza_casa.py`; dentro da casa os pedaços têm no máximo ~3,5 m.
+- Cada pedaço calcula só as luzes que o alcançam (4, 8, 12 ou 20).

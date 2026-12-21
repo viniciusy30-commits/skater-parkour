@@ -39,14 +39,64 @@ def kd(cent, ids, max_tri, max_ext, out):
     order = np.argsort(cent[ids, ax], kind='stable'); h = n // 2   # pesado demais: corta na mediana
     kd(cent, ids[order[:h]], max_tri, max_ext, out); kd(cent, ids[order[h:]], max_tri, max_ext, out)
 
+# camadas da casa (paredes, 2º andar, telhado) que entram no MUNDO: ganham pedaços pequenos, descarte fora da tela,
+# ordem de perto para longe (o mapa atrás das paredes nem é pintado) e só as luzes que alcançam cada pedaço
+CAMADAS_CASA = (4, 12, 14)
+CASA_MIN = np.array([-26.5, 8.8, -13.5]); CASA_MAX = np.array([-5.5, 22.0, 6.5])
+ARESTA_CASA = 2.5    # triângulo maior que isso dentro da casa é dividido (mesmo desenho, pedaços menores)
+EXT_CASA = 3.5
+
+def na_casa(cent):
+    return ((cent >= CASA_MIN) & (cent <= CASA_MAX)).all(1)
+
+def juntar_casa(layers):
+    vs = []; ts = []; base = 0
+    for i in (cb.MUNDO,) + CAMADAS_CASA:
+        L = layers[i]
+        if not L.n: continue
+        v = np.frombuffer(L.vbo, dtype=cb.VDT); t = np.frombuffer(L.ibo, dtype='<u4').astype(np.int64).reshape(-1, 3)
+        if i != cb.MUNDO: assert not (v['c'][:, 3] == 70).any(), 'vidro nas camadas da casa'
+        vs.append(v); ts.append(t + base); base += len(v)
+        if i != cb.MUNDO: L.vbo = b''; L.ibo = b''; L.n = 0; L.nv = 0
+    return np.concatenate(vs), np.concatenate(ts)
+
+def dividir_grandes(V, T):
+    """bissecta toda aresta > ARESTA_CASA dos triângulos parados da casa; arestas vizinhas recebem o mesmo ponto médio"""
+    anim, _ = flags_anim(V['c'][:, 3])
+    meio = {}; novos = []; n = len(V)
+    P = V['p']
+    alvo = na_casa((P[T[:, 0]].astype(np.float64) + P[T[:, 1]] + P[T[:, 2]]) / 3) & ~anim[T].any(1)
+    pos = [tuple(p) for p in P.astype(np.float64)]
+    dados = [V[i] for i in range(n)]
+    pilha = [tuple(int(x) for x in t) for t in T[alvo]]; prontos = []
+    def d2(a, b): return sum((x - y) ** 2 for x, y in zip(pos[a], pos[b]))
+    while pilha:
+        t = pilha.pop()
+        e = [d2(t[k], t[(k + 1) % 3]) for k in range(3)]; k = e.index(max(e))
+        if e[k] <= ARESTA_CASA ** 2: prontos.append(t); continue
+        a, b, c = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
+        chave = (min(a, b), max(a, b))
+        if chave not in meio:
+            v = np.zeros((), dtype=cb.VDT)
+            v['p'] = (dados[a]['p'] + dados[b]['p']) * np.float32(0.5)
+            v['n'] = np.round((dados[a]['n'].astype(float) + dados[b]['n']) / 2)
+            v['c'] = np.round((dados[a]['c'].astype(float) + dados[b]['c']) / 2)
+            meio[chave] = len(dados); dados.append(v); pos.append(tuple(float(x) for x in v['p']))
+        m = meio[chave]
+        pilha.append((a, m, c)); pilha.append((m, b, c))
+    if len(dados) > n:
+        V = np.concatenate([V, np.array(dados[n:], dtype=cb.VDT)])
+    return V, np.concatenate([T[~alvo], np.array(prontos, np.int64).reshape(-1, 3)])
+
 def construir(layers, max_tri, max_ext):
     M = layers[cb.MUNDO]
-    V = np.frombuffer(M.vbo, dtype=cb.VDT)
-    idx = np.frombuffer(M.ibo, dtype='<u4').reshape(-1, 3)
+    V, idx = dividir_grandes(*juntar_casa(layers))
     P = V['p']
     cent = (P[idx[:, 0]] + P[idx[:, 1]] + P[idx[:, 2]]) / 3.0
     folhas = []
-    kd(cent, np.arange(len(idx)), max_tri, max_ext, folhas)
+    casa = na_casa(cent)
+    kd(cent, np.nonzero(~casa)[0], max_tri, max_ext, folhas)
+    kd(cent, np.nonzero(casa)[0], max_tri, EXT_CASA, folhas)
     folhas.sort(key=lambda ids: (round(float(cent[ids, 0].mean()) / 20), round(float(cent[ids, 2].mean()) / 20), float(cent[ids, 1].mean())))
     novoV = []; novoI = []; chunks = []; base = 0; first = 0
     anim_v, leaf_v = flags_anim(V['c'][:, 3])
@@ -141,7 +191,7 @@ if __name__ == '__main__':
     layers, tr = cb.ler(src)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
-    assert len(I2) == M.n, (len(I2), M.n)
+    assert len(I2) >= M.n, (len(I2), M.n)
     extra, niveis = construir_lods(V2, I2, ch, celulas) if celulas else (np.zeros(0, '<u4'), [])
     for k, c in enumerate(celulas):
         tot = sum(n[1] for n in niveis[k]) // 3

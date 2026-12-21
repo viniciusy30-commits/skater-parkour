@@ -505,8 +505,8 @@ class CasaMalhas(c: Context) {
         val foraIlha: Boolean
         /** Ilha da Casa: o chunk encosta na borda do recorte e precisa do shader com "discard" */
         val recorteIlha: Boolean
-        /** posições das 4 primeiras luzes que alcançam o chunk (as que sobram ficam longe, 1e5, e não somam nada) */
-        val luz4 = FloatArray(12) { 100000f }
+        /** posições das 12 primeiras luzes que alcançam o chunk (as que sobram ficam longe, 1e5, e não somam nada) */
+        val luzes = FloatArray(36) { 100000f }
         init {
             var gx = 0f; var gy = 0.3f
             if (flags and 1 != 0) { gx = 1f; gy = 0.8f }
@@ -520,7 +520,7 @@ class CasaMalhas(c: Context) {
                 val dy = max(max(bounds[1] - 0.3f - l[i + 1], l[i + 1] - bounds[4] - 0.3f), 0f)
                 val dz = max(max(bounds[2] - 0.3f - l[i + 2], l[i + 2] - bounds[5] - 0.3f), 0f)
                 if (dx * dx + dy * dy + dz * dz < 25f) {
-                    if (achadas < 4) { luz4[achadas * 3] = l[i]; luz4[achadas * 3 + 1] = l[i + 1]; luz4[achadas * 3 + 2] = l[i + 2] }
+                    if (achadas < 12) { luzes[achadas * 3] = l[i]; luzes[achadas * 3 + 1] = l[i + 1]; luzes[achadas * 3 + 2] = l[i + 2] }
                     achadas++
                 }
                 i += 3
