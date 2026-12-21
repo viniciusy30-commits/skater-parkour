@@ -17,6 +17,12 @@ jobs:
       - name: Download the published APK
         run: curl -fL --retry 3 --retry-delay 2 -o NeonDrift.apk https://github.com/viniciusy30-commits/skater-parkour/releases/download/v383/NeonDrift.apk
 
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Launch the game and capture Ilha da Casa
         uses: reactivecircus/android-emulator-runner@v2
         with:
