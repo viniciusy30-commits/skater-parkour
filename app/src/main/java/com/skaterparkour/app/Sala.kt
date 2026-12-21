@@ -507,7 +507,11 @@ private fun fsCasa(nl: Int): String =
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
             "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
-            "void main(){if(ilhaCircular>.5&&length(T.xz-vec2(-17.5,-4.0))>18.48)discard;if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
+            "float campoCasa(vec2 q){vec2 u=abs((q-vec2(-1.,-4.))/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);if(r<.91)return 1.;if(r>1.09)return -1.;float t=atan(q.y+4.,q.x+1.);" +
+            "float l=.55*sin(2.*t+5.810928376)+.338564714*sin(3.*t+5.960090103)+.254904681*sin(4.*t+5.607158701)+.208411028*sin(6.*t+.524948903)+.178272226*sin(9.*t+3.719707067);return (1.-r)*18.45+l;}" +
+            "float campoPlato(vec2 q){vec2 u=abs((q-vec2(44.,17.))/vec2(22.5,19.5));float r=pow(pow(u.x,2.1)+pow(u.y,2.1),.476190476);if(r<.93)return 1.;if(r>1.07)return -1.;float t=atan(q.y-17.,q.x-44.);" +
+            "float l=.4*sin(2.*t+4.285034654)+.246228883*sin(3.*t+.575539187)+.185385223*sin(4.*t+3.881740120)+.151571657*sin(6.*t+5.289782760)+.129652528*sin(9.*t+5.243479463);return (1.-r)*17.55+l;}" +
+            "void main(){if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
@@ -1031,13 +1035,14 @@ class SalaGfx(ctx: Context) {
         if (j.ilhaCasaRedonda) {
             mundoTrianglesDrawn = 0
             val (malha, triangulos) = plataformaCasaCircular
-            glUniform1f(uni("flOn"), 0f)
-            desenhar(malha, triangulos, 0f, Flutua.em(PlataformaCasa.CENTRO_X), 0f)
-            glUniform1f(uni("flOn"), 1f)
-        } else camadaMundo(vp, cam, seg)
+            glUniform1f(uni("ilhaCircular"), 0f)
+            desenhar(malha, triangulos, 0f, 0f, 0f)
+            glUniform1f(uni("ilhaCircular"), 1f)
+        }
+        camadaMundo(vp, cam, seg)
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
-        if (!j.ilhaCasaRedonda) desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
-        if (!j.ilhaCasaRedonda) for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
+        desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
+        for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("corta"), corta)

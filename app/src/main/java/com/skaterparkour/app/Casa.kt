@@ -140,7 +140,7 @@ object Casa {
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float): Float {
         if (Arena.somentePlataformaCasa) {
-            return if (hypot(x - PlataformaCasa.CENTRO_X, z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO) BASE else VAZIO
+            return if (PlataformaCasa.dentro(x, z)) BASE else VAZIO
         }
         val p = plataformas
         var h = VAZIO; var i = 0
@@ -299,7 +299,7 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
-        if (Arena.somentePlataformaCasa) return hypot(x - PlataformaCasa.CENTRO_X, z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO
+        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z)
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
         if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
@@ -321,7 +321,8 @@ object Casa {
         if (voo) return
         if (Arena.somentePlataformaCasa && !noAr) {
             val dx = f.x - PlataformaCasa.CENTRO_X; val dz = f.z - PlataformaCasa.CENTRO_Z
-            val d = hypot(dx, dz); val limite = PlataformaCasa.RAIO - RAIO - 0.04f
+            val d = hypot(dx, dz); val angulo = atan2(dz, dx)
+            val limite = PlataformaCasa.raio(angulo) - RAIO - 0.04f
             if (d > limite && d > 1e-4f) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
         }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
@@ -350,7 +351,7 @@ object Casa {
         }
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
-        if ((!Arena.somentePlataformaCasa || hypot(f.x - PlataformaCasa.CENTRO_X, f.z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO + 0.8f) && f.y < max(piso, AGUA - 1.3f) + 0.6f) {
+        if ((!Arena.somentePlataformaCasa || PlataformaCasa.dentro(f.x, f.z)) && f.y < max(piso, AGUA - 1.3f) + 0.6f) {
             var i = 0
             while (i < o.size) {
                 if ((o[i + 4] > 0.5f) == cima && f.y < o[i + 5]) {
