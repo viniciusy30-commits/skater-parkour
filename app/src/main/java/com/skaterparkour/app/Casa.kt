@@ -338,8 +338,8 @@ object Casa {
         }
         // Ilha da Casa: morro da cascata
         if (Arena.somentePlataformaCasa && f.y < BASE + 3.4f) {
-            val dx = f.x - Lago.MORRO_X; val dz = (f.z - Lago.MORRO_Z) * 0.65f; val d = hypot(dx, dz)
-            if (d < 1.7f && d > 1e-4f) { f.x = Lago.MORRO_X + dx / d * 1.7f; f.z = Lago.MORRO_Z + dz / d * 1.7f / 0.65f }
+            val dx = f.x - (Lago.MORRO_X + 0.5f); val dz = (f.z - Lago.MORRO_Z) * 0.65f; val d = hypot(dx, dz)
+            if (d < 1.9f && d > 1e-4f) { f.x = Lago.MORRO_X + 0.5f + dx / d * 1.9f; f.z = Lago.MORRO_Z + dz / d * 1.9f / 0.65f }
         }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
@@ -553,8 +553,8 @@ class CasaMalhas(c: Context) {
             val platoMin = raio(perto(44f, x0, x1), perto(17f, z0, z1), 22.5f, 19.5f, 2.1f)
             val platoMax = raio(longe(44f, x0, x1), longe(17f, z0, z1), 22.5f, 19.5f, 2.1f)
             val castelo = x0 > 21.55f && y0 > 10.9f
-            foraIlha = casaMin > 1.095f || platoMax < 0.925f || castelo
-            val dentro = x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
+            foraIlha = y1 < 8.45f || casaMin > 1.095f || platoMax < 0.925f || castelo
+            val dentro = y0 >= 8.45f && x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
                 hypot(perto(30f, x0, x1), perto(7f, z0, z1)) > 3.35f &&
                 !(x1 > 20.95f && y1 > 9.1f) &&
                 !(x1 > Lago.X0 && x0 < Lago.X1 && z1 > Lago.Z0 && z0 < Lago.Z1 && y0 < 10.2f && y1 > 5.5f)

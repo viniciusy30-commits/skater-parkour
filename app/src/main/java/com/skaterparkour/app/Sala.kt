@@ -512,7 +512,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "float l=.4*sin(2.*t+4.285034654)+.246228883*sin(3.*t+.575539187)+.185385223*sin(4.*t+3.881740120)+.151571657*sin(6.*t+5.289782760)+.129652528*sin(9.*t+5.243479463);return (1.-r)*17.55+l;}" +
             "void main(){" +
             // sem "discard" no programa, a GPU pula os pixels escondidos antes de pintar (early-Z)
-            (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
+            (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(T.y<8.45||q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
             // Ilha da Casa: (1) some com o castelo vizinho e o arco antigo (ele foi para a entrada sul); (2) some com a cerca e a
             // borda antigas numa faixa de 1,15 m, que PlataformaCasa refaz inteira (só o caminho sul atravessa a faixa)
             (if (recorte) "if(ilhaCircular>.5){if((T.x>21.5&&T.y>10.85)||(T.x>22.8&&T.y>9.16)||(T.x>21.&&T.z>11.&&T.y>9.3)||(T.x>24.&&T.z<4.8&&T.y>9.015&&C.r<.45))discard;" +

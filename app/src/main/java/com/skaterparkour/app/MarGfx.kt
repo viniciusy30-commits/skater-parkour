@@ -19,7 +19,7 @@ class MarGfx {
         fun sh(tipo: Int, src: String): Int { val s = glCreateShader(tipo); glShaderSource(s, src); glCompileShader(s); return s }
         glAttachShader(prog, sh(GL_VERTEX_SHADER,
             "uniform mat4 m; uniform vec3 olho; attribute vec2 p; varying vec3 P;" +
-            "void main(){P=vec3(olho.x+p.x*140.,-26.,olho.z+p.y*140.);gl_Position=m*vec4(P,1.);}"))
+            "void main(){P=vec3(olho.x+p.x*140.,-3.,olho.z+p.y*140.);gl_Position=m*vec4(P,1.);}"))
         glAttachShader(prog, sh(GL_FRAGMENT_SHADER, FRAGMENTO))
         glLinkProgram(prog)
         uM = glGetUniformLocation(prog, "m"); uEye = glGetUniformLocation(prog, "olho")
@@ -66,10 +66,17 @@ void main() {
     float lua = smoothstep(.80, .95, c) * smoothstep(.45, .8, onda);
     cor += vec3(.75, .86, 1.) * lua * .45;
     // espuma onde a cachoeira bate
-    float r = length((P.xz - vec2(34., -4.)) * vec2(1., .75));
+    float r = length((P.xz - vec2(32.8, -4.)) * vec2(1., .75));
     float espuma = (1. - smoothstep(1.5, 8., r)) * (.55 + .9 * vn(P.xz * 1.1 - vec2(t * 1.3, t * .4)));
     float anel = smoothstep(.75, 1., sin(r * 1.5 - t * 3.)) * (1. - smoothstep(5., 17., r));
     cor = mix(cor, vec3(.87, .96, 1.), clamp(espuma + anel * .45, 0., 1.));
+    // espuma em volta do paredão da ilha
+    vec2 u = abs((P.xz - vec2(-1., -4.)) / vec2(32., 20.5));
+    float ri = pow(pow(u.x, 2.3) + pow(u.y, 2.3), .4347826);
+    float ruido = vn(P.xz * .9 + vec2(t * .5, -t * .35));
+    float praia = 1. - smoothstep(1.06, 1.17 + .03 * sin(t * 1.4 + P.x * .5 + P.z * .4), ri);
+    cor = mix(cor, vec3(.45, .85, .95), praia * .35);
+    cor = mix(cor, vec3(.9, .97, 1.), praia * smoothstep(.45, .75, ruido));
     gl_FragColor = vec4(cor, 1. - smoothstep(75., 138., dist));
 }
 """

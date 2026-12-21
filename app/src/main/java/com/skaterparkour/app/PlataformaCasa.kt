@@ -134,34 +134,6 @@ object PlataformaCasa {
             }
         }
 
-        // O platô alto encobre um arco do contorno original a nordeste; fechar apenas esse trecho,
-        // sem duplicar a parede que já existe no restante da ilha.
-        val alturas = floatArrayOf(yPiso, Casa.BASE - 1.6f, Casa.BASE - 4.1f, Casa.BASE - 7.5f, RODAPE)
-        val afastamentos = floatArrayOf(0f, 0.12f, 0.32f, 0.53f, 0.72f)
-        val cores = intArrayOf(0x727a7e, 0x687074, 0x7c8488, 0x60686c)
-        for (i in 0 until SEGMENTOS) {
-            val a = i * passo
-            val b = (i + 1) * passo
-            val meio = (a + b) * 0.5f
-            val r = raio(meio)
-            val mx = CENTRO_X + r * cos(meio.toDouble()).toFloat()
-            val mz = CENTRO_Z + r * sin(meio.toDouble()).toFloat()
-            if (campoVizinho(mx, mz) <= 0f) continue
-            if (mx > 24f && Lago.dist(mx, mz) < 0.3f) continue   // boca da cachoeira
-
-            for (faixa in cores.indices) {
-                val topoA = ponto(a, alturas[faixa], afastamentos[faixa])
-                val topoB = ponto(b, alturas[faixa], afastamentos[faixa])
-                val baseB = ponto(b, alturas[faixa + 1], afastamentos[faixa + 1])
-                val baseA = ponto(a, alturas[faixa + 1], afastamentos[faixa + 1])
-                m.quad(floatArrayOf(
-                    topoA[0], topoA[1], topoA[2],
-                    topoB[0], topoB[1], topoB[2],
-                    baseB[0], baseB[1], baseB[2],
-                    baseA[0], baseA[1], baseA[2]
-                ), cores[faixa], PEDRA)
-            }
-        }
         bordaECerca(m, Casa.BASE - 0.002f)
         return m.buffer() to (m.n / 10)
     }

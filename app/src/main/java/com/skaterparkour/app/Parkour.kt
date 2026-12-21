@@ -189,7 +189,6 @@ object Arena {
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = if (hills.isEmpty() && !naCasa) 0f else terrain(x, z, y)
         for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(x, z)
-        if (somentePlataformaCasa) { val b = Lago.ponte(x, z); if (b <= y + 0.45f) g = max(g, b) }   // ponte sobre o canal
         val boxState = boxSnapshot
         val boxCandidates = boxState.spatial.query(x - 0.08f, x + 0.08f, z - 0.08f, z + 0.08f)
         for (i in 0 until boxCandidates.count) {

@@ -41,12 +41,6 @@ object Lago {
         return Casa.BASE - f
     }
 
-    /** altura do tabuleiro da ponte em arco sobre o canal; muito baixo fora dela */
-    fun ponte(x: Float, z: Float): Float {
-        if (x < 25.9f || x > 28.1f || z < -10.2f || z > 2.2f) return -1000f
-        return Casa.BASE + 1.3f * sin(PI.toFloat() * (z + 10.2f) / 12.4f) + 0.035f
-    }
-
     fun piscina(): Pool {
         val cel = 0.2f; val nx = ((X1 - X0) / cel).toInt(); val nz = ((Z1 - Z0) / cel).toInt()
         val bits = BooleanArray(nx * nz) { i -> val x = X0 + (i % nx + 0.5f) * cel; val z = Z0 + (i / nx + 0.5f) * cel
