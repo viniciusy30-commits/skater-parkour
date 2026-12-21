@@ -1096,11 +1096,8 @@ def caminhos(IN):
     curva = IN._bez((b[0], b[2]), (13.0, b[2]), (3.0, 27.5), alvo, 60)
     e = fora(baixo, -0.6)                                # entra pela porta até o tapete
     p1 = [(e[0], e[2]), (a[0], a[2])] + [tuple(p) for p in curva]
-    c, d = fora(alto, ESP + 0.2), fora(alto, ESP + 3.2)
-    g = fora(alto, -1.2)
-    p2 = IN._catmull([(-2.4, 0.0), (-1.2, 2.4), (0.3, 5.6), (4.0, 9.0), (11.0, 11.0), (17.0, 10.3), (d[0], d[2]), (c[0], c[2]), (g[0], g[2])], 14)
-    p2 = list(p2) + [(g[0], g[2])]
-    return p1, [tuple(p) for p in p2]
+    import caminho
+    return p1, caminho.caminho_biblioteca(IN, sys.modules[__name__])
 
 
 # ---------------------------------------------------------------- tudo junto

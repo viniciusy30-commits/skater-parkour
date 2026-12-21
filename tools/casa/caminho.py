@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Trilha de pedras espaçadas no quintal, com a grama entre elas.
+"""Caminhos de pedra: o mesmo piso nos dois níveis.
 
-Uma rota única, sem praça: do último degrau da escada até a laje de entrada,
-com largura constante de 3 m e pedras facetadas em fiadas alternadas.
+Plataforma da casa: da escada até a laje de entrada, com ramal até a porta de cima da biblioteca.
 """
 import math, random
 import numpy as np
@@ -30,12 +29,15 @@ def rotas(I, B=None):
     casa = I._catmull([(hx, hz + 1.5), (hx, hz), (hx + .05, 3.6), (hx + .55, 1.4), (-3.6, -.5), (-4.6, -1.65),
                        (-5.7, -2.0), (-6.4, -2.0), (-7.4, -2.0)], 14)
     if B is None: return dict(tronco=tronco, casa=casa, S=S, w_esc=w_esc)
-    baixo, alto = B.portas()
-    E = B.fora(alto, PAT_FIM)                       # o patamar de pedra vai até a parede (a ponta fica escondida dentro dela)
-    d = (-alto['ux'], -alto['uz'])
-    biblio = I._catmull([(hx - 2.2, hz - .2), (hx, hz), (.9, 7.7), (4.9, 8.6), (9.3, 7.9), (13.4, 6.1), (17.0, 5.0),
-                         (E[0] - 5.4 * d[0], E[2] - 5.4 * d[1]), (E[0] - 2.6 * d[0], E[2] - 2.6 * d[1]), (E[0], E[2]), (E[0] + d[0], E[2] + d[1])], 14)
-    return dict(tronco=tronco, casa=casa, biblio=biblio, E=(E[0], E[2]), d=d, S=S, w_esc=w_esc)
+    B.preparar(I)
+    alto = B.portas()[1]
+    F = B.fora(alto, B.ESP + .05)                   # logo na frente da porta de cima (face de fora da parede)
+    d = (-alto['ux'], -alto['uz'])                  # sentido de entrada
+    A = (F[0] - 3.4 * d[0], F[2] - 3.4 * d[1])
+    # sai do tronco e segue o traçado do antigo caminho leste (o recorte da Ilha da Casa continua valendo)
+    biblio = _cadeia([((-3.6, 6.2), (1, 0)), ((2.6, 6.4), (1, 0)), ((14.0, 3.8), (1, 0)), (A, d), ((F[0], F[2]), d),
+                      ((F[0] + d[0], F[2] + d[1]), d)], n=30)
+    return dict(tronco=tronco, casa=casa, biblio=biblio, F=(F[0], F[2]), U=(alto['ux'], alto['uz']), S=S, w_esc=w_esc)
 
 
 def caminho_terraco(I):
@@ -316,122 +318,82 @@ def _lanterna(m, I, x, z, y, col):
     col(x, z, .42, ytopo=y + 2.2)
 
 
-# calçamento contínuo: lajes claras encaixadas (células de Voronoi), meio-fio de seixos, flores e lanternas
-CLARAS = [0xe8dcc2, 0xdccfb4, 0xf0e6d0, 0xd3c6b0, 0xd9cdd2, 0xe4d3bd]
-
-def _meio_plano(poly, ax, ay, c):
-    """fica com a parte do polígono em que ax*x + ay*y <= c"""
-    out = []
-    for k, a in enumerate(poly):
-        b = poly[(k+1) % len(poly)]
-        fa, fb = ax*a[0]+ay*a[1]-c, ax*b[0]+ay*b[1]-c
-        if fa <= 0: out.append(a)
-        if (fa <= 0) != (fb <= 0):
-            t = fa/(fa-fb); out.append((a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t))
-    return out
-
-def _seixo(m, I, pts, y0, y1, cor, chanfro):
-    """prisma baixo com as bordas chanfradas"""
-    cx = sum(p[0] for p in pts)/len(pts); cz = sum(p[1] for p in pts)/len(pts)
-    def enc(p, d):
-        r = math.hypot(p[0]-cx, p[1]-cz); k = max(0.0, r-d)/max(r, 1e-6)
-        return (cx+(p[0]-cx)*k, cz+(p[1]-cz)*k)
-    base = [(p[0], y0, p[1]) for p in pts]
-    topo = [(q[0], y1, q[1]) for q in (enc(p, chanfro) for p in pts)]
-    for k in range(len(pts)):
-        n = (k+1) % len(pts)
-        for a, b, c in ((base[k], base[n], topo[n]), (base[k], topo[n], topo[k]), ((cx, y1, cz), topo[k], topo[n])):
-            # face sempre virada para cima/fora
-            ux, uy, uz = (b[i]-a[i] for i in range(3)); vx, vy, vz = (c[i]-a[i] for i in range(3))
-            if uz*vx - ux*vz < 0: b, c = c, b
-            m.tri(a, b, c, cor if a[1] == y1 else I.mulc(cor, .78), I.PEDRA)
-
-def _calcamento(m, I, via, u0, u1, y, rng, col):
-    LARG = 1.12
-    ini, fim = u0 + .12, u1 - .05
-    def mundo(u, v):
-        x, z = via.pt(min(max(u, u0), u1), v); return (float(x), float(z))
-    # rejunte de terra clara
-    N = int((fim-ini)/.3)+1
-    us = [ini+(fim-ini)*k/N for k in range(N+1)]
-    for a, b in zip(us, us[1:]):
-        q = [mundo(a, -LARG), mundo(b, -LARG), mundo(b, LARG), mundo(a, LARG)]
-        _seixo(m, I, q, y+.004, y+.016, 0x9a8c70, 0.0)
-    # sementes em grade desencontrada
-    sem = []; u = ini+.25; fiada = 0
-    while u < fim:
-        for v in ((-.78, -.26, .26, .78) if fiada % 2 == 0 else (-.62, 0.0, .62)):
-            sem.append((u+rng.uniform(-.13, .13), v+rng.uniform(-.09, .09)))
-        u += .48; fiada += 1
-    for su, sv in sem:
-        poly = [(max(ini, su-.8), -LARG+.02), (min(fim, su+.8), -LARG+.02), (min(fim, su+.8), LARG-.02), (max(ini, su-.8), LARG-.02)]
-        for ou, ov in sem:
-            d = math.hypot(ou-su, ov-sv)
-            if 1e-6 < d < 1.4:
-                nx, ny = (ou-su)/d, (ov-sv)/d
-                poly = _meio_plano(poly, nx, ny, nx*(su+ou)/2 + ny*(sv+ov)/2 - .028)   # junta entre as lajes
-                if len(poly) < 3: break
-        if len(poly) < 3: continue
-        cor = I.mulc(rng.choice(CLARAS), rng.uniform(.93, 1.03))
-        _seixo(m, I, [mundo(a, b) for a, b in poly], y+.012, y+rng.uniform(.036, .044), cor, .035)
-    # meio-fio de seixos arredondados
-    for lado in (-1, 1):
-        u = ini+.1
-        while u < fim:
-            comp = rng.uniform(.26, .4); larg = rng.uniform(.17, .22)
-            c = u+comp/2; v = lado*(LARG+.09)
-            pts = [mundo(c+comp*.52*math.cos(a), v+larg*.55*math.sin(a)) for a in (k*math.tau/8 for k in range(8))]
-            _seixo(m, I, pts, y+.004, y+rng.uniform(.07, .1), I.mulc(rng.choice((0xb9b4bc, 0xc9c2c4, 0xa9a6ae)), rng.uniform(.95, 1.05)), .06)
-            u += comp+.05
-    # tufos e flores juntinho das duas bordas
-    u = ini+.5
-    while u < fim-.5:
-        for lado in (-1, 1):
-            x, z = mundo(u+rng.uniform(-.25, .25), lado*(LARG+rng.uniform(.3, .46)))
-            if x > -1.9 and z > .5: continue   # ali o gramado antigo é recortado pelo jogo
-            for _ in range(5):
-                a, b = x+rng.uniform(-.2, .2), z+rng.uniform(-.2, .2); h = rng.uniform(.09, .18)
-                m.tri((a-.03, y, b), (a+.03, y, b), (a+rng.uniform(-.06, .06), y+h, b), 0x5f9e3c, 0)
-                m.tri((a, y, b-.03), (a, y, b+.03), (a, y+h*.85, b+rng.uniform(-.06, .06)), 0x74b047, 0)
-            cor = rng.choice((0xffb4d4, 0xc9a0ff, 0xfff0f6, 0x9fe4ff, 0xffd24a))
-            for _ in range(4):
-                m.bola(x+rng.uniform(-.22, .22), y+rng.uniform(.1, .17), z+rng.uniform(-.22, .22), .045, cor, 0, 6, 4)
-        u += rng.uniform(1.0, 1.5)
-    # lanternas baixas alternando os lados
-    for k, f in enumerate((.13, .34, .56, .82)):
-        u = ini+(fim-ini)*f
-        for lado in ((-1, 1) if k == 0 else ((-1,) if k % 2 else (1,))):
-            x, z = mundo(u, lado*(LARG+.55))
-            if x > -1.9 and z > .5:
-                x, z = mundo(u, -lado*(LARG+.55))
-            m.torno(x, y, z, [(.17, 0), (.14, .08), (.06, .12), (.05, .62)], 0x8d8794, I.PEDRA, 8)
-            m.caixa(x, y+.64, z, .28, .05, .28, 0x6e6878, I.PEDRA)
-            m.caixa(x, y+.78, z, .19, .23, .19, 0xffd98a, .85)
-            for dx in (-.1, .1):
-                for dz in (-.1, .1): m.caixa(x+dx, y+.78, z+dz, .025, .24, .025, 0x6e6878, I.PEDRA)
-            m.torno(x, y+.9, z, [(.22, 0), (.2, .04), (.05, .16), (0, .18)], 0x6e6878, I.PEDRA, 8)
-            col(x, z, .16, ytopo=y+1.1)
+def _cristais(m, I, v, y, u, u1):
+    """losangos de cristal no eixo da via"""
+    while u < u1:
+        for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
+            q = [v.pt(u + tam, 0), v.pt(u, tam * .6), v.pt(u - tam, 0), v.pt(u, -tam * .6)]
+            _poly_chato(m, q, y + alt, cor, e)
+        u += 2.1
 
 
 # ---------------------------------------------------------------- tudo junto
 def construir(m, y, I, B, col):
-    """Gera pedras espaçadas em uma só rota e devolve os corredores protegidos do quintal."""
-    R = rotas(I)
+    """Plataforma da casa com o MESMO piso do nível de baixo (lajes, rejunte, meio-fio, cristais, canteiros):
+    escada -> casa, com um ramal até a porta de cima da biblioteca. Devolve os corredores protegidos do quintal."""
+    R = rotas(I, B)
     rng = random.Random(1422)
     S = R['S']
+    (fx, fz), (ux, uz) = R['F'], R['U']
     linha = list(R['tronco']) + list(R['casa'][1:])
-    via = Via(I, linha, 1.5)  # 3 m constantes, incluindo o trecho junto à casa
-    f_inicio = lambda x, z: S[1] - z
-    f_fim = lambda x, z: x + 6.5
-    u0 = via.cruza(f_inicio, 0.0, True)
-    u1 = via.cruza(f_fim, 0.0, False)
+    ts = Via(I, linha, 1.5)
+    Lr = Via(I, R['biblio'], 1.5).L
+    def hw_porta(u):                                   # alarga num patamar na frente da porta, como na de baixo
+        return 1.5 + (PAT_MEIA - 1.5) * _suave((u - (Lr - 1.0 - 4.2)) / 3.2)
+    ramal = Via(I, R['biblio'], hw_porta)
 
-    _calcamento(m, I, via, u0, u1, y, rng, col)
+    f_ts_ini = lambda x, z: S[1] - z
+    f_ts_fim = lambda x, z: x + 6.5
+    f_ramal_ini = lambda x, z: I._perto_caminho(x, z, linha) - 1.5 if x > -3.3 else -1.0
+    f_ramal_ini_fio = lambda x, z: I._perto_caminho(x, z, linha) - (1.5 + MEIO_FIO_L) if x > -3.3 else -1.0
+    f_ramal_fim = lambda x, z: (x - fx) * ux + (z - fz) * uz
+    vias = [(ts, f_ts_ini, f_ts_fim), (ramal, f_ramal_ini, f_ramal_fim)]
+    for via, ini, fim in vias:
+        _junta(m, I, via, y, ini=ini, fim=fim)
+        _pavimento(m, I, via, y, rng, ini=ini, fim=fim)
+
+    _cristais(m, I, ts, y, ts.cruza(f_ts_ini, 0.0, True) + 1.5, ts.cruza(f_ts_fim, 0.0, False) - 1.5)
+    _cristais(m, I, ramal, y, ramal.cruza(f_ramal_ini, 0.0, True) + 2.7, ramal.cruza(f_ramal_fim, 0.0, False) - 4.5)
+
+    # boca do ramal: trecho do tronco (em u) sem meio-fio
+    boca = []
+    for l in (-1, 1):
+        x, z = ramal.pt(ramal.cruza(f_ramal_ini, l * 1.5, True), l * 1.5)
+        boca.append(float(ts.comp[int(np.argmin(np.hypot(ts.P[:, 0] - x, ts.P[:, 1] - z)))]))
+    ua, ub = sorted(boca)
+    pm = (ua + ub) / 2
+    a0, a1, alvo = ts.pt(pm, 0.0), ts.pt(pm, 1.0), ramal.pt(6.0, 0.0)
+    lado_boca = 1 if (a1[0] - a0[0]) * (alvo[0] - a0[0]) + (a1[1] - a0[1]) * (alvo[1] - a0[1]) > 0 else -1
+    for lado in (-1, 1):
+        ini_u = [_cruzo(ts, f_ts_ini, lado, fora, True) for fora in (0.0, MEIO_FIO_L)]
+        fim_u = [_cruzo(ts, f_ts_fim, lado, fora, False) for fora in (0.0, MEIO_FIO_L)]
+        if lado == lado_boca:
+            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], ua), (ini_u[1], ua))
+            _meio_fio(m, I, ts, y, rng, lado, (ub, fim_u[0]), (ub, fim_u[1]))
+        else:
+            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], fim_u[0]), (ini_u[1], fim_u[1]))
+    for lado in (-1, 1):
+        u0 = (_cruzo(ramal, f_ramal_ini_fio, lado, 0.0, True), _cruzo(ramal, f_ramal_fim, lado, 0.0, False))
+        u1 = (_cruzo(ramal, f_ramal_ini_fio, lado, MEIO_FIO_L, True), _cruzo(ramal, f_ramal_fim, lado, MEIO_FIO_L, False))
+        _meio_fio(m, I, ramal, y, rng, lado, u0, u1)
+
+    # canteiros de flores do lado de fora do meio-fio
+    for via, ini, fim in vias:
+        u = via.cruza(ini, 0.0, True) + (3.4 if via is ramal else 1.4)
+        u1 = via.cruza(fim, 0.0, False) - (3.0 if via is ramal else 1.4)
+        outra = R['biblio'] if via is ts else linha
+        while u < u1:
+            for lado in (-1, 1):
+                if rng.random() < .8:
+                    x, z = via.pt(u + rng.uniform(-.3, .3), lado * (via.hw(u) + MEIO_FIO_L + rng.uniform(.28, .5)))
+                    if I.nivel(x, z) != 1 or I._perto_caminho(x, z, outra) < 2.3: continue
+                    _canteiro(m, I, x, z, y, rng)
+            u += rng.uniform(1.1, 2.1)
 
     corredores = []
-    for i in range(0, len(via.P), 4):
-        u = float(via.comp[i])
-        corredores.append((float(via.P[i][0]), float(via.P[i][1]), via.hw(u) + .65))
+    for v in (ts, ramal):
+        for i in range(0, len(v.P), 4):
+            corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(float(v.comp[i])) + MEIO_FIO_L + .5))
     return corredores
 
 
@@ -559,12 +521,7 @@ def construir_baixo(m, I, y=0.006):
                       (ramal, ramal.cruza(f_ramal_ini, 0.0, True) + 2.7, ramal.cruza(f_ramal_fim, 0.0, False) - 2.5),
                       (leste, leste.cruza(f_leste_ini, 0.0, True) + 3.0, leste.cruza(f_leste_fim, 0.0, False) - 3.0),
                       (porta, porta.cruza(f_porta_ini, 0.0, True) + 2.5, porta.cruza(f_porta_fim, 0.0, False) - 4.5)):
-        u = u0
-        while u < u1:
-            for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
-                q = [v.pt(u + tam, 0), v.pt(u, tam * .6), v.pt(u - tam, 0), v.pt(u, -tam * .6)]
-                _poly_chato(m, q, y + alt, cor, e)
-            u += 2.1
+        _cristais(m, I, v, y, u0, u1)
 
     # ---- meio-fio do tronco/sul: as duas bordas, com a boca do ramal aberta na borda de leste (lado +1)
     z_boca = sorted(ramal.pt(ramal.cruza(f_ramal_ini, l * ramal.hw(0.0), True), l * ramal.hw(0.0))[1] for l in (-1, 1))

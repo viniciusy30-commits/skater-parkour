@@ -1495,7 +1495,8 @@ def _fil_pos(lat, w, t, sv):
 def _magia(mundo, col_ext, G, reta, curva):
     import jardim
     pts = _polilinhas(curva)
-    TERR = _caminho_terraco()
+    import caminho
+    TERR = [_caminho_terraco(), caminho.caminho_biblioteca(sys.modules[__name__], BIB)]
     def livre(x, z, folga=0.0):
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
         if nivel(x, z) == 1 and jardim.dentro(x, z, folga): return False                          # jardim

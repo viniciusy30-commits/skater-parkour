@@ -68,8 +68,16 @@ object Lago {
             s.append("a=vec2(${CAMINHO[k]},${CAMINHO[k + 1]});v=vec2($vx,$vz);h=clamp(dot(w-a,v)/dot(v,v),0.,1.);cd=min(cd,length(w-a-v*h));")
             k += 2
         }
-        // a praça de pedra fica inteira
-        s.append("if(cd<3.6&&length(w-vec2(-3.27,6.73))>3.3)discard;}}")
+        // o caminho da escada até a casa fica inteiro: td = distância até o eixo dele nesse trecho
+        s.append("float td=99.;")
+        val tronco = floatArrayOf(-3.3f,12f, -3.3f,7f, -3.25f,3.6f, -2.75f,1.4f, -3.6f,-.5f)
+        var j = 0
+        while (j + 3 < tronco.size) {
+            val vx = tronco[j + 2] - tronco[j]; val vz = tronco[j + 3] - tronco[j + 1]
+            s.append("a=vec2(${tronco[j]},${tronco[j + 1]});v=vec2($vx,$vz);h=clamp(dot(w-a,v)/dot(v,v),0.,1.);td=min(td,length(w-a-v*h));")
+            j += 2
+        }
+        s.append("if(cd<3.6&&td>1.85)discard;}}")
         return s.toString()
     }
 }
