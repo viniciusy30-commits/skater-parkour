@@ -9,19 +9,19 @@ MORRO = (-1.7, -18.2)      # nascente: na ponta do braço esquerdo
 CANAL = (20.0, -3.0, 3.6, 34.0, -4.0, 3.2)   # canal até a borda dos fundos
 MAR = -3.0
 def campo(x,z):
-    r=(abs((x+1)/32)**2.3+abs((z+4)/20.5)**2.3)**(1/2.3)
+    r=(abs((x+1)/36)**2.3+abs((z+4)/23.5)**2.3)**(1/2.3)
     t=math.atan2(z+4,x+1)
     o=sum(.55/(i+1)**.7*math.sin(f*t+a) for i,(f,a) in enumerate(zip((2,3,4,6,9),(5.8109284,5.9600902,5.6071587,.5249489,3.7197070))))
-    return 1.0 if r<.91 else (-1.0 if r>1.09 else (1-r)*18.45+o)
+    return 1.0 if r<.91 else (-1.0 if r>1.09 else (1-r)*21.15+o)
 def borda_x(z):
-    lo,hi = 20.0, 36.0
+    lo,hi = 20.0, 40.0
     for _ in range(30):
         m=(lo+hi)/2
         if campo(m,z)>0: lo=m
         else: hi=m
     return lo
 PRACA = (-3.27, 6.73, 3.05)   # praça de pedra: centro e raio (fica inteira, na beira da prainha)
-CAIXA = (-2.0, 34.0, -22.5, 13.0)
+CAIXA = (-2.0, 40.0, -22.5, 13.0)
 CAMINHO = [(-1.7,5.45),(-1.5,5.5),(3,6.6),(6.5,6.25),(10.5,4.75),(14,3.5),(17,3.9),(22,6.25),(24,7.4)]
 
 def dist(x, z):

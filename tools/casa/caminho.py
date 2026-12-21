@@ -135,7 +135,7 @@ def _cor_laje(I, rng, base_claro=0.0):
 # ---------------------------------------------------------------- pavimento de uma via
 def _pavimento(m, I, via, y, rng, ini=None, fim=None, tag=0):
     """lajes irregulares em fiadas (juntas levemente inclinadas, fiadas desencontradas)"""
-    PEDRA = I.PEDRA
+    PEDRA = tag if tag else I.PEDRA
     hw = via.hw
     junta = .034
     # fiada: [ (u0, inclinação) ... ]
@@ -191,10 +191,10 @@ def _pavimento(m, I, via, y, rng, ini=None, fim=None, tag=0):
                 mx, mz = (q[0] * 2 + cx) / 3, (q[1] * 2 + cz) / 3
                 rr = rng.uniform(.07, .15)
                 _poly_chato(m, [(mx + rr * math.cos(t * PI / 3 + rng.random()), mz + rr * rng.uniform(.6, 1) * math.sin(t * PI / 3)) for t in range(6)],
-                            y + .004 + h + .004, rng.choice(I.MUSGO), .02)
+                            y + .004 + h + .004, rng.choice(I.MUSGO), tag if tag else .02)
 
 
-def _junta(m, I, via, y, margem=.05, ini=None, fim=None):
+def _junta(m, I, via, y, margem=.05, ini=None, fim=None, tag=0):
     """camada escura de rejunte sob as lajes (cobre toda a largura)"""
     L = via.L
     u0 = max(via.cruza(ini, -via.hw(0), True), via.cruza(ini, via.hw(0), True)) - .15 if ini else 0.0
@@ -204,7 +204,7 @@ def _junta(m, I, via, y, margem=.05, ini=None, fim=None):
     for i in range(n):
         a = u0 + (u1 - u0) * i / n; b = u0 + (u1 - u0) * (i + 1) / n
         q = [via.pt(a, -via.hw(a) - margem), via.pt(b, -via.hw(b) - margem), via.pt(b, via.hw(b) + margem), via.pt(a, via.hw(a) + margem)]
-        m.quad(*[(x, y + Y_JUNTA, z) for x, z in q], cor, I.PEDRA)
+        m.quad(*[(x, y + Y_JUNTA, z) for x, z in q], cor, tag if tag else I.PEDRA)
 
 
 # ---------------------------------------------------------------- meio-fio contínuo (cantos emendados)

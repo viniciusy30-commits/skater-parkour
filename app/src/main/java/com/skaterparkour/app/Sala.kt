@@ -506,19 +506,19 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
             // ruído lido de uma textura 256x256 (1 leitura) em vez de calculado no pixel (4 hashes): mesmo desenho, muito mais barato
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);return texture2D(tr,(i+f+.5)/256.).r;}" +
-            "float campoCasa(vec2 q){vec2 u=abs((q-vec2(-1.,-4.))/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);if(r<.91)return 1.;if(r>1.09)return -1.;float t=atan(q.y+4.,q.x+1.);" +
-            "float l=.55*sin(2.*t+5.810928376)+.338564714*sin(3.*t+5.960090103)+.254904681*sin(4.*t+5.607158701)+.208411028*sin(6.*t+.524948903)+.178272226*sin(9.*t+3.719707067);return (1.-r)*18.45+l;}" +
+            "float campoCasa(vec2 q){vec2 u=abs((q-vec2(-1.,-4.))/vec2(36.,23.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);if(r<.91)return 1.;if(r>1.09)return -1.;float t=atan(q.y+4.,q.x+1.);" +
+            "float l=.55*sin(2.*t+5.810928376)+.338564714*sin(3.*t+5.960090103)+.254904681*sin(4.*t+5.607158701)+.208411028*sin(6.*t+.524948903)+.178272226*sin(9.*t+3.719707067);return (1.-r)*21.15+l;}" +
             "float campoPlato(vec2 q){vec2 u=abs((q-vec2(44.,17.))/vec2(22.5,19.5));float r=pow(pow(u.x,2.1)+pow(u.y,2.1),.476190476);if(r<.93)return 1.;if(r>1.07)return -1.;float t=atan(q.y-17.,q.x-44.);" +
             "float l=.4*sin(2.*t+4.285034654)+.246228883*sin(3.*t+.575539187)+.185385223*sin(4.*t+3.881740120)+.151571657*sin(6.*t+5.289782760)+.129652528*sin(9.*t+5.243479463);return (1.-r)*17.55+l;}" +
             "void main(){" +
             // sem "discard" no programa, a GPU pula os pixels escondidos antes de pintar (early-Z)
-            (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(T.y<8.45||q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
+            (if (recorte) "if(ilhaCircular>.5){vec2 q=T.xz;if(T.y<8.45||q.x< -40.||q.x>40.||q.y< -31.||q.y>23.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" else "") +
             // Ilha da Casa: (1) some com o castelo vizinho e o arco antigo (ele foi para a entrada sul); (2) some com a cerca e a
             // borda antigas numa faixa de 1,15 m, que PlataformaCasa refaz inteira (só o caminho sul atravessa a faixa)
             (if (recorte) "if(ilhaCircular>.5){if((T.x>21.5&&T.y>10.85)||(T.x>22.8&&T.y>9.16)||(T.x>21.&&T.z>11.&&T.y>9.3)||(T.x>24.&&T.z<4.8&&T.y>9.015&&C.r<.45))discard;" +
             Lago.glsl() +
-            "if(T.y>8.9&&!(abs(T.x+4.15)<1.8&&T.z>12.&&T.y<9.16)){vec2 o=T.xz-vec2(-1.,-4.);vec2 u=abs(o/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);" +
-            "if(r>.92&&campoCasa(T.xz)*length(o)/(18.45*r)<1.15)discard;}}" else "") +
+            "if(T.y>8.9&&!(abs(T.x+4.15)<1.8&&T.z>12.&&T.y<9.16)){vec2 o=T.xz-vec2(-1.,-4.);vec2 u=abs(o/vec2(36.,23.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);" +
+            "if(r>.92&&campoCasa(T.xz)*length(o)/(21.15*r)<1.15)discard;}}" else "") +
             (if (vidro) "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" else "") +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
@@ -952,7 +952,7 @@ class SalaGfx(ctx: Context) {
             val ch = chunks[k]
             if (!mundoVisivel(ch.pad)) continue
             // Ilha da Casa: tudo que fica fora da caixa da plataforma (mesma do recorte do shader) nem é enviado à GPU
-            if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
+            if (ilhaCircular > .5f && (ch.bounds[3] < -40f || ch.bounds[0] > 40f || ch.bounds[5] < -31f || ch.bounds[2] > 23f)) continue
             // chunks em que o recorte da ilha apagaria todos os pixels: nem vão para a GPU
             if (ilhaCircular > .5f && ch.foraIlha) continue
             val b = ch.bounds
