@@ -149,11 +149,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     var combat = false
     private var fallT = 0f; private var mapT0 = 0f; private var doneAt = -1f
     /** abre a pista de testes ou a cidade (Night City) */
-    fun openParkour(city: Boolean) { if (course.city != city || course.map != 0 || courseVer == 0) { course = Course(city); courseVer++ }; startParkour(0) }
+    fun openParkour(city: Boolean) { Arena.somentePlataformaCasa = false; if (course.city != city || course.map != 0 || courseVer == 0) { course = Course(city); courseVer++ }; startParkour(0) }
     /** abre um mapa desenhado (1 = Telhados da Night City) */
-    fun openMap(id: Int) { course = Course(false, id); courseVer++; startParkour(0) }
+    fun openMap(id: Int) { Arena.somentePlataformaCasa = false; course = Course(false, id); courseVer++; startParkour(0) }
     /** abre o mapa feito no editor */
-    fun openCustom(l: LLevel) { course = Course(false, 2, l); courseVer++; startParkour(0) }
+    fun openCustom(l: LLevel) { Arena.somentePlataformaCasa = false; course = Course(false, 2, l); courseVer++; startParkour(0) }
     /** pista de parkour: grande, sem inimigos */
     fun startParkour(at: Int = 0) {
         viewer = false; mode = 3; Arena.boxes = course.boxes; Arena.ramps = course.ramps; Arena.pools = course.pools; Arena.hills = course.hills
@@ -205,18 +205,19 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** reinicia a partida a partir da onda 1 */
     /** sala branca: mapa vazio, mesmo personagem e controles */
     @Volatile var sala: SalaJogo? = null
-    fun openSala() {
-        openCustom(LLevel().also { it.name = "Minha Casa"; it.border = false })
+    fun openSala(circular: Boolean = false) {
+        openCustom(LLevel().also { it.name = if (circular) "Ilha da Casa" else "Minha Casa"; it.border = false })
         P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
         P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
-        sala = SalaJogo(this); padEnd()
-        Arena.pools = listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
+        sala = SalaJogo(this, circular); Arena.somentePlataformaCasa = circular; padEnd()
+        Arena.pools = if (circular) emptyList() else listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
-    fun reset() { if (sala != null) { openSala(); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
+    fun reset() { if (sala != null) { openSala(sala?.ilhaCasaRedonda == true); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
-    fun startFight() { viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = 0; wave = 1; startWave(true) }
+    fun startFight() { Arena.somentePlataformaCasa = false; viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = 0; wave = 1; startWave(true) }
 
     fun startTraining(attacks: Boolean) {
+        Arena.somentePlataformaCasa = false
         viewer = false; Arena.boxes = Arena.fight; Arena.ramps = emptyList(); Arena.pools = emptyList(); Arena.hills = emptyList(); mode = if (attacks) 2 else 1
         startWave(true)
         enemies.forEachIndexed { i, e ->
@@ -411,7 +412,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     private fun startWave(resetPlayer: Boolean) {
-        if (resetPlayer) { sala = null; Arena.naCasa = false; if (::P.isInitialized) { P.f.ajuste = null; P.f.lockXZ = false } }
+        if (resetPlayer) { sala = null; Arena.naCasa = false; Arena.somentePlataformaCasa = false; if (::P.isInitialized) { P.f.ajuste = null; P.f.lockXZ = false } }
         if (resetPlayer) resetLoco()
         if (resetPlayer) {
             P.invulnFrom = 0f; P.invulnTo = 0f

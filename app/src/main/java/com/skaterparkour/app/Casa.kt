@@ -90,7 +90,7 @@ object Casa {
         return -d
     }
     private const val RIO_FIM = 76.70f
-    fun naAgua(x: Float, z: Float): Boolean = hypot(x - 22f, z - 40f) < 15.5f || (abs(x - 22f) < 3.8f && z > 40f && z < RIO_FIM) || distCanal(x, z) < 0.3f
+    fun naAgua(x: Float, z: Float): Boolean = !Arena.somentePlataformaCasa && (hypot(x - 22f, z - 40f) < 15.5f || (abs(x - 22f) < 3.8f && z > 40f && z < RIO_FIM) || distCanal(x, z) < 0.3f)
 
     /** v157: distância (com sinal) até a borda da água do túnel e do canal (CasaDados.CANAL = x, z, meia largura); < 0 = dentro d'água */
     fun distCanal(x: Float, z: Float): Float {
@@ -139,6 +139,9 @@ object Casa {
 
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float): Float {
+        if (Arena.somentePlataformaCasa) {
+            return if (hypot(x - PlataformaCasa.CENTRO_X, z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO) BASE else VAZIO
+        }
         val p = plataformas
         var h = VAZIO; var i = 0
         while (i < p.size) {
@@ -244,7 +247,7 @@ object Casa {
         if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
         var h = chaoFora(x, z, y)
         if (y.isNaN()) return h
-        h = max(h, pisoBib(x, z, y))
+        if (!Arena.somentePlataformaCasa) h = max(h, pisoBib(x, z, y))
         val ax = lx(x, z); val az = lz(x, z)
         if (ax >= SX0 - 0.05f && ax <= SX1 && az >= SZ0 && az <= SZ1) { val s = degrau(az); if (s <= y + 0.35f) h = max(h, s) }
         if (!lunar && UP <= y + 0.35f && pisoCima(x, z)) h = max(h, UP)
@@ -296,6 +299,7 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
+        if (Arena.somentePlataformaCasa) return hypot(x - PlataformaCasa.CENTRO_X, z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
         if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
@@ -315,11 +319,17 @@ object Casa {
     /** tira o personagem de dentro das paredes e dos móveis e não deixa passar das bordas */
     fun prender(f: Fighter) {
         if (voo) return
+        if (Arena.somentePlataformaCasa && !noAr) {
+            val dx = f.x - PlataformaCasa.CENTRO_X; val dz = f.z - PlataformaCasa.CENTRO_Z
+            val d = hypot(dx, dz); val limite = PlataformaCasa.RAIO - RAIO - 0.04f
+            if (d > limite && d > 1e-4f) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
+        }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
         // por baixo da escada não se entra (ela é maciça): sai pelo lado do fundo
         if (!cima && fa > SX0 - 0.1f && fa < SX1 + 0.3f && fb > SZ0 - 0.1f && fb < SZ1 && f.y < degrau(fb) - 0.7f) f.x = 1f + CAX - (SZ1 + 0.2f)
+        if (!Arena.somentePlataformaCasa) {
         // v134: paredes, muretas e móveis da biblioteca (caixas 3D; valem no chão e no ar)
         paredeBib(f)
         if (hypot(f.x - BCX, f.z - BCZ) < 30f) {
@@ -337,9 +347,10 @@ object Casa {
                 i += 6
             }
         }
+        }
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
-        if (f.y < max(piso, AGUA - 1.3f) + 0.6f) {
+        if ((!Arena.somentePlataformaCasa || hypot(f.x - PlataformaCasa.CENTRO_X, f.z - PlataformaCasa.CENTRO_Z) <= PlataformaCasa.RAIO + 0.8f) && f.y < max(piso, AGUA - 1.3f) + 0.6f) {
             var i = 0
             while (i < o.size) {
                 if ((o[i + 4] > 0.5f) == cima && f.y < o[i + 5]) {

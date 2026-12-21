@@ -175,6 +175,8 @@ object Arena {
         set(value) { hillSnapshot = HillSnapshot(value) }
     /** na casa flutuante o chão tem camadas (varanda, escada, jardim) */
     @Volatile var naCasa = false
+    /** mapa alternativo: só existe o disco circular sob a casa, sem outras ilhas ou pontes */
+    @Volatile var somentePlataformaCasa = false
     fun terrain(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (naCasa) return Casa.altura(x, z, y)
         val snapshot = hillSnapshot

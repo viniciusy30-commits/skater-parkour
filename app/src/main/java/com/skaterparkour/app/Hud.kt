@@ -278,7 +278,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         p.color = 0xc0070510.toInt(); c.drawRect(0f, 0f, w, h, p)
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
-        val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
+        val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "ILHA DA CASA" to "ilha_casa", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
             "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update")
         val debugItems: List<Pair<String, String>> = if (hud.showPerf) listOf(
             "Vidro alpha (casa): ${if (hud.skipGlassAlphaForTest) "OFF" else "ON"}" to "glass"

@@ -284,6 +284,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             when (a) {
                 "skin" -> applySkin(skinIdx + 1)
                 "sala" -> try { g.openSala() } catch (t: Throwable) { CrashCasa.registrar(ctx, "openSala", t) }
+                "ilha_casa" -> try { g.openSala(circular = true) } catch (t: Throwable) { CrashCasa.registrar(ctx, "ilhaCasa", t) }
                 "restart" -> g.reset()
                 "dance" -> g.startParty()
                 "fight" -> g.startFight()

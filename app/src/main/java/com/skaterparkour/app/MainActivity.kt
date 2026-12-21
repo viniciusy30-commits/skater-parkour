@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
             "perf" -> hud.showPerf = !hud.showPerf
             "glass" -> hud.skipGlassAlphaForTest = !hud.skipGlassAlphaForTest
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
-            "fight", "train", "train2", "viewer", "parkour", "neon", "sala" -> { renderer.action(a); setPaused(false) }
+            "fight", "train", "train2", "viewer", "parkour", "neon", "sala", "ilha_casa" -> { renderer.action(a); setPaused(false) }
             else -> if (a.startsWith("v:")) renderer.action(a)
         }
         if (hud.paused && a != "pause") glView.requestRender()

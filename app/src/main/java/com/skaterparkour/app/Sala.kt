@@ -115,7 +115,7 @@ class Malha {
 class Lance(val peca: Int, val casa: Int, val ax: Float, val az: Float, val bx: Float, val bz: Float)
 
 /** A sala branca dentro do jogo: andar, sentar à mesa e jogar. Tudo roda na thread do GL. */
-class SalaJogo(private val g: Game) {
+class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
     /** brilho (0..1) dos portais de chão durante o teletransporte */
     val tpPulso: Float get() = g.tpPulso
     enum class Fase { ANDANDO, INDO, SENTANDO, SENTADO, LEVANTANDO }
@@ -501,13 +501,13 @@ private fun vsCasa(anim: Boolean): String =
 /** fragment shader do mapa da casa. nl < 0 = as 20 luzes fixas (legado); nl > 0 = só as nl luzes passadas em uL (as do chunk) */
 private fun fsCasa(nl: Int): String =
             "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro;uniform sampler2D tg,tc,tp;" +
+            "varying vec3 P,N,T;varying vec4 C;uniform vec3 olho,alvo;uniform float corta,sombra,esc,tf,modoVidro,alphaVidro,ilhaCircular;uniform sampler2D tg,tc,tp;" +
             (if (nl > 0) "uniform vec3 uL[$nl];" else "") +
             "float luzinha(vec3 l){vec3 d=T-l;float d2=dot(d,d);if(d2>=25.)return 0.;float k=max(0.,1.-sqrt(d2)/5.);return k*k;}" +
             "float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
             "float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);" +
             "return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}" +
-            "void main(){if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
+            "void main(){if(ilhaCircular>.5&&length(T.xz-vec2(-17.5,-4.0))>18.48)discard;if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +
@@ -561,6 +561,7 @@ private fun fsCasa(nl: Int): String =
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
     private val agua = AguaGfx()
+    private val plataformaCasaCircular by lazy(LazyThreadSafetyMode.NONE) { PlataformaCasa.criarMalha() }
     private var tempo = 0f
     private val foco = FloatArray(3)
     /** malha pequena, em primeiro plano dentro da cavidade da lareira; só a GPU anima os vértices */
@@ -1022,13 +1023,21 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         glUniform1f(uni("flOn"), 0f)
         glUniform1f(uni("modoVidro"), 0f)
+        glUniform1f(uni("ilhaCircular"), 0f) // mantém o céu inteiro
         ceu(cam)
+        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
-        camadaMundo(vp, cam, seg)
+        if (j.ilhaCasaRedonda) {
+            mundoTrianglesDrawn = 0
+            val (malha, triangulos) = plataformaCasaCircular
+            glUniform1f(uni("flOn"), 0f)
+            desenhar(malha, triangulos, 0f, Flutua.em(PlataformaCasa.CENTRO_X), 0f)
+            glUniform1f(uni("flOn"), 1f)
+        } else camadaMundo(vp, cam, seg)
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
-        desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
-        for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
+        if (!j.ilhaCasaRedonda) desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
+        if (!j.ilhaCasaRedonda) for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("corta"), corta)
@@ -1062,16 +1071,17 @@ class SalaGfx(ctx: Context) {
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
-        agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
+        if (!j.ilhaCasaRedonda) agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
+        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("modoVidro"), 0f)
         somar(true); camada(CasaMalhas.BRILHO); glUniform1f(uni("esc"), 0.45f); camada(CasaMalhas.VIDRO); glUniform1f(uni("esc"), 1f)
         glassAlphaTrianglesSubmitted = 0
         // ondinhas em volta de quem está na água
-        if (j.naAgua(pos)) {
+        if (!j.ilhaCasaRedonda && j.naAgua(pos)) {
             glBindBuffer(GL_ARRAY_BUFFER, 0)
             val fase = ((tempo * 9f).toInt() % ondas.size)
             desenhar(ondas[fase].first, ondas[fase].second, pos[0], Casa.AGUA + 0.035f, pos[2])
