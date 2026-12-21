@@ -8,8 +8,8 @@ object PlataformaCasa {
     // Mesmos parâmetros de f1 em tools/casa/ilha_nova.py (nível 9, terraço da casa).
     const val CENTRO_X = -1.0f
     const val CENTRO_Z = -4.0f
-    private const val SEMIEIXO_X = 36.0f
-    private const val SEMIEIXO_Z = 23.5f
+    private const val SEMIEIXO_X = 32.0f
+    private const val SEMIEIXO_Z = 20.5f
     private const val EXPOENTE = 2.3f
     private const val FATOR_CAMPO = SEMIEIXO_Z * 0.9f
     private const val SEGMENTOS = 512
@@ -113,7 +113,7 @@ object PlataformaCasa {
 
         // Piso de apoio somente na área onde o platô vizinho encobria o terraço da casa.
         // Uma grade fina, recortada pelos dois campos originais, conserva o contorno suave sem criar uma tampa sob a ilha.
-        val minX = 18f; val maxX = 40f; val minZ = -6f; val maxZ = 22f; val passoGrade = 0.35f
+        val minX = 18f; val maxX = 36f; val minZ = -6f; val maxZ = 20f; val passoGrade = 0.35f
         val nx = ceil((maxX - minX) / passoGrade).toInt()
         val nz = ceil((maxZ - minZ) / passoGrade).toInt()
         val dx = (maxX - minX) / nx; val dz = (maxZ - minZ) / nz

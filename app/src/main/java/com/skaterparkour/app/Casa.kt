@@ -548,13 +548,13 @@ class CasaMalhas(c: Context) {
             fun raio(dx: Float, dz: Float, a: Float, b: Float, e: Float) = (abs(dx / a).pow(e) + abs(dz / b).pow(e)).pow(1f / e)
             fun perto(c: Float, lo: Float, hi: Float) = c.coerceIn(lo, hi) - c
             fun longe(c: Float, lo: Float, hi: Float) = max(abs(lo - c), abs(hi - c))
-            val casaMin = raio(perto(-1f, x0, x1), perto(-4f, z0, z1), 36f, 23.5f, 2.3f)
-            val casaMax = raio(longe(-1f, x0, x1), longe(-4f, z0, z1), 36f, 23.5f, 2.3f)
+            val casaMin = raio(perto(-1f, x0, x1), perto(-4f, z0, z1), 32f, 20.5f, 2.3f)
+            val casaMax = raio(longe(-1f, x0, x1), longe(-4f, z0, z1), 32f, 20.5f, 2.3f)
             val platoMin = raio(perto(44f, x0, x1), perto(17f, z0, z1), 22.5f, 19.5f, 2.1f)
             val platoMax = raio(longe(44f, x0, x1), longe(17f, z0, z1), 22.5f, 19.5f, 2.1f)
             val castelo = x0 > 21.55f && y0 > 10.9f
             foraIlha = y1 < 8.45f || casaMin > 1.095f || platoMax < 0.925f || castelo
-            val dentro = y0 >= 8.45f && x0 >= -40f && x1 <= 40f && z0 >= -31f && z1 <= 23f && casaMax < 0.905f && platoMin > 1.075f &&
+            val dentro = y0 >= 8.45f && x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
                 hypot(perto(30f, x0, x1), perto(7f, z0, z1)) > 3.35f &&
                 !(x1 > 20.95f && y1 > 9.1f) &&
                 !(x1 > Lago.X0 && x0 < Lago.X1 && z1 > Lago.Z0 && z0 < Lago.Z1 && y0 < 10.2f && y1 > 5.5f)

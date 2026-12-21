@@ -245,153 +245,16 @@ def construir(m, bri, col, segs):
     import caminho
     corredores = caminho.construir(m, y, I, B, col)
 
-    # Alameda de pedra em volta da casa. A curva fechada usa as mesmas lajes e rejunte
-    # da trilha principal; ela se encontra com a praça e com o acesso ao lago.
-    import lago as L
-    TAG_CAMINHO = 40 / 255
-    def curva_fechada(nos, subdiv=12):
-        out = []
-        n = len(nos)
-        for i in range(n):
-            p0, p1, p2, p3 = (nos[(i + k) % n] for k in (-1, 0, 1, 2))
-            for j in range(subdiv):
-                t = j / subdiv
-                out.append(tuple(.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t
-                    + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t * t
-                    + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t ** 3) for d in (0, 1)))
-        out.append(out[0])
-        return out
-
-    rota_casa = curva_fechada([
-        (-14.0, -18.3), (-6.8, -18.0), (-3.9, -15.8), (-2.8, -12.5),
-        (-2.6, -8.5), (-2.5, -4.5), (-2.0, -1.0), (-.9, 2.4),
-        (.25, 5.6), (.55, 7.7), (-1.2, 10.0), (-7.5, 10.7),
-        (-16.5, 10.8), (-24.5, 10.0), (-30.0, 7.0), (-31.6, 1.0),
-        (-31.3, -7.5), (-29.2, -13.5), (-25.5, -18.1),
-    ])
-    via_casa = caminho.Via(I, rota_casa, 1.15)
-    for i in range(321):
-        u = via_casa.L * i / 320
-        for lado in (-1, 0, 1):
-            x, z = via_casa.pt(u, lado * via_casa.hw(u))
-            if I.nivel(x, z) != 1:
-                raise ValueError("A alameda em volta da casa saiu do platô")
-            if L.dist(x, z) <= .25:
-                raise ValueError("A alameda em volta da casa invadiu o lago")
-            dx = max(CASA_BOX[0] - x, 0, x - CASA_BOX[1])
-            dz = max(CASA_BOX[2] - z, 0, z - CASA_BOX[3])
-            if math.hypot(dx, dz) < .8:
-                raise ValueError("A alameda em volta da casa invadiu a construção")
-    caminho._junta(m, I, via_casa, y, tag=TAG_CAMINHO)
-    caminho._pavimento(m, I, via_casa, y, random.Random(1842), tag=TAG_CAMINHO)
-    for k in range(0, len(via_casa.P), 4):
-        u = float(via_casa.comp[k])
-        corredores.append((float(via_casa.P[k, 0]), float(via_casa.P[k, 1]), via_casa.hw(u) + .85))
-
-    # Caminho largo acompanha a margem oeste do lago e chega à entrada da pérgola.
-    # O código alfa 40/255 o protege do recorte visual do antigo caminho leste.
-    rota_pergola = I._catmull([(-.45, 4.7), (.65, 1.2), (1.2, -2.0), (1.3, -5.0),
-                               (3.5, -8.0), (6.0, -10.3), (7.1, -11.7), (7.8, -12.4)], 20)
-    via_pergola = caminho.Via(I, rota_pergola, 1.7)  # 3,4 m de largura útil
-    caminho._junta(m, I, via_pergola, y, tag=TAG_CAMINHO)
-    caminho._pavimento(m, I, via_pergola, y, random.Random(1737), tag=TAG_CAMINHO)
-
-    # Valida a faixa inteira antes de gerar: o caminho não invade a água, o piquenique ou o tronco.
-    for i in range(81):
-        u = via_pergola.L * i / 80
-        for j in range(9):
-            x, z = via_pergola.pt(u, via_pergola.hw(u) * (-1 + j / 4))
-            if I.nivel(x, z) != 1:
-                raise ValueError("A rota da pérgola saiu da plataforma principal")
-            if L.dist(x, z) <= .25:
-                raise ValueError("A rota da pérgola invade a margem do lago")
-            dx = max(px - 1.75 - x, 0, x - (px + 1.75))
-            dz = max(pz - 1.45 - z, 0, z - (pz + 1.45))
-            if math.hypot(dx, dz) <= .2:
-                raise ValueError("A rota da pérgola invade o piquenique")
-            if math.hypot(x - AX - .5, z - AZ) <= 1.7:
-                raise ValueError("A rota da pérgola invade a colisão da árvore")
-
-    # Pérgola de madeira com piso, travessas abertas e banco voltado para a água.
-    gx, gz, pergola_w, pergola_d = 6.35, -12.2, 4.6, 4.0
-    # Canteiros baixos acompanham os dois lados da alameda, sem invadir a casa,
-    # a praça, o piquenique, a cerejeira ou a pérgola.
-    canteiro_rng = random.Random(2481)
-    for u in np.arange(3.5, via_casa.L, 4.4):
-        for lado in (-1, 1):
-            if canteiro_rng.random() > .82: continue
-            x, z = via_casa.pt(float(u), lado * (via_casa.hw(float(u)) + .78))
-            dx = max(CASA_BOX[0] - x, 0, x - CASA_BOX[1])
-            dz = max(CASA_BOX[2] - z, 0, z - CASA_BOX[3])
-            if I.nivel(x, z) != 1 or L.dist(x, z) <= .85 or math.hypot(dx, dz) < 1.15: continue
-            if math.dist((x, z), caminho.HUB) < 4.8 or math.dist((x, z), (AX + .5, AZ)) < 3.0: continue
-            if min(math.hypot(float(q[0]) - x, float(q[1]) - z) for q in via_pergola.P[::4]) < 2.8: continue
-            if abs(x - px) < 2.2 and abs(z - pz) < 2.0: continue
-            if abs(x - gx) < pergola_w / 2 + .9 and abs(z - gz) < pergola_d / 2 + .9: continue
-            caminho._canteiro(m, I, x, z, y, canteiro_rng)
-    for i in range(25):
-        for j in range(21):
-            x = gx - pergola_w / 2 + pergola_w * i / 24
-            z = gz - pergola_d / 2 + pergola_d * j / 20
-            if I.nivel(x, z) != 1:
-                raise ValueError("A pérgola saiu da plataforma principal")
-            if L.dist(x, z) <= .3:
-                raise ValueError("A pérgola invade o lago")
-    for i in range(8):
-        z = gz - pergola_d / 2 + .28 + i * .49
-        m.caixa(gx, y + .025, z, pergola_w - .24, .05, .43,
-                0x946741 if i % 2 else 0xa7774b, 0, .25)
-
-    for dx in (-pergola_w / 2 + .18, pergola_w / 2 - .18):
-        for dz in (-pergola_d / 2 + .18, pergola_d / 2 - .18):
-            x, z = gx + dx, gz + dz
-            m.caixa(x, y + 1.48, z, .22, 2.96, .22, MADEIRA, 0, .35)
-            col(x, z, .16, ytopo=y + 3.2)
-            I.viga(m, (x, y + 2.05, z),
-                   (gx + dx * .70, y + 2.78, gz + dz * .70), .09, .09, 0xb27e4e)
-
-    m.caixa(gx, y + 2.9, gz - pergola_d / 2 + .18, pergola_w - .12, .22, .24, 0x855d3d, 0, .35)
-    m.caixa(gx, y + 2.9, gz + pergola_d / 2 - .18, pergola_w - .12, .22, .24, 0x855d3d, 0, .35)
-    m.caixa(gx - pergola_w / 2 + .18, y + 2.9, gz, .24, .22, pergola_d - .12, 0x855d3d, 0, .35)
-    m.caixa(gx + pergola_w / 2 - .18, y + 2.9, gz, .24, .22, pergola_d - .12, 0x855d3d, 0, .35)
-    for i in range(9):
-        x = gx - pergola_w / 2 + .28 + i * (pergola_w - .56) / 8
-        m.caixa(x, y + 3.07, gz, .14, .16, pergola_d - .12,
-                0xc9925f if i % 2 else 0xb78050, 0, .25)
-
-    # Banco no lado oeste; quem senta olha para leste, na direção do lago.
-    bx = gx - pergola_w / 2 + .9
-    for dx in (-.16, .16):
-        for dz in (-.78, .78):
-            m.caixa(bx + dx, y + .29, gz + dz, .09, .5, .09, 0x704a31)
-    m.caixa(bx, y + .57, gz, .56, .14, 2.25, 0x815a3b, 0, .25)
-    m.caixa(bx + .04, y + .66, gz, .48, .035, 2.08, 0xb48b61, 0, .25)
-    m.caixa(bx - .28, y + 1.0, gz, .13, .8, 2.25, 0x77533a, 0, .25)
-    for dz in (-.82, .82):
-        m.caixa(bx - .26, y + .82, gz + dz, .12, .56, .12, 0x704a31)
-    col(bx, gz, .32, .92, ytopo=y + 1.4)
-
-    # Lanterna pequena sob as travessas e luz baixa de apoio.
-    m.caixa(gx, y + 2.35, gz, .16, .24, .16, 0x805332, 0, .3)
-    m.bola(gx, y + 2.38, gz, .085, 0xffd36a, .95, 6, 4, 1.1)
-    LM.luz(gx, y + 2.38, gz)
-
-    # A vegetação respeita o caminho novo, o piso e a estrutura.
-    for k in range(0, len(via_pergola.P), 8):
-        u = float(via_pergola.comp[k])
-        corredores.append((float(via_pergola.P[k, 0]), float(via_pergola.P[k, 1]), via_pergola.hw(u) + .75))
-
     def livre(x, z):
         x0, x1, z0, z1 = CASA_BOX
         if x0 < x < x1 and z0 < z < z1: return False
         if any(I.nivel(x + a, z + b) != 1 for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7))): return False
         if abs(x - px) < 1.9 and abs(z - pz) < 1.7 or math.dist((x, z), (AX + .5, AZ)) < 2.0: return False
-        if abs(x - gx) < pergola_w / 2 + .55 and abs(z - gz) < pergola_d / 2 + .55: return False
         return all(math.hypot(x - a, z - b) > rr for a, b, rr in corredores)
 
     n = tent = 0
-    while n < 1950 and tent < 16000:
-        tent += 1; x, z = r.uniform(-39, 37), r.uniform(-30, 22)
+    while n < 1500 and tent < 12000:
+        tent += 1; x, z = r.uniform(-34, 32), r.uniform(-27, 19)
         if not livre(x, z): continue
         n += 1; c = r.choice((0x5a9e44, 0x69b04c, 0x7cbf55))
         for dx in (-.08, 0, .08):

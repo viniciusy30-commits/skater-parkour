@@ -78,7 +78,7 @@ PIL = (30.0, 7.0, 3.3)    # pilar do telescópio: cx, cz, raio (em cima do plat�
 
 def campos(X, Z):
     f0 = _supe(X, Z, 22.0, 25.0, 56.0, 52.0, 2.2, _L0)
-    f1 = _supe(X, Z, -1.0, -4.0, 36.0, 23.5, 2.3, _L1)
+    f1 = _supe(X, Z, -1.0, -4.0, 32.0, 20.5, 2.3, _L1)
     f2 = _supe(X, Z, 44.0, 17.0, 22.5, 19.5, 2.1, _L2)
     f3 = PIL[2] - np.hypot(X - PIL[0], Z - PIL[1])
     g3 = f3; g2 = np.maximum(f2, g3); g1 = np.maximum(f1, g2); g0 = np.maximum(f0, g1)
@@ -823,11 +823,12 @@ def paredes(I, mundo, bri, saida, janelas=None):
         return melhor
 
     # P1–P3: duas pontas de nível 1 para o contorno 2, e a junção 2–3.
-    # As coordenadas dos encontros 1–2 acompanham a borda da ilha principal
-    # ampliada; a última repete a âncora observada no levantamento anterior.
+    # As coordenadas do segundo encontro 1–2 vêm da ponta medida e da sua
+    # projeção sobre o contorno 2; a primeira e a última repetem as âncoras
+    # observadas no levantamento anterior.
     ligacoes = (
-        (1, (34.384, -1.772), 2, (34.789, -1.321), '1-2 leste'),
-        (1, (21.839, 16.65), 2, (22.326, 17.011), '1-2 norte'),
+        (1, (30.6879096, 0.63998054), 2, (30.889, 0.956), '1-2 leste'),
+        (1, (22.32437267, 12.91142522), 2, (23.01277037, 13.07545337), '1-2 norte'),
         (2, (27.012, 4.084), 3, (27.66654762, 4.66654762), '2-3 pilar'),
     )
     reta, curva = escadas()
