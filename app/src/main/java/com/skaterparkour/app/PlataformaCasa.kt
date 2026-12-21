@@ -147,6 +147,7 @@ object PlataformaCasa {
             val mx = CENTRO_X + r * cos(meio.toDouble()).toFloat()
             val mz = CENTRO_Z + r * sin(meio.toDouble()).toFloat()
             if (campoVizinho(mx, mz) <= 0f) continue
+            if (mx > 24f && Lago.dist(mx, mz) < 0.3f) continue   // boca da cachoeira
 
             for (faixa in cores.indices) {
                 val topoA = ponto(a, alturas[faixa], afastamentos[faixa])
@@ -184,6 +185,8 @@ object PlataformaCasa {
         for (i in 0 until SEGMENTOS) {
             val a = i * volta / SEGMENTOS; val b = (i + 1) * volta / SEGMENTOS
             val ra = raio(a); val rb = raio(b)
+            val meio = pt((a + b) / 2f, raio((a + b) / 2f) - 0.4f, yPiso)
+            if (meio[0] > 24f && Lago.dist(meio[0], meio[2]) < 0.3f) continue   // a água passa por cima da borda
             val ia = pt(a, ra - LARGURA_BORDA, yPiso); val ib = pt(b, rb - LARGURA_BORDA, yPiso)
             val ob = pt(b, rb, yPiso); val oa = pt(a, ra, yPiso)
             m.quad(floatArrayOf(ia[0], ia[1], ia[2], ib[0], ib[1], ib[2], ob[0], ob[1], ob[2], oa[0], oa[1], oa[2]), 0x909090, PEDRA)
@@ -218,6 +221,7 @@ object PlataformaCasa {
         val capa = floatArrayOf(0.34f, 0f, 0.45f, 0.06f, 0.45f, 0.16f, 0.34f, 0.22f, 0f, 0.22f)
         for (k in 1 until n) {
             val x = postX[k]; val z = postZ[k]
+            if (x > 24f && Lago.dist(x, z) < 0.6f) continue
             val cor = PEDRAS_CERCA[(abs(x * 7f).toInt() * 31 + abs(z * 7f).toInt() * 17 + k) % PEDRAS_CERCA.size]
             m.caixa(x, yPiso + 0.575f, z, 0.6f, 1.15f, 0.6f, cor, PEDRA)
             m.caixa(x, yPiso + 0.1f, z, 0.78f, 0.2f, 0.78f, 0x747a7e, PEDRA)
@@ -229,6 +233,7 @@ object PlataformaCasa {
             val comp = hypot(dx.toDouble(), dz.toDouble()).toFloat() + 0.3f
             val ang = atan2(dz.toDouble(), dx.toDouble()).toFloat()
             val mx = (postX[k] + postX[k + 1]) / 2f; val mz = (postZ[k] + postZ[k + 1]) / 2f
+            if (mx > 24f && Lago.dist(mx, mz) < 1.4f) continue
             val cor = PEDRAS_CERCA[(k * 3 + 1) % PEDRAS_CERCA.size]
             for (alt in floatArrayOf(0.40f, 0.78f)) m.caixaRot(mx, yPiso + alt, mz, comp, 0.14f, 0.17f, ang, cor, PEDRA)
         }

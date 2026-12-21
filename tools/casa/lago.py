@@ -5,9 +5,26 @@ import casabinz as cb
 
 CADEIA = [(3,7.8,2.6),(8,7.6,3.5),(13.5,5.8,4.2),(19,3,4.8),(21,-3,4.6),(19,-9,4.4),(16.5,-14.5,3.8),(12,-17.6,3.4),(6,-18.6,3.0),(1,-17.8,2.2)]
 BASE, NIVEL, FUNDO = 9.0, 8.7, 2.8
-MORRO = (25.3, -4.0)
+MORRO = (-1.7, -18.2)      # nascente: na ponta do braço esquerdo
+CANAL = (20.0, -3.0, 3.6, 34.0, -4.0, 3.2)   # canal até a borda dos fundos
+PONTE = (27.0, 1.1, -10.2, 2.2, 1.3)   # ponte em arco: x, meia largura, z inicial, z final, altura
+MAR = -26.0
+def campo(x,z):
+    r=(abs((x+1)/32)**2.3+abs((z+4)/20.5)**2.3)**(1/2.3)
+    t=math.atan2(z+4,x+1)
+    o=sum(.55/(i+1)**.7*math.sin(f*t+a) for i,(f,a) in enumerate(zip((2,3,4,6,9),(5.8109284,5.9600902,5.6071587,.5249489,3.7197070))))
+    return 1.0 if r<.91 else (-1.0 if r>1.09 else (1-r)*18.45+o)
+def borda_x(z):
+    lo,hi = 20.0, 36.0
+    for _ in range(30):
+        m=(lo+hi)/2
+        if campo(m,z)>0: lo=m
+        else: hi=m
+    return lo
+def ponte_y(z):
+    a,b,h = PONTE[2], PONTE[3], PONTE[4]; return BASE + h*math.sin(math.pi*(z-a)/(b-a))
 PRACA = (-3.27, 6.73, 3.05)   # praça de pedra: centro e raio (fica inteira, na beira da prainha)
-CAIXA = (-2.0, 27.0, -22.5, 13.0)
+CAIXA = (-2.0, 34.0, -22.5, 13.0)
 CAMINHO = [(-1.7,5.45),(-1.5,5.5),(3,6.6),(6.5,6.25),(10.5,4.75),(14,3.5),(17,3.9),(22,6.25),(24,7.4)]
 
 def dist(x, z):
@@ -16,10 +33,18 @@ def dist(x, z):
         vx,vz = bx-ax, bz-az
         t = max(0.0, min(1.0, ((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz)))
         d = min(d, math.hypot(x-ax-vx*t, z-az-vz*t) - (ar+(br-ar)*t))
-    return d + .35*math.sin(1.3*x+.7*z) + .22*math.sin(2.1*z-.9*x)
+    ax,az,ar,bx,bz,br = CANAL; vx,vz = bx-ax,bz-az
+    t = max(0.0, min(1.0, ((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz)))
+    d = min(d, math.hypot(x-ax-vx*t, z-az-vz*t) - (ar+(br-ar)*t))
+    d += .35*math.sin(1.3*x+.7*z) + .22*math.sin(2.1*z-.9*x)
+    # o lago começa na linha marcada: do lado do caminho é só gramado
+    if z > -2: d = max(d, 5.35 - .144*(z-4) - x + .12*math.sin(2.3*z))
+    return d
 
 def chao(x, z):
-    k = max(0.0, min(1.0, -dist(x,z)/2.4)); return BASE - FUNDO*k*k*(3-2*k)
+    k = max(0.0, min(1.0, -dist(x,z)/2.4)); f = FUNDO*k*k*(3-2*k)
+    if x > 23: f = min(f, .45 + max(0.0, 29.0-x)*.5)   # raso no lábio da cachoeira
+    return BASE - f
 
 def construir_lago(layers):
     rng = np.random.default_rng(7)
@@ -63,12 +88,15 @@ def construir_lago(layers):
     for a in np.linspace(-.98, -.24, 6):
         pedra(px+pr*math.cos(a), 9.05, pz+pr*math.sin(a), .23,.1,.23, 0x626769, 28)
     agua = []
-    imp = (22.6, -4.0)
+    imp = (MORRO[0]+2.7, MORRO[1])
     for q in grade(.4, X0,X1,Z0,Z1):
         ds = [dist(*p) for p in q]
         if min(ds) > .9: continue
         cx,cz = q[0][0]+.2, q[0][1]+.2
         # fundo: areia clara na margem, pedra azul-esverdeada no fundo
+        fora = lambda x,z: -campo(x,z)
+        q0 = q; q = recortar(q, fora, 0.0)
+        if len(q) < 3: continue
         p = recortar(q, dist, 0.0)
         if len(p) >= 3:
             k = BASE - chao(cx,cz)
@@ -107,7 +135,8 @@ def construir_lago(layers):
         for z in np.arange(Z0,Z1,.12):
             if abs(dist(x,z)) < .07 and all(math.hypot(x-a,z-b) > .62 for a,b in borda): borda.append((x,z))
     for x,z in borda:
-        if math.hypot(x-2.0,z-8.2) < 3.2:
+        if campo(x,z) < .6: continue
+        if math.hypot(x-5.2,z-7.5) < 3.4:
             for _ in range(5):
                 a,b = x+rng.uniform(-.5,.5), z+rng.uniform(-.5,.5)
                 if not na_praca(a,b): pedra(a,9.02,b,.09,.05,.09,0xe8dcc0,0)
@@ -119,7 +148,7 @@ def construir_lago(layers):
         out=[]
         for _ in range(20000):
             x,z = rng.uniform(X0,X1), rng.uniform(Z0,Z1)
-            if lo < dist(x,z) < hi and not na_praca(x,z,.5) and math.hypot(x-imp[0],z-imp[1])>2.2 and all(math.hypot(x-a,z-b)>.8 for a,b in out):
+            if campo(x,z) > .7 and lo < dist(x,z) < hi and not na_praca(x,z,.5) and math.hypot(x-imp[0],z-imp[1])>2.2 and all(math.hypot(x-a,z-b)>.8 for a,b in out):
                 out.append((x,z))
                 if len(out)==n: break
         return out
@@ -158,15 +187,15 @@ def construir_lago(layers):
     # morro de pedra da cascata
     mx,mz = MORRO
     for dx,dy,dz,rx,ry,rz in ((0,.5,0,1.5,1.2,1.9),(.3,1.6,0,1.2,1.0,1.4),(-.5,2.3,0,1.0,.55,1.1),(.2,.3,-1.7,1.0,.9,.9),(.1,.3,1.7,1.1,.8,.9),(.6,2.5,-.8,.7,.8,.6),(.5,2.4,.9,.65,.7,.6),(-1.3,.2,1.2,.7,.5,.7),(-1.3,.2,-1.3,.8,.6,.7)):
-        pedra(mx+dx,9+dy,mz+dz,rx,ry,rz,0x7d858c)
+        pedra(mx-dx,9+dy,mz+dz,rx,ry,rz,0x7d858c)
     for dx,dy,dz in ((.6,3.3,-.8),(.5,3.1,.9),(.9,2.7,0)):
-        for _ in range(3): pedra(mx+dx+rng.uniform(-.2,.2),9+dy,mz+dz+rng.uniform(-.2,.2),.12,rng.uniform(.35,.6),.12,0x8fe8ff,217)
+        for _ in range(3): pedra(mx-dx+rng.uniform(-.2,.2),9+dy,mz+dz+rng.uniform(-.2,.2),.12,rng.uniform(.35,.6),.12,0x8fe8ff,217)
     # vaga-lumes sobre a água
     for x,z in sorteio(40, -4.0, .6):
         pedra(x,rng.uniform(9.2,10.6),z,.025,.025,.025,[0xfff3a0,0xa8f8ff,0xffb8ea][rng.integers(3)],232)
 
     # cascata: fita de água do alto do morro até a lagoa (formato de queda do AguaGfx, k = 0.2)
-    perfil = [(24.3,11.95),(23.8,11.8),(23.45,11.25),(23.15,10.4),(22.85,9.5),(22.65,NIVEL)]
+    perfil = [(mx+a,b) for a,b in ((1.0,11.95),(1.5,11.8),(1.85,11.25),(2.15,10.4),(2.45,9.5),(2.65,NIVEL))]
     v = 0.0
     for (xa,ya),(xb,yb) in zip(perfil,perfil[1:]):
         vb = v + math.hypot(xb-xa,yb-ya)
@@ -175,6 +204,46 @@ def construir_lago(layers):
             a,b,c,d = p(xa,ya,s0,v), p(xa,ya,s1,v), p(xb,yb,s1,vb), p(xb,yb,s0,vb)
             agua.extend([a,b,c,a,c,d])
         v = vb
+
+    # cachoeira gigante: a água atravessa o lábio e despenca até o mar
+    zs = [z for z in np.arange(-9.5, 1.5, .1) if dist(borda_x(z)-.15, z) < .05]
+    za, zb = float(min(zs)), float(max(zs)); meia = (zb-za)/2
+    NS, NQ = 10, 22
+    for tipo, fora in ((.2, 0.0), (.3, .45)):
+        for i in range(NS):
+            def p(j, k):
+                z = za + (zb-za)*k/NS; s = 2*k/NS-1; t = j/NQ
+                x = borda_x(z) - .25 + (4.2+fora)*math.sqrt(t)
+                y = NIVEL + .02 - (NIVEL-MAR)*t
+                return (x, y, z + s*1.2*t, s, t*44.0, 1.0 if t > .9 else 0.0, min(1.0, meia/8), 0, 0, tipo)
+            for j in range(NQ):
+                j0, j1 = j, j+1
+                a,b,c,d = p(j0,i), p(j0,i+1), p(j1,i+1), p(j1,i)
+                agua.extend([a,b,c,a,c,d])
+    # parede de pedra sob o lábio (fecha o corte na beira da ilha)
+    for z in np.arange(za-.4, zb+.4, .4):
+        z1 = z+.4; xa, xb = borda_x(z)-.2, borda_x(z1)-.2
+        ya, yb = chao(xa,z), chao(xb,z1)
+        tri((xa,ya,z),(xb,yb,z1),(xb,5.4,z1),0x60686c,28); tri((xa,ya,z),(xb,5.4,z1),(xa,5.4,z),0x60686c,28)
+    for z in (za-.55, zb+.55):
+        for k in range(3): pedra(borda_x(z)-.7-k*.55, 9.05+(.35 if k==0 else 0), z, .7-k*.12, .65-k*.14, .7-k*.12, 0x767f86)
+    # ponte de pedra em arco sobre o canal
+    bx, bw, b0, b1, bh = PONTE
+    n = 22
+    for i in range(n):
+        z0, z1 = b0+(b1-b0)*i/n, b0+(b1-b0)*(i+1)/n
+        y0, y1 = ponte_y(z0)+.02, ponte_y(z1)+.02
+        def quad(a,b,c,d,rgb): tri(a,b,c,rgb,28); tri(a,c,d,rgb,28)
+        quad((bx-bw,y0,z0),(bx+bw,y0,z0),(bx+bw,y1,z1),(bx-bw,y1,z1), 0x555a5c)
+        g = .04
+        for l in range(3):
+            u0 = bx-bw+.12 + l*(2*bw-.24)/3 + g; u1 = bx-bw+.12 + (l+1)*(2*bw-.24)/3 - g
+            quad((u0,y0+.015,z0+g),(u1,y0+.015,z0+g),(u1,y1+.015,z1-g),(u0,y1+.015,z1-g), [0x868c8e,0x969c9d,0x7f8586][(i+l)%3])
+        quad((bx-bw,y0-.34,z0),(bx+bw,y0-.34,z0),(bx+bw,y1-.34,z1),(bx-bw,y1-.34,z1), 0x60686c)
+        for sx in (bx-bw, bx+bw):
+            quad((sx,y0-.34,z0),(sx,y0,z0),(sx,y1,z1),(sx,y1-.34,z1), 0x697176)
+            pedra(sx, (y0+y1)/2+.12, (z0+z1)/2, .17, .16, .3, 0x626769, 28)
+            if i % 7 == 3: pedra(sx, (y0+y1)/2+.55, (z0+z1)/2, .12, .16, .12, 0x8fe8ff, 217)
 
     M = layers[13]; novo = np.zeros(len(P), cb.VDT)
     novo['p']=np.array(P); novo['n']=np.clip(np.round(np.array(N)*127),-127,127); novo['c']=np.array(C)

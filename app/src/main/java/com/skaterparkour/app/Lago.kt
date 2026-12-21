@@ -6,9 +6,9 @@ import kotlin.math.*
 object Lago {
     const val NIVEL = 8.7f
     private const val FUNDO = 2.8f
-    const val MORRO_X = 25.3f
-    const val MORRO_Z = -4.0f
-    const val X0 = -2f; const val X1 = 27f; const val Z0 = -22.5f; const val Z1 = 13f
+    const val MORRO_X = -1.7f
+    const val MORRO_Z = -18.2f
+    const val X0 = -2f; const val X1 = 34f; const val Z0 = -22.5f; const val Z1 = 13f
     /** x, z, raio */
     private val CADEIA = floatArrayOf(3f,7.8f,2.6f, 8f,7.6f,3.5f, 13.5f,5.8f,4.2f, 19f,3f,4.8f, 21f,-3f,4.6f, 19f,-9f,4.4f, 16.5f,-14.5f,3.8f, 12f,-17.6f,3.4f, 6f,-18.6f,3f, 1f,-17.8f,2.2f)
     private val CAMINHO = floatArrayOf(-1.7f,5.45f, -1.5f,5.5f, 3f,6.6f, 6.5f,6.25f, 10.5f,4.75f, 14f,3.5f, 17f,3.9f, 22f,6.25f, 24f,7.4f)
@@ -24,25 +24,40 @@ object Lago {
             d = min(d, hypot(x - ax - vx * t, z - az - vz * t) - (ar + (CADEIA[i + 5] - ar) * t))
             i += 3
         }
-        return d + 0.35f * sin(1.3f * x + 0.7f * z) + 0.22f * sin(2.1f * z - 0.9f * x)
+        // canal até a borda dos fundos, de onde cai a cachoeira
+        val t = (((x - 20f) * 14f - (z + 3f)) / 197f).coerceIn(0f, 1f)
+        d = min(d, hypot(x - 20f - 14f * t, z + 3f + t) - (3.6f - 0.4f * t))
+        d += 0.35f * sin(1.3f * x + 0.7f * z) + 0.22f * sin(2.1f * z - 0.9f * x)
+        // o lago começa na linha marcada: do lado do caminho é só gramado
+        if (z > -2f) d = max(d, 5.35f - 0.144f * (z - 4f) - x + 0.12f * sin(2.3f * z))
+        return d
     }
 
     fun chao(x: Float, z: Float): Float {
         if (x < X0 || x > X1 || z < Z0 || z > Z1) return Casa.BASE
         val k = (-dist(x, z) / 2.4f).coerceIn(0f, 1f)
-        return Casa.BASE - FUNDO * k * k * (3f - 2f * k)
+        var f = FUNDO * k * k * (3f - 2f * k)
+        if (x > 23f) f = min(f, 0.45f + max(0f, 29f - x) * 0.5f)   // raso no lábio da cachoeira
+        return Casa.BASE - f
+    }
+
+    /** altura do tabuleiro da ponte em arco sobre o canal; muito baixo fora dela */
+    fun ponte(x: Float, z: Float): Float {
+        if (x < 25.9f || x > 28.1f || z < -10.2f || z > 2.2f) return -1000f
+        return Casa.BASE + 1.3f * sin(PI.toFloat() * (z + 10.2f) / 12.4f) + 0.035f
     }
 
     fun piscina(): Pool {
         val cel = 0.2f; val nx = ((X1 - X0) / cel).toInt(); val nz = ((Z1 - Z0) / cel).toInt()
-        val bits = BooleanArray(nx * nz) { i -> chao(X0 + (i % nx + 0.5f) * cel, Z0 + (i / nx + 0.5f) * cel) < NIVEL - 0.02f }
+        val bits = BooleanArray(nx * nz) { i -> val x = X0 + (i % nx + 0.5f) * cel; val z = Z0 + (i / nx + 0.5f) * cel
+            chao(x, z) < NIVEL - 0.02f && PlataformaCasa.dentro(x, z) }
         return Pool("lago", X0, X1, Z0, Z1, floatArrayOf(0f, FUNDO, 1f, FUNDO), NIVEL, top = Casa.BASE,
             respawnX = -2f, respawnZ = 9f, mask = WaterMask(X0, Z0, cel, nx, nz, bits), fundo = { x, z -> chao(x, z) })
     }
 
     /** trecho de shader: some com o gramado/enfeites dentro do lago e com o antigo caminho leste */
     fun glsl(): String {
-        val s = StringBuilder("if(T.x>-2.&&T.x<27.&&T.z>-22.5&&T.z<13.&&T.y>5.5&&T.y<10.2){float ld=99.,cd=99.,h;vec2 a,v,w=T.xz;")
+        val s = StringBuilder("if(T.x>-2.&&T.x<34.&&T.z>-22.5&&T.z<13.&&T.y>5.5&&T.y<10.2){float ld=99.,cd=99.,h;vec2 a,v,w=T.xz;")
         var i = 0
         while (i + 5 < CADEIA.size) {
             val vx = CADEIA[i + 3] - CADEIA[i]; val vz = CADEIA[i + 4] - CADEIA[i + 1]
@@ -50,7 +65,8 @@ object Lago {
             s.append("ld=min(ld,length(w-a-v*h)-mix(${CADEIA[i + 2]},${CADEIA[i + 5]},h));")
             i += 3
         }
-        s.append("ld+=.35*sin(1.3*w.x+.7*w.y)+.22*sin(2.1*w.y-.9*w.x);if(ld<0.)discard;")
+        s.append("h=clamp(((w.x-20.)*14.-(w.y+3.))/197.,0.,1.);ld=min(ld,length(w-vec2(20.+14.*h,-3.-h))-(3.6-.4*h));")
+        s.append("ld+=.35*sin(1.3*w.x+.7*w.y)+.22*sin(2.1*w.y-.9*w.x);if(w.y>-2.)ld=max(ld,5.35-.144*(w.y-4.)-w.x+.12*sin(2.3*w.y));if(ld<0.)discard;")
         s.append("if(T.y>8.99&&T.y<9.45&&w.x>-1.8&&w.y>.5){")
         var k = 0
         while (k + 3 < CAMINHO.size) {

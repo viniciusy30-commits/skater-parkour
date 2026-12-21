@@ -573,6 +573,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
     private val agua = AguaGfx()
+    private val mar = MarGfx()
     private var tempo = 0f
     private val foco = FloatArray(3)
     /** malha pequena, em primeiro plano dentro da cavidade da lareira; só a GPU anima os vértices */
@@ -1131,6 +1132,7 @@ class SalaGfx(ctx: Context) {
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
+        if (j.ilhaCasaRedonda) mar.draw(vp, cam, tempo)
         agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
