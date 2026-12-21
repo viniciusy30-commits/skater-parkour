@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun menu(a: String) {
+        android.util.Log.i("PreviewNav", "menu=$a paused=${hud.paused}")
         when (a) {
             "pause" -> setPaused(true)
             "resume" -> setPaused(false)

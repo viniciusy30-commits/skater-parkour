@@ -52,7 +52,7 @@ jobs:
             sleep 20
             adb shell screencap -p /sdcard/caminho-previa-real.png
             adb pull /sdcard/caminho-previa-real.png caminho-previa-real.png
-            adb shell logcat -d -s CrashCasa:E AndroidRuntime:E > preview-logcat.txt
+            adb shell logcat -d -s PreviewNav:I CrashCasa:E AndroidRuntime:E > preview-logcat.txt
       - name: Entregar captura sem publicar APK
         uses: actions/upload-artifact@v4
         with:

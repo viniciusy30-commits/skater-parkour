@@ -294,6 +294,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 "neon" -> g.openCustom(LLevel.fromJson(org.json.JSONObject(String(ctx.assets.readAll("g/neon_city.json"), Charsets.UTF_8))))
                 else -> if (a.startsWith("v:")) g.viewerCmd(a)
             }
+            android.util.Log.i("PreviewNav", "action=$a mode=${g.mode} sala=${g.sala != null} map=${g.course.map} spot=${g.course.spot}")
         }
         val t1 = System.nanoTime()
         if (!paused) g.step(dt) else {
