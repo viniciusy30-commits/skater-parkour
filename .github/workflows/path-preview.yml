@@ -42,17 +42,25 @@ jobs:
             sleep 5
             adb shell input tap 920 530
             sleep 3
-            sleep 60
+            adb shell screencap -p /sdcard/00-after-launch.png
+            adb pull /sdcard/00-after-launch.png 00-after-launch.png
             adb shell input tap 1230 50
             sleep 3
+            adb shell screencap -p /sdcard/01-pause-menu.png
+            adb pull /sdcard/01-pause-menu.png 01-pause-menu.png
             adb shell input tap 410 201
-            sleep 90
+            sleep 20
             adb shell screencap -p /sdcard/caminho-previa-real.png
             adb pull /sdcard/caminho-previa-real.png caminho-previa-real.png
+            adb shell logcat -d -s CrashCasa:E AndroidRuntime:E > preview-logcat.txt
       - name: Entregar captura sem publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: preview-real-caminho
-          path: caminho-previa-real.png
+          path: |
+            caminho-previa-real.png
+            00-after-launch.png
+            01-pause-menu.png
+            preview-logcat.txt
           if-no-files-found: error
           retention-days: 7
