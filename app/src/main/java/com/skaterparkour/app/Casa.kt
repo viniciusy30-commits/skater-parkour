@@ -140,7 +140,7 @@ object Casa {
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float): Float {
         if (Arena.somentePlataformaCasa) {
-            return if (PlataformaCasa.dentro(x, z)) BASE else VAZIO
+            return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else VAZIO
         }
         val p = plataformas
         var h = VAZIO; var i = 0
@@ -336,6 +336,11 @@ object Casa {
                 if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == perto) f.z = z0 else f.z = z1
             }
         }
+        // Ilha da Casa: morro da cascata
+        if (Arena.somentePlataformaCasa && f.y < BASE + 3.4f) {
+            val dx = f.x - Lago.MORRO_X; val dz = (f.z - Lago.MORRO_Z) * 0.65f; val d = hypot(dx, dz)
+            if (d < 1.7f && d > 1e-4f) { f.x = Lago.MORRO_X + dx / d * 1.7f; f.z = Lago.MORRO_Z + dz / d * 1.7f / 0.65f }
+        }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
@@ -380,6 +385,7 @@ object Casa {
             // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
             val pl = alturaPlataforma(f.x, f.z)
             val livre = pisoBib(f.x, f.z, f.y) > VAZIO || (pl > VAZIO && pl <= f.y + 1.0f) || (naAgua(f.x, f.z) && (pl <= VAZIO || f.y < pl - 0.8f))
+            if (Arena.somentePlataformaCasa) return   // ilha: o contorno redondo acima já segura; o fundo do lago é livre
             if (!livre && noAr) return
             if (!livre) {
                 val p = plataformas
@@ -550,7 +556,8 @@ class CasaMalhas(c: Context) {
             foraIlha = casaMin > 1.095f || platoMax < 0.925f || castelo
             val dentro = x0 >= -36f && x1 <= 34f && z0 >= -27f && z1 <= 19f && casaMax < 0.905f && platoMin > 1.075f &&
                 hypot(perto(30f, x0, x1), perto(7f, z0, z1)) > 3.35f &&
-                !(x1 > 20.95f && y1 > 9.1f)
+                !(x1 > 20.95f && y1 > 9.1f) &&
+                !(x1 > Lago.X0 && x0 < Lago.X1 && z1 > Lago.Z0 && z0 < Lago.Z1 && y0 < 10.2f && y1 > 5.5f)
             recorteIlha = !dentro
         }
     }

@@ -210,7 +210,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
         P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
         sala = SalaJogo(this, circular); Arena.somentePlataformaCasa = circular; padEnd()
-        Arena.pools = if (circular) emptyList() else listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
+        Arena.pools = listOf(if (circular) Lago.piscina() else Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
     fun reset() { if (sala != null) { openSala(sala?.ilhaCasaRedonda == true); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 
@@ -5140,7 +5140,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
         // morreu: volta para a borda
         if (swPhase == 2 && t - swPhT > 2.4f) {
-            f.x = p.respawnX; f.z = p.respawnZ; f.y = 0f; f.swTilt = 0f; a.set(St.LOCO, t); swPhase = 0; swAir = 1f; swClip = ""; swTrans = ""; svx = 0f; svz = 0f; a.spd = 0f
+            f.x = p.respawnX; f.z = p.respawnZ; f.y = p.top; f.swTilt = 0f; a.set(St.LOCO, t); swPhase = 0; swAir = 1f; swClip = ""; swTrans = ""; svx = 0f; svz = 0f; a.spd = 0f
             resetLoco(); f.play("GS_Stand_Idle_Loop", 0f, loop = true)
             db?.let { f.playInPlace("GS_Stand_Idle_Loop", it.tracks["GS_Stand_Idle_Loop"], 0f, true) }
             camSnap = true
@@ -5193,12 +5193,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         for (i in 0 until 4) {
             if (ds[i] > 1.8f) continue
             val ox = f.x + nxs[i] * (ds[i] + 0.8f); val oz = f.z + nzs[i] * (ds[i] + 0.8f)
-            if (Arena.poolAt(ox, oz) != null || Arena.ground(ox, oz, 6f) > 0.25f) continue
+            val gs = Arena.ground(ox, oz, p.top + 6f)
+            if (Arena.poolAt(ox, oz) != null || gs > p.top + 0.25f || gs < p.top - 0.6f) continue   // a borda fica na altura de p.top (o lago da ilha é no alto)
             // a subida avança ~1,3 m: nada pode estar na frente (parede/caixa), nem dos lados
             var clear = true
             for (dd in floatArrayOf(0.2f, 0.5f, 0.8f, 1.1f, 1.4f, 1.7f)) for (sd in floatArrayOf(-0.45f, 0f, 0.45f)) {
                 val cx = f.x + nxs[i] * (ds[i] + dd) + nzs[i] * sd; val cz = f.z + nzs[i] * (ds[i] + dd) + nxs[i] * sd
-                if (Arena.ground(cx, cz, 6f) > 0.25f) clear = false
+                if (Arena.ground(cx, cz, p.top + 6f) > p.top + 0.25f) clear = false
             }
             if (!clear) continue
             val align = if (mv) (sin(sy) * nxs[i] + cos(sy) * nzs[i]) else 1f
@@ -5213,7 +5214,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val ez = if (best < 2) f.z.coerceIn(p.z0 + 0.6f, p.z1 - 0.6f) else (if (free) f.z + nz * ds[best] else if (best == 2) p.z0 else p.z1)
         val zA = if (free) f.z - 3f else p.z0; val zB = if (free) f.z + 3f else p.z1
         val xA = if (free) f.x - 3f else p.x0; val xB = if (free) f.x + 3f else p.x1
-        val deck = if (best < 2) Box(min(ex, ex + nx * 3f), max(ex, ex + nx * 3f), zA, zB, 0f) else Box(xA, xB, min(ez, ez + nz * 3f), max(ez, ez + nz * 3f), 0f)
+        val deck = if (best < 2) Box(min(ex, ex + nx * 3f), max(ex, ex + nx * 3f), zA, zB, p.top) else Box(xA, xB, min(ez, ez + nz * 3f), max(ez, ez + nz * 3f), p.top)
         deck.solid = false
         val l = Ledge(deck, ex, ez, nx, nz, HANG_BACK, 3f)
         if (!f.has(POOL_UP) || ledgeTracks[POOL_UP] == null) return false

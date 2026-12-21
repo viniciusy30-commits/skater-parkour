@@ -91,6 +91,7 @@ def dividir_grandes(V, T):
 # Ilha da Casa: o arco (portal) sai do fim do caminho leste e vai para a entrada sul, ao lado da casa. A cópia vai para a
 # camada 13 (vazia), que o app só desenha na Ilha da Casa; no "Minha Casa" o arco continua onde sempre esteve.
 CAMADA_ARCO = 13
+from lago import construir_lago
 ARCO_X, ARCO_Z = -4.0, 15.55     # meio da entrada sul, na linha da cerca (Casa.kt e PlataformaCasa.kt usam os mesmos números)
 
 def copiar_arco(layers):
@@ -220,6 +221,7 @@ if __name__ == '__main__':
     celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 and sys.argv[5] != "none" else []
     layers, tr = cb.ler(src)
     copiar_arco(layers)
+    construir_lago(layers)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
     assert len(I2) >= M.n, (len(I2), M.n)

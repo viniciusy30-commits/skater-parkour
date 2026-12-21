@@ -516,6 +516,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             // Ilha da Casa: (1) some com o castelo vizinho e o arco antigo (ele foi para a entrada sul); (2) some com a cerca e a
             // borda antigas numa faixa de 1,15 m, que PlataformaCasa refaz inteira (só o caminho sul atravessa a faixa)
             (if (recorte) "if(ilhaCircular>.5){if((T.x>21.5&&T.y>10.85)||(T.x>22.8&&T.y>9.16)||(T.x>21.&&T.z>11.&&T.y>9.3)||(T.x>24.&&T.z<4.8&&T.y>9.015&&C.r<.45))discard;" +
+            Lago.glsl() +
             "if(T.y>8.9&&!(abs(T.x+4.15)<1.8&&T.z>12.&&T.y<9.16)){vec2 o=T.xz-vec2(-1.,-4.);vec2 u=abs(o/vec2(32.,20.5));float r=pow(pow(u.x,2.3)+pow(u.y,2.3),.434782609);" +
             "if(r>.92&&campoCasa(T.xz)*length(o)/(18.45*r)<1.15)discard;}}" else "") +
             (if (vidro) "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" else "") +
@@ -1017,10 +1018,10 @@ class SalaGfx(ctx: Context) {
             malha.position(0); glBufferData(GL_ARRAY_BUFFER, vertices * 40, malha, GL_STATIC_DRAW)
             glBindBuffer(GL_ARRAY_BUFFER, 0); nBorda = vertices
         }
-        usar(progMundo[1])
+        usar(progMundo[2])   // com animação: juncos, plantas e vaga-lumes do lago se mexem
         glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
         glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
-        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg)
+        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg); glUniform1f(uni("tv"), seg)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("ilhaCircular"), 0f)
         glUniform3fv(uni("uL"), 4, FloatArray(12) { 100000f }, 0)
@@ -1130,7 +1131,7 @@ class SalaGfx(ctx: Context) {
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
-        if (!j.ilhaCasaRedonda) agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso)
+        agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
         glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)

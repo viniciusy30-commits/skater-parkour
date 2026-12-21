@@ -124,6 +124,7 @@ object PlataformaCasa {
             }
         }
         for (iz in 0 until nz) for (ix in 0 until nx) {
+            if (Lago.dist(minX + (ix + 0.5f) * dx, minZ + (iz + 0.5f) * dz) < 0.3f) continue   // ali é o lago
             val celula = listOf(grade[iz][ix], grade[iz][ix + 1], grade[iz + 1][ix + 1], grade[iz + 1][ix])
             val poligono = recortar(recortar(celula, true), false)
             if (poligono.size < 3) continue

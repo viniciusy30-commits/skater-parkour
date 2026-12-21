@@ -40,7 +40,7 @@ class AguaGfx {
     /** caixa de cada camada de água (x0, x1, y0, y1, z0, z1): fora do campo de visão a camada nem é desenhada */
     private val CAIXAS = arrayOf(
         floatArrayOf(-104f, 86f, -500f, 20f, -84f, 96f),          // lagoas, rio e lagos de todas as ilhas do reino
-        floatArrayOf(-104f, 86f, -500f, 8f, -84f, 84f),         // as quedas das bordas, que descem até o infinito
+        floatArrayOf(-3f, 28f, 6f, 13f, -23f, 14f),             // lago e cascata da Ilha da Casa (camada 17)
         floatArrayOf(-18f, -12.5f, -0.5f, 4.5f, -2.2f, 3.2f))  // portal de chão da ilha da casa
 
     /** a caixa aparece (mesmo que em parte) na tela? teste dos 8 cantos contra os 6 planos do campo de visão */
@@ -69,9 +69,9 @@ class AguaGfx {
 
 
     /** desenha por cima do cenário e dos personagens, com transparência; pulso (0..1) acende os portais de chão no teletransporte */
-    fun draw(vbo: IntArray, n: IntArray, vp: FloatArray, cam: FloatArray, tempo: Float, pulso: Float = 0f) {
+    fun draw(vbo: IntArray, n: IntArray, vp: FloatArray, cam: FloatArray, tempo: Float, pulso: Float = 0f, ilha: Boolean = false) {
         var algum = false
-        for (k in CAMADAS.indices) if (n[CAMADAS[k]] > 0 && visivel(vp, CAIXAS[k])) { algum = true; break }
+        for (k in CAMADAS.indices) if ((CAMADAS[k] == 17) == ilha && n[CAMADAS[k]] > 0 && visivel(vp, CAIXAS[k])) { algum = true; break }
         if (!algum) return
         glUseProgram(prog)
         glUniformMatrix4fv(uM, 1, false, vp, 0)
@@ -86,7 +86,7 @@ class AguaGfx {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
         for (k in CAMADAS.indices) {
             val i = CAMADAS[k]
-            if (n[i] == 0 || !visivel(vp, CAIXAS[k])) continue
+            if ((i == 17) != ilha || n[i] == 0 || !visivel(vp, CAIXAS[k])) continue
             glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
             glVertexAttribPointer(aP, 3, GL_FLOAT, false, 40, 0)
             glVertexAttribPointer(aN, 3, GL_FLOAT, false, 40, 12)
