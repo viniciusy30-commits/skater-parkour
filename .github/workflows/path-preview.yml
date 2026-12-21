@@ -39,6 +39,9 @@ jobs:
             adb shell settings put system user_rotation 1
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.skaterparkour.app/.MainActivity
+            sleep 5
+            adb shell input tap 920 530
+            sleep 3
             sleep 60
             adb shell input tap 1230 50
             sleep 3
