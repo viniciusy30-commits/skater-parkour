@@ -511,7 +511,13 @@ private fun fsCasa(nl: Int): String =
             "float l=.55*sin(2.*t+5.810928376)+.338564714*sin(3.*t+5.960090103)+.254904681*sin(4.*t+5.607158701)+.208411028*sin(6.*t+.524948903)+.178272226*sin(9.*t+3.719707067);return (1.-r)*18.45+l;}" +
             "float campoPlato(vec2 q){vec2 u=abs((q-vec2(44.,17.))/vec2(22.5,19.5));float r=pow(pow(u.x,2.1)+pow(u.y,2.1),.476190476);if(r<.93)return 1.;if(r>1.07)return -1.;float t=atan(q.y-17.,q.x-44.);" +
             "float l=.4*sin(2.*t+4.285034654)+.246228883*sin(3.*t+.575539187)+.185385223*sin(4.*t+3.881740120)+.151571657*sin(6.*t+5.289782760)+.129652528*sin(9.*t+5.243479463);return (1.-r)*17.55+l;}" +
-            "void main(){if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
+            "void main(){if(ilhaCircular>.5){vec2 q=T.xz;if(q.x< -36.||q.x>34.||q.y< -27.||q.y>19.||campoCasa(q)<0.||max(campoPlato(q),3.3-length(q-vec2(30.,7.)))>0.)discard;}" +
+            // Ilha da Casa: some com as paredes, janelas e muretas do castelo vizinho (acima de y=10,85 e a faixa clara da fachada);
+            // só o arco da porta (creme, dourado e o painel azul) fica, para o futuro portal; os pilares/trilhos antigos da borda nesse trecho
+            // também saem (a cerca nova, completa, vem do complemento da plataforma)
+            "if(ilhaCircular>.5&&T.x>21.5){bool arco=T.x<26.9&&T.z>4.8&&T.z<11.2&&T.y<17.2;bool claro=C.r>.75&&C.g>.62;bool azul=C.b>C.r+.12;" +
+            "if(arco){if(T.y>10.85&&!claro&&!azul)discard;}else if(T.y>10.85||(claro&&T.z>-1.&&T.z<14.&&campoCasa(T.xz)<4.)||(T.y>9.15&&T.z>1.&&T.z<12.4&&campoCasa(T.xz)<2.3))discard;}" +
+            "if(modoVidro<.5&&abs(C.a-.2745)<.003)discard;if(modoVidro>.5&&abs(C.a-.2745)>.003)discard;" +
             "vec3 v=olho-P;float dist=length(v);if(C.a>.9999){vec3 cor=C.rgb;" +
             "if(sombra>.5&&abs(T.y-9.)<.03)cor*=mix(.72,1.,smoothstep(.25,1.6,length(T.xz*vec2(1.,.7))));" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +

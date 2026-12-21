@@ -15,6 +15,11 @@ object PlataformaCasa {
     private const val SEGMENTOS = 512
     private const val GRAMA = 0.047f
     private const val CORTICA = 0.094f
+    /** mesmo material e cor do gramado do resto da ilha (código 5/255 do gerador) */
+    private const val RELVA = 5f / 255f
+    private const val RELVA_COR = 0x80c050
+    /** pedra da cerca e da borda (código 28/255 do gerador) */
+    private const val PEDRA = 28f / 255f
     private const val PISO_NIVEL_CASA = 0x999e9d
     private const val RODAPE = -2.2f
 
@@ -120,7 +125,7 @@ object PlataformaCasa {
             if (poligono.size < 3) continue
             for (i in 1 until poligono.size - 1) {
                 val a = poligono[0]; val b = poligono[i + 1]; val c = poligono[i]
-                m.tri(floatArrayOf(a.x, yPiso, a.z, b.x, yPiso, b.z, c.x, yPiso, c.z), PISO_NIVEL_CASA, GRAMA)
+                m.tri(floatArrayOf(a.x, yPiso, a.z, b.x, yPiso, b.z, c.x, yPiso, c.z), RELVA_COR, RELVA)
             }
         }
 
@@ -128,7 +133,7 @@ object PlataformaCasa {
         // sem duplicar a parede que já existe no restante da ilha.
         val alturas = floatArrayOf(yPiso, Casa.BASE - 1.6f, Casa.BASE - 4.1f, Casa.BASE - 7.5f, RODAPE)
         val afastamentos = floatArrayOf(0f, 0.12f, 0.32f, 0.53f, 0.72f)
-        val cores = intArrayOf(0xb8916c, 0xa67f62, 0xc7a278, 0x96705e)
+        val cores = intArrayOf(0x727a7e, 0x687074, 0x7c8488, 0x60686c)
         for (i in 0 until SEGMENTOS) {
             val a = i * passo
             val b = (i + 1) * passo
@@ -148,9 +153,80 @@ object PlataformaCasa {
                     topoB[0], topoB[1], topoB[2],
                     baseB[0], baseB[1], baseB[2],
                     baseA[0], baseA[1], baseA[2]
-                ), cores[faixa], CORTICA)
+                ), cores[faixa], PEDRA)
             }
         }
+        // Trecho(s) da borda cobertos pelo complemento (campo vizinho > 0 no contorno): faixa de pedra e cerca,
+        // iguais às do resto da ilha (pedra cinza + pilares a cada ~3,2 m com dois trilhos).
+        var i0 = -1
+        for (i in 0..SEGMENTOS) {
+            val ativo = i < SEGMENTOS && run {
+                val meio = (i + 0.5f) * passo
+                val r = raio(meio)
+                campoVizinho(CENTRO_X + r * cos(meio.toDouble()).toFloat(), CENTRO_Z + r * sin(meio.toDouble()).toFloat()) > 0f
+            }
+            if (ativo && i0 < 0) i0 = i
+            if (!ativo && i0 >= 0) { bordaECerca(m, i0, i - 1, passo, yPiso); i0 = -1 }
+        }
         return m.buffer() to (m.n / 10)
+    }
+
+    private val PEDRAS_CERCA = intArrayOf(0x626b70, 0x666e73, 0x5d666b, 0x697176, 0x60696e)
+
+    /** faixa de pedra (largura 0,95 m) e cerca ao longo dos segmentos [ini, fim] do contorno */
+    private fun bordaECerca(m: Malha, ini: Int, fim: Int, passo: Float, yPiso: Float) {
+        // faixa de pedra clara colada na borda
+        for (i in ini..fim) {
+            val a = i * passo; val b = (i + 1) * passo
+            val ra = raio(a) - 0.05f; val rb = raio(b) - 0.05f
+            fun pt(t: Float, r: Float, y: Float) = floatArrayOf(CENTRO_X + r * cos(t.toDouble()).toFloat(), y, CENTRO_Z + r * sin(t.toDouble()).toFloat())
+            val y = yPiso + 0.02f
+            val ia = pt(a, ra - 0.95f, y); val ib = pt(b, rb - 0.95f, y); val ob = pt(b, rb, y); val oa = pt(a, ra, y)
+            m.quad(floatArrayOf(ia[0], ia[1], ia[2], ib[0], ib[1], ib[2], ob[0], ob[1], ob[2], oa[0], oa[1], oa[2]), 0x909090, PEDRA)
+        }
+        // linha da cerca, recuada 0,45 m da borda
+        val px = ArrayList<Float>(); val pz = ArrayList<Float>()
+        for (i in ini..fim + 1) {
+            val t = i * passo; val r = raio(t) - 0.45f
+            px.add(CENTRO_X + r * cos(t.toDouble()).toFloat()); pz.add(CENTRO_Z + r * sin(t.toDouble()).toFloat())
+        }
+        val acum = FloatArray(px.size)
+        for (k in 1 until px.size) acum[k] = acum[k - 1] + hypot((px[k] - px[k - 1]).toDouble(), (pz[k] - pz[k - 1]).toDouble()).toFloat()
+        val total = acum[acum.size - 1]
+        if (total < 0.8f) return
+        val n = max(1, ceil(total / 3.2f).toInt())
+        val postX = FloatArray(n + 1); val postZ = FloatArray(n + 1)
+        var seg = 0
+        for (k in 0..n) {
+            val alvo = total * k / n
+            while (seg < acum.size - 2 && acum[seg + 1] < alvo) seg++
+            val span = max(1e-6f, acum[seg + 1] - acum[seg])
+            val u = ((alvo - acum[seg]) / span).coerceIn(0f, 1f)
+            postX[k] = px[seg] + (px[seg + 1] - px[seg]) * u
+            postZ[k] = pz[seg] + (pz[seg + 1] - pz[seg]) * u
+        }
+        val bola = FloatArray(16)
+        for (k in 0..7) {
+            val f = (k / 7f - 0.5f) * PI.toFloat()
+            bola[k * 2] = if (k == 0 || k == 7) 0f else 0.23f * cos(f.toDouble()).toFloat()
+            bola[k * 2 + 1] = 0.23f * sin(f.toDouble()).toFloat()
+        }
+        val capa = floatArrayOf(0.34f, 0f, 0.45f, 0.06f, 0.45f, 0.16f, 0.34f, 0.22f, 0f, 0.22f)
+        for (k in 0..n) {
+            val x = postX[k]; val z = postZ[k]
+            val cor = PEDRAS_CERCA[(abs(x * 7f).toInt() * 31 + abs(z * 7f).toInt() * 17 + k) % PEDRAS_CERCA.size]
+            m.caixa(x, yPiso + 0.575f, z, 0.6f, 1.15f, 0.6f, cor, PEDRA)
+            m.caixa(x, yPiso + 0.1f, z, 0.78f, 0.2f, 0.78f, 0x747a7e, PEDRA)
+            m.torno(x, yPiso + 1.15f, z, capa, 1f, 0x929796, PEDRA, 12)
+            m.torno(x, yPiso + 1.15f + 0.38f, z, bola, 1f, PEDRAS_CERCA[1], PEDRA, 12)
+        }
+        for (k in 0 until n) {
+            val dx = postX[k + 1] - postX[k]; val dz = postZ[k + 1] - postZ[k]
+            val comp = hypot(dx.toDouble(), dz.toDouble()).toFloat() + 0.3f
+            val ang = atan2(dz.toDouble(), dx.toDouble()).toFloat()
+            val mx = (postX[k] + postX[k + 1]) / 2f; val mz = (postZ[k] + postZ[k + 1]) / 2f
+            val cor = PEDRAS_CERCA[(k * 3 + 1) % PEDRAS_CERCA.size]
+            for (alt in floatArrayOf(0.40f, 0.78f)) m.caixaRot(mx, yPiso + alt, mz, comp, 0.14f, 0.17f, ang, cor, PEDRA)
+        }
     }
 }
