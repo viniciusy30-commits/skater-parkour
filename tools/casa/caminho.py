@@ -9,6 +9,10 @@ PI = math.pi
 PRAÇA_R = 3.0            # raio do piso da praça
 MEIO_FIO_L = 0.27        # largura do meio-fio
 Y_JUNTA, Y_LAJE = 0.020, 0.036
+# pedra clara meio bege: a mesma das pedras soltas do jardim, usada em TODO o caminho
+BEGE = (0xd9d0bf, 0xcfc8ba, 0xe0d6c3, 0xc9c4b8)
+BEGE_CLARA = 0xe0d6c3
+REJUNTE = 0x8f877a
 HUB = (-3.3, 7.0)
 PAT_FIM = 0.95           # u (para fora da parede, a partir da face de dentro) onde o patamar da biblioteca termina
 PAT_MEIA = 2.15          # meia largura do patamar da porta (vão 1,7 + folga)
@@ -134,8 +138,8 @@ def _poly_chato(m, pts, y, cor, e=0.0):
 
 
 def _cor_laje(I, rng, base_claro=0.0):
-    pal = I.PEDRAS + (I.PEDRA_CLARA, I.PEDRAS[2], I.PEDRAS[0])
-    return I.mulc(rng.choice(pal), rng.uniform(.93, 1.08) + base_claro)
+    pal = BEGE + BEGE
+    return I.mulc(rng.choice(pal), rng.uniform(.91, 1.02) + base_claro)
 
 
 # ---------------------------------------------------------------- pavimento de uma via
@@ -207,7 +211,7 @@ def _junta(m, I, via, y, margem=.05, ini=None, fim=None):
     u0 = max(via.cruza(ini, -via.hw(0), True), via.cruza(ini, via.hw(0), True)) - .15 if ini else 0.0
     u1 = min(via.cruza(fim, -via.hw(L), False), via.cruza(fim, via.hw(L), False)) + .15 if fim else L
     n = max(2, int((u1 - u0) / .3))
-    cor = 0x4f565a
+    cor = REJUNTE
     for i in range(n):
         a = u0 + (u1 - u0) * i / n; b = u0 + (u1 - u0) * (i + 1) / n
         q = [via.pt(a, -via.hw(a) - margem), via.pt(b, -via.hw(b) - margem), via.pt(b, via.hw(b) + margem), via.pt(a, via.hw(a) + margem)]
@@ -252,7 +256,7 @@ def _peca(m, I, q, y, h, cor, e, cortes=(), cham=.028):
 
 
 def _bloco(m, I, q, y, rng, cortes=()):
-    _peca(m, I, q, y, .11 + rng.uniform(-.006, .008), I.mulc(rng.choice(I.PEDRAS), rng.uniform(.7, .8)), I.PEDRA, cortes, .022)
+    _peca(m, I, q, y, .11 + rng.uniform(-.006, .008), I.mulc(rng.choice(BEGE + BEGE[:1]), rng.uniform(.7, .8)), I.PEDRA, cortes, .022)
 
 
 def _meio_fio(m, I, via, y, rng, lado, ui, uo, cortes=()):
@@ -318,7 +322,7 @@ def _pavimento_ramal(m, I, via, y, rng, fora):
             if len(q) >= 3:
                 area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:] + q[:1]))) / 2
                 if area > .03: _laje_n(m, I, q, y + .004, h, cor, I.PEDRA)
-        rej = 0x4f565a
+        rej = REJUNTE
         a = u
         while a < v - 1e-6:                                # rejunte, em tiras curtas
             b = min(v, a + .2)
@@ -356,16 +360,16 @@ def _praca(m, I, cx, cz, y, rng):
     (o meio-fio em arco é feito junto com o das vias, em construir)"""
     PEDRA = I.PEDRA
     R = PRAÇA_R
-    m.torno(cx, y + Y_JUNTA, cz, [(R + .02, 0), (R + .02, .001), (0, .001)], 0x4f565a, PEDRA, 40)     # rejunte
+    m.torno(cx, y + Y_JUNTA, cz, [(R + .02, 0), (R + .02, .001), (0, .001)], REJUNTE, PEDRA, 40)     # rejunte
     # medalhão
     for i in range(16):
         a0, a1 = i * 2 * PI / 16, (i + 1) * 2 * PI / 16
         q = [(cx + .12 * math.cos(a0), cz + .12 * math.sin(a0)), (cx + .98 * math.cos(a0), cz + .98 * math.sin(a0)),
              (cx + .98 * math.cos(a1), cz + .98 * math.sin(a1)), (cx + .12 * math.cos(a1), cz + .12 * math.sin(a1))]
-        cor = I.mulc(I.PEDRA_CLARA, 1.02 + .05 * (i % 2))
+        cor = I.mulc(BEGE_CLARA, .98 + .05 * (i % 2))
         m.tri((q[0][0], y + .042, q[0][1]), (q[1][0], y + .042, q[1][1]), (q[2][0], y + .042, q[2][1]), cor, PEDRA)
         m.tri((q[0][0], y + .042, q[0][1]), (q[2][0], y + .042, q[2][1]), (q[3][0], y + .042, q[3][1]), I.mulc(cor, .97), PEDRA)
-    m.tri((cx + .12, y + .042, cz), (cx - .06, y + .042, cz + .104), (cx - .06, y + .042, cz - .104), I.PEDRA_CLARA, PEDRA)
+    m.tri((cx + .12, y + .042, cz), (cx - .06, y + .042, cz + .104), (cx - .06, y + .042, cz - .104), BEGE_CLARA, PEDRA)
     estrela = []
     for i in range(16):
         rr = .9 if i % 2 == 0 else .42
@@ -373,7 +377,7 @@ def _praca(m, I, cx, cz, y, rng):
         estrela.append((cx + rr * math.cos(a), cz + rr * math.sin(a)))
     for i in range(16):
         a, b = estrela[i], estrela[(i + 1) % 16]
-        m.tri((cx, y + .05, cz), (a[0], y + .05, a[1]), (b[0], y + .05, b[1]), 0x6f777b if i % 2 else 0x5d6569, PEDRA)
+        m.tri((cx, y + .05, cz), (a[0], y + .05, a[1]), (b[0], y + .05, b[1]), 0xb5a791 if i % 2 else 0x9d917e, PEDRA)
     # anel de luz (fio fino, brilho suave)
     for i in range(40):
         a0, a1 = i * 2 * PI / 40, (i + 1) * 2 * PI / 40
@@ -429,7 +433,7 @@ def _lanterna(m, I, x, z, y, col):
 def _cristais(m, I, v, y, u, u1):
     """losangos de cristal no eixo da via"""
     while u < u1:
-        for tam, alt, cor, e in ((.25, .064, 0x565e63, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
+        for tam, alt, cor, e in ((.25, .064, 0x9a917f, I.PEDRA), (.16, .068, 0x8fe8ff, .55)):
             q = [v.pt(u + tam, 0), v.pt(u, tam * .6), v.pt(u - tam, 0), v.pt(u, -tam * .6)]
             _poly_chato(m, q, y + alt, cor, e)
         u += 2.1
@@ -455,7 +459,7 @@ def _anel(m, I, cx, cz, y, rng, r0, r1, cortes=()):
     n = max(5, int(round(PI * (r0 + r1) / .72)))
     for i in range(n * 3):
         a, b = i * 2 * PI / (n * 3), (i + 1) * 2 * PI / (n * 3)
-        m.quad(*[(cx + r * math.cos(t), y + Y_JUNTA, cz + r * math.sin(t)) for r, t in ((r0, a), (r0, b), (r1, b), (r1, a))], 0x4f565a, I.PEDRA)
+        m.quad(*[(cx + r * math.cos(t), y + Y_JUNTA, cz + r * math.sin(t)) for r, t in ((r0, a), (r0, b), (r1, b), (r1, a))], REJUNTE, I.PEDRA)
     fase = rng.random()
     for i in range(n):
         a, b = (i + fase) * 2 * PI / n, (i + 1 + fase) * 2 * PI / n
@@ -472,7 +476,7 @@ def _meio_fio_redondo(m, I, cx, cz, y, rng, r, cortes):
 
 
 def _pedras_soltas(m, via, y, rng, cortes):
-    """pedras grandes, claras e irregulares, separadas pela grama"""
+    """pedras grandes e irregulares, claras, separadas pela grama"""
     u, primeira = .55, True
     while u < via.L - .3:
         cx, cz = via.pt(u, rng.uniform(-.1, .1))
@@ -487,7 +491,7 @@ def _pedras_soltas(m, via, y, rng, cortes):
         if len(q) >= 3 and primeira:          # a pedra colada na calçada fica de fora
             primeira = False
         elif len(q) >= 3:
-            cor = rng.choice((0xd9d0bf, 0xcfc8ba, 0xe0d6c3, 0xc9c4b8))
+            cor = rng.choice(BEGE)
             mx, mz = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
             topo = [(mx + (x - mx) * .9, mz + (z - mz) * .9) for x, z in q]
             escuro = sum(int((cor >> s & 255) * .72) << s for s in (16, 8, 0))

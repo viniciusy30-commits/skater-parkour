@@ -356,6 +356,7 @@ _BIBAG.filtrar_agua(agua)     # v137: sem água dentro da biblioteca
 if not os.environ.get("SEM_RIO"): import ilha_rio; ilha_rio.construir(globals())   # v151: a Ilha do Rio (atrás da plataforma da casa): rio, cachoeira, túnel sob a plataforma e canal
 CAMADAS=[ceu,cbri,cometa,mundo,par,bri]+[cultura(t,f) for t in range(3) for f in range(2)]+[andar2,movel2,telhado,vidro,agua,agua2,agua3]
 if __name__=="__main__":
+    import pedra_bege
     raiz=os.environ.get('CASA_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','app','src','main','assets','g'))
     # Formato v120 (anti-crash de memória): geometria INDEXADA com vértice quantizado de 20 bytes
     # (pos float32x3 + normal int8x3+pad + cor/brilho uint8x4), deduplicando vértices iguais.
@@ -379,6 +380,7 @@ if __name__=="__main__":
                 q[:,:12]=a[:,:3].copy().view(np.uint8).reshape(n,12)
                 q[:,12:15]=np.clip(np.round(a[:,3:6]*127),-127,127).astype(np.int8).view(np.uint8)
                 q[:,16:20]=np.clip(np.round(a[:,6:10]*255),0,255).astype(np.uint8)
+                if ci==3: pedra_bege.aplicar(q[:,16:20])   # escadas, cercas e paredes no bege do caminho
                 uniq,inv=np.unique(q,axis=0,return_inverse=True)
                 if ci==3:
                     tri=a.reshape(-1,3,10)

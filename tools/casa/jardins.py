@@ -853,6 +853,7 @@ def salvar(pasta):
     q[:, :12] = a[:, :3].copy().view(np.uint8).reshape(len(a), 12)
     q[:, 12:15] = np.round(a[:, 3:6] * 127).astype(np.int8).view(np.uint8)
     q[:, 16:20] = np.clip(np.round(a[:, 6:10] * 255), 0, 255).astype(np.uint8)
+    import pedra_bege; pedra_bege.aplicar(q[:, 16:20])
     with open(os.path.join(pasta, 'jardins.bin'), 'wb') as f:
         f.write(struct.pack('<i', len(COL)))
         for c in COL: f.write(struct.pack('<5f', *c))

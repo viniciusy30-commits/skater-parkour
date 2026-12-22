@@ -5,7 +5,7 @@ from lar_base import *
 import lar_base as B
 
 SID = 0xe6d7bc            # tábuas de fora (creme quente, como o chalé da referência)
-PEDRA = 0x8d857a
+PEDRA = 0xcbc2b0
 SKIRT = 0.85
 TELHA = [0x6a4a52, 0x75525a, 0x5f424c, 0x7d5a5e, 0x654650]
 PORTA = 0x1f7a72
@@ -364,7 +364,7 @@ def chamine(ycum):
     def pedras(m, y0, y1):
         # quatro faces em fiadas de pedra
         for (eixo, c, a0, a1) in (('x', x1, z0, z1), ('z', z0, x0, x1), ('z', z1, x0, x1)):
-            faixa(m, eixo, c, a0, a1, y0, y1, lambda k, s, i: B.C.mul(jc(0x9a9184, .09), .6 if s else 1), (), h=.3, sh=.03, ps=(.4, .9))
+            faixa(m, eixo, c, a0, a1, y0, y1, lambda k, s, i: B.C.mul(jc(0xd1c8b6, .06), .6 if s else 1), (), h=.3, sh=.03, ps=(.4, .9))
     pedras(par, 0, UP); pedras(and2, UP, PLACA); pedras(tel, PLACA, ytop)
     # base mais larga e capelo
     bx(tel, x0 - .0, x1 + .12, ytop, ytop + .14, z0 - .12, z1 + .12, 0x6d675f)
