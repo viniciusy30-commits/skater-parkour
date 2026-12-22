@@ -4,6 +4,7 @@ Regras: perto da casa só planta baixa (não tampa janela); árvores do lado da 
 import math
 from jardins import *
 import caminho
+from jardins import macico
 
 # caixa da casa (com a varanda): x0, x1, z0, z1
 CASA = (-24.8, -6.5, -12.3, 4.3)
@@ -249,32 +250,23 @@ def rodape():
             x, i = x0 + .12 + (.27 if j % 2 else 0), 0
             while x <= x1:
                 px, pz = x + R.uniform(-.1, .1), z + R.uniform(-.1, .1)
-                x += .52
+                x += .6
                 i += 1
                 if not pode(px, pz): continue
-                fundo = (pz - z0 if parede == 'z' else px - x0) < .55
-                MAT[0] = VENTO
-                if R.random() < .5: musgo(px, pz, R.uniform(.34, .5))
-                MAT[0] = VENTO
-                k = R.random()
-                if fundo:                                          # junto da parede: o que é mais alto
-                    if k < .3: arbusto(px, pz, R.uniform(.34, .44), R.choice((ROSA, BRANCO, LILAS)))
-                    elif k < .58: campainhas(px, pz, R.choice((ROSA, ROSA, LILAS)))
-                    elif k < .76: samambaia(px, pz, R.choice(FOLHA))
-                    elif k < .9: folhas_largas(px, pz)
-                    else: capim_alto(px, pz)
-                else:                                              # meio e beirada
-                    if k < .2: florzinhas(px, pz, BRANCO)
-                    elif k < .36: florzinhas(px, pz, R.choice((ROSA, LILAS)))
-                    elif k < .52: samambaia(px, pz, R.choice(FOLHA))
-                    elif k < .64: folhas_largas(px, pz)
-                    elif k < .76: campainhas(px, pz, R.choice((ROSA, LILAS)))
-                    elif k < .9: tufo(px, pz); trevos(px + .2, pz)
-                    elif k < .96: cogumelos(px, pz, 3)
-                    else: trevos(px, pz)
+                d = pz - z0 if parede == 'z' else px - x0          # distância da casa
+                largura = z1 - z0 if parede == 'z' else x1 - x0
+                macico(px, pz, 3 if d < .55 else 1 if d > largura - .4 else 2)
             z += .45
             j += 1
 
+    # emenda entre o plantio da parede sul e o do jardim: duas fiadas, sem faixa de grama sobrando
+    for fz, faixa in ((5.66, 2), (6.05, 1)):
+        x = -22.0
+        while x <= -5.2:
+            px, pz = x + R.uniform(-.1, .1), fz + R.uniform(-.1, .1)
+            x += .5
+            if pode(px, pz):
+                macico(px, pz, faixa if R.random() < .7 else 2)
     canteiro(-22.1, -6.45, 4.42, 5.72, 'z')          # parede sul
     canteiro(-6.3, -5.05, -.1, 5.65, 'x')            # varanda, da porta até a frente
     canteiro(-6.3, -3.0, -12.8, -3.9, 'x')           # varanda, da porta até os fundos (encosta no bosque)
@@ -354,7 +346,7 @@ def construir_volta():
     MAT[0] = VENTO
     tronco_caido(-30.2, -8.6, 1.75, 1.8)
     ocupado += [(-30.2 + u * math.cos(1.75), -8.6 + u * math.sin(1.75), .5) for u in (-.7, -.23, .23, .7)]
-    toco(-26.3, 1.6); coruja(-26.3, Y + .45, 1.6, 3.4); ocupado.append((-26.3, 1.6, .6))
+    toco(-26.3, 1.6); ocupado.append((-26.3, 1.6, .6))
     toco(-22.4, -18.4); ocupado.append((-22.4, -18.4, .6))
     for x, z, r in ((-26.9, -6.4, .3), (-22.0, -19.2, .4), (-18.6, -20.8, .36), (-6.6, -20.6, .44)):
         if campo(x, z) > 1.2:
@@ -365,8 +357,6 @@ def construir_volta():
         cogumelos(x, z, 4); ocupado.append((x, z, .3))
     for x, z in ((-29.8, .9), (-21.55, -19.3), (-5.0, -20.6)):
         brilhantes(x, z); ocupado.append((x, z, .3))
-    bichos = ((-26.6, -4.2, .2, 0xfdf6ee), (-21.4, -15.4, -.6, 0xead2b8), (-8.6, -15.2, 3.9, 0xfdf6ee))
-    ocupado += [(x, z, .55) for x, z, _, _ in bichos]
     ocupado.append((fx, fz, PRACA_R + MEIO + .05))
     for graus in range(22, 360, 30):                 # coroa de canteiros em volta da praça
         a = math.radians(graus)
@@ -376,10 +366,8 @@ def construir_volta():
             canteiro(x, z, graus // 30)
             ocupado.append((x, z, .68))
     jardinar(lambda x, z, r: livre(x, z, .3 + r * .55) and dist_caixa(CASA, x, z) > r * .7 + 1.3 and not (x > -23 and z > 4.2),
-             [TRILHA_ATRAS, TRILHA_LESTE], ocupado)
+             [TRILHA_ATRAS, TRILHA_LESTE], ocupado, alcance=2.9)
     MAT[0] = VENTO
-    for x, z, a, cor in bichos:
-        coelho(x, z, a, cor)
     rodape()
     for x, z in ((-27.6, 1.9), (-29.0, -7.0), (-27.5, -13.0), (-22.0, -18.5), (-18.0, -18.0), (-11.5, -18.0), (-6.0, -19.0), (-15.0, -15.0)):
         vagalumes(x, z, 8)

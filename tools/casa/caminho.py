@@ -471,6 +471,39 @@ def _meio_fio_redondo(m, I, cx, cz, y, rng, r, cortes):
         _bloco(m, I, [(cx + rr * math.cos(t), cz + rr * math.sin(t)) for rr, t in ((r, a), (r, b), (r + MEIO_FIO_L, b), (r + MEIO_FIO_L, a))], y, rng, cortes)
 
 
+def _pedras_soltas(m, via, y, rng, cortes):
+    """pedras grandes, claras e irregulares, separadas pela grama"""
+    u, primeira = .55, True
+    while u < via.L - .3:
+        cx, cz = via.pt(u, rng.uniform(-.1, .1))
+        a0, r = rng.uniform(0, 6.28), rng.uniform(.47, .56)
+        q = []
+        for i in range(9):
+            a, k = a0 + i * 2 * math.pi / 9, r * rng.uniform(.84, 1.1)
+            q.append((cx + k * math.cos(a), cz + k * math.sin(a)))
+        for f in cortes:
+            q = _recorta(q, f)
+            if len(q) < 3: break
+        if len(q) >= 3 and primeira:          # a pedra colada na calçada fica de fora
+            primeira = False
+        elif len(q) >= 3:
+            cor = rng.choice((0xd9d0bf, 0xcfc8ba, 0xe0d6c3, 0xc9c4b8))
+            mx, mz = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
+            topo = [(mx + (x - mx) * .9, mz + (z - mz) * .9) for x, z in q]
+            escuro = sum(int((cor >> s & 255) * .72) << s for s in (16, 8, 0))
+            for i in range(len(q)):
+                j = (i + 1) % len(q)
+                a, b = (q[i][0], y, q[i][1]), (q[j][0], y, q[j][1])
+                c, d = (topo[j][0], y + .06, topo[j][1]), (topo[i][0], y + .06, topo[i][1])
+                for t in ((a, c, b), (a, d, c), ((mx, y + .065, mz), c, d)):
+                    # face virada para cima/fora
+                    p0, p1, p2 = t
+                    ny = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2])
+                    if ny < 0: p1, p2 = p2, p1
+                    m.tri(p0, p1, p2, cor if p0[1] > y + .061 else escuro if (b in t or a in t) else cor, 28 / 255)
+        u += rng.uniform(1.22, 1.38)
+
+
 def _jardim(m, y, I, linhas, centro, fundos_P):
     """trilhas do jardim, praça da fonte e recanto. Onde encontram a calçada (ou entre si) não há meio-fio."""
     import jardins as J, jardins_volta as V
@@ -484,22 +517,7 @@ def _jardim(m, y, I, linhas, centro, fundos_P):
     rec, rec_b = _fora_circulo(rx, rz, rr), _fora_circulo(rx, rz, rr + mf)
     A, B_, C = linhas
     for pts, piso, borda in ((A, [calc, praca], [calc_b, praca_b]), (B_, [fund, praca], [fund_b, praca_b]), (C, [calc, rec], [calc_b, rec_b])):
-        via = Via(I, pts, hw)
-        n = int(via.L / .2) + 1
-        for i in range(n):                                  # rejunte
-            a, b = via.L * i / n, via.L * (i + 1) / n
-            q = [via.pt(a, -hw - .05), via.pt(b, -hw - .05), via.pt(b, hw + .05), via.pt(a, hw + .05)]
-            for f in piso:
-                q = _recorta(q, f)
-                if len(q) < 3: break
-            for k in range(1, len(q) - 1):
-                m.tri(*[(x, y + Y_JUNTA, z) for x, z in (q[0], q[k], q[k + 1])], 0x4f565a, I.PEDRA)
-        _pavimento(m, I, via, y, rng, cortes=piso)
-        n = max(1, int(round(via.L / .5)))
-        for lado in (-1, 1):
-            _meio_fio(m, I, via, y, rng, lado, (0.0, via.L), (0.0, via.L), borda)
-        us = [u for u in np.arange(0, via.L, .25) if all(f(*via.pt(u, 0.0)) > .9 for f in borda)]
-        if len(us) > 8: _cristais(m, I, via, y, us[0], us[-1])
+        _pedras_soltas(m, Via(I, pts, hw), y, rng, piso)
     bocas = [_fora_de(l, hw) for l in (A, B_, C)]
     # praça da fonte: duas fiadas e o meio-fio aberto onde as trilhas chegam
     _anel(m, I, fx, fz, y, rng, 2.36, 2.94)
@@ -536,8 +554,7 @@ def construir(m, y, I, B, col):
     _pavimento_ramal(m, I, fundos, y, rng_f, f_fundos)
     import jardins as J, jardins_volta as V
     trilhas = [J.alisar(l, .2) for l in (V.TRILHA_ATRAS, V.TRILHA_LESTE, J.TRILHA_FRENTE)]
-    boca_c = [_fora_de(trilhas[0], J.MEIA), _fora_de(trilhas[2], J.MEIA)]     # a calçada não tem meio-fio nas bocas
-    boca_f = [_fora_de(trilhas[1], J.MEIA)]
+    boca_c, boca_f = [], []                  # meio-fio contínuo: o jardim não abre o contorno da calçada
     _cristais(m, I, fundos, y, fundos.cruza(f_fundos, 0.0, True) + 1.6, fundos.L - 1.2)
     vias = [(ts, f_ts_ini, f_ts_fim), (ramal, f_ramal_ini, f_ramal_fim)]
     for via, ini, fim in vias:

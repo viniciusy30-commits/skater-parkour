@@ -738,14 +738,12 @@ ESPECIES = ((hortensia, 0xa9bdf7), (tulipas, 0xf792b4), (espiga, 0x9f86e0), (mar
 
 
 def canteiro(x, z, k):
-    """terra escura, borda de pedrinhas e uma só espécie e cor"""
+    """maciço solto, sem círculo de terra: uma flor principal cercada de miúdas"""
     planta, cor = ESPECIES[k % len(ESPECIES)]
-    MAT[0] = VENTO
-    torno(x, Y, z, [(.6, 0), (.55, .045), (0, .06)], 0x5a4032, 14)
-    for i in range(15):
-        a = i * TAU / 15
-        elip((x + .62 * math.cos(a), Y + .045, z + .62 * math.sin(a)), .11, .065, .085, R.choice(PEDRAS), a + PI / 2, 6, 4, PEDRA)
     planta(x, z, cor)
+    for i in range(3):
+        a = i * TAU / 3 + k
+        rasteira(x + .46 * math.cos(a), z + .46 * math.sin(a), k + 1)
 
 
 def rasteira(x, z, k):
@@ -771,68 +769,65 @@ def vaso(x, z, cor):
     col(x, z, .3, .75)
 
 
-def jardinar(livre_, trilhas, ocupado):
-    """canteiros em duas fileiras acompanhando as trilhas e flores baixas no gramado que sobra"""
+def macico(px, pz, faixa):
+    """uma planta do jardim; faixa 1 = forração, 2 = flores médias, 3 = altas"""
+    # manchas grandes de uma cor só
+    g = int((math.sin(px * .9 + math.sin(pz * .7)) + math.cos(pz * 1.1 - px * .3) + 2) * 1.6) % 4
+    cor = (BRANCO, ROSA, LILAS, 0xffd86b)[g]
+    MAT[0] = VENTO
+    k = R.random()
+    if faixa == 1:
+        rasteira(px, pz, g) if k < .75 else trevos(px, pz)
+    elif faixa == 2:
+        if k < .35: margaridas(px, pz, cor)
+        elif k < .55: tulipas(px, pz, (0xf792b4, ROSA, 0xbfa0f5, 0xffc857)[g])
+        elif k < .7: espiga(px, pz, 0x9f86e0, .45, 8)
+        else: rasteira(px, pz, g); folhas_largas(px + .2, pz)
+    else:
+        if k < .16: hortensia(px, pz, (BRANCO, 0xffb6d2, 0xa9bdf7, 0xc4a6f5)[g])
+        elif k < .34: espiga(px, pz, (0x9f86e0, 0x8ea6f5)[g % 2], .65, 9)
+        elif k < .52: campainhas(px, pz, (ROSA, LILAS)[g % 2])
+        elif k < .66: samambaia(px, pz, R.choice(FOLHA))
+        elif k < .82: folhas_largas(px, pz); rasteira(px + .15, pz + .1, g)
+        else: margaridas(px, pz, cor)
+
+
+def jardinar(livre_, trilhas, ocupado, alcance=99, poly=None):
+    """maciços densos em camadas: forração junto das pedras, flores médias no meio, altas ao fundo"""
     todas = [alisar(t, .2) for t in trilhas]
-    feitos = []
-
-    def cabe(x, z, r):
-        return (livre_(x, z, r) and dist_linha(CALCADA, x, z) > CALCADA_MEIA + r + .1
-                and all(dist_linha(t, x, z) > MEIA + MEIO + r + .02 for t in todas)
-                and all(math.hypot(x - a, z - b) > c + r for a, b, c in ocupado + feitos))
-
-    k = 0
-    for afasta, inicio in ((1.75, 4), (3.1, 10)):
-        for t in todas:
-            for i in range(inicio, len(t) - 1, 8):
-                dx, dz = t[i + 1][0] - t[i - 1][0], t[i + 1][1] - t[i - 1][1]
-                L = math.hypot(dx, dz) or 1
-                for lado_ in (-1, 1):
-                    x, z = t[i][0] - dz / L * afasta * lado_, t[i][1] + dx / L * afasta * lado_
-                    if cabe(x, z, .68):
-                        canteiro(x, z, k)
-                        feitos.append((x, z, .68))
-                        k += 3
-    xs = [p[0] for t in todas for p in t]
-    zs = [p[1] for t in todas for p in t]
-    z, j = min(zs) - 4, 0
-    while z < max(zs) + 4:
-        x = min(xs) - 4 + (j % 2) * .5
-        while x < max(xs) + 4:
-            px, pz = x + R.uniform(-.25, .25), z + R.uniform(-.25, .25)
-            x += 1.05
-            if min(dist_linha(t, px, pz) for t in todas) < 4.6 and cabe(px, pz, .2):
-                rasteira(px, pz, int(abs(px - pz) * .4))
-        z += .9
+    xs = [p[0] for p in (poly or sum(todas, []))]
+    zs = [p[1] for p in (poly or sum(todas, []))]
+    folga = 0 if poly else 4.6
+    z, j = min(zs) - folga, 0
+    while z <= max(zs) + folga:
+        x = min(xs) - folga + (j % 2) * .34
+        while x <= max(xs) + folga:
+            px, pz = x + R.uniform(-.14, .14), z + R.uniform(-.14, .14)
+            x += .68
+            dt = min(dist_linha(t, px, pz) for t in todas)
+            if (dt < .68 or dt > alcance or not livre_(px, pz, .22) or dist_linha(CALCADA, px, pz) < CALCADA_MEIA + .3
+                    or any(math.hypot(px - a, pz - b) < c + .1 for a, b, c in ocupado)):
+                continue
+            macico(px, pz, 1 if dt < 1.15 else 2 if dt < 2.3 else 3)
+        z += .6
         j += 1
-    print('canteiros:', len(feitos))
 
 
 def construir():
     del V[:], COL[:]
     MAT[0] = VENTO
     R.seed(2212)
-    for poly, trilha_, tronco, tc, bichos, vasos in (
-            (OESTE, TRILHA_OESTE, (-12.6, 12.9, .35, 2.0), (-15.3, 7.4),
-             ((-10.4, 12.2, -1.6, 0xfdf6ee), (-14.4, 8.2, 1.9, 0xead2b8)), ((-6.15, 8.45, 0xf792b4), (-6.25, 11.6, 0xbfa0f5))),
-            (LESTE, TRILHA_FRENTE, (7.6, 13.8, -.25, 2.0), (9.0, 8.7),
-             ((3.4, 9.3, 1.4, 0xfdf6ee), (11.6, 12.9, -1.9, 0xead2b8)), ((-1.15, 9.8, BRANCO), (-1.2, 13.1, 0xf792b4)))):
-        x, z, a, comp = tronco
-        tronco_caido(x, z, a, comp)
-        toco(*tc)
-        coruja(tc[0], Y + .45, tc[1], 2.2)
-        ocup = [(x + u * math.cos(a), z + u * math.sin(a), .55) for u in (-.7, -.23, .23, .7)] + [(tc[0], tc[1], .55)]
-        cogumelos(x - .6 * math.sin(a), z + .6 * math.cos(a), 3)
-        for bx, bz, ba, cor in bichos:
-            coelho(bx, bz, ba, cor)
-            ocup.append((bx, bz, .45))
+    for poly, trilha_, vasos in (
+            (OESTE, TRILHA_OESTE, ((-6.15, 8.45, 0xf792b4), (-6.25, 11.6, 0xbfa0f5))),
+            (LESTE, TRILHA_FRENTE, ((-1.15, 9.8, BRANCO), (-1.2, 13.1, 0xf792b4)))):
+        ocup = []
         for vx, vz, cor in vasos:
             vaso(vx, vz, cor)
             ocup.append((vx, vz, .45))
         if poly is LESTE:
             ocup.append((RECANTO[0], RECANTO[1], RECANTO[2] + MEIO))
             vaso(RECANTO[0], RECANTO[1], 0xf792b4)
-        jardinar(lambda x, z, r: dentro(poly, x, z) > r * .6, [trilha_], ocup)
+        jardinar(lambda x, z, r: dentro(poly, x, z) > r * .6, [trilha_], ocup, poly=poly)
     for k, (x, z) in enumerate(((-19.0, 9.0), (-15.0, 11.0), (-10.5, 8.8), (-7.8, 11.8), (2.0, 11.8), (6.0, 10.6), (10.6, 12.0), (13.6, 9.6))):
         vagalumes(x, z, 9)
         voando(x + 1.4, z + .5, (PINK, LILAS, AMARELO)[k % 3])
