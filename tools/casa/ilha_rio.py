@@ -1473,7 +1473,9 @@ def plataformas_ilha(PL):
     cortadas = 0
     out = []
     for (x0, x1, za, zb, y) in PL[:n0]:
-        if y < -.45 or zb < float(zfS(XT)) - .5: out.append((x0, x1, za, zb, y)); continue
+        # só o chão de BAIXO (y ~ 0) é cortado pelo canal. Os andares de cima passam POR CIMA do túnel: cortá-los
+        # também deixava buracos sem colisão na plataforma da casa
+        if y < -.45 or y > .5 or zb < float(zfS(XT)) - .5: out.append((x0, x1, za, zb, y)); continue
         lo, hi = 1e9, -1e9
         for i in range(0, min(len(P), k + 8)):
             xp, zp = P[i]

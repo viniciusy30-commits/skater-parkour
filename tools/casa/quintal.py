@@ -263,6 +263,8 @@ def construir(m, bri, col, segs):
     corredores = caminho.construir(m, y, I, B, col)
     import balanco
     corredores += balanco.AREA
+    import jardins
+    corredores += jardins.AREA
 
     def livre(x, z):
         x0, x1, z0, z1 = CASA_BOX

@@ -115,7 +115,7 @@ object CasaDados {
     val PONTES = floatArrayOf(
     )
     /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */
-    const val PLATAFORMAS_N = 3681
+    const val PLATAFORMAS_N = 3679
     /** canteiros da estufa: x, z, y */
     val CANTEIROS = floatArrayOf(
     )
@@ -408,7 +408,7 @@ object CasaDados {
         -24.80f, -10.20f, -12.30f, -12.00f, 0f, 15.60f, -24.80f, -10.20f, 4.00f, 4.30f, 0f, 15.60f,
         -24.80f, -24.50f, -12.30f, 4.30f, 0f, 15.60f, -10.50f, -10.20f, -12.30f, -3.15f, 0f, 15.60f,
         -10.50f, -10.20f, -0.85f, 4.30f, 0f, 15.60f, -20.00f, -17.60f, 4.30f, 5.70f, 0f, 15.60f,
-        10.00f, 13.00f, -9.50f, -6.50f, 0f, 13.00f, 29.60f, 30.40f, 6.60f, 7.40f, 0f, 23.60f,
+        9.65f, 13.55f, -9.95f, -6.05f, 0f, 14.00f, 29.60f, 30.40f, 6.60f, 7.40f, 0f, 23.60f,
         30.80f, 31.59f, -44.09f, -43.31f, 0f, 99.00f, 21.45f, 22.19f, -60.55f, -59.81f, 0f, 99.00f,
         -15.00f, -14.11f, -60.38f, -59.49f, 0f, 99.00f, 19.32f, 19.96f, -44.29f, -43.64f, 0f, 99.00f,
         26.78f, 27.71f, -56.86f, -55.93f, 0f, 99.00f, 13.21f, 13.94f, -46.31f, -45.58f, 0f, 99.00f,
