@@ -484,6 +484,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
+        if (Arena.naCasa) Balanco.tick(dt * slow, P.f.x, P.f.y, P.f.z)
         if (mode == 3) course.trackSpot(P.f.x, P.f.z)
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)

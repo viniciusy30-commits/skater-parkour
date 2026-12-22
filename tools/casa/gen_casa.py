@@ -416,5 +416,6 @@ if __name__=="__main__":
     with open(os.path.join(raiz,'plataformas.bin'),'wb') as f:
         f.write(struct.pack('<i',len(reino.PLATAFORMAS)))
         for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))
+    import balanco; balanco.salvar(raiz)
     exportar_kotlin()
     print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.binz')))

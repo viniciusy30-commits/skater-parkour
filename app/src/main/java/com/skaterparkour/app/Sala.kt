@@ -572,6 +572,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(ctx: Context) {
     private val casa = CasaMalhas(ctx)
+    init { Balanco.carregar(ctx) }
     private val agua = AguaGfx()
     private val mar = MarGfx()
     private var tempo = 0f
@@ -872,6 +873,28 @@ class SalaGfx(ctx: Context) {
         }
     }
 
+    private val vboBalanco = IntArray(1); private var balancoNaGpu = -1
+
+    /** balanço: fica num VBO, reenviado só quando ele se mexe */
+    private fun desenharBalanco() {
+        val b = Balanco.malha()
+        if (vboBalanco[0] == 0) glGenBuffers(1, vboBalanco, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, vboBalanco[0])
+        if (balancoNaGpu != Balanco.versao) {
+            balancoNaGpu = Balanco.versao
+            b.position(0); glBufferData(GL_ARRAY_BUFFER, Balanco.vertices * 40, b, GL_DYNAMIC_DRAW)
+        }
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+        val p = attr("p"); val nrm = attr("n"); val c = attr("c")
+        glEnableVertexAttribArray(p); glEnableVertexAttribArray(nrm); glEnableVertexAttribArray(c)
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
+        glVertexAttribPointer(nrm, 3, GL_FLOAT, false, 40, 12)
+        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+        glDrawArrays(GL_TRIANGLES, 0, Balanco.vertices)
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(nrm); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
     private fun desenhar(b: FloatBuffer, n: Int, x: Float, y: Float, z: Float) {
         glUniform3f(uni("desl"), x, y, z)
         val p = attr("p"); val nrm = attr("n"); val c = attr("c")
@@ -1099,6 +1122,7 @@ class SalaGfx(ctx: Context) {
         camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
+        desenharBalanco()
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)

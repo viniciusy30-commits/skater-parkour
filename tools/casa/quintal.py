@@ -113,14 +113,11 @@ def construir(m, bri, col, segs):
                 for t in (i / n for i in range(n + 1))]
 
     n_arvore = len(m.v)
-    # tronco grosso e retorcido, com cordões de casca e raízes
+    # tronco grosso e retorcido: UMA superfície só, com os sulcos da casca esculpidos nela (nada colado por cima)
     topo = (AX - .3, y + 6.4, AZ)
     tronco = bez((AX + .6, y - .5, AZ), (AX + .6, y + 2.3, AZ), (AX - 1.5, y + 4.2, AZ - .6), topo, 16)
-    tubo(tronco, [1.65 - .95 * (i / 16) ** .6 for i in range(17)], CASCA, 12)
-    # pé do tronco: a saia alarga até as raízes e o tronco atravessa a saia (a junção é um cruzamento limpo, sem borda solta)
-    # pé do tronco: o MESMO tubo do tronco (mesma casca, mesmas faixas de cor), só que alargando perto do chão
     rt = [1.65 - .95 * (i / 16) ** .6 for i in range(17)]            # raio do tronco em cada ponto da curva
-    def tr(yy):                                                      # centro e raio do tronco na altura yy (interpolado na própria curva)
+    def tr(yy):                                                      # centro e raio do tronco na altura yy
         if yy <= tronco[0][1]: return tronco[0][0], tronco[0][2], rt[0]
         for i in range(16):
             if tronco[i + 1][1] >= yy:
@@ -128,21 +125,27 @@ def construir(m, bri, col, segs):
                 return (tronco[i][0] + f * (tronco[i + 1][0] - tronco[i][0]), tronco[i][2] + f * (tronco[i + 1][2] - tronco[i][2]),
                         rt[i] + f * (rt[i + 1] - rt[i]))
         return tronco[16][0], tronco[16][2], rt[16]
-    pe, rpe = [], []
-    for i in range(15):
-        yy = y - .6 + .2 * i; h = yy - (y - .6)
-        cx_, cz_, r_ = tr(max(yy, tronco[0][1]))
-        pe.append((cx_, yy, cz_)); rpe.append(r_ + 1.45 * math.exp(-h / .55))     # alarga só perto do chão e some no raio do tronco
-    tubo(pe, rpe, CASCA, 12)
+    NA, NL, aneis = 42, 34, []                                       # 7 sulcos de 6 faces cada
+    for i in range(NL + 1):
+        yy = y - .6 + (topo[1] - (y - .6)) * (i / NL) ** 1.15
+        cx_, cz_, r_ = tr(yy)
+        r_ += 1.45 * math.exp(-(yy - (y - .6)) / .55)                # alarga só perto do chão (raízes)
+        anel = []
+        for j in range(NA):
+            a = j * 2 * PI / NA
+            k = .91 + .14 * abs(math.cos(3.5 * a - .62 * (yy - y))) ** .55
+            anel.append((cx_ + r_ * k * math.cos(a), yy, cz_ + r_ * k * math.sin(a)))
+        aneis.append(anel)
+    for i in range(NL):
+        yy = (aneis[i][0][1] + aneis[i + 1][0][1]) / 2
+        for j in range(NA):
+            g = abs(math.cos(3.5 * (j + .5) * 2 * PI / NA - .62 * (yy - y)))       # 0 = fundo do sulco
+            cor = 0x54362c if g < .35 else (CASCA, 0x74503f)[j % 2] if g < .9 else 0x7d5647
+            A, B_, k = aneis[i], aneis[i + 1], (j + 1) % NA
+            m.quad(A[j], B_[j], B_[k], A[k], cor)
     for i in range(46):                                   # musgo e tufos abraçando o pé
         a = r.uniform(0, 6.28); d = r.uniform(2.3, 2.95)
         m.bola(AX + .6 + d * math.cos(a), y + .03, AZ + d * math.sin(a), r.uniform(.1, .24), r.choice((0x4f8f3e, 0x62a548, 0x77b852)), 0, 7, 4, .5)
-    for k in range(5):                                    # veios em espiral, o último par brilha
-        cord = [(c[0] + (1.58 - .9 * (i / 16) ** .6) * math.cos(k * 1.26 + i * .3), c[1],
-                 c[2] + (1.58 - .9 * (i / 16) ** .6) * math.sin(k * 1.26 + i * .3)) for i, c in enumerate(tronco)]
-        tubo(cord, [.13 - .08 * i / 16 if k < 3 else .045 for i in range(17)], CASCA, 5)
-        if k >= 3:
-            for c in cord[1::2]: m.bola(c[0], c[1], c[2], .07, 0x9ff2ff, .9, 5, 3)
     for i in range(8):
         a = i * PI / 4 + .3; ca, sa = math.cos(a), math.sin(a)
         tubo(bez((AX + .6, y + 1.0, AZ), (AX + .6 + ca, y + .25, AZ + sa), (AX + .6 + 1.7 * ca, y + .2, AZ + 1.7 * sa),
@@ -200,6 +203,11 @@ def construir(m, bri, col, segs):
             a = math.atan2(cz - AZ, cx - AX) + r.uniform(-1.0, 1.0)
             x, z, alto = cx + R * .8 * math.cos(a), cz + R * .8 * math.sin(a), cy - R * .35
             comp = r.uniform(1.1, 2.4); cor = r.choice(tons)
+            ini = (cx + R * .4 * math.cos(a), cy - R * .15, cz + R * .4 * math.sin(a))
+            for p0, p1 in ((ini, (x, alto, z)), ((x, alto, z), (x, alto - comp - .08, z))):
+                for ex_, ez_ in ((.016, 0), (0, .016)):
+                    m.quad((p0[0] - ex_, p0[1], p0[2] - ez_), (p0[0] + ex_, p0[1], p0[2] + ez_),
+                           (p1[0] + ex_, p1[1], p1[2] + ez_), (p1[0] - ex_, p1[1], p1[2] - ez_), 0x8a5a4c, VENTO)
             for j in range(int(comp / .13)):
                 q = j * .13
                 folha(x + r.uniform(-.09, .09), alto - q, z + r.uniform(-.09, .09), .17 - .07 * q / comp, cor, VENTO, 1.0)
