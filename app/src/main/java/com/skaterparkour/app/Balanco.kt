@@ -88,8 +88,12 @@ object Balanco {
     /** vértices (pos, normal, cor) já girados; só recalcula quando o ângulo muda */
     fun malha(): FloatBuffer {
         val a = ang
-        var out = buf
-        if (out == null || out.capacity() < base.size) {
+        // tipo declarado sem "?": o compilador não deduzia sozinho que o buffer nunca é nulo daqui para baixo
+        val atual = buf
+        val out: FloatBuffer
+        if (atual != null && atual.capacity() >= base.size) {
+            out = atual
+        } else {
             out = ByteBuffer.allocateDirect(base.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
             buf = out; desenhado = Float.NaN
         }
