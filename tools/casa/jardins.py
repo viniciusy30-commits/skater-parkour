@@ -14,7 +14,7 @@ PEDRA = 28 / 255                          # pedra com textura
 GRAMA = .02                               # gramado manchado (musgo)
 VAGA = .91                                # vagalume: o shader faz voar
 LUZ = .95
-AREA = []
+AREA = [(-14.8, -17.9, 3.65)]             # praça da fonte: sem o capim e as florzinhas soltas do quintal
 
 V, COL = [], []
 MAT = [VENTO]
@@ -312,7 +312,7 @@ def arvore(x, z, h, r, cor, flor=None, chorona=None, luzes=2):
     for i in range(6):                                   # raízes agarrando o chão
         a = f + i * TAU / 6 + R.uniform(-.3, .3)
         c = R.uniform(.45, .75)
-        if any(px == x and pz == z and abs(math.remainder(a - d, TAU)) < .8 for px, pz, _, d in PORTAS):
+        if any(px == x and pz == z and abs(math.remainder(a - d, TAU)) < .8 for px, pz, _, d in PORTAS + PORTAS_VOLTA):
             continue                                     # raiz não passa na frente da portinha
         galho([rumo((x, Y + .28, z), a, rt * .5), rumo((x, Y + .07, z), a, rt + c * .4), rumo((x, Y + .005, z), a + .25, rt + c)], rt * .42, .025, 6)
     topo = tronco[-1]
@@ -654,11 +654,12 @@ def encher(poly, linha, ocupado):
 
 # portinhas de fada: (x, z, altura da árvore, direção para onde a porta olha)
 PORTAS = ((-19.3, 7.8, 1.9, 1.15), (14.2, 8.4, 1.9, 2.0))
+PORTAS_VOLTA = ((-30.4, -1.3, 1.8, 0.0), (-3.9, -20.0, 1.8, 2.2))     # as do bosque de trás e do lado da fonte
 
 
 def na_porta(x, z):
     """a frente das portinhas fica sem planta, para dar para ver a porta e os degraus"""
-    return any(math.hypot(x - px - d * math.cos(a), z - pz - d * math.sin(a)) < .42 for px, pz, _, a in PORTAS for d in (.45, .85, 1.2))
+    return any(math.hypot(x - px - d * math.cos(a), z - pz - d * math.sin(a)) < .42 for px, pz, _, a in PORTAS + PORTAS_VOLTA for d in (.45, .85, 1.2))
 
 
 def lado(poly, linha, arvores, troncos, tocos, pedras, gemas, cogus, luminosos, bichos):
@@ -700,7 +701,7 @@ def construir():
     MAT[0] = VENTO
     R.seed(2212)
     #          x      z     altura raio  folhas    flores  cachos  lampiões
-    lado(OESTE, [(-5.3, 10.0), (-8.0, 9.5), (-10.8, 10.6), (-13.6, 10.3), (-16.0, 9.2), (-18.4, 10.4), (-20.0, 10.1)],
+    lado(OESTE, [(-5.3, 10.0), (-8.0, 9.5), (-10.8, 10.6), (-13.6, 10.3), (-16.0, 9.2), (-18.4, 10.4), (-20.0, 10.1), (-22.3, 9.2)],
          [(-19.3, 7.8, 1.9, 1.15, 0x3f8a46, None, None, 3), (-15.5, 11.9, 1.75, 1.0, 0xe98bb0, BRANCO, None, 2),
           (-11.6, 7.7, 2.0, 1.05, 0x58965a, None, 0xb99af2, 2), (-8.3, 12.6, 1.6, .85, 0x4f9e48, ROSA, None, 2)],
          [(-12.6, 12.7, .35, 2.0)], [(-15.3, 7.4)], [(-21.0, 10.4, .48), (-9.0, 7.0, .34), (-18.0, 12.2, .38)],
@@ -727,10 +728,22 @@ def construir():
         voando(x, z, (PINK, LILAS, AMARELO)[k % 3])
 
 
+CELULA = 8.0                              # o app desenha só os pedaços que a câmera enxerga
+
+
 def salvar(pasta):
-    """jardins.bin: int32 ncol, ncol x (x0, x1, z0, z1, teto); int32 nvert, vértices de 20 B (pos f32x3, normal i8x3, cor/material u8x4)"""
+    """jardins.bin: int32 ncol, ncol x (x0, x1, z0, z1, teto); int32 npedaços, npedaços x (x0, y0, z0, x1, y1, z1 f32,
+    primeiro int32, quantos int32); int32 nvert, vértices de 20 B (pos f32x3, normal i8x3, cor/material u8x4)"""
     construir()
+    import jardins_volta
+    jardins_volta.construir_volta()
     a = np.array(V, '<f4')
+    # agrupa os triângulos por quadrado do chão (mantendo a ordem dentro de cada um)
+    centro = a[:, :3].reshape(-1, 3, 3).mean(1)
+    chave = np.floor(centro[:, 0] / CELULA).astype(int) * 1000 + np.floor(centro[:, 2] / CELULA).astype(int)
+    ordem = np.argsort(chave, kind='stable')
+    a = a.reshape(-1, 3, a.shape[1])[ordem].reshape(a.shape)
+    _, inicio, quantos = np.unique(chave[ordem], return_index=True, return_counts=True)
     q = np.zeros((len(a), 20), np.uint8)
     q[:, :12] = a[:, :3].copy().view(np.uint8).reshape(len(a), 12)
     q[:, 12:15] = np.round(a[:, 3:6] * 127).astype(np.int8).view(np.uint8)
@@ -738,6 +751,10 @@ def salvar(pasta):
     with open(os.path.join(pasta, 'jardins.bin'), 'wb') as f:
         f.write(struct.pack('<i', len(COL)))
         for c in COL: f.write(struct.pack('<5f', *c))
+        f.write(struct.pack('<i', len(inicio)))
+        for i, n in zip(inicio, quantos):
+            p = a[i * 3:(i + n) * 3, :3]
+            f.write(struct.pack('<6f2i', *p.min(0), *p.max(0), i * 3, n * 3))
         f.write(struct.pack('<i', len(a)))
         f.write(q.tobytes())
-    print('jardins: triângulos', len(a) // 3, '| colisões', len(COL))
+    print('jardins: triângulos', len(a) // 3, '| colisões', len(COL), '| pedaços', len(inicio))

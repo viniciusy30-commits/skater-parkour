@@ -876,7 +876,7 @@ class SalaGfx(ctx: Context) {
     private val vboJardins = IntArray(1)
 
     /** jardins: malha parada, sobe para a GPU uma vez só (o vento é feito pelo shader) */
-    private fun desenharJardins() {
+    private fun desenharJardins(vp: FloatArray) {
         val malha = Jardins.malha ?: return
         if (vboJardins[0] == 0) {
             glGenBuffers(1, vboJardins, 0); glBindBuffer(GL_ARRAY_BUFFER, vboJardins[0])
@@ -888,7 +888,9 @@ class SalaGfx(ctx: Context) {
         glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
         glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
         glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
-        glDrawArrays(GL_TRIANGLES, 0, Jardins.total)
+        // só os pedaços que a câmera enxerga (os jardins dão a volta na casa)
+        extrairPlanosMundo(vp)
+        for (pd in Jardins.pedacos) if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
@@ -1143,7 +1145,7 @@ class SalaGfx(ctx: Context) {
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         desenharBalanco()
-        if (!j.ilhaCasaRedonda) desenharJardins()
+        if (!j.ilhaCasaRedonda) desenharJardins(vp)
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem
         glUniform1f(uni("esc"), 1f)
