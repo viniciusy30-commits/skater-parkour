@@ -3,6 +3,7 @@
 Regras: perto da casa só planta baixa (não tampa janela); árvores do lado da cerca; nada flutua."""
 import math
 from jardins import *
+import caminho
 
 # caixa da casa (com a varanda): x0, x1, z0, z1
 CASA = (-24.8, -6.5, -12.3, 4.3)
@@ -14,7 +15,7 @@ AREA_VOLTA = [(-22.3, 5.9), (-25.1, 4.6), (-25.1, -12.6), (-4.2, -12.9), (-2.6, 
 # trilha contínua: sai do bosque da frente, contorna por trás e chega na fonte
 TRILHA_ATRAS = [(-22.3, 9.2), (-25.0, 7.6), (-27.2, 4.6), (-28.2, 1.0), (-28.5, -4.0), (-28.3, -9.0), (-27.0, -13.0), (-24.0, -15.4),
                 (-21.0, -17.0), (FONTE[0] - 3.85, FONTE[1])]
-TRILHA_LESTE = [(FONTE[0] + 3.85, FONTE[1]), (-9.0, -17.6), (-5.8, -17.3), (-2.4, -16.8)]
+TRILHA_LESTE = [(FONTE[0] + 3.85, FONTE[1]), (-9.0, -17.6), (-5.8, -17.3), (-2.75, -16.8)]
 
 
 def campo(x, z):
@@ -230,50 +231,57 @@ def mini(x, z, cor):
         miolo(t, .013, AMARELO, 3)
 
 
-@solido
-def pedrinha(x, z, r):
-    elip((x, Y + r * .3, z), r, r * .6, r * .8, R.choice(PEDRAS), R.uniform(0, TAU), 7, 4, PEDRA)
-
-
 def rodape():
-    """bordadura baixa: faixa junto da parede sul e faixa entre a varanda e o caminho (nada passa de ~25 cm)"""
-    def faixa(x0, x1, z0, z1, ao_longo_de_x):
-        comp = (x1 - x0) if ao_longo_de_x else (z1 - z0)
-        larg = (z1 - z0) if ao_longo_de_x else (x1 - x0)
-        P = lambda u, v: (x0 + u, z0 + v) if ao_longo_de_x else (x0 + v, z0 + u)
-        fora = lambda x, z: dist_caixa(CHAMINE, x, z) < .12
-        u, k = .2, 0
-        while u < comp - .1:
-            for j, v in enumerate((.3, .68)):
-                x, z = P(u + R.uniform(-.06, .06) + j * .16, larg * v + R.uniform(-.06, .06))
-                if fora(x, z): continue
-                MAT[0] = VENTO
-                m = (k + j * 2) % 6
-                if m == 0: mini(x, z, BRANCO)
-                elif m == 1: trevos(x, z)
-                elif m == 2: mini(x, z, ROSA)
-                elif m == 3:
-                    folhagem(x, z, 8, .19, .065, .55)
-                    mini(x + .05, z, LILAS)
-                elif m == 4: tufo(x, z)
-                else: mini(x, z, (LILAS, AMARELO, PINK)[(k // 6) % 3])
-            if k % 11 == 5:
-                x, z = P(u + .2, larg * .5)
-                if not fora(x, z): cogumelos(x, z, 3)
-            x, z = P(u, larg * .94 + R.uniform(-.02, .02))  # beiradinha de pedrinhas
-            if not fora(x, z): pedrinha(x, z, R.uniform(.07, .11))
-            x, z = P(u + .17, larg * .95)
-            if not fora(x, z): pedrinha(x, z, R.uniform(.05, .08))
-            u += .34
-            k += 1
+    """canteiro encostado na casa: as MESMAS plantas, tamanhos e camadas do bosque ao lado (jardins.encher),
+    só que com mais flor. Sem trilha nem pedrinhas contornando."""
+    lin = caminho.rota_fundos()
+    porta = [(-3.6, -.5), (-4.6, -1.65), (-5.7, -2.0), (-7.4, -2.0)]      # calçada que chega na porta da varanda
 
-    faixa(-22.1, -6.5, 4.42, 5.72, True)
-    faixa(-6.38, -5.05, -.1, 5.75, False)
+    def pode(x, z):
+        return (dist_caixa(CHAMINE, x, z) > .25 and dist_linha(lin, x, z) > caminho.FUNDOS_MEIA + .55
+                and dist_linha(porta, x, z) > 2.05)
+
+    def canteiro(x0, x1, z0, z1, parede):
+        """parede: 'z' = a casa fica em z0; 'x' = a varanda fica em x0"""
+        z, j = z0 + .12, 0
+        while z <= z1:
+            x, i = x0 + .12 + (.27 if j % 2 else 0), 0
+            while x <= x1:
+                px, pz = x + R.uniform(-.1, .1), z + R.uniform(-.1, .1)
+                x += .52
+                i += 1
+                if not pode(px, pz): continue
+                fundo = (pz - z0 if parede == 'z' else px - x0) < .55
+                MAT[0] = VENTO
+                if R.random() < .5: musgo(px, pz, R.uniform(.34, .5))
+                MAT[0] = VENTO
+                k = R.random()
+                if fundo:                                          # junto da parede: o que é mais alto
+                    if k < .3: arbusto(px, pz, R.uniform(.34, .44), R.choice((ROSA, BRANCO, LILAS)))
+                    elif k < .58: campainhas(px, pz, R.choice((ROSA, ROSA, LILAS)))
+                    elif k < .76: samambaia(px, pz, R.choice(FOLHA))
+                    elif k < .9: folhas_largas(px, pz)
+                    else: capim_alto(px, pz)
+                else:                                              # meio e beirada
+                    if k < .2: florzinhas(px, pz, BRANCO)
+                    elif k < .36: florzinhas(px, pz, R.choice((ROSA, LILAS)))
+                    elif k < .52: samambaia(px, pz, R.choice(FOLHA))
+                    elif k < .64: folhas_largas(px, pz)
+                    elif k < .76: campainhas(px, pz, R.choice((ROSA, LILAS)))
+                    elif k < .9: tufo(px, pz); trevos(px + .2, pz)
+                    elif k < .96: cogumelos(px, pz, 3)
+                    else: trevos(px, pz)
+            z += .45
+            j += 1
+
+    canteiro(-22.1, -6.45, 4.42, 5.72, 'z')          # parede sul
+    canteiro(-6.3, -5.05, -.1, 5.65, 'x')            # varanda, da porta até a frente
+    canteiro(-6.3, -3.0, -12.8, -3.9, 'x')           # varanda, da porta até os fundos (encosta no bosque)
 
 
 # ------------------------------------------------------------------ o bosque novo
 def livre(x, z, folga=1.05):
-    return dentro(AREA_VOLTA, x, z) > .1 and campo(x, z) >= folga and dist_caixa(CASA, x, z) > .25
+    return dist_linha(caminho.rota_fundos(), x, z) > caminho.FUNDOS_MEIA + .65 and dentro(AREA_VOLTA, x, z) > .1 and campo(x, z) >= folga and dist_caixa(CASA, x, z) > .25
 
 
 def plantar(ocupado):

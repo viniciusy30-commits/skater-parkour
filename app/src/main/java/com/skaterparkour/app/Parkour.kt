@@ -161,7 +161,9 @@ object Arena {
 
     /** piscina sob (x, z), se houver */
     @Volatile var refY = Float.NaN
-    fun poolAt(x: Float, z: Float): Pool? { for (p in pools) if (p.has(x, z) && !(p.glass && refY < p.floorAt(z) - 0.45f)) return p; return null }
+    fun poolAt(x: Float, z: Float): Pool? { for (p in pools) if (p.has(x, z) && !(p.glass && refY < p.floorAt(z) - 0.45f) && !tampada(p, x, z, refY)) return p; return null }
+    /** há um piso firme ACIMA desta água, ao alcance dos pés (terraço da casa sobre o túnel)? então para quem está em cima ela não existe */
+    private fun tampada(p: Pool, x: Float, z: Float, y: Float): Boolean = naCasa && y > p.top + 1f && terrain(x, z, y) > p.top + 1f
 
     private class HillSnapshot(items: List<Hill>) {
         val items = items.toList()
@@ -188,7 +190,7 @@ object Arena {
 
     fun ground(x: Float, z: Float, y: Float): Float {
         var g = if (hills.isEmpty() && !naCasa) 0f else terrain(x, z, y)
-        for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f)) g = p.floorAt(x, z)
+        for (p in pools) if (p.has(x, z) && !(p.glass && y < p.floorAt(z) - 0.45f) && !tampada(p, x, z, y)) g = p.floorAt(x, z)
         val boxState = boxSnapshot
         val boxCandidates = boxState.spatial.query(x - 0.08f, x + 0.08f, z - 0.08f, z + 0.08f)
         for (i in 0 until boxCandidates.count) {

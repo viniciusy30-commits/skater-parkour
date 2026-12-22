@@ -40,6 +40,16 @@ def rotas(I, B=None):
     return dict(tronco=tronco, casa=casa, biblio=biblio, F=(F[0], F[2]), U=(alto['ux'], alto['uz']), S=S, w_esc=w_esc)
 
 
+FUNDOS_MEIA = 1.3        # meia largura do ramal dos fundos
+FUNDOS_FIM = (-.2, -24.7)  # encosta na cerca, onde depois entra a escada
+
+
+def rota_fundos():
+    """ramal que sai da curva em frente à varanda e segue até a cerca dos fundos"""
+    return _cadeia([((-3.2, .2), (-.3, -1)), ((-3.35, -5.0), (.1, -1)), ((-1.9, -13.0), (.22, -1)),
+                    (FUNDOS_FIM, (.05, -1))], n=30)
+
+
 def caminho_terraco(I):
     """Linha única e contínua da escada até a laje de entrada da casa."""
     R = rotas(I)
@@ -242,6 +252,88 @@ def _meio_fio(m, I, via, y, rng, lado, ui, uo):
         _bloco(m, I, q, y, rng)
 
 
+# ---------------------------------------------------------------- ramal que nasce de outra via
+def _recorta(pts, f):
+    """parte do polígono onde f(x, z) >= 0"""
+    out = []
+    for p, q in zip(pts, pts[1:] + pts[:1]):
+        a, b = f(*p), f(*q)
+        if a >= 0: out.append(p)
+        if (a >= 0) != (b >= 0):
+            k = a / (a - b)
+            out.append((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))
+    return out
+
+
+def _laje_n(m, I, q, y, h, cor, e, cham=.028):
+    """como _laje, mas com qualquer número de cantos"""
+    cx = sum(p[0] for p in q) / len(q); cz = sum(p[1] for p in q) / len(q)
+    top = []
+    for x, z in q:
+        d = math.hypot(x - cx, z - cz) or 1.0
+        k = max(0.0, 1 - cham / d)
+        top.append((cx + (x - cx) * k, cz + (z - cz) * k))
+    for i in range(len(q)):
+        j = (i + 1) % len(q)
+        m.quad((q[i][0], y, q[i][1]), (q[j][0], y, q[j][1]), (top[j][0], y + h, top[j][1]), (top[i][0], y + h, top[i][1]),
+               _mulc(I, cor, .74 + .05 * (i % 4)), e)
+    for i in range(1, len(q) - 1):
+        m.tri((top[0][0], y + h, top[0][1]), (top[i][0], y + h, top[i][1]), (top[i + 1][0], y + h, top[i + 1][1]),
+              _mulc(I, cor, 1.07 if i % 2 else 1.02), e)
+
+
+def _pavimento_ramal(m, I, via, y, rng, fora):
+    """fora(x, z) >= 0 fora da via de onde o ramal sai"""
+    u, junta = 0.0, .034
+    while u < via.L - .02:
+        v = min(via.L, u + rng.uniform(.55, .9))
+        if via.L - v < .4: v = via.L
+        n = rng.choice((3, 4, 4))
+        pesos = [rng.uniform(.75, 1.25) for _ in range(n)]
+        fs = [-1.0]
+        for p in pesos: fs.append(fs[-1] + 2 * p / sum(pesos))
+        for c in range(n):
+            f0, f1 = fs[c], fs[c + 1]
+            d0 = f0 * via.hw(u) + (junta / 2 if c else 0); d1 = f1 * via.hw(u) - (junta / 2 if c < n - 1 else 0)
+            q = [via.pt(u + junta / 2, d0), via.pt(v - junta / 2, d0), via.pt(v - junta / 2, d1), via.pt(u + junta / 2, d1)]
+            h = Y_LAJE + rng.uniform(-.006, .016)
+            cor = _cor_laje(I, rng)
+            q = _recorta(q, lambda x, z: fora(x, z) - .02)
+            if len(q) >= 3:
+                area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:] + q[:1]))) / 2
+                if area > .03: _laje_n(m, I, q, y + .004, h, cor, I.PEDRA)
+        rej = 0x4f565a
+        a = u
+        while a < v - 1e-6:                                # rejunte, em tiras curtas
+            b = min(v, a + .2)
+            w = via.hw(a) + .05
+            q = _recorta([via.pt(a, -w), via.pt(b, -w), via.pt(b, w), via.pt(a, w)], fora)
+            for i in range(1, len(q) - 1):
+                m.tri(*[(x, y + Y_JUNTA, z) for x, z in (q[0], q[i], q[i + 1])], rej, I.PEDRA)
+            a = b
+        u = v
+
+
+def _encontro(va, oa, lado_a, vb, ob, lado_b):
+    """onde a borda de va (afastada oa além de hw) cruza a borda de vb: devolve (u em va, u em vb)"""
+    def linha(v, o, l, ate):
+        us = [i * .04 for i in range(int(min(v.L, ate) / .04) + 1)]
+        return us, [v.pt(u, l * (v.hw(u) + o)) for u in us]
+    ua, A = linha(va, oa, lado_a, va.L)
+    ub, B = linha(vb, ob, lado_b, 9.0)                    # o ramal só encosta no começo
+    for j in range(len(B) - 1):
+        p, r = B[j], (B[j + 1][0] - B[j][0], B[j + 1][1] - B[j][1])
+        for i in range(len(A) - 1):
+            q, s = A[i], (A[i + 1][0] - A[i][0], A[i + 1][1] - A[i][1])
+            den = r[0] * s[1] - r[1] * s[0]
+            if abs(den) < 1e-12: continue
+            t = ((q[0] - p[0]) * s[1] - (q[1] - p[1]) * s[0]) / den
+            w = ((q[0] - p[0]) * r[1] - (q[1] - p[1]) * r[0]) / den
+            if 0 <= t <= 1 and 0 <= w <= 1:
+                return ua[i] + (ua[i + 1] - ua[i]) * w, ub[j] + (ub[j + 1] - ub[j]) * t
+    raise RuntimeError('bordas não se cruzam')
+
+
 # ---------------------------------------------------------------- praça redonda
 def _praca(m, I, cx, cz, y, rng):
     """rosácea de pedra: medalhão com estrela, anel de luz, duas fiadas de pedras radiais e meio-fio em arco.
@@ -347,6 +439,11 @@ def construir(m, y, I, B, col):
     f_ramal_ini = lambda x, z: I._perto_caminho(x, z, linha) - 1.5 if x > -3.3 else -1.0
     f_ramal_ini_fio = lambda x, z: I._perto_caminho(x, z, linha) - (1.5 + MEIO_FIO_L) if x > -3.3 else -1.0
     f_ramal_fim = lambda x, z: (x - fx) * ux + (z - fz) * uz
+    fundos = Via(I, rota_fundos(), FUNDOS_MEIA)
+    f_fundos = lambda x, z: I._perto_caminho(x, z, linha) - 1.5 if z > -5.0 else 1.0
+    rng_f = random.Random(2312)                        # semente própria: não mexe no desenho dos caminhos antigos
+    _pavimento_ramal(m, I, fundos, y, rng_f, f_fundos)
+    _cristais(m, I, fundos, y, fundos.cruza(f_fundos, 0.0, True) + 1.6, fundos.L - 1.2)
     vias = [(ts, f_ts_ini, f_ts_fim), (ramal, f_ramal_ini, f_ramal_fim)]
     for via, ini, fim in vias:
         _junta(m, I, via, y, ini=ini, fim=fim)
@@ -355,27 +452,37 @@ def construir(m, y, I, B, col):
     _cristais(m, I, ts, y, ts.cruza(f_ts_ini, 0.0, True) + 1.5, ts.cruza(f_ts_fim, 0.0, False) - 1.5)
     _cristais(m, I, ramal, y, ramal.cruza(f_ramal_ini, 0.0, True) + 2.7, ramal.cruza(f_ramal_fim, 0.0, False) - 4.5)
 
-    # boca do ramal: trecho do tronco (em u) sem meio-fio
-    boca = []
+    # bocas dos ramais: trechos do tronco (em u) sem meio-fio
+    def boca_de(via, f, meia, longe):
+        us = []
+        for l in (-1, 1):
+            x, z = via.pt(via.cruza(f, l * meia, True), l * meia)
+            us.append(float(ts.comp[int(np.argmin(np.hypot(ts.P[:, 0] - x, ts.P[:, 1] - z)))]))
+        ua, ub = sorted(us)
+        a0, a1, alvo = ts.pt((ua + ub) / 2, 0.0), ts.pt((ua + ub) / 2, 1.0), via.pt(longe, 0.0)
+        lado = 1 if (a1[0] - a0[0]) * (alvo[0] - a0[0]) + (a1[1] - a0[1]) * (alvo[1] - a0[1]) > 0 else -1
+        return lado, ua, ub
+    lado_r, ra, rb = boca_de(ramal, f_ramal_ini, 1.5, 6.0)
+    bocas = [(lado_r, (ra, ra), (rb, rb))]
+    # ramal dos fundos: os dois meios-fios se encontram no MESMO ponto (borda de dentro e de fora)
+    lado_f = boca_de(fundos, f_fundos, FUNDOS_MEIA, 8.0)[0]
+    cantos = []                                            # [(lado do ramal, (u tronco dentro, fora), (u ramal dentro, fora))]
     for l in (-1, 1):
-        x, z = ramal.pt(ramal.cruza(f_ramal_ini, l * 1.5, True), l * 1.5)
-        boca.append(float(ts.comp[int(np.argmin(np.hypot(ts.P[:, 0] - x, ts.P[:, 1] - z)))]))
-    ua, ub = sorted(boca)
-    pm = (ua + ub) / 2
-    a0, a1, alvo = ts.pt(pm, 0.0), ts.pt(pm, 1.0), ramal.pt(6.0, 0.0)
-    lado_boca = 1 if (a1[0] - a0[0]) * (alvo[0] - a0[0]) + (a1[1] - a0[1]) * (alvo[1] - a0[1]) > 0 else -1
+        d = _encontro(ts, 0.0, lado_f, fundos, 0.0, l); e = _encontro(ts, MEIO_FIO_L, lado_f, fundos, MEIO_FIO_L, l)
+        cantos.append((l, (d[0], e[0]), (d[1], e[1])))
+    ca, cb = sorted((c[1] for c in cantos))
+    bocas.append((lado_f, ca, cb))
     for lado in (-1, 1):
         ini_u = [_cruzo(ts, f_ts_ini, lado, fora, True) for fora in (0.0, MEIO_FIO_L)]
         fim_u = [_cruzo(ts, f_ts_fim, lado, fora, False) for fora in (0.0, MEIO_FIO_L)]
-        if lado == lado_boca:
-            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], ua), (ini_u[1], ua))
-            _meio_fio(m, I, ts, y, rng, lado, (ub, fim_u[0]), (ub, fim_u[1]))
-        else:
-            _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], fim_u[0]), (ini_u[1], fim_u[1]))
-    for lado in (-1, 1):
-        u0 = (_cruzo(ramal, f_ramal_ini_fio, lado, 0.0, True), _cruzo(ramal, f_ramal_fim, lado, 0.0, False))
-        u1 = (_cruzo(ramal, f_ramal_ini_fio, lado, MEIO_FIO_L, True), _cruzo(ramal, f_ramal_fim, lado, MEIO_FIO_L, False))
-        _meio_fio(m, I, ramal, y, rng, lado, u0, u1)
+        de = ini_u
+        for _, ua, ub in sorted((b for b in bocas if b[0] == lado), key=lambda b: b[1]):
+            if ua[0] - de[0] > .3: _meio_fio(m, I, ts, y, rng, lado, (de[0], ua[0]), (de[1], ua[1]))
+            de = [max(ub[0], de[0]), max(ub[1], de[1])]
+        _meio_fio(m, I, ts, y, rng, lado, (de[0], fim_u[0]), (de[1], fim_u[1]))
+    for l, _, uf in cantos:
+        _meio_fio(m, I, fundos, y, rng_f, l, (uf[0], fundos.L), (uf[1], fundos.L))
+    print('cantos', [(l, [round(a, 2) for a in t], [round(a, 2) for a in f]) for l, t, f in cantos])
 
     # canteiros de flores do lado de fora do meio-fio
     for via, ini, fim in vias:
@@ -386,12 +493,12 @@ def construir(m, y, I, B, col):
             for lado in (-1, 1):
                 if rng.random() < .8:
                     x, z = via.pt(u + rng.uniform(-.3, .3), lado * (via.hw(u) + MEIO_FIO_L + rng.uniform(.28, .5)))
-                    if I.nivel(x, z) != 1 or I._perto_caminho(x, z, outra) < 2.3: continue
+                    if I.nivel(x, z) != 1 or I._perto_caminho(x, z, outra) < 2.3 or I._perto_caminho(x, z, fundos.linha_ref) < FUNDOS_MEIA + .7: continue
                     _canteiro(m, I, x, z, y, rng)
             u += rng.uniform(1.1, 2.1)
 
     corredores = []
-    for v in (ts, ramal):
+    for v in (ts, ramal, fundos):
         for i in range(0, len(v.P), 4):
             corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(float(v.comp[i])) + MEIO_FIO_L + .5))
     return corredores
