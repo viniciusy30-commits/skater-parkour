@@ -13,7 +13,8 @@ FONTE = (-14.8, -17.9)
 # contorno do trecho novo (a borda redonda da plataforma corta o resto, ver campo())
 AREA_VOLTA = [(-22.3, 5.9), (-25.1, 4.6), (-25.1, -12.6), (-4.2, -12.9), (-2.6, -15.5), (-1.0, -18.5), (-1.5, -26), (-36, -26), (-36, 12), (-22.3, 12)]
 # trilha contínua: sai do bosque da frente, contorna por trás e chega na fonte
-TRILHA_ATRAS = [(-22.3, 9.2), (-25.0, 7.6), (-27.2, 4.6), (-28.2, 1.0), (-28.5, -4.0), (-28.3, -9.0), (-27.0, -13.0), (-24.0, -15.4),
+PRACA_R = 3.52                            # raio do piso em volta da fonte (desenhado em caminho.py)
+TRILHA_ATRAS = TRILHA_OESTE[:-1] + [(-22.3, 9.2), (-25.0, 7.6), (-27.2, 4.6), (-28.2, 1.0), (-28.5, -4.0), (-28.3, -9.0), (-27.0, -13.0), (-24.0, -15.4),
                 (-21.0, -17.0), (FONTE[0] - 3.85, FONTE[1])]
 TRILHA_LESTE = [(FONTE[0] + 3.85, FONTE[1]), (-9.0, -17.6), (-5.8, -17.3), (-2.75, -16.8)]
 
@@ -345,38 +346,11 @@ def construir_volta():
     MAT[0] = VENTO
     fx, fz = FONTE
     ocupado = []
-    praca(fx, fz)
     fonte(fx, fz)
-    for l in (TRILHA_ATRAS, TRILHA_LESTE):
-        trilha(l)
-
-    #          x      z    altura raio  folhas    flores  cachos  lampiões   (todas do lado da cerca)
-    arvores = [(-30.4, -1.3, 1.8, .95, 0x58965a, None, 0xb99af2, 2), (-30.7, -5.6, 2.0, 1.1, 0x3f8a46, None, None, 2),
-               (-29.4, -11.4, 1.7, .95, 0xe98bb0, BRANCO, None, 2), (-25.3, -16.9, 1.95, 1.05, 0x3f8a46, None, None, 2),
-               (-20.6, -19.8, 1.7, .9, 0x4f9e48, ROSA, None, 2), (-9.0, -21.0, 1.75, .95, 0x58965a, None, 0xb99af2, 2),
-               (-3.9, -20.0, 1.8, 1.0, 0xe98bb0, BRANCO, None, 2)]
-    for x, z, h, r, cor, flor, chorona, luzes in arvores:
-        arvore(x, z, h, r, cor, flor, chorona, luzes)
-        ocupado.append((x, z, .65))
-        for i in range(5):
-            a = i * TAU / 5 + x
-            px, pz = x + .85 * math.cos(a), z + .85 * math.sin(a)
-            if livre(px, pz) and min(dist_linha(l, px, pz) for l in (TRILHA_ATRAS, TRILHA_LESTE)) > .55 and not na_porta(px, pz):
-                MAT[0] = VENTO
-                (samambaia(px, pz, R.choice(FOLHA)) if i % 2 else florzinhas(px, pz, chorona or flor or BRANCO))
-    for porta in PORTAS_VOLTA:
-        portinha(*porta)
 
     for px, pz, a in ((-18.05, -20.55, .69), (-11.55, -20.55, 2.45), (-30.3, -3.4, -.05)):   # bancos virados para a fonte / trilha
         banco(px, pz, a if px < -29 else math.atan2(fz - pz, fx - px))
         ocupado += [(px, pz, .95)]
-    for px, pz in ((-17.6, -15.0), (-12.0, -15.0), (-19.3, -18.9), (-9.9, -18.9), (-26.9, -1.4), (-25.4, -13.6)):
-        poste(px, pz)
-        ocupado.append((px, pz, .25))
-    for px, pz, a in ((-6.0, -17.32, .06), (-28.35, -8.2, PI / 2 - .03)):
-        arco(px, pz, a)
-        ocupado += [(px + s * 1.05 * math.cos(a + PI / 2), pz + s * 1.05 * math.sin(a + PI / 2), .3) for s in (-1, 1)]
-
     MAT[0] = VENTO
     tronco_caido(-30.2, -8.6, 1.75, 1.8)
     ocupado += [(-30.2 + u * math.cos(1.75), -8.6 + u * math.sin(1.75), .5) for u in (-.7, -.23, .23, .7)]
@@ -393,7 +367,16 @@ def construir_volta():
         brilhantes(x, z); ocupado.append((x, z, .3))
     bichos = ((-26.6, -4.2, .2, 0xfdf6ee), (-21.4, -15.4, -.6, 0xead2b8), (-8.6, -15.2, 3.9, 0xfdf6ee))
     ocupado += [(x, z, .55) for x, z, _, _ in bichos]
-    plantar(ocupado)
+    ocupado.append((fx, fz, PRACA_R + MEIO + .05))
+    for graus in range(22, 360, 30):                 # coroa de canteiros em volta da praça
+        a = math.radians(graus)
+        x, z = fx + 4.55 * math.cos(a), fz + 4.55 * math.sin(a)
+        if livre(x, z, .7) and all(dist_linha(alisar(t, .2), x, z) > MEIA + MEIO + .68 for t in (TRILHA_ATRAS, TRILHA_LESTE)) \
+                and all(math.hypot(x - ox, z - oz) > r + .6 for ox, oz, r in ocupado):
+            canteiro(x, z, graus // 30)
+            ocupado.append((x, z, .68))
+    jardinar(lambda x, z, r: livre(x, z, .3 + r * .55) and dist_caixa(CASA, x, z) > r * .7 + 1.3 and not (x > -23 and z > 4.2),
+             [TRILHA_ATRAS, TRILHA_LESTE], ocupado)
     MAT[0] = VENTO
     for x, z, a, cor in bichos:
         coelho(x, z, a, cor)

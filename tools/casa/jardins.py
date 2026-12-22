@@ -658,74 +658,184 @@ PORTAS_VOLTA = ((-30.4, -1.3, 1.8, 0.0), (-3.9, -20.0, 1.8, 2.2))     # as do bo
 
 
 def na_porta(x, z):
-    """a frente das portinhas fica sem planta, para dar para ver a porta e os degraus"""
-    return any(math.hypot(x - px - d * math.cos(a), z - pz - d * math.sin(a)) < .42 for px, pz, _, a in PORTAS + PORTAS_VOLTA for d in (.45, .85, 1.2))
+    return False
 
 
-def lado(poly, linha, arvores, troncos, tocos, pedras, gemas, cogus, luminosos, bichos):
-    ocupado = []
-    trilha(linha)
-    for x, z, h, r, cor, flor, chorona, luzes in arvores:
-        arvore(x, z, h, r, cor, flor, chorona, luzes)
-        ocupado.append((x, z, .65))
-        for i in range(5):                                   # anel de plantas no pé de cada árvore
-            a = i * TAU / 5 + x
-            px, pz = x + .85 * math.cos(a), z + .85 * math.sin(a)
-            if dentro(poly, px, pz) > .2 and dist_linha(linha, px, pz) > .55 and not na_porta(px, pz):
-                MAT[0] = VENTO
-                (samambaia(px, pz, R.choice(FOLHA)) if i % 2 else florzinhas(px, pz, chorona or flor or BRANCO))
-    for x, z, a, comp in troncos:
+MEIA, MEIO = .75, .27                      # lajes e meio-fio das trilhas (piso em caminho.py)
+TRILHA_OESTE = [(-3.6, 10.1), (-5.3, 10.0), (-8.0, 9.6), (-10.8, 10.5), (-13.6, 10.3), (-16.0, 9.4), (-18.4, 10.2), (-20.0, 10.0), (-22.3, 9.2)]
+TRILHA_FRENTE = [(-3.4, 11.4), (-1.6, 11.4), (1.2, 11.0), (4.2, 11.8), (7.4, 11.7), (10.2, 10.7), (12.2, 11.0)]
+RECANTO = (13.4, 11.0, 1.5)
+CALCADA = [(-4.05, 16.0), (-3.9, 13.5), (-3.74, 12.0), (-3.55, 10.0), (-3.47, 9.0), (-3.3, 7.0), (-3.25, 5.0)]
+CALCADA_MEIA = 1.77
 
-        tronco_caido(x, z, a, comp)
-        ocupado += [(x + u * math.cos(a), z + u * math.sin(a), .5) for u in (-.7, -.23, .23, .7)]
-    for x, z in tocos:
-        toco(x, z); ocupado.append((x, z, .6))
-    for x, z, r in pedras:
-        rocha(x, z, r); rocha(x + r * 1.2, z + r * .5, r * .5); rocha(x - r * .9, z + r * .8, r * .36, False)
-        ocupado.append((x, z, r))
-    for x, z, s in gemas:
-        cristais(x, z, s); ocupado.append((x, z, .36))
-    for x, z in cogus:
-        cogumelos(x, z, 4); ocupado.append((x, z, .3))
-    for x, z in luminosos:
-        brilhantes(x, z); ocupado.append((x, z, .3))
-    ocupado += [(x, z, .55) for x, z, _, _ in bichos]      # clareira em volta de cada coelho
-    encher(poly, linha, ocupado)
+
+def alisar(pts, passo_=.08):
+    P = [pts[0]] + list(pts) + [pts[-1]]
+    out = []
+    for a, b, c, d in zip(P, P[1:], P[2:], P[3:]):
+        n = max(1, int(math.dist(b, c) / passo_))
+        for i in range(n):
+            t = i / n
+            out.append(tuple(.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
+                                   + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    out.append(tuple(pts[-1]))
+    return out
+
+
+# sem capim do quintal por baixo do piso das trilhas
+for _l in (TRILHA_OESTE, TRILHA_FRENTE):
+    AREA += [(x, z, 1.1) for x, z in alisar(_l, .7)]
+AREA.append(RECANTO)
+
+
+def hortensia(x, z, cor):
     MAT[0] = VENTO
-    for x, z, a, cor in bichos:
-        coelho(x, z, a, cor)
+    elip((x, Y + .2, z), .24, .18, .24, 0x2f6a38, 0, 9, 6)
+    casca_de_folhas((x, Y + .2, z), .3, .22, 34, .14, 0x418a43, -.5)
+    for i in range(7):
+        a, d = i * 2.39996 + x, .23 * math.sqrt(i / 6)
+        cx, cy, cz = x + d * math.cos(a), Y + .48 - d * .5, z + d * math.sin(a)
+        for j in range(14):
+            v = 1 - 1.1 * (j + .5) / 14
+            h, g = math.sqrt(1 - v * v), j * 2.39996
+            roda((cx + .1 * h * math.cos(g), cy + .085 * v, cz + .1 * h * math.sin(g)), 4, .045, .028, .007, mul(cor, R.uniform(.92, 1.08)), g)
+
+
+def espiga(x, z, cor, alto=.6, n=11):
+    MAT[0] = VENTO
+    folhagem(x, z, 9, .22, .05, .6)
+    for i in range(n):
+        a, d = i * 2.39996 + z, .24 * math.sqrt(i / n)
+        h = alto * R.uniform(.75, 1.1)
+        px, pz = x + d * math.cos(a), z + d * math.sin(a)
+        talo((x + d * .4 * math.cos(a), Y, z + d * .4 * math.sin(a)), (px, Y + h, pz), 0x4f8f3e, .01)
+        for j in range(6):
+            roda((px, Y + h - j * .045, pz), 4, .022 + j * .006, .018, .012, mul(cor, 1.12 - j * .04), j * .8)
+
+
+def tulipas(x, z, cor):
+    MAT[0] = VENTO
+    for i in range(12):
+        a, d = i * 2.39996 + x, .3 * math.sqrt((i + .5) / 12)
+        px, pz, h = x + d * math.cos(a), z + d * math.sin(a), R.uniform(.28, .4)
+        talo((px, Y, pz), (px, Y + h, pz), 0x4f8f3e, .011)
+        roda((px, Y + h, pz), 6, .055, .032, .085, mul(cor, R.uniform(.93, 1.07)), a)
+        folha((px, Y, pz), a, .24, .05, .9, R.choice(FOLHA))
+
+
+def margaridas(x, z, cor):
+    MAT[0] = VENTO
+    folhagem(x, z, 12, .3, .06, .45)
+    for i in range(15):
+        a, d = i * 2.39996 + z, .33 * math.sqrt((i + .5) / 15)
+        p = (x + d * math.cos(a), Y + .3 - d * .4 + R.uniform(0, .04), z + d * math.sin(a))
+        roda(p, 8, .065, .022, .008, cor, a)
+        miolo((p[0], p[1] + .008, p[2]), .022, AMARELO, 5)
+
+
+ESPECIES = ((hortensia, 0xa9bdf7), (tulipas, 0xf792b4), (espiga, 0x9f86e0), (margaridas, BRANCO),
+            (hortensia, 0xffb6d2), (espiga, 0x8ea6f5), (tulipas, 0xffc857), (hortensia, BRANCO))
+
+
+def canteiro(x, z, k):
+    """terra escura, borda de pedrinhas e uma só espécie e cor"""
+    planta, cor = ESPECIES[k % len(ESPECIES)]
+    MAT[0] = VENTO
+    torno(x, Y, z, [(.6, 0), (.55, .045), (0, .06)], 0x5a4032, 14)
+    for i in range(15):
+        a = i * TAU / 15
+        elip((x + .62 * math.cos(a), Y + .045, z + .62 * math.sin(a)), .11, .065, .085, R.choice(PEDRAS), a + PI / 2, 6, 4, PEDRA)
+    planta(x, z, cor)
+
+
+def rasteira(x, z, k):
+    MAT[0] = VENTO
+    cor = (BRANCO, 0xffb6d2, 0xbfa0f5, 0xfff0c4)[k % 4]
+    folhagem(x, z, 7, .17, .045, .5)
+    for i in range(6):
+        a, d = i * 2.39996 + x * 3, .16 * math.sqrt((i + .5) / 6)
+        roda((x + d * math.cos(a), Y + .12 - d * .3, z + d * math.sin(a)), 5, .048, .028, .009, cor, R.random())
+
+
+@solido
+def vaso(x, z, cor):
+    """taça de pedra transbordando de flores"""
+    torno(x, Y, z, [(.25, 0), (.25, .08), (.16, .13), (.11, .34), (.15, .4), (.13, .44), (.31, .6), (.34, .7), (.37, .72), (.33, .75), (0, .7)], 0xc6cacd, 14, PEDRA)
+    MAT[0] = VENTO
+    for i in range(34):
+        v = 1 - .85 * (i + .5) / 34
+        h, a = math.sqrt(1 - v * v), i * 2.39996
+        p = (x + .33 * h * math.cos(a), Y + .72 + .24 * v, z + .33 * h * math.sin(a))
+        roda(p, 5, .072, .044, .014, mul(cor, R.uniform(.93, 1.07)), a)
+        miolo(p, .018, AMARELO, 3)
+    col(x, z, .3, .75)
+
+
+def jardinar(livre_, trilhas, ocupado):
+    """canteiros em duas fileiras acompanhando as trilhas e flores baixas no gramado que sobra"""
+    todas = [alisar(t, .2) for t in trilhas]
+    feitos = []
+
+    def cabe(x, z, r):
+        return (livre_(x, z, r) and dist_linha(CALCADA, x, z) > CALCADA_MEIA + r + .1
+                and all(dist_linha(t, x, z) > MEIA + MEIO + r + .02 for t in todas)
+                and all(math.hypot(x - a, z - b) > c + r for a, b, c in ocupado + feitos))
+
+    k = 0
+    for afasta, inicio in ((1.75, 4), (3.1, 10)):
+        for t in todas:
+            for i in range(inicio, len(t) - 1, 8):
+                dx, dz = t[i + 1][0] - t[i - 1][0], t[i + 1][1] - t[i - 1][1]
+                L = math.hypot(dx, dz) or 1
+                for lado_ in (-1, 1):
+                    x, z = t[i][0] - dz / L * afasta * lado_, t[i][1] + dx / L * afasta * lado_
+                    if cabe(x, z, .68):
+                        canteiro(x, z, k)
+                        feitos.append((x, z, .68))
+                        k += 3
+    xs = [p[0] for t in todas for p in t]
+    zs = [p[1] for t in todas for p in t]
+    z, j = min(zs) - 4, 0
+    while z < max(zs) + 4:
+        x = min(xs) - 4 + (j % 2) * .5
+        while x < max(xs) + 4:
+            px, pz = x + R.uniform(-.25, .25), z + R.uniform(-.25, .25)
+            x += 1.05
+            if min(dist_linha(t, px, pz) for t in todas) < 4.6 and cabe(px, pz, .2):
+                rasteira(px, pz, int(abs(px - pz) * .4))
+        z += .9
+        j += 1
+    print('canteiros:', len(feitos))
 
 
 def construir():
     del V[:], COL[:]
     MAT[0] = VENTO
     R.seed(2212)
-    #          x      z     altura raio  folhas    flores  cachos  lampiões
-    lado(OESTE, [(-5.3, 10.0), (-8.0, 9.5), (-10.8, 10.6), (-13.6, 10.3), (-16.0, 9.2), (-18.4, 10.4), (-20.0, 10.1), (-22.3, 9.2)],
-         [(-19.3, 7.8, 1.9, 1.15, 0x3f8a46, None, None, 3), (-15.5, 11.9, 1.75, 1.0, 0xe98bb0, BRANCO, None, 2),
-          (-11.6, 7.7, 2.0, 1.05, 0x58965a, None, 0xb99af2, 2), (-8.3, 12.6, 1.6, .85, 0x4f9e48, ROSA, None, 2)],
-         [(-12.6, 12.7, .35, 2.0)], [(-15.3, 7.4)], [(-21.0, 10.4, .48), (-9.0, 7.0, .34), (-18.0, 12.2, .38)],
-         [(-17.3, 8.0, 1.0), (-9.6, 11.9, .75), (-13.9, 13.4, .65)],
-         [(-18.3, 8.9), (-10.2, 9.2), (-7.0, 7.3)], [(-13.0, 8.8), (-19.8, 11.4), (-11.3, 13.4)],
-         [(-10.4, 12.2, .9, 0xfdf6ee), (-14.6, 8.4, 2.3, 0xead2b8)])
-    lado(LESTE, [(-1.6, 11.4), (1.2, 11.0), (4.2, 11.9), (7.4, 11.8), (10.2, 10.5), (12.8, 11.2), (14.8, 10.8)],
-
-         [(2.2, 13.0, 1.75, .95, 0x58965a, None, 0xb99af2, 2), (5.8, 9.9, 1.6, .85, 0x4f9e48, ROSA, None, 2),
-          (10.3, 13.0, 1.75, 1.0, 0xe98bb0, BRANCO, None, 2), (14.2, 8.4, 1.9, 1.15, 0x3f8a46, None, None, 3)],
-         [(7.6, 13.7, -.25, 2.0)], [(9.0, 9.0)], [(15.4, 12.4, .46), (.2, 9.3, .32), (4.6, 14.0, .36)],
-         [(12.2, 8.2, 1.0), (.4, 13.4, .75), (12.9, 13.1, .65)],
-         [(3.6, 9.5), (11.8, 9.4), (-.5, 12.5)], [(8.2, 10.4), (15.2, 9.8), (5.8, 13.6)],
-         [(3.4, 10.2, 2.4, 0xfdf6ee), (11.6, 12.1, 3.9, 0xead2b8)])
-    toco_leste = (9.0, 9.0)
-    for porta in PORTAS:
-        portinha(*porta)
-    # corujas em cima dos tocos
-    coruja(toco_leste[0], Y + .45, toco_leste[1], 2.2)
-    coruja(-15.3, Y + .45, 7.4, .9)
-    for x, z in ((-19.0, 9.0), (-15.0, 11.0), (-10.5, 8.8), (-7.8, 11.8), (2.0, 11.8), (6.0, 10.6), (10.6, 12.0), (13.6, 9.6)):
+    for poly, trilha_, tronco, tc, bichos, vasos in (
+            (OESTE, TRILHA_OESTE, (-12.6, 12.9, .35, 2.0), (-15.3, 7.4),
+             ((-10.4, 12.2, -1.6, 0xfdf6ee), (-14.4, 8.2, 1.9, 0xead2b8)), ((-6.15, 8.45, 0xf792b4), (-6.25, 11.6, 0xbfa0f5))),
+            (LESTE, TRILHA_FRENTE, (7.6, 13.8, -.25, 2.0), (9.0, 8.7),
+             ((3.4, 9.3, 1.4, 0xfdf6ee), (11.6, 12.9, -1.9, 0xead2b8)), ((-1.15, 9.8, BRANCO), (-1.2, 13.1, 0xf792b4)))):
+        x, z, a, comp = tronco
+        tronco_caido(x, z, a, comp)
+        toco(*tc)
+        coruja(tc[0], Y + .45, tc[1], 2.2)
+        ocup = [(x + u * math.cos(a), z + u * math.sin(a), .55) for u in (-.7, -.23, .23, .7)] + [(tc[0], tc[1], .55)]
+        cogumelos(x - .6 * math.sin(a), z + .6 * math.cos(a), 3)
+        for bx, bz, ba, cor in bichos:
+            coelho(bx, bz, ba, cor)
+            ocup.append((bx, bz, .45))
+        for vx, vz, cor in vasos:
+            vaso(vx, vz, cor)
+            ocup.append((vx, vz, .45))
+        if poly is LESTE:
+            ocup.append((RECANTO[0], RECANTO[1], RECANTO[2] + MEIO))
+            vaso(RECANTO[0], RECANTO[1], 0xf792b4)
+        jardinar(lambda x, z, r: dentro(poly, x, z) > r * .6, [trilha_], ocup)
+    for k, (x, z) in enumerate(((-19.0, 9.0), (-15.0, 11.0), (-10.5, 8.8), (-7.8, 11.8), (2.0, 11.8), (6.0, 10.6), (10.6, 12.0), (13.6, 9.6))):
         vagalumes(x, z, 9)
-    for k, (x, z) in enumerate(((-12.4, 9.6), (-17.0, 11.4), (-7.4, 8.8), (1.0, 9.8), (8.4, 12.6), (13.0, 9.6))):
-        voando(x, z, (PINK, LILAS, AMARELO)[k % 3])
+        voando(x + 1.4, z + .5, (PINK, LILAS, AMARELO)[k % 3])
 
 
 CELULA = 8.0                              # o app desenha só os pedaços que a câmera enxerga
