@@ -9,6 +9,10 @@ import kotlin.math.*
 /** Floresta mágica dos gramados do térreo (tools/casa/floresta.py -> assets/g/floresta.bin). Só no mapa MINHA CASA. */
 object Floresta {
     @Volatile var colisao = FloatArray(0); private set
+    /** modelos de árvore: (primeiro, quantos) para perto, meio e longe */
+    var modelos: List<IntArray> = emptyList(); private set
+    class Arvore(val x: Float, val z: Float, val modelo: Int, val caixa: FloatArray) { var d = 0f }
+    var arvores: List<Arvore> = emptyList(); private set
     var malha: ByteBuffer? = null; private set
     var total = 0; private set
     class Pedaco(val caixa: FloatArray, val primeiro: Int, val quantos: Int, val nivel: Int)   // 0 = sempre, 1 = só perto, 2 = só longe
@@ -33,6 +37,12 @@ object Floresta {
         m.put(bytes, inicio, total * 20); m.position(0)
         b.position(inicio + total * 20)
         spots = FloatArray(b.int * 6) { b.float }
+        val luzes = b.int; b.position(b.position() + luzes * 12)
+        modelos = List(b.int) { IntArray(6) { b.int } }
+        arvores = List(b.int) {
+            val x = b.float; val z = b.float; val mod = b.int; val r = b.float; val h = b.float
+            Arvore(x, z, mod, floatArrayOf(x - r, 0f, z - r, x + r, h, z + r))
+        }
         malha = m
     }
 }

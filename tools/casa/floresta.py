@@ -249,33 +249,93 @@ def petalas(x, z, raio, tons, n):
     J.V = antes
 
 
+# ------------------------------------------------------------------ modelos: a MESMA cerejeira da plataforma (pomar.arvores)
+MODELOS, INST, _CHAVE = [], [], {}
+
+
+class _Mp(_M):
+    def __init__(s): s.v, s.raw = J.V, []
+
+
+def _tubo(pts, rr, cor, n=10):
+    n = min(n, 9); aneis = []
+    for i, c in enumerate(pts):
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        t = P._unit(tuple(b[k] - a[k] for k in range(3)))
+        u = P._unit((-t[1], t[0], 0.0)) if abs(t[2]) < .99 else (1.0, 0.0, 0.0)
+        w = (t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0])
+        aneis.append([tuple(c[k] + rr[i] * (u[k] * math.cos(j * TAU / n) + w[k] * math.sin(j * TAU / n)) for k in range(3)) for j in range(n)])
+    for A, B in zip(aneis, aneis[1:]):
+        for j in range(n): quad(A[j], A[(j + 1) % n], B[(j + 1) % n], B[j], (0x6f4a3e, 0x7d5647, 0x5f4034)[j % 3], 0.0)
+
+
+def _bez(a, b, c, d, n=14):
+    return [tuple((1 - t) ** 3 * a[k] + 3 * t * (1 - t) ** 2 * b[k] + 3 * t * t * (1 - t) * c[k] + t ** 3 * d[k] for k in range(3))
+            for t in (i / n for i in range(n + 1))]
+
+
+def _geometria(s, c, nivel):
+    J.V = []; MAT[0] = 0.0
+    flor, arv, ico = P._flor, P.ARVORES, (P.ICO_V, P.ICO_F)
+    if nivel == 1:                      # meia distância: mesma forma, tufos de 20 faces e metade das flores
+        P.ICO_V, P.ICO_F = _ICO20
+
+        k = [0]
+
+        def meia(*a, **kw):
+            k[0] += 1
+            if k[0] % 2: flor(*a, **kw)
+        P._flor = meia
+    P.ARVORES = ((0.0, 0.0, s, c),)
+    m = _Mp()
+    P.arvores(m, None, 0.0, _tubo, _bez, None, lambda *a: None, lambda *a, **kw: None)
+    P._flor, P.ARVORES = flor, arv
+    P.ICO_V, P.ICO_F = ico
+    return J.V + [tuple(v) for bloco in m.raw for v in bloco]
+
+
+def _bolhas(volumes, tons):
+    """bem longe: poucas bolhas por volume, com o mesmo contorno fofo"""
+    J.V = []
+    for i, (x, y, z, r) in enumerate(volumes):
+        _bolha((x, y, z), r * .72, (0, .3, 0), tons[0], tons[0], tons[1], _ICO20, False)
+        for k in range(7):
+            v = 1 - 1.7 * (k + .5) / 7; h = math.sqrt(1 - v * v); a = k * 2.39996 + i
+            f = (h * math.cos(a), v, h * math.sin(a))
+            _bolha((x + r * .7 * f[0], y + r * .6 * f[1], z + r * .7 * f[2]), r * .46, f, tons[1], tons[0], tons[2], _ICO20)
+    return J.V
+
+
+def modelo(s, c):
+    if (s, c) not in _CHAVE:
+        antes = J.V
+        estado = R.getstate()
+        cy = 3.35 * s
+        vol = [(0, cy + .95 * s, 0, .95 * s)] + [(1.05 * s * math.cos(i * TAU / 6), cy + s * (.2 if i % 2 else -.3),
+
+                                                  1.05 * s * math.sin(i * TAU / 6), .8 * s) for i in range(6)]
+        J.V = []; raizes_ = P.CASCA
+        longe = _bolhas(vol, P.TONS[c])
+        _tubo([(0, 0, 0), (0, 2.6 * s, 0)], [.28 * s, .14 * s], raizes_, 5)
+        _CHAVE[(s, c)] = len(MODELOS)
+        MODELOS.append((_geometria(s, c, 0), _geometria(s, c, 1), longe))
+        R.setstate(estado); J.V = antes
+    return _CHAVE[(s, c)]
+
+
 def cerejeira(x, z, s=None, c=None, coruja=False):
-    MAT[0] = 0.0
-    s = s or R.uniform(.66, .96)
-    if c is None: c = int(abs(math.sin(x * .12 + 1) + math.sin(z * .1) + R.uniform(0, 1.3)) * 1.9) % 4
-    tons = P.TONS[c]
-    f = R.uniform(0, TAU); ca, sa = math.cos(f), math.sin(f)
-    pts = [(x, 0, z), (x - .2 * s * ca, .95 * s, z - .2 * s * sa), (x + .26 * s * ca, 1.85 * s, z + .26 * s * sa), (x + .15 * s * ca, 2.7 * s, z + .15 * s * sa)]
-    rt = (.3 * s, .22 * s, .17 * s, .13 * s)
-    for i in range(3): torno_entre(pts[i], pts[i + 1], rt[i], rt[i + 1], J.CASCA[i % 2], 8)
-    raizes(x, z, .27 * s)
-    cy = 3.4 * s
-    volumes = [(x, cy + .85 * s, z, 1.0 * s)]
-    for i in range(5):
-        a = f + i * TAU / 5 + R.uniform(-.2, .2)
-        v = (x + 1.05 * s * math.cos(a), cy + s * ((.2 if i % 2 else -.25) + R.uniform(-.1, .1)), z + 1.05 * s * math.sin(a), s * R.uniform(.76, .92))
-        volumes.append(v)
-        MAT[0] = 0.0
-        vara(pts[2], v[:3], .07 * s, J.CASCA[2], 4)
-    copa_fofa(volumes, tons, 1.0 if s > .6 else .7)
-    petalas(x, z, 1.9 * s, tons, int(30 * s))
+    pequena = s is not None
+    s = .55 if pequena else R.choice((.8, .95))
+    c = int(abs(math.sin(x * .12 + 1) + math.sin(z * .1) + R.uniform(0, 1.3)) * 1.9) % 4
+    INST.append((x, z, modelo(s, c), 2.6 * s, 5.6 * s))
+    petalas(x, z, 1.9 * s, P.TONS[c], int(30 * s))
     if coruja:
-        a = math.atan2(27 - z, 20 - x); MAT[0] = 0.0
+        a = math.atan2(27 - z, 20 - x); em(NORMAL); MAT[0] = 0.0
         vara((x, 1.8 * s, z), J.rumo((x, 1.95, z), a, 1.0), .07, J.CASCA[1], 6)
         q = J.rumo((x, 2.0, z), a, .8)
         spot(CORUJA, q[0], 2.03, q[2], a, R.random()); conta('corujas')
     MAT[0] = 0.0
-    col(x, z, .3 * s, 2.7 * s)
+    col(x, z, .34 * s, 2.5 * s)
     conta('árvores')
 
 
@@ -301,7 +361,22 @@ def arvore_mae(x, z, cor, flor):
         vara((x, h - 1.0, z), meio, .2, J.CASCA[2], 6); vara(meio, c, .12, J.CASCA[1], 5)
         copas.append((c, R.uniform(1.25, 1.55)))
     tons = P.TONS[1 if x > 20 else 0]
-    copa_fofa([(c[0], c[1], c[2], rr * 1.08) for c, rr in copas], tons, 1.9)
+    antes = J.V
+
+    cor_ = 1 if x > 20 else 0
+    vol = [(c[0] - x, c[1], c[2] - z, rr * 1.08) for c, rr in copas]
+    vg = [(*v, cor_) for v in vol]
+    estado = R.getstate()
+    niveis = []
+    for nivel in (0, 1):
+        J.V = []; ico = (P.ICO_V, P.ICO_F); m = _Mp()
+        if nivel: P.ICO_V, P.ICO_F = _ICO20
+        P.copa_grande(m, vg, h - 1, h + 4)
+        P.ICO_V, P.ICO_F = ico
+        niveis.append(J.V)
+    niveis.append(_bolhas(vol, P.TONS[cor_]))
+    R.setstate(estado); J.V = antes
+    MODELOS.append(tuple(niveis)); INST.append((x, z, len(MODELOS) - 1, 5.0, 9.0))
     petalas(x, z, 4.2, tons, 220)
     MAT[0] = 0.0
     for i in range(1, 8, 2):                          # lampiões pendurados
@@ -738,7 +813,7 @@ def construir():
     def bosque(x, z):
         return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
 
-    arvores = poisson(3.15, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
+    arvores = poisson(3.35, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
     donas = []
     for x, z in arvores:
         em(NORMAL)
@@ -816,6 +891,7 @@ CELULA = 9.0
 
 
 def empacota(lista, detalhe, base):
+    if not lista: return b'', [], 0
     a = np.array(lista, '<f4')
     centro = a[:, :3].reshape(-1, 3, 3).mean(1)
     chave = np.floor(centro[:, 0] / CELULA).astype(int) * 1000 + np.floor(centro[:, 2] / CELULA).astype(int)
@@ -848,17 +924,34 @@ def salvar(pasta):
         k = cel(p); c = caixa.get(k, p[:6])
         caixa[k] = [min(c[i], p[i]) for i in range(3)] + [max(c[i], p[i]) for i in range(3, 6)]
     p1, p2 = ([struct.pack('<6f3i', *caixa[cel(p)], *p[6:]) for p in L] for L in (D1, D2))
+    base = n0 + n1 + n2; vm = []; faixas = []
+    for niveis in MODELOS:
+        f = []
+        for g in niveis:
+            a = np.array(g, '<f4')
+            q = np.zeros((len(a), 20), np.uint8)
+            q[:, :12] = a[:, :3].copy().view(np.uint8).reshape(len(a), 12)
+            q[:, 12:15] = np.round(a[:, 3:6] * 127).astype(np.int8).view(np.uint8)
+            q[:, 16:20] = np.clip(np.round(a[:, 6:10] * 255), 0, 255).astype(np.uint8)
+            vm.append(q.tobytes()); f += [base, len(a)]; base += len(a)
+        faixas.append(f)
+    vm = b''.join(vm)
     with open(os.path.join(pasta, 'floresta.bin'), 'wb') as f:
         f.write(struct.pack('<i', len(COL)))
         for c in COL: f.write(struct.pack('<5f', *c))
         f.write(struct.pack('<i', len(p0) + len(p1) + len(p2)))
         f.write(b''.join(p0 + p1 + p2))
-        f.write(struct.pack('<i', n0 + n1 + n2))
-        f.write(v0); f.write(v1); f.write(v2)
+        f.write(struct.pack('<i', base))
+        f.write(v0); f.write(v1); f.write(v2); f.write(vm)
         f.write(struct.pack('<i', len(SPOTS)))
         for s in SPOTS: f.write(struct.pack('<6f', *s))
         f.write(struct.pack('<i', len(LUZES)))
         for l in LUZES: f.write(struct.pack('<3f', *l))
+        f.write(struct.pack('<i', len(faixas)))
+        for x in faixas: f.write(struct.pack('<6i', *x))
+        f.write(struct.pack('<i', len(INST)))
+        for x, z, m, r, h in INST: f.write(struct.pack('<2fi2f', x, z, m, r, h))
+    print('modelos', len(MODELOS), 'triângulos por nível', [[x[1] // 3, x[3] // 3, x[5] // 3] for x in faixas], '| árvores', len(INST))
     print('floresta: triângulos', n0 // 3, '+', n1 // 3, 'de detalhe +', n2 // 3, 'de longe | colisões', len(COL), '| pedaços', len(p0) + len(p1) + len(p2),
           '| bichos', len(SPOTS), '| luzes', len(LUZES))
     print(CONTA)
