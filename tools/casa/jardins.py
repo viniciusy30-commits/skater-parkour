@@ -813,21 +813,60 @@ def jardinar(livre_, trilhas, ocupado, alcance=99, poly=None):
         j += 1
 
 
+def encher_frente(ocupado):
+    """todo o chão entre a calçada, o ramal da porta da biblioteca e a cerca, sem trilha no meio"""
+    import caminho, biblioteca, ilha_nova
+    rotas = caminho.rotas(ilha_nova, biblioteca)
+    ramal = rotas['biblio']
+    calcada = list(rotas['tronco']) + list(rotas['casa'][1:])
+    # o ramal como ele é desenhado (mesma largura do patamar da porta em caminho.construir)
+    Lr = caminho.Via(ilha_nova, ramal, 1.5).L
+    via = caminho.Via(ilha_nova, ramal, lambda u: 1.5 + (caminho.PAT_MEIA - 1.5) * caminho._suave((u - (Lr - 5.2)) / 3.2))
+    beira = [(float(via.P[i][0]), float(via.P[i][1]), via.hw(float(via.comp[i])) + caminho.MEIO_FIO_L) for i in range(len(via.P))]
+    def ao_meio_fio(x, z): return min(math.hypot(x - a, z - b) - h for a, b, h in beira)
+
+    def cabe(px, pz):
+        return (pz > float(np.interp(px, [p[0] for p in ramal], [p[1] for p in ramal]))      # só o lado da cerca
+                and dist_linha(calcada, px, pz) >= 1.5 + caminho.MEIO_FIO_L + .28
+                and ilha_nova.nivel(px, pz + 1.3) == 1 and ilha_nova.nivel(px + .5, pz + 1.0) == 1   # folga da cerca
+                and math.hypot(px - biblioteca.CX, pz - biblioteca.CZ) >= 21.0                  # parede da biblioteca
+                and not any(math.hypot(px - a, pz - b) < c + .1 for a, b, c in ocupado))
+
+    # fiada de forração rente ao meio-fio, sem fita de grama entre o caminho e as flores
+    u = 0.0
+    while u < via.L:
+        x, z = via.pt(u, via.hw(u) + caminho.MEIO_FIO_L + .22)
+        if z < float(np.interp(x, [p[0] for p in ramal], [p[1] for p in ramal])):
+            x, z = via.pt(u, -(via.hw(u) + caminho.MEIO_FIO_L + .22))
+        if cabe(x, z) and ao_meio_fio(x, z) > .15: macico(x, z, 1)
+        u += .36
+    z, j = 5.0, 0
+    while z <= 17.0:
+        x = -2.4 + (j % 2) * .3
+        while x <= 26.0:
+            px, pz = x + R.uniform(-.12, .12), z + R.uniform(-.12, .12)
+            x += .6
+            d = ao_meio_fio(px, pz)                                          # distância até o meio-fio
+            if d < .42 or not cabe(px, pz): continue
+            faixa = 1 if d < .75 else 2 if d < 1.8 else 3
+            macico(px, pz, faixa)
+        z += .52
+        j += 1
+
+
 def construir():
     del V[:], COL[:]
     MAT[0] = VENTO
     R.seed(2212)
     for poly, trilha_, vasos in (
             (OESTE, TRILHA_OESTE, ((-6.15, 8.45, 0xf792b4), (-6.25, 11.6, 0xbfa0f5))),
-            (LESTE, TRILHA_FRENTE, ((-1.15, 9.8, BRANCO), (-1.2, 13.1, 0xf792b4)))):
+            (LESTE, TRILHA_FRENTE, ())):                                        # na frente, só flores
         ocup = []
         for vx, vz, cor in vasos:
             vaso(vx, vz, cor)
             ocup.append((vx, vz, .45))
-        if poly is LESTE:
-            ocup.append((RECANTO[0], RECANTO[1], RECANTO[2] + MEIO))
-            vaso(RECANTO[0], RECANTO[1], 0xf792b4)
-        jardinar(lambda x, z, r: dentro(poly, x, z) > r * .6, [trilha_], ocup, poly=poly)
+        if poly is LESTE: encher_frente(ocup)
+        else: jardinar(lambda x, z, r: dentro(poly, x, z) > r * .6, [trilha_], ocup, poly=poly)
     for k, (x, z) in enumerate(((-19.0, 9.0), (-15.0, 11.0), (-10.5, 8.8), (-7.8, 11.8), (2.0, 11.8), (6.0, 10.6), (10.6, 12.0), (13.6, 9.6))):
         vagalumes(x, z, 9)
         voando(x + 1.4, z + .5, (PINK, LILAS, AMARELO)[k % 3])

@@ -509,28 +509,23 @@ def _pedras_soltas(m, via, y, rng, cortes):
 
 
 def _jardim(m, y, I, linhas, centro, fundos_P):
-    """trilhas do jardim, praça da fonte e recanto. Onde encontram a calçada (ou entre si) não há meio-fio."""
+    """trilhas do jardim e praça da fonte. Onde encontram a calçada (ou entre si) não há meio-fio."""
     import jardins as J, jardins_volta as V
     rng = random.Random(77)
     hw, mf = J.MEIA, MEIO_FIO_L
-    (fx, fz), (rx, rz, rr) = V.FONTE, J.RECANTO
+    fx, fz = V.FONTE
     PR = V.PRACA_R
     calc, fund = _fora_de(centro, 1.5), _fora_de(fundos_P, FUNDOS_MEIA)
     calc_b, fund_b = _fora_de(centro, 1.5 + mf), _fora_de(fundos_P, FUNDOS_MEIA + mf)
     praca, praca_b = _fora_circulo(fx, fz, PR), _fora_circulo(fx, fz, PR + mf)
-    rec, rec_b = _fora_circulo(rx, rz, rr), _fora_circulo(rx, rz, rr + mf)
-    A, B_, C = linhas
-    for pts, piso, borda in ((A, [calc, praca], [calc_b, praca_b]), (B_, [fund, praca], [fund_b, praca_b]), (C, [calc, rec], [calc_b, rec_b])):
+    A, B_ = linhas[:2]
+    for pts, piso, borda in ((A, [calc, praca], [calc_b, praca_b]), (B_, [fund, praca], [fund_b, praca_b])):   # a trilha da frente virou flores
         _pedras_soltas(m, Via(I, pts, hw), y, rng, piso)
-    bocas = [_fora_de(l, hw) for l in (A, B_, C)]
+    bocas = [_fora_de(l, hw) for l in (A, B_)]
     # praça da fonte: duas fiadas e o meio-fio aberto onde as trilhas chegam
     _anel(m, I, fx, fz, y, rng, 2.36, 2.94)
     _anel(m, I, fx, fz, y, rng, 2.94, PR)
     _meio_fio_redondo(m, I, fx, fz, y, rng, PR, bocas[:2])
-    # recanto no fim da trilha da frente
-    _anel(m, I, rx, rz, y, rng, 0.0, .42)
-    _anel(m, I, rx, rz, y, rng, .42, rr)
-    _meio_fio_redondo(m, I, rx, rz, y, rng, rr, bocas[2:])
 
 
 def construir(m, y, I, B, col):
@@ -579,7 +574,13 @@ def construir(m, y, I, B, col):
         lado = 1 if (a1[0] - a0[0]) * (alvo[0] - a0[0]) + (a1[1] - a0[1]) * (alvo[1] - a0[1]) > 0 else -1
         return lado, ua, ub
     lado_r, ra, rb = boca_de(ramal, f_ramal_ini, 1.5, 6.0)
-    bocas = [(lado_r, (ra, ra), (rb, rb))]
+    # ramal da biblioteca: cantos calculados como os dos fundos, para os meios-fios se emendarem sem falha
+    cantos_r = []
+    for l in (-1, 1):
+        d = _encontro(ts, 0.0, lado_r, ramal, 0.0, l); e = _encontro(ts, MEIO_FIO_L, lado_r, ramal, MEIO_FIO_L, l)
+        cantos_r.append((l, (d[0], e[0]), (d[1], e[1])))
+    ra, rb = sorted((c[1] for c in cantos_r))
+    bocas = [(lado_r, ra, rb)]
     # ramal dos fundos: os dois meios-fios se encontram no MESMO ponto (borda de dentro e de fora)
     lado_f = boca_de(fundos, f_fundos, FUNDOS_MEIA, 8.0)[0]
     cantos = []                                            # [(lado do ramal, (u tronco dentro, fora), (u ramal dentro, fora))]
@@ -598,6 +599,10 @@ def construir(m, y, I, B, col):
         _meio_fio(m, I, ts, y, rng, lado, (de[0], fim_u[0]), (de[1], fim_u[1]), boca_c)
     for l, _, uf in cantos:
         _meio_fio(m, I, fundos, y, rng_f, l, (uf[0], fundos.L), (uf[1], fundos.L), boca_f)
+    rng_r = random.Random(907)                         # semente própria: não mexe no desenho do resto
+    for l, _, uf in cantos_r:                          # do caminho principal até a porta da biblioteca
+        fim = [_cruzo(ramal, f_ramal_fim, l, fora, False) for fora in (0.0, MEIO_FIO_L)]
+        _meio_fio(m, I, ramal, y, rng_r, l, (uf[0], fim[0]), (uf[1], fim[1]), boca_c)
     print('cantos', [(l, [round(a, 2) for a in t], [round(a, 2) for a in f]) for l, t, f in cantos])
 
     # canteiros de flores do lado de fora do meio-fio
