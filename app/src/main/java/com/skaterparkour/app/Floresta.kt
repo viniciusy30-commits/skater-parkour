@@ -249,7 +249,7 @@ object FlorestaBichos {
         while (i < s.size) {
             val x = s[i + 1]; val y = s[i + 2]; val z = s[i + 3]; val ang = s[i + 4]; val par = s[i + 5]
             val dx = x - cx; val dz = z - cz
-            if (dx * dx + dz * dz < 34f * 34f) when (s[i].toInt()) {
+            if (dx * dx + dz * dz < 26f * 26f) when (s[i].toInt()) {
                 0 -> coelho(x, z, par, ang, id, t)
                 1 -> coruja(x, y, z, ang, par, t)
                 2 -> passaros(x, y, z, ang, par, id, t)

@@ -901,6 +901,21 @@ class SalaGfx(ctx: Context) {
     private var quadroMedio = 0.02f
     private var folego = 1f
 
+    /** as únicas luzes da casa que chegam ao térreo (as outras ficam altas demais) */
+    private val luzesFloresta = floatArrayOf(22f, 2f, 40f, 36f, 6.5f, 22f, 50f, 6.5f, 22f, 100000f, 100000f, 100000f)
+
+    /** folhagem cobre muitos pixels: usa o shader leve (4 luzes, sem "discard") em vez do completo (20 luzes); a imagem é a mesma */
+    private fun programaFloresta(vp: FloatArray, cam: FloatArray, seg: Float) {
+        usar(progMundo[2])
+        glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
+        glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
+        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg); glUniform1f(uni("tv"), seg)
+        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
+        glUniform1f(uni("ilhaCircular"), 0f)
+        glUniform3fv(uni("uL"), 4, luzesFloresta, 0)
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+    }
+
     /** floresta: parada na GPU; o miúdo (flores, capim) só é desenhado perto da câmera */
     private fun desenharFloresta(vp: FloatArray, cam: FloatArray) {
         val malha = Floresta.malha ?: return
@@ -915,13 +930,6 @@ class SalaGfx(ctx: Context) {
         glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
         glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
         extrairPlanosMundo(vp)
-        for (pd in Floresta.pedacos) {
-            if (pd.nivel != 0) {
-                val dx = cam[0] - cam[0].coerceIn(pd.caixa[0], pd.caixa[3]); val dz = cam[2] - cam[2].coerceIn(pd.caixa[2], pd.caixa[5])
-                if ((dx * dx + dz * dz > 48f * 48f) == (pd.nivel == 1)) continue
-            }
-            if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
-        }
         // árvores: um modelo repetido em vários lugares; as mais próximas com todos os detalhes
         arvoresVisiveis.clear()
         for (a in Floresta.arvores) if (mundoVisivel(a.caixa)) {
@@ -929,23 +937,30 @@ class SalaGfx(ctx: Context) {
             val dx = a.x - cam[0]; val dz = a.z - cam[2]; a.d = dx * dx + dz * dz; arvoresVisiveis.add(a)
         }
         arvoresVisiveis.sortBy { it.d }
-        // fôlego do celular: só encolhe a distância dos detalhes se os quadros ficarem lentos (abaixo de ~30 fps)
+        // fôlego do celular: menos árvores detalhadas se os quadros ficarem lentos (abaixo de ~42 fps)
         val agora = System.nanoTime()
         val passou = (agora - ultimoQuadroFloresta) / 1e9f
         ultimoQuadroFloresta = agora
         if (passou < 0.2f) {
             quadroMedio += (passou - quadroMedio) * 0.05f
-            if (quadroMedio > 0.036f) folego = (folego - 0.004f).coerceAtLeast(0.5f)
-            else if (quadroMedio < 0.026f) folego = (folego + 0.002f).coerceAtMost(1f)
+            if (quadroMedio > 0.024f) folego = (folego - 0.004f).coerceAtLeast(0.5f)
+            else if (quadroMedio < 0.019f) folego = (folego + 0.002f).coerceAtMost(1f)
         }
-        val maxPerto = (24 * folego).toInt(); val maxMeio = (90 * folego).toInt()
+        val maxPerto = (10 * folego).toInt(); val maxMeio = (36 * folego).toInt()
         for ((i, a) in arvoresVisiveis.withIndex()) {
-            val nivel = if (i < maxPerto && a.d < 40f * 40f) 0 else if (i < maxMeio && a.d < 75f * 75f) 1 else 2
+            val nivel = if (i < maxPerto && a.d < 30f * 30f) 0 else if (i < maxMeio && a.d < 55f * 55f) 1 else 2
             val f = Floresta.modelos[a.modelo]
             glUniform3f(uni("desl"), a.x, 0f, a.z)
             glDrawArrays(GL_TRIANGLES, f[nivel * 2], f[nivel * 2 + 1])
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
+        for (pd in Floresta.pedacos) {
+            if (pd.nivel != 0) {
+                val dx = cam[0] - cam[0].coerceIn(pd.caixa[0], pd.caixa[3]); val dz = cam[2] - cam[2].coerceIn(pd.caixa[2], pd.caixa[5])
+                if ((dx * dx + dz * dz > 30f * 30f) == (pd.nivel == 1)) continue
+            }
+            if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
+        }
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
@@ -1202,9 +1217,11 @@ class SalaGfx(ctx: Context) {
         desenharBalanco()
         if (!j.ilhaCasaRedonda) {
             desenharJardins(vp)
+            programaFloresta(vp, cam, seg)
             desenharFloresta(vp, cam)
             val nb = FlorestaBichos.montar(cam[0], cam[2], seg)
             if (nb > 0) desenhar(FlorestaBichos.malha, nb, 0f, 0f, 0f)
+            usar(progH)
         }
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
         // casa de dois andares: sólidos de dois lados, com recorte onde esconderiam o personagem

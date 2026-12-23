@@ -325,7 +325,7 @@ def modelo(s, c):
 
 def cerejeira(x, z, s=None, c=None, coruja=False):
     pequena = s is not None
-    s = .55 if pequena else R.choice((.8, .95))
+    s = .55 if pequena else R.choice((.95, 1.1))
     c = int(abs(math.sin(x * .12 + 1) + math.sin(z * .1) + R.uniform(0, 1.3)) * 1.9) % 4
     INST.append((x, z, modelo(s, c), 2.6 * s, 5.6 * s))
     petalas(x, z, 1.9 * s, P.TONS[c], int(30 * s))
@@ -813,7 +813,7 @@ def construir():
     def bosque(x, z):
         return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
 
-    arvores = poisson(3.35, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
+    arvores = poisson(4.8, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
     donas = []
     for x, z in arvores:
         em(NORMAL)
@@ -821,10 +821,10 @@ def construir():
         if coruja: donas.append((x, z))
         cerejeira(x, z, None, None, coruja)
     # cerejeirinhas e arbustos floridos na beirada, fechando o contorno
-    for x, z in poisson(2.5, lambda x, z: .45 < D(x, z) < 1.0 and livre(x, z, .5)
-                        and all(math.hypot(x - a, z - c) > 1.9 for a, c in arvores) and longe_poste(x, z, 1.0)):
+    for x, z in poisson(3.5, lambda x, z: .45 < D(x, z) < 1.0 and livre(x, z, .5)
+                        and all(math.hypot(x - a, z - c) > 2.4 for a, c in arvores) and longe_poste(x, z, 1.0)):
         em(NORMAL)
-        if R.random() < .45: cerejeira(x, z, R.uniform(.4, .52))
+        if R.random() < .35: cerejeira(x, z, R.uniform(.4, .52))
         else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)))
 
     troncos_em = []
@@ -848,7 +848,7 @@ def construir():
         return all(math.hypot(x - a, z - c) > .7 for a, c in meio) and all(math.hypot(x - a, z - c) > .45 for a, c in arvores)
 
     cores = (0xf792b4, 0xfffaf2, 0x9d7ade, 0xffd86b, 0x8fb4ff, 0xff8f7a)
-    tapete = poisson(0.92, lambda x, z: D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
+    tapete = poisson(1.05, lambda x, z: D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
     for x, z in tapete:
         em(DETALHE)
         k = R.random()
