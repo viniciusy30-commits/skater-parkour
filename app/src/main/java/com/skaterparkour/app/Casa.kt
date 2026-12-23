@@ -45,6 +45,7 @@ object Casa {
     /** carrega as plataformas do asset (idempotente; chamado na abertura do app e da sala) */
     fun abrir(c: Context) {
         Jardins.carregar(c)
+        Floresta.carregar(c)
         if (plataformas.isNotEmpty()) return
         val bytes = c.assets.open("g/plataformas.bin").use { it.readBytes() }
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -364,6 +365,22 @@ object Casa {
         // jardins: vasos, lanternas, carrinhos... (dá para pular por cima do que é baixo)
         if (!Arena.somentePlataformaCasa && f.y > BASE - 1f) {
             val j = Jardins.colisao
+            var i = 0
+            while (i < j.size) {
+                if (f.y < j[i + 4]) {
+                    val x0 = j[i] - RAIO; val x1 = j[i + 1] + RAIO; val z0 = j[i + 2] - RAIO; val z1 = j[i + 3] + RAIO
+                    if (f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1) {
+                        val e = f.x - x0; val d = x1 - f.x; val c = f.z - z0; val g = z1 - f.z
+                        val m = min(min(e, d), min(c, g))
+                        if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == c) f.z = z0 else f.z = z1
+                    }
+                }
+                i += 5
+            }
+        }
+        // floresta do térreo: troncos, cercas, pedras... (só no mapa MINHA CASA)
+        if (!Arena.somentePlataformaCasa && f.y > -1f && f.y < 6f) {
+            val j = Floresta.colisao
             var i = 0
             while (i < j.size) {
                 if (f.y < j[i + 4]) {
