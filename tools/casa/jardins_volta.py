@@ -339,24 +339,51 @@ def encher_volta(ocupado):
     fx, fz = FONTE
     trilhas = [alisar(t, .2) for t in (TRILHA_ATRAS, TRILHA_LESTE)]
     z, j = -26.0, 0
-    while z <= 11.0:
-        x = -33.0 + (j % 2) * .32
+    while z <= 11.0:                                      # grade mais fechada: menos grama aparecendo
+        x = -33.0 + (j % 2) * .29
         while x <= -1.0:
             px, pz = x + R.uniform(-.13, .13), z + R.uniform(-.13, .13)
-            x += .66
+            x += .59
             casa = dist_caixa(CASA, px, pz)
             d = min(dist_linha(t, px, pz) for t in trilhas)
-            if ((px > -23 and pz > 4.2) or casa < .4 or dist_caixa(CHAMINE, px, pz) < .4 or d < .78
-                    or math.hypot(px - fx, pz - fz) < PRACA_R + .65
+            if ((px > -22.2 and pz > 4.2) or casa < .4 or dist_caixa(CHAMINE, px, pz) < .4 or d < .74
+                    or math.hypot(px - fx, pz - fz) < PRACA_R + .38
                     or dist_linha(caminho.rota_fundos(), px, pz) < caminho.FUNDOS_MEIA + .62
                     or dist_linha(caminho.caminho_terraco(ilha_nova), px, pz) < 2.15
                     or (px > -4.0 and pz > -12.0)                          # dali em diante é o gramado da árvore
                     or any(ilha_nova.nivel(px + a, pz + b) != 1 for a, b in ((1.1, 0), (-1.1, 0), (0, 1.1), (0, -1.1), (0, 0)))
                     or any(math.hypot(px - a, pz - b) < c + .15 for a, b, c in ocupado)):
                 continue
-            macico(px, pz, 1 if casa < 1.3 or d < 1.3 else 2 if d < 2.3 else 3)
-        z += .6
+            macico(px, pz, 1 if d < 1.05 or math.hypot(px - fx, pz - fz) < PRACA_R + .8 else 2 if d < 2.1 else 3)
+        z += .54
         j += 1
+
+
+def borda_casa(ocupado):
+    """canteiro alto e cheio colado nas paredes (atrás, lado da fonte e canto sul): flores altas na parede,
+    médias na frente e forração até quase a trilha"""
+    import ilha_nova
+    trilhas = [alisar(t, .2) for t in (TRILHA_ATRAS, TRILHA_LESTE)]
+    x0, x1, z0, z1 = CASA
+    paredes = (((x0, z0 - .5), (x0, z1 + .5), (-1, 0)),       # atrás
+               ((x0 - .5, z0), (x1, z0), (0, -1)),            # lado da fonte
+               ((x0 - .5, z1), (-22.2, z1), (0, 1)))          # canto sul, até o canteiro que já existia
+    for (ax, az), (bx, bz), (nx, nz) in paredes:
+        comp = math.hypot(bx - ax, bz - az)
+        for fora, faixa, passo in ((.42, 3, .46), (.86, 3, .55), (1.25, 2, .46), (1.7, 2, .52)):
+            u = R.uniform(0, .3)
+            while u <= comp:
+                px = ax + (bx - ax) * u / comp + nx * fora + R.uniform(-.08, .08)
+                pz = az + (bz - az) * u / comp + nz * fora + R.uniform(-.08, .08)
+                u += passo
+                d = min(dist_linha(t, px, pz) for t in trilhas)
+                if (d < .68 or dist_caixa(CASA, px, pz) < .3 or dist_caixa(CHAMINE, px, pz) < .3
+                        or math.hypot(px - FONTE[0], pz - FONTE[1]) < PRACA_R + .4
+                        or dist_linha(caminho.rota_fundos(), px, pz) < caminho.FUNDOS_MEIA + .6
+                        or ilha_nova.nivel(px, pz) != 1
+                        or any(math.hypot(px - a, pz - b) < c for a, b, c in ocupado)):
+                    continue
+                macico(px, pz, 1 if d < .95 else faixa)
 
 
 def construir_volta():
@@ -366,10 +393,6 @@ def construir_volta():
     ocupado = []
     fonte(fx, fz)
 
-    for px, pz, a in ((-18.05, -20.55, .69), (-11.55, -20.55, 2.45), (-30.3, -3.4, -.05)):   # bancos virados para a fonte / trilha
-        banco(px, pz, a if px < -29 else math.atan2(fz - pz, fx - px))
-        ocupado += [(px, pz, .95)]
-    MAT[0] = VENTO
     tronco_caido(-30.2, -8.6, 1.75, 1.8)
     ocupado += [(-30.2 + u * math.cos(1.75), -8.6 + u * math.sin(1.75), .5) for u in (-.7, -.23, .23, .7)]
     toco(-26.3, 1.6); ocupado.append((-26.3, 1.6, .6))
@@ -384,7 +407,10 @@ def construir_volta():
     for x, z in ((-29.8, .9), (-21.55, -19.3), (-5.0, -20.6)):
         brilhantes(x, z); ocupado.append((x, z, .3))
     ocupado.append((fx, fz, PRACA_R + MEIO + .05))
+    import pomar
+    ocupado += [(x, z, .3 * s) for x, z, s, _ in pomar.ARVORES if x < -2]
     encher_volta(ocupado)
+    borda_casa(ocupado)
     MAT[0] = VENTO
     rodape()
     for x, z in ((-27.6, 1.9), (-29.0, -7.0), (-27.5, -13.0), (-22.0, -18.5), (-18.0, -18.0), (-11.5, -18.0), (-6.0, -19.0), (-15.0, -15.0)):

@@ -7,7 +7,10 @@ import numpy as np
 ARVORES = ((1.8, -21.0, 1.15, 0), (7.2, -22.0, .85, 2), (13.0, -20.6, 1.25, 1), (18.8, -18.0, .95, 0),
            (22.8, -12.8, 1.2, 3), (24.0, -6.2, .9, 1), (21.2, -1.0, 1.2, 0), (17.2, -13.8, .8, 2),
            (19.8, -7.6, .95, 3), (2.6, -16.4, .95, 1), (1.4, -9.6, .8, 2), (16.6, -1.6, .9, 3),
-           (12.8, .2, .72, 1), (9.4, -17.4, .75, 3), (23.4, 3.0, .75, 2), (14.6, -16.8, .7, 0))
+           (12.8, .2, .72, 1), (9.4, -17.4, .75, 3), (23.4, 3.0, .75, 2), (14.6, -16.8, .7, 0),
+           # jardins da casa: atrás (perto da cerca), no lado da fonte e no lado da frente
+           (-29.8, -.9, .78, 0), (-30.7, -6.0, .7, 2), (-29.3, -11.8, .85, 1), (-25.2, -16.5, .9, 0), (-19.8, -20.2, .78, 3),
+           (-9.2, -21.6, .85, 2), (-4.6, -19.6, .72, 1), (-20.4, 11.3, .8, 1), (-13.9, 12.0, .75, 0), (-8.1, 11.0, .68, 3))
 TONS = ((0xd9679a, 0xf794bc, 0xffd0e2), (0x9a6fcb, 0xc39bee, 0xe8d6ff), (0xe59ab8, 0xffc9dc, 0xfff0f5), (0xcc5f8c, 0xee86ad, 0xffc2d8))
 CASCA, CASCA_E = 0x6f4a3e, 0x54362c
 
@@ -60,7 +63,7 @@ def _flor(m, p, n, t, miolo, petala, giro, e=.0392):
             for v, c in (x, y_, z_): m.vert(v, c, e, n)
 
 
-def _tufinho(m, r, c, raio, fora, base, escura, clara, e=.0392):
+def _tufinho(m, r, c, raio, fora, base, escura, clara, e=.0392, corta=True):
     """tufo fofo e irregular: escuro na parte de dentro da copa, claro na parte de fora e de cima"""
     vs = []
     for d in ICO_V:
@@ -71,6 +74,7 @@ def _tufinho(m, r, c, raio, fora, base, escura, clara, e=.0392):
         cor = _mistura(cor, clara, fr * .45 + d[1] * .35 + r.uniform(-.3, .3))
         vs.append((p, _unit((d[0] * .75 + fora[0] * .8, d[1] * .75 + fora[1] * .8 + .15, d[2] * .75 + fora[2] * .8)), cor))
     for f in ICO_F:
+        if corta and sum(ICO_V[i][k] * fora[k] for i in f for k in range(3)) < -1.5: continue     # face escondida dentro da copa
         for i in f:
             p, n, cor = vs[i]; m.vert(p, cor, e, n)
 
@@ -97,7 +101,7 @@ def _copa(m, r, copas, tons, cy, s):
                   0xfff6fa if branca else _mistura(claro, 0xffffff, r.uniform(0, .35)), r.uniform(0, 6.28))
 
     for i, (x, py, z, R) in enumerate(copas):
-        _tufinho(m, r, (x, py, z), R * .7, (0.0, .3, 0.0), _mistura(tom(py), fundo, .5), fundo, meio)   # miolo que fecha os vãos
+        _tufinho(m, r, (x, py, z), R * .7, (0.0, .3, 0.0), _mistura(tom(py), fundo, .5), fundo, meio, corta=False)   # miolo que fecha os vãos
         total = 26
         for k in range(total):
             v = 1 - 1.72 * (k + .5) / total; h = math.sqrt(1 - v * v); a = k * 2.39996 + i * 1.3
@@ -117,6 +121,52 @@ def _copa(m, r, copas, tons, cy, s):
                 _tufinho(m, r, q, raio, (math.cos(a), -.1, math.sin(a)), tom(ph + .7 * s - j * .1), meio, claro)
                 if j < 2: flores(q, raio, (math.cos(a), 0.0, math.sin(a)), 1)
                 ph -= raio * 1.15; raio *= .74
+
+
+def copa_grande(m, volumes, baixo, alto, semente=77):
+    """copa da árvore gigante com os mesmos tufos, florzinhas e cachinhos das pequenas.
+    volumes: (x, y, z, raio, tom); o que fica dentro do volume vizinho não é desenhado"""
+    r = random.Random(semente)
+
+    def dentro(p, i, folga):
+        return any(j != i and (p[0] - o[0]) ** 2 + ((p[1] - o[1]) / .75) ** 2 + (p[2] - o[2]) ** 2 < (folga * o[3]) ** 2
+                   for j, o in enumerate(volumes))
+
+    for i, (x, py, z, R, c) in enumerate(volumes):
+        fundo, meio, claro = TONS[c]
+
+        def tom(h):
+            t = (h - baixo) / (alto - baixo)
+            return _mistura(fundo, meio, t * 2) if t < .5 else _mistura(meio, claro, (t - .5) * 1.5)
+
+        def flores(q, raio, fora, n):
+            for _ in range(n):
+                d = _unit((fora[0] + r.uniform(-.9, .9), fora[1] + r.uniform(-.6, .9), fora[2] + r.uniform(-.9, .9)))
+                p = (q[0] + d[0] * raio * 1.16, q[1] + d[1] * raio, q[2] + d[2] * raio * 1.16)
+                _flor(m, p, d, r.uniform(.085, .12), _mistura(fundo, 0xd9486f, .35),
+                      0xfff6fa if r.random() < .42 else _mistura(claro, 0xffffff, r.uniform(0, .35)), r.uniform(0, 6.28))
+
+        if not dentro((x, py, z), i, .55):
+            _tufinho(m, r, (x, py, z), R * .66, (0.0, .3, 0.0), _mistura(tom(py), fundo, .5), fundo, meio, corta=False)
+        total = int(21 * R * R)
+        for k in range(total):
+            v = 1 - 1.8 * (k + .5) / total; h = math.sqrt(1 - v * v); a = k * 2.39996 + i * 1.3
+            fora = (h * math.cos(a), v, h * math.sin(a))
+            p = (x + R * .82 * fora[0], py + R * .66 * fora[1], z + R * .82 * fora[2])
+            if dentro(p, i, .82): continue
+            raio = r.uniform(.27, .39)
+            _tufinho(m, r, p, raio, fora, tom(p[1] + r.uniform(-.3, .3)), fundo, claro)
+            flores(p, raio, fora, 1 if k % 2 else 2)
+        for k in range(3):                                        # cachinhos na borda de baixo
+            a = k * 6.283 / 3 + i + r.uniform(-.3, .3)
+            px, ph, pz = x + R * .76 * math.cos(a), py - R * .45, z + R * .76 * math.sin(a)
+            if dentro((px, ph - .2, pz), i, .95): continue
+            raio = r.uniform(.19, .24)
+            for j in range(3):
+                q = (px + r.uniform(-.04, .04), ph, pz + r.uniform(-.04, .04))
+                _tufinho(m, r, q, raio, (math.cos(a), -.1, math.sin(a)), tom(ph + 1.0 - j * .15), meio, claro)
+                if j < 2: flores(q, raio, (math.cos(a), 0.0, math.sin(a)), 1)
+                ph -= raio * 1.15; raio *= .76
 
 
 def arvores(m, I, y, tubo, bez, tufo, folha, col):
@@ -176,6 +226,7 @@ def plantar(J):
                 and math.hypot(x - biblioteca.CX, z - biblioteca.CZ) > 21.5)
 
     for x, z, s, _ in ARVORES:
+        if x < -2: continue                                       # nos jardins da casa o canteiro já é cheio
         for k in range(14):
             a = k * 6.283 / 14 + R.uniform(-.25, .25); d = s * R.uniform(.7, 1.9)
             px, pz = x + d * math.cos(a), z + d * math.sin(a)

@@ -158,31 +158,11 @@ def construir(m, bri, col, segs):
         tubo(bez(o, (o[0], o[1] + 1.4, o[2]), meio, p, 8), [.45 - .048 * j for j in range(9)], CASCA, 6)
         pontas.append(p)
     tons = (0xffb0cc, 0xffc8dc, 0xff9cc0, 0xffdbe8, 0xf58ab5, 0xd99cf5)
-    def tufo(cx, cy, cz, R, cor):
-        """miolo irregular (fecha os vãos) coberto de folhas soltas e florzinhas"""
-        nu, nv = 9, 5
-        G = []
-        for j in range(nv + 1):
-            f = (j / nv - .5) * PI
-            anel = []
-            for i in range(nu):
-                t = i * 2 * PI / nu + j * .35; k = R * .72 * r.uniform(.72, 1.18) if 0 < j < nv else R * .72
-                anel.append((cx + k * math.cos(f) * math.cos(t), cy + k * .72 * math.sin(f), cz + k * math.cos(f) * math.sin(t)))
-            G.append(anel)
-        for j in range(nv):
-            fundo = I.mulc(cor, .78 + .2 * j / nv)
-            for i in range(nu):
-                m.quad(G[j][i], G[j][(i + 1) % nu], G[j + 1][(i + 1) % nu], G[j + 1][i], I.mulc(fundo, r.uniform(.93, 1.07)), VENTO)
-        for n in range(int(95 * R)):
-            t = r.uniform(0, 6.28); v = r.uniform(-.85, 1.0); h = math.sqrt(1 - v * v); k = R * r.uniform(.72, 1.12)
-            x, yy, z = cx + k * h * math.cos(t), cy + k * .74 * v, cz + k * h * math.sin(t)
-            folha(x, yy, z, r.uniform(.17, .28), I.mulc(cor, 1.08) if v > .45 else r.choice(tons), VENTO, 1.0)
-            if n % 11 == 0 and v > -.2:                   # flor de cinco pétalas com miolo dourado
-                for q in range(5):
-                    a0 = q * 2 * PI / 5
-                    P_ = lambda a_, d_: (x + d_ * math.cos(a_), yy + .07, z + d_ * math.sin(a_))
-                    m.tri((x, yy + .1, z), P_(a0 + .55, .15), P_(a0 - .55, .15), 0xfff0f6, VENTO)
-                m.bola(x, yy + .11, z, .045, 0xffd86b, VENTO, 5, 3)
+    import pomar
+    feitos = [0]
+    def tufo(cx, cy, cz, R, cor):                             # galho do balanço: a mesma copa fofa
+        feitos[0] += 1
+        pomar.copa_grande(m, [(cx, cy, cz, R, 0)], cy - R, cy + R, 500 + feitos[0])
 
     miolos = (0xf08fb8, 0xffa6c8, 0xe985b0, 0xd48fe8)
     centros = []
@@ -194,24 +174,8 @@ def construir(m, bri, col, segs):
     for i in range(20):                                   # cúpula: fecha o alto e o meio da copa
         a = i * 2.39996; d = 4.6 * math.sqrt((i + .5) / 20)
         centros.append((AX + d * math.cos(a), y + 10.6 - .11 * d * d + r.uniform(-.35, .35), AZ + d * math.sin(a), r.uniform(1.25, 1.6)))
-    for cx, cy, cz, R in centros:
-        tufo(cx, cy, cz, R, r.choice(miolos))
-    for cx, cy, cz, R in centros:                         # cachos pendentes na borda, como cerejeira chorona
-        fora = math.hypot(cx - AX, cz - AZ)
-        if fora < 3.4: continue
-        for _ in range(3):
-            a = math.atan2(cz - AZ, cx - AX) + r.uniform(-1.0, 1.0)
-            x, z, alto = cx + R * .8 * math.cos(a), cz + R * .8 * math.sin(a), cy - R * .35
-            comp = r.uniform(1.1, 2.4); cor = r.choice(tons)
-            ini = (cx + R * .4 * math.cos(a), cy - R * .15, cz + R * .4 * math.sin(a))
-            for p0, p1 in ((ini, (x, alto, z)), ((x, alto, z), (x, alto - comp - .08, z))):
-                for ex_, ez_ in ((.016, 0), (0, .016)):
-                    m.quad((p0[0] - ex_, p0[1], p0[2] - ez_), (p0[0] + ex_, p0[1], p0[2] + ez_),
-                           (p1[0] + ex_, p1[1], p1[2] + ez_), (p1[0] - ex_, p1[1], p1[2] - ez_), 0x8a5a4c, VENTO)
-            for j in range(int(comp / .13)):
-                q = j * .13
-                folha(x + r.uniform(-.09, .09), alto - q, z + r.uniform(-.09, .09), .17 - .07 * q / comp, cor, VENTO, 1.0)
-            m.bola(x, alto - comp - .08, z, .07, 0xfff2a8, .9, 6, 4)     # lanterninha na ponta
+    tom_de = random.Random(41)
+    pomar.copa_grande(m, [(cx, cy, cz, R, tom_de.choice((0, 0, 0, 0, 3, 3, 1))) for cx, cy, cz, R in centros], y + 6.6, y + 12.0)
     for i in range(170):                                  # folhas caindo: cada uma cabe numa célula de 0,5 m
         a, d = r.uniform(0, 6.28), math.sqrt(r.random()) * 7.8
         folha(math.floor((AX + d * math.cos(a)) * 2) / 2 + .25, y + r.uniform(5.8, 8.4),
@@ -227,6 +191,7 @@ def construir(m, bri, col, segs):
             m.v[i] = (bx + (v[0] - bx) * K, y + (v[1] - y) * K, bz + (v[2] - bz) * K, *v[3:])
     import balanco
     balanco.galho_e_balanco(m, I, y, tubo, bez, tufo, pontas, lambda p: (bx + (p[0] - bx) * K, y + (p[1] - y) * K, bz + (p[2] - bz) * K), bx, bz, tons)
+    m.raw.append(np.array(m.v[n_arvore:], '<f4')); del m.v[n_arvore:]   # bloco compacto (memória do gerador)
     col(bx, AZ, 1.95, ytopo=y + 5)
     LM.luz(AX - 1, y + 3.8, AZ + 1)
 
