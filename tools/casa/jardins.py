@@ -881,6 +881,8 @@ def salvar(pasta):
     construir()
     import jardins_volta
     jardins_volta.construir_volta()
+    import jardins, pomar
+    jardins.R.seed(4747); pomar.plantar(jardins)
     a = np.array(V, '<f4')
     # agrupa os triângulos por quadrado do chão (mantendo a ordem dentro de cada um)
     centro = a[:, :3].reshape(-1, 3, 3).mean(1)

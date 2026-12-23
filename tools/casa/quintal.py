@@ -230,39 +230,18 @@ def construir(m, bri, col, segs):
     col(bx, AZ, 1.95, ytopo=y + 5)
     LM.luz(AX - 1, y + 3.8, AZ + 1)
 
-    # piquenique: toalha com barra, almofadas, cesta, bolo, pratos, frutas, suco
-    px, pz = AX - 4.2, AZ + 3.0
-    m.caixa(px, y + .03, pz, 3.5, .03, 2.9, 0xb8324e)
-    for i in range(8):
-        for j in range(6):
-            m.caixa(px - 1.4 + i * .4, y + .055, pz - 1.0 + j * .4, .4, .02, .4, 0xe8546a if (i + j) % 2 else 0xfff1e6)
-    for i in range(29):
-        for s_ in (-1, 1): m.caixa(px - 1.68 + i * .12, y + .03, pz + s_ * 1.53, .05, .02, .18, 0xfff1e6)
-    for dx, dz, c in ((-1.3, -.9, 0xc9a2ff), (1.35, .85, 0x8fd8ff), (1.35, -.9, 0xff9ab8)):
-        m.bola(px + dx, y + .2, pz + dz, .46, c, 0, 10, 6, .38); m.bola(px + dx, y + .37, pz + dz, .07, 0xfff6f0, 0, 6, 4)
-    m.torno(px - .9, y + .07, pz + .6, [(.3, 0), (.44, .4), (.46, .46), (0, .4)], 0xa9713f, 0, 12)
-    for h in (.14, .26, .38): m.torno(px - .9, y + h, pz + .6, [(.34 + h * .28, 0), (.36 + h * .28, .04)], 0x7a4c28, 0, 12)
-    alca = [(px - .9 + .4 * math.cos(i * PI / 8), y + .5 + .42 * math.sin(i * PI / 8), pz + .6) for i in range(9)]
-    tubo(alca, [.04] * 9, MADEIRA, 6)
-    I.viga(m, (px - 1.0, y + .4, pz + .6), (px - .65, y + .85, pz + .75), .12, .12, 0xd9a35c)   # baguete
-    for h, rr, c in ((.07, .3, 0xfff0d8), (.19, .31, 0xff8fb4), (.25, .29, 0xfff0d8)):
-        m.torno(px + .2, y + h, pz - .1, [(rr, 0), (rr, .11), (0, .11)], c, 0, 14)
-    for i in range(6): m.bola(px + .2 + .2 * math.cos(i * PI / 3), y + .39, pz - .1 + .2 * math.sin(i * PI / 3), .055, 0xd92d45, .15, 6, 4)
-    m.caixa(px + .2, y + .46, pz - .1, .03, .18, .03, 0x8fd8ff); m.bola(px + .2, y + .59, pz - .1, .04, 0xffd36a, .95, 6, 4, 1.5)
-    for dx, dz in ((-.35, -.55), (.8, .35)):
-        disco(px + dx, pz + dz, .28, .28, .085, 0xf4f4fa, 0, 14)
-        m.caixa(px + dx, y + .14, pz + dz, .22, .09, .18, 0xe8c27a, 0, .5); m.caixa(px + dx, y + .14, pz + dz, .24, .025, .2, 0x6db04a, 0, .5)
-        m.torno(px + dx + .38, y + .07, pz + dz, [(.08, 0), (.11, .2), (0, .17)], 0x8fd8ff, .15, 10)
-    m.torno(px + .75, y + .07, pz - .6, [(.15, 0), (.15, .4), (.06, .52), (.06, .65), (0, .66)], 0xffa63d, .2, 10)
-    disco(px - .1, pz + .75, .32, .32, .08, MADEIRA, 0, 12)
-    for i, c in enumerate((0xd92d45, 0xffb03d, 0xd92d45, 0x9bd24a, 0x8a4fd0, 0x8a4fd0)):
-        m.bola(px - .1 + .17 * math.cos(i * 1.1), y + .17, pz + .75 + .17 * math.sin(i * 1.1), .09, c, 0, 7, 5)
+    import piquenique
+    px, pz = piquenique.PX, piquenique.PZ
+    piquenique.montar(m, I, y, tubo, LM)
+    import pomar
+    pomar.arvores(m, I, y, tubo, bez, tufo, folha, col)
 
     # Trilha de pedras espaçadas (caminho.py): uma só rota da escada até a casa.
     import caminho
     corredores = caminho.construir(m, y, I, B, col)
     import balanco
     corredores += balanco.AREA
+    corredores += pomar.corredores()
     import jardins
     corredores += jardins.AREA
 
@@ -270,7 +249,7 @@ def construir(m, bri, col, segs):
         x0, x1, z0, z1 = CASA_BOX
         if x0 < x < x1 and z0 < z < z1: return False
         if any(I.nivel(x + a, z + b) != 1 for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7))): return False
-        if abs(x - px) < 1.9 and abs(z - pz) < 1.7 or math.dist((x, z), (AX + .5, AZ)) < 2.0: return False
+        if abs(x - px) < 3.9 and abs(z - pz) < 3.1 or math.dist((x, z), (AX + .5, AZ)) < 2.0: return False
         return all(math.hypot(x - a, z - b) > rr for a, b, rr in corredores)
 
     n = tent = 0

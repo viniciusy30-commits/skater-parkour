@@ -333,6 +333,32 @@ def plantar(ocupado):
         j += 1
 
 
+def encher_volta(ocupado):
+    """atrás da casa e no lado da fonte: a trilha de pedras no meio e flores cheias em volta"""
+    import ilha_nova
+    fx, fz = FONTE
+    trilhas = [alisar(t, .2) for t in (TRILHA_ATRAS, TRILHA_LESTE)]
+    z, j = -26.0, 0
+    while z <= 11.0:
+        x = -33.0 + (j % 2) * .32
+        while x <= -1.0:
+            px, pz = x + R.uniform(-.13, .13), z + R.uniform(-.13, .13)
+            x += .66
+            casa = dist_caixa(CASA, px, pz)
+            d = min(dist_linha(t, px, pz) for t in trilhas)
+            if ((px > -23 and pz > 4.2) or casa < .4 or dist_caixa(CHAMINE, px, pz) < .4 or d < .78
+                    or math.hypot(px - fx, pz - fz) < PRACA_R + .65
+                    or dist_linha(caminho.rota_fundos(), px, pz) < caminho.FUNDOS_MEIA + .62
+                    or dist_linha(caminho.caminho_terraco(ilha_nova), px, pz) < 2.15
+                    or (px > -4.0 and pz > -12.0)                          # dali em diante é o gramado da árvore
+                    or any(ilha_nova.nivel(px + a, pz + b) != 1 for a, b in ((1.1, 0), (-1.1, 0), (0, 1.1), (0, -1.1), (0, 0)))
+                    or any(math.hypot(px - a, pz - b) < c + .15 for a, b, c in ocupado)):
+                continue
+            macico(px, pz, 1 if casa < 1.3 or d < 1.3 else 2 if d < 2.3 else 3)
+        z += .6
+        j += 1
+
+
 def construir_volta():
     R.seed(1225)
     MAT[0] = VENTO
@@ -358,15 +384,7 @@ def construir_volta():
     for x, z in ((-29.8, .9), (-21.55, -19.3), (-5.0, -20.6)):
         brilhantes(x, z); ocupado.append((x, z, .3))
     ocupado.append((fx, fz, PRACA_R + MEIO + .05))
-    for graus in range(22, 360, 30):                 # coroa de canteiros em volta da praça
-        a = math.radians(graus)
-        x, z = fx + 4.55 * math.cos(a), fz + 4.55 * math.sin(a)
-        if livre(x, z, .7) and all(dist_linha(alisar(t, .2), x, z) > MEIA + MEIO + .68 for t in (TRILHA_ATRAS, TRILHA_LESTE)) \
-                and all(math.hypot(x - ox, z - oz) > r + .6 for ox, oz, r in ocupado):
-            canteiro(x, z, graus // 30)
-            ocupado.append((x, z, .68))
-    jardinar(lambda x, z, r: livre(x, z, .3 + r * .55) and dist_caixa(CASA, x, z) > r * .7 + 1.3 and not (x > -23 and z > 4.2),
-             [TRILHA_ATRAS, TRILHA_LESTE], ocupado, alcance=2.9)
+    encher_volta(ocupado)
     MAT[0] = VENTO
     rodape()
     for x, z in ((-27.6, 1.9), (-29.0, -7.0), (-27.5, -13.0), (-22.0, -18.5), (-18.0, -18.0), (-11.5, -18.0), (-6.0, -19.0), (-15.0, -15.0)):
