@@ -11,7 +11,7 @@ object Floresta {
     @Volatile var colisao = FloatArray(0); private set
     var malha: ByteBuffer? = null; private set
     var total = 0; private set
-    class Pedaco(val caixa: FloatArray, val primeiro: Int, val quantos: Int, val detalhe: Boolean)
+    class Pedaco(val caixa: FloatArray, val primeiro: Int, val quantos: Int, val nivel: Int)   // 0 = sempre, 1 = só perto, 2 = só longe
     var pedacos: List<Pedaco> = emptyList(); private set
     /** 6 por bicho: tipo, x, y, z, ângulo, parâmetro */
     var spots = FloatArray(0); private set
@@ -25,7 +25,7 @@ object Floresta {
             val x0 = b.float; val y0 = b.float; val z0 = b.float
             val x1 = b.float; val y1 = b.float; val z1 = b.float
             val ini = b.int; val n = b.int; val det = b.int
-            Pedaco(floatArrayOf(x0 - .3f, y0 - .3f, z0 - .3f, x1 + .3f, y1 + .3f, z1 + .3f), ini, n, det == 1)
+            Pedaco(floatArrayOf(x0 - .3f, y0 - .3f, z0 - .3f, x1 + .3f, y1 + .3f, z1 + .3f), ini, n, det)
         }
         total = b.int
         val inicio = b.position()

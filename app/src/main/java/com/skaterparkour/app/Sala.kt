@@ -912,9 +912,9 @@ class SalaGfx(ctx: Context) {
         glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
         extrairPlanosMundo(vp)
         for (pd in Floresta.pedacos) {
-            if (pd.detalhe) {
+            if (pd.nivel != 0) {
                 val dx = cam[0] - cam[0].coerceIn(pd.caixa[0], pd.caixa[3]); val dz = cam[2] - cam[2].coerceIn(pd.caixa[2], pd.caixa[5])
-                if (dx * dx + dz * dz > 24f * 24f) continue
+                if ((dx * dx + dz * dz > 21f * 21f) == (pd.nivel == 1)) continue
             }
             if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
         }

@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 import jardins as J
+import pomar as P
 
 PI, TAU = math.pi, 2 * math.pi
 J.Y = 0.0
@@ -32,7 +33,7 @@ def D(x, z):
 
 
 # ------------------------------------------------------------------ saída
-NORMAL, DETALHE = [], []          # vértices: o "detalhe" só é desenhado perto da câmera
+NORMAL, DETALHE, LONGE = [], [], []          # vértices: o "detalhe" só é desenhado perto da câmera
 COL, SPOTS, LUZES = [], [], []
 CONTA = {}
 (COELHO, CORUJA, PASSAROS, BORBOLETA, VAGALUMES, VEADO, RAPOSA) = range(7)
@@ -97,7 +98,8 @@ _TP = np.array([p for t in TRILHAS for p in t])
 
 
 def dt(x, z):
-    return float(np.min(np.hypot(_TP[:, 0] - x, _TP[:, 1] - z)))
+    """não há mais caminhos no chão: nada precisa se afastar deles"""
+    return 99.0
 
 
 def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
@@ -114,41 +116,6 @@ def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
     c = (x, y + .002, z)
     for p, q in zip(pts, pts[1:] + pts[:1]):
         tri(c, q, p, centro or cor, e)
-
-
-def caminho_de_terra():
-    MAT[0] = 0.0
-    for t in TRILHAS:
-        ant = None
-        for i, (x, z) in enumerate(t):
-            a, b = t[max(i - 1, 0)], t[min(i + 1, len(t) - 1)]
-            dx, dz = b[0] - a[0], b[1] - a[1]
-            l = math.hypot(dx, dz) or 1
-            nx, nz = -dz / l, dx / l
-            w = .72 + .1 * math.sin(i * .37) + .06 * math.sin(i * .91)
-            w = min(w, max(.25, D(x, z) - .25))
-            sec = [(x + nx * w * k, .034 if abs(k) < 1 else .028, z + nz * w * k) for k in (-1, -.45, .45, 1)]
-            if ant and math.hypot(x - t[i - 1][0], z - t[i - 1][1]) < 1.2:
-                for k, cor in enumerate((0x8a6a48, 0xa8865c, 0x8a6a48)):
-                    cor = mul(cor, .94 + .1 * R.random())
-                    quad(ant[k], ant[k + 1], sec[k + 1], sec[k], cor, 0.0)
-                # pedrinhas na beirada e passos de pedra clara no meio
-                if i % 4 == 0:
-                    elip((x + R.uniform(-.18, .18), .03, z + R.uniform(-.18, .18)), .24, .035, .19, R.choice(J.PEDRAS), R.random() * 3, 7, 3, PEDRA)
-                for s in (-1, 1):
-                    if R.random() < .3:
-                        p = sec[0 if s < 0 else 3]
-                        elip((p[0], .04, p[2]), .1, .06, .08, R.choice(J.PEDRAS), R.random() * 3, 5, 3, PEDRA)
-            ant = sec
-        # lanternas de poste ao longo da trilha
-        for i in range(8, len(t) - 6, 22):
-            x, z = t[i]
-            dx, dz = t[i + 1][0] - x, t[i + 1][1] - z
-            l = math.hypot(dx, dz) or 1
-            s = 1 if (i // 22) % 2 else -1
-            px, pz = x - dz / l * 1.15 * s, z + dx / l * 1.15 * s
-            if D(px, pz) < .35: continue
-            poste_lanterna(px, pz, -s * -dz / l, -s * dx / l)
 
 
 def poste_lanterna(x, z, ux, uz):
@@ -216,93 +183,99 @@ VERDES = (0x3f9a52, 0x4aa84c, 0x2f8a5a, 0x5cb04a, 0x35865f)
 MAGICAS = ((0xf29ac4, 0xffe0ef), (0xb79af0, 0xece0ff), (0x6fc7cf, 0xd8fbff), (0xf7b26b, 0xfff0c2))
 
 
-def frondosa(x, z, magica=None, coruja=False):
+# ------------------------------------------------------------------ copas (mesmo estilo das cerejeiras da plataforma)
+_ICO80 = (P.ICO_V, P.ICO_F)
+_t = (1 + 5 ** .5) / 2
+_ICO20 = ([P._unit(v) for v in ((-1, _t, 0), (1, _t, 0), (-1, -_t, 0), (1, -_t, 0), (0, -1, _t), (0, 1, _t),
+                               (0, -1, -_t), (0, 1, -_t), (_t, 0, -1), (_t, 0, 1), (-_t, 0, -1), (-_t, 0, 1))],
+          ((0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+           (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)))
+
+
+class _M:
+    def vert(self, p, cor, e, n):
+        J.V.append((p[0], p[1], p[2], n[0], n[1], n[2], (cor >> 16 & 255) / 255, (cor >> 8 & 255) / 255, (cor & 255) / 255, e))
+
+
+def _bolha(c, raio, fora, base, escura, clara, ico, corta=True):
+    P.ICO_V, P.ICO_F = ico
+    P._tufinho(_M(), R, c, raio, fora, base, escura, clara, COPA, corta)
+    P.ICO_V, P.ICO_F = _ICO80
+
+
+def copa_fofa(volumes, tons, denso=1.0):
+    """volumes: (x, y, z, raio). Perto: tufos, florzinhas e cachinhos; longe: uma bolha leve por volume"""
+    fundo, meio, claro = tons
+    antes = J.V
+    baixo = min(v[1] - v[3] for v in volumes); alto = max(v[1] + v[3] for v in volumes)
+
+    def tom(h):
+        t = (h - baixo) / max(.1, alto - baixo)
+        return P._mistura(fundo, meio, t * 2) if t < .5 else P._mistura(meio, claro, (t - .5) * 1.5)
+    for i, (x, y, z, r) in enumerate(volumes):
+        em(LONGE)
+        _bolha((x, y, z), r * .98, (0, .3, 0), tom(y), fundo, claro, _ICO20, False)
+        em(DETALHE)
+        _bolha((x, y, z), r * .72, (0, .3, 0), P._mistura(tom(y), fundo, .4), fundo, meio, _ICO20, False)
+        n = int(7 * denso)
+        for k in range(n):
+            v = 1 - 1.75 * (k + .5) / n; h = math.sqrt(1 - v * v); a = k * 2.39996 + i * 1.3
+            f = (h * math.cos(a), v, h * math.sin(a))
+            q = (x + r * .76 * f[0], y + r * .66 * f[1], z + r * .76 * f[2])
+            rr = r * R.uniform(.3, .42)
+            _bolha(q, rr, f, tom(q[1] + R.uniform(-.25, .25)), fundo, claro, _ICO20)
+            d = P._unit((f[0] + R.uniform(-.5, .5), f[1] + R.uniform(-.2, .7), f[2] + R.uniform(-.5, .5)))
+            P._flor(_M(), tuple(q[j] + d[j] * rr * 1.1 for j in range(3)), d, R.uniform(.09, .14), P._mistura(fundo, 0xd9486f, .35),
+                    0xfff6fa if R.random() < .45 else P._mistura(claro, 0xffffff, .2), R.uniform(0, 6.28), COPA)
+        for k in range(1):                                        # cachinho pendurado
+            a = i * 1.9 + k * PI + R.uniform(-.4, .4)
+            px, ph, pz = x + r * .7 * math.cos(a), y - r * .55, z + r * .7 * math.sin(a)
+            raio = r * .17
+            for j in range(3):
+                _bolha((px, ph, pz), raio, (math.cos(a), -.1, math.sin(a)), tom(ph + .8), meio, claro, _ICO20)
+                ph -= raio * 1.15; raio *= .74
+    J.V = antes
+
+
+def petalas(x, z, raio, tons, n):
+    antes = J.V
+    em(DETALHE); MAT[0] = 0.0
+    for _ in range(n):
+        a, d = R.uniform(0, TAU), math.sqrt(R.random()) * raio
+        px, pz = x + d * math.cos(a), z + d * math.sin(a)
+        if D(px, pz) > .12:
+            g = R.uniform(0, TAU); c, s_ = .08 * math.cos(g), .08 * math.sin(g)
+            tri((px - c, .035, pz - s_), (px + s_ * .5, .04, pz - c * .5), (px + c, .045, pz + s_), R.choice(tons), 0.0)
+    J.V = antes
+
+
+def cerejeira(x, z, s=None, c=None, coruja=False):
     MAT[0] = 0.0
-    h = R.uniform(2.7, 3.7); r = R.uniform(1.15, 1.6); rt = R.uniform(.17, .25)
-    f = R.uniform(0, TAU)
-    meio = (x + .14 * math.cos(f), h * .5, z + .14 * math.sin(f))
-    topo = (x - .05 * math.cos(f), h, z - .05 * math.sin(f))
-    vara((x, 0, z), meio, rt, J.CASCA[0], 7); vara(meio, topo, rt * .76, J.CASCA[1], 7)
-    raizes(x, z, rt)
-    cor, flor = (magica[0], magica[1]) if magica else (R.choice(VERDES), R.choice((None, None, None, 0xfff6fb, 0xffd86b)))
-    copas = [((x, h + r * .72, z), r * .9)]
-    for i in range(3):
-        a = f + i * TAU / 3 + R.uniform(-.3, .3)
-        c = (x + r * .95 * math.cos(a), h + r * R.uniform(.1, .45), z + r * .95 * math.sin(a))
-        vara((meio[0], h * .72, meio[2]), c, rt * .34, J.CASCA[2], 5)
-        copas.append((c, r * R.uniform(.62, .74)))
-    for i, (c, rr) in enumerate(copas):
+    s = s or R.uniform(.66, .96)
+    if c is None: c = int(abs(math.sin(x * .12 + 1) + math.sin(z * .1) + R.uniform(0, 1.3)) * 1.9) % 4
+    tons = P.TONS[c]
+    f = R.uniform(0, TAU); ca, sa = math.cos(f), math.sin(f)
+    pts = [(x, 0, z), (x - .2 * s * ca, .95 * s, z - .2 * s * sa), (x + .26 * s * ca, 1.85 * s, z + .26 * s * sa), (x + .15 * s * ca, 2.7 * s, z + .15 * s * sa)]
+    rt = (.3 * s, .22 * s, .17 * s, .13 * s)
+    for i in range(3): torno_entre(pts[i], pts[i + 1], rt[i], rt[i + 1], J.CASCA[i % 2], 8)
+    raizes(x, z, .27 * s)
+    cy = 3.4 * s
+    volumes = [(x, cy + .85 * s, z, 1.0 * s)]
+    for i in range(5):
+        a = f + i * TAU / 5 + R.uniform(-.2, .2)
+        v = (x + 1.05 * s * math.cos(a), cy + s * ((.2 if i % 2 else -.25) + R.uniform(-.1, .1)), z + 1.05 * s * math.sin(a), s * R.uniform(.76, .92))
+        volumes.append(v)
         MAT[0] = 0.0
-        tufo_copa(c, rr, mul(cor, .94 + .05 * i), flor)
-    if magica:                                  # gotinhas de luz penduradas
-        MAT[0] = 0.0
-        for c, rr in copas[1:]:
-            for k in range(3):
-                a = k * 2.1 + c[0]
-                px, pz = c[0] + rr * .6 * math.cos(a), c[2] + rr * .6 * math.sin(a)
-                comp = R.uniform(.3, .8); y = c[1] - rr * .6
-                vara((px, y + .1, pz), (px, y - comp, pz), .006, mul(cor, .7), 3)
-                torno(px, y - comp - .09, pz, [(0, 0), (.04, .045), (0, .11)], magica[1], 5, LUZ)
+        vara(pts[2], v[:3], .07 * s, J.CASCA[2], 4)
+    copa_fofa(volumes, tons, 1.0 if s > .6 else .7)
+    petalas(x, z, 1.9 * s, tons, int(30 * s))
     if coruja:
-        MAT[0] = 0.0
-        a = math.atan2(_TP[np.argmin(np.hypot(_TP[:, 0] - x, _TP[:, 1] - z))][1] - z,
-                       _TP[np.argmin(np.hypot(_TP[:, 0] - x, _TP[:, 1] - z))][0] - x)
-        g0 = (x, 2.0, z); g1 = J.rumo((x, 2.12, z), a, 1.05)
-        vara(g0, g1, .075, J.CASCA[1], 6)
-        folha(g1, a + .7, .26, .1, .2, 0x5cb04a); folha(g1, a - .6, .22, .09, .3, 0x4aa84c)
-        spot(CORUJA, J.rumo((x, 2.17, z), a, .82)[0], 2.175, J.rumo((x, 2.17, z), a, .82)[2], a, R.random())
-        conta('corujas')
-    col(x, z, rt + .04, h)
+        a = math.atan2(27 - z, 20 - x); MAT[0] = 0.0
+        vara((x, 1.8 * s, z), J.rumo((x, 1.95, z), a, 1.0), .07, J.CASCA[1], 6)
+        q = J.rumo((x, 2.0, z), a, .8)
+        spot(CORUJA, q[0], 2.03, q[2], a, R.random()); conta('corujas')
     MAT[0] = 0.0
-    conta('árvores')
-
-
-def pinheiro(x, z, h=None):
-    MAT[0] = 0.0
-    h = h or R.uniform(3.2, 5.4)
-    vara((x, 0, z), (x, h * .45, z), .09 + h * .012, J.CASCA[2], 6)
-    cor = R.choice((0x2f7a5a, 0x2a6e62, 0x3c8a52, 0x356f70))
-    n = 5
-    MAT[0] = COPA
-    for k in range(n):
-        f = k / n
-        y = h * (.25 + .66 * f); rr = (1.25 - .9 * f) * (h / 4.6) + .12; alt = h * .24
-        g = R.uniform(0, TAU); m = 16
-        topo = (x, y + alt, z)
-        pts = []
-        for i in range(m):
-            a = g + i * TAU / m
-            q = rr * (1.0 if i % 2 == 0 else .68)
-            pts.append((x + q * math.cos(a), y - (.12 if i % 2 == 0 else -.04), z + q * math.sin(a)))
-        for i in range(m):
-            p, q = pts[i], pts[(i + 1) % m]
-            tri(topo, q, p, mul(cor, (1.12 if i % 2 else .96) * (.92 + .2 * f)))
-            tri((x, y + alt * .2, z), p, q, mul(cor, .62))
-    tri((x - .09, h * .93, z), (x + .09, h * .93, z), (x, h * 1.08, z), mul(cor, 1.3))
-    tri((x, h * .93, z - .09), (x, h * .93, z + .09), (x, h * 1.08, z), mul(cor, 1.2))
-    MAT[0] = 0.0
-    col(x, z, .15 + h * .012, h)
-    conta('árvores')
-
-
-def betula(x, z):
-    MAT[0] = 0.0
-    h = R.uniform(2.9, 3.9)
-    f = R.uniform(0, TAU)
-    topo = (x + .2 * math.cos(f), h, z + .2 * math.sin(f))
-    vara((x, 0, z), topo, .095, 0xe8e4da, 7)
-    for k in range(7):
-        t = .1 + .12 * k; a = k * 2.4
-        px, pz = x + (topo[0] - x) * t, z + (topo[2] - z) * t
-        elip((px + .088 * math.cos(a), h * t, pz + .088 * math.sin(a)), .035, .022, .035, 0x4a4540, a, 5, 3)
-    cor = R.choice((0x8fcf5a, 0xb5d65c, 0x72c46a, 0xf0c95a))
-    for c, rr in (((topo[0], h + .45, topo[2]), .8), ((topo[0] + .6 * math.cos(f + 2), h - .15, topo[2] + .6 * math.sin(f + 2)), .55),
-                  ((topo[0] + .6 * math.cos(f - 2), h + .05, topo[2] + .6 * math.sin(f - 2)), .55)):
-        MAT[0] = 0.0
-        vara(topo, c, .03, 0xd8d2c4, 4)
-        tufo_copa(c, rr, cor, None, .9)
-    MAT[0] = 0.0
-    col(x, z, .14, h)
+    col(x, z, .3 * s, 2.7 * s)
     conta('árvores')
 
 
@@ -327,9 +300,9 @@ def arvore_mae(x, z, cor, flor):
         MAT[0] = 0.0
         vara((x, h - 1.0, z), meio, .2, J.CASCA[2], 6); vara(meio, c, .12, J.CASCA[1], 5)
         copas.append((c, R.uniform(1.25, 1.55)))
-    for i, (c, rr) in enumerate(copas):
-        MAT[0] = 0.0
-        tufo_copa(c, rr, mul(cor, .93 + .03 * (i % 4)), flor, 1.35)
+    tons = P.TONS[1 if x > 20 else 0]
+    copa_fofa([(c[0], c[1], c[2], rr * 1.08) for c, rr in copas], tons, 1.9)
+    petalas(x, z, 4.2, tons, 220)
     MAT[0] = 0.0
     for i in range(1, 8, 2):                          # lampiões pendurados
         c, rr = copas[i]
@@ -707,16 +680,6 @@ def construir():
             em(NORMAL)
         ocup.append((x, z, 3.6))
 
-    # 2) plantações (hortas com cerca)
-    for ax, az, mw, ml, tipos in ((-23, 26, 3.4, 2.7, ('abobora', 'couve', 'cenoura', 'cenoura', 'morango', 'milho')),
-                                  (55, 56, 3.8, 2.9, ('girassol', 'girassol', 'trigo', 'trigo', 'abobora', 'couve')),
-                                  (58, -5, 3.2, 2.4, ('lavanda', 'lavanda', 'lavanda', 'morango', 'girassol')),
-                                  (2, 70, 3.0, 2.0, ('milho', 'cenoura', 'couve', 'abobora'))):
-        x, z = lugar(ax, az, 3.6, ocup, 1.0)
-        ang = math.atan2(z - 27, x - 20) + PI / 2
-        plantacao(x, z, ang, mw, ml, tipos)
-        ocup.append((x, z, math.hypot(mw, ml) * .88))
-
     # 3) clareiras dos bichos
     for ax, az, r, o_que in ((-23, 63, 3.0, 'coelhos'), (48, 68, 3.0, 'veados'), (-26, 12, 2.6, 'cogumelos'),
                              (42, -17, 3.2, 'veados'), (70, 14, 2.8, 'coelhos'), (-6, 60, 2.6, 'raposa'),
@@ -762,10 +725,12 @@ def construir():
     def livre(x, z, folga=0.0):
         return all(math.hypot(x - a, z - b) > r + folga for a, b, r in ocup)
 
-    # 4) trilha
+    # 4) lanternas soltas entre as árvores
     em(NORMAL)
-    caminho_de_terra()
-    postes = [(c[0] + .09, c[2] + .09) for c in COL if abs(c[4] - 1.5) < 1e-6]
+    postes = []
+    for x, z in poisson(14.0, lambda x, z: D(x, z) > 1.0 and livre(x, z, .8))[:3]:
+        a = R.uniform(0, TAU); em(NORMAL)
+        poste_lanterna(x, z, math.cos(a), math.sin(a)); postes.append((x, z))
 
     def longe_poste(x, z, d): return all(math.hypot(x - a, z - b) > d for a, b in postes)
 
@@ -773,26 +738,19 @@ def construir():
     def bosque(x, z):
         return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
 
-    arvores = poisson(3.7, lambda x, z: D(x, z) > 1.15 and dt(x, z) > 2.0 and livre(x, z, .9) and longe_poste(x, z, 1.4))
-    donos = 0
+    arvores = poisson(3.15, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
     donas = []
-    for i, (x, z) in enumerate(arvores):
+    for x, z in arvores:
         em(NORMAL)
-        b = bosque(x, z)
-        coruja = (dt(x, z) < 3.6 and donos < 9 and all(math.hypot(x - a, z - c) > 13 for a, c in donas) and D(x, z) > 1.6)
-        if coruja:
-            frondosa(x, z, None, True); donos += 1; donas.append((x, z))
-        elif R.random() < .14: frondosa(x, z, MAGICAS[int(abs(x * .09 + z * .07)) % 4])
-        elif b < -.55: pinheiro(x, z)
-        elif b > 1.05: betula(x, z)
-        elif R.random() < .12: pinheiro(x, z)
-        else: frondosa(x, z)
-    # arvorezinhas na beirada, fechando o contorno
-    for x, z in poisson(2.6, lambda x, z: .45 < D(x, z) < 1.15 and dt(x, z) > 1.5 and livre(x, z, .5)
-                        and all(math.hypot(x - a, z - c) > 2.0 for a, c in arvores) and longe_poste(x, z, 1.0)):
+        coruja = len(donas) < 9 and all(math.hypot(x - a, z - c) > 13 for a, c in donas) and D(x, z) > 1.6
+        if coruja: donas.append((x, z))
+        cerejeira(x, z, None, None, coruja)
+    # cerejeirinhas e arbustos floridos na beirada, fechando o contorno
+    for x, z in poisson(2.5, lambda x, z: .45 < D(x, z) < 1.0 and livre(x, z, .5)
+                        and all(math.hypot(x - a, z - c) > 1.9 for a, c in arvores) and longe_poste(x, z, 1.0)):
         em(NORMAL)
-        if R.random() < .55: pinheiro(x, z, R.uniform(1.3, 2.4))
-        else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5, None)))
+        if R.random() < .45: cerejeira(x, z, R.uniform(.4, .52))
+        else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)))
 
     troncos_em = []
     def sem_tronco(x, z, d): return all(math.hypot(x - a, z - c) > d for a, c in arvores)
@@ -815,24 +773,28 @@ def construir():
         return all(math.hypot(x - a, z - c) > .7 for a, c in meio) and all(math.hypot(x - a, z - c) > .45 for a, c in arvores)
 
     cores = (0xf792b4, 0xfffaf2, 0x9d7ade, 0xffd86b, 0x8fb4ff, 0xff8f7a)
-    tapete = poisson(1.12, lambda x, z: D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
+    tapete = poisson(0.92, lambda x, z: D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
     for x, z in tapete:
         em(DETALHE)
         k = R.random()
         mancha = int((math.sin(x * .29 + z * .11) + math.sin(z * .23 - x * .17) + 2.2) * 2.1) % len(cores)
-        if k < .30: flores(x, z, cores[mancha], 4, R.uniform(.22, .38))
-        elif k < .50: capim(x, z)
-        elif k < .66: samambaia(x, z, R.uniform(.55, .9))
-        elif k < .72: lavanda(x, z, R.choice((0x9f86e0, 0x7fa8f0)))
-        elif k < .76: cogumelos(x, z, True)
-        elif k < .79: cogumelos(x, z, False)
-        elif k < .815: campanula_luz(x, z, R.choice((0x8fe8ff, 0xd8b4ff, 0xfff0a8)))
+        if k < .52:
+            flores(x, z, cores[mancha], 5, R.uniform(.2, .36))
+            for _ in range(3):                                    # florzinhas rasteiras
+                px, pz = x + R.uniform(-.55, .55), z + R.uniform(-.55, .55)
+                if D(px, pz) > .2: roda((px, .05, pz), 5, .075, .045, .012, R.choice((cores[mancha], 0xfffaf2)), R.uniform(0, TAU))
+        elif k < .62: capim(x, z)
+        elif k < .72: samambaia(x, z, R.uniform(.55, .9))
+        elif k < .77: lavanda(x, z, R.choice((0x9f86e0, 0x7fa8f0)))
+        elif k < .80: cogumelos(x, z, True)
+        elif k < .82: cogumelos(x, z, False)
+        elif k < .85: campanula_luz(x, z, R.choice((0x8fe8ff, 0xd8b4ff, 0xfff0a8)))
         else: capim(x, z)
     # chão de floresta: manchas de musgo e folhas secas (visíveis de longe)
     for x, z in poisson(2.7, lambda x, z: D(x, z) > .5 and dt(x, z) > 1.3 and livre(x, z, 0)):
         em(NORMAL); MAT[0] = 0.0
         disco(x, z, min(R.uniform(.9, 1.6), D(x, z)), .012 + R.uniform(0, .006),
-              R.choice((0x4f8f48, 0x5a9a44, 0x447f4c, 0x6fae4c)), GRAMA, 11, .22)
+              R.choice((0x6da84e, 0x72ae52, 0x68a250)), GRAMA, 18, .2)
         for i in range(4):
             em(DETALHE)
             a = R.uniform(0, TAU); d = R.uniform(0, .9)
@@ -877,18 +839,27 @@ def salvar(pasta):
     construir()
     v0, p0, n0 = empacota(NORMAL, 0, 0)
     v1, p1, n1 = empacota(DETALHE, 1, n0)
+    v2, p2, n2 = empacota(LONGE, 2, n0 + n1)
+    # perto e longe do mesmo quadrado usam a MESMA caixa, para trocar sem buraco
+    cel = lambda p: tuple(int(v // CELULA) for v in ((p[0] + p[3]) / 2, (p[2] + p[5]) / 2))
+    D1 = [list(struct.unpack('<6f3i', p)) for p in p1]; D2 = [list(struct.unpack('<6f3i', p)) for p in p2]
+    caixa = {}
+    for p in D1 + D2:
+        k = cel(p); c = caixa.get(k, p[:6])
+        caixa[k] = [min(c[i], p[i]) for i in range(3)] + [max(c[i], p[i]) for i in range(3, 6)]
+    p1, p2 = ([struct.pack('<6f3i', *caixa[cel(p)], *p[6:]) for p in L] for L in (D1, D2))
     with open(os.path.join(pasta, 'floresta.bin'), 'wb') as f:
         f.write(struct.pack('<i', len(COL)))
         for c in COL: f.write(struct.pack('<5f', *c))
-        f.write(struct.pack('<i', len(p0) + len(p1)))
-        f.write(b''.join(p0 + p1))
-        f.write(struct.pack('<i', n0 + n1))
-        f.write(v0); f.write(v1)
+        f.write(struct.pack('<i', len(p0) + len(p1) + len(p2)))
+        f.write(b''.join(p0 + p1 + p2))
+        f.write(struct.pack('<i', n0 + n1 + n2))
+        f.write(v0); f.write(v1); f.write(v2)
         f.write(struct.pack('<i', len(SPOTS)))
         for s in SPOTS: f.write(struct.pack('<6f', *s))
         f.write(struct.pack('<i', len(LUZES)))
         for l in LUZES: f.write(struct.pack('<3f', *l))
-    print('floresta: triângulos', n0 // 3, '+', n1 // 3, 'de detalhe | colisões', len(COL), '| pedaços', len(p0) + len(p1),
+    print('floresta: triângulos', n0 // 3, '+', n1 // 3, 'de detalhe +', n2 // 3, 'de longe | colisões', len(COL), '| pedaços', len(p0) + len(p1) + len(p2),
           '| bichos', len(SPOTS), '| luzes', len(LUZES))
     print(CONTA)
 
