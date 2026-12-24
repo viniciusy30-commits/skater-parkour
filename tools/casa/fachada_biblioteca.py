@@ -175,6 +175,23 @@ class Fachada:
     def em_escada(self, ang, folga=0.0):
         return -16.0 - folga <= _ang(ang) <= 100.0 + folga
 
+    # ------------------------------------------------------------ escada curva do lado de fora
+    def altura_escada(self, ang, meia=0.0):
+        """altura do degrau mais alto entre ang-meia e ang+meia (graus); 0 onde não há escada"""
+        if not hasattr(self, '_degraus'):
+            curva = self.IN.escadas()[1]
+            self._degraus = []
+            for i, (x, z, dx, dz, comp, larg, h) in enumerate(curva):
+                a = math.degrees(math.atan2(z - CZ, x - CX))
+                tam = max(comp, larg) if i == len(curva) - 1 else comp       # o patamar do topo entra no platô
+                self._degraus.append((a, math.degrees(tam / 2 / math.hypot(x - CX, z - CZ)), h))
+        return max([h for a, m, h in self._degraus if _dif(ang, a) < m + meia], default=0.0)
+
+    def livre_da_escada(self, ang, meia, y_base):
+        """a peça inteira (largura 2*meia graus, a partir de y_base) fica acima dos degraus?"""
+        h = self.altura_escada(ang, meia)
+        return h == 0.0 or y_base >= h + 0.3
+
     def perto_porta(self, ang, folga):
         return any(_dif(ang, math.degrees(p['th'])) < folga for p in self.B.portas())
 
@@ -192,13 +209,16 @@ def _anel(F, y0, y1, d0, d1, cor, e=PEDRA, fora=(), cor_topo=None, escada=True):
     for k in range(int(360 / passo)):
         a0 = eixo + k * passo
         meio = a0 + passo / 2
-        if escada and F.em_escada(meio, 3.0): continue
+        if escada and not F.livre_da_escada(meio, passo / 2, y0): continue
         pedacos = [(0.0, passo)]                      # corta no ângulo exato, igual dos dois lados do vão
         for c, f in fora:
             ini = _ang(c - f - a0); fim = ini + 2 * f
             pedacos = [q for x, y in pedacos for q in ((x, min(y, ini)), (max(x, fim), y)) if q[1] - q[0] > 0.02]
+        # perto dos degraus (abaixo da altura da cabeça) a faixa fica rasa, para não avançar sobre a escada
+        h = F.altura_escada(meio, passo / 2) if escada else 0.0
+        f1 = min(d1, 0.29) if h > 0.0 and y0 < h + 2.2 else d1
         for x, y in pedacos:
-            F.faixa(a0 + x, a0 + y, y0, y1, d0, d1, cor, e=e, passo=passo, cor_topo=cor_topo)
+            F.faixa(a0 + x, a0 + y, y0, y1, min(d0, f1 - 0.03), f1, cor, e=e, passo=passo, cor_topo=cor_topo)
 
 
 def _porta_ang(F, i):
@@ -212,8 +232,10 @@ def _embasamento(F):
     for k in range(int(360 / passo)):
         a0 = eixo + k * passo
         meio = a0 + passo / 2
-        if F.em_escada(meio, 2.0) or _dif(meio, eixo) < 9.0: continue
+        if _dif(meio, eixo) < 9.0: continue
         yb = F.nivel_base(math.radians(meio))
+        if not F.livre_da_escada(meio, passo / 2, yb - 0.18): continue
+        if yb > 8.0 and _dif(meio, _porta_ang(F, 1)) < 8.5: continue      # a base virava um degrau na porta de cima
         F.faixa(a0, a0 + passo, yb - 0.18, yb + 0.72, -0.18, 0.48, P_BASE, passo=passo, cor_topo=P_MEIO)
         F.faixa(a0, a0 + passo, yb + 0.72, yb + 0.88, -0.16, 0.42, P_CLARA, passo=passo)
 
@@ -234,6 +256,10 @@ def _contrafortes(F, angs):
         emenda = any(_dif(ang, eixo + c) < 0.1 for c in CONEXAO)
         base = min(F.nivel_base(th + math.radians(o)) for o in ((-3.0, 0.0, 3.0) if emenda else (0.0,)))
         if base >= TOPO - 1.0: continue
+        h = F.altura_escada(ang, 1.3)
+        if h > 0.0:
+            if h < 15.2: _pilastra_escada(F, th, h)
+            continue
         F.caixa_c(th, -0.38, 0.38, base - 0.08, TOPO - 0.10, -0.18, 0.56, P_CLARA)
         F.caixa_c(th, -0.56, 0.56, base - 0.08, base + 0.55, -0.20, 0.74, P_BASE)
         F.caixa_c(th, -0.48, 0.48, base + 0.55, base + 0.90, -0.20, 0.66, P_MEIO)
@@ -248,6 +274,114 @@ def _contrafortes(F, angs):
             F.caixa_c(th, -0.035, 0.035, y0, y1, 0.56, 0.61, OURO, e=0.3)
         F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
         F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
+
+
+def _pilastra_escada(F, th, y0):
+    """a mesma pilastra dos outros lados, apoiada num bloco no degrau e rasa (até 0,30 m, que é a folga até a escada)"""
+    F.caixa_c(th, -0.50, 0.50, y0 - 0.15, y0 + 0.30, -0.20, 0.34, P_BASE)
+    F.caixa_c(th, -0.44, 0.44, y0 + 0.30, y0 + 0.52, -0.20, 0.31, P_MEIO)
+    F.caixa_c(th, -0.38, 0.38, y0 + 0.52, TOPO - 0.10, -0.18, 0.27, P_CLARA)
+    for y in (8.72, 15.98):
+        if y < y0 + 0.6: continue
+        alto = y >= y0 + 2.3                                   # o capitel só salta onde passa acima da cabeça
+        for k, (meia, fundo) in enumerate(((0.43, 0.64), (0.50, 0.72), (0.55, 0.78))):
+            F.caixa_c(th, -meia, meia, y + k * 0.15, y + (k + 1) * 0.15, -0.20, fundo if alto else 0.29 + k * 0.01, P_PALIDA if k < 2 else P_CLARA)
+    for ya, yb in ((y0 + 0.75, 8.55), (max(y0 + 0.75, 9.95), 15.80)):
+        if yb - ya < 0.4: continue
+        for lado in (-1, 1):
+            F.caixa_c(th, lado * 0.20 - 0.07, lado * 0.20 + 0.07, ya, yb, 0.27, 0.30, P_PALIDA)
+        F.caixa_c(th, -0.035, 0.035, ya, yb, 0.27, 0.295, OURO, e=0.3)
+    F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
+    F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
+
+
+def _rampa(t):
+    """altura da linha inclinada dos degraus no ângulo t (graus, 88 = pé da escada, -8 = chegada)"""
+    return max(0.45, min(TOPO, (88.0 - t) / 2.4 * 0.45 + 0.45))
+
+
+def _fita(F, t0, t1, ya, yb, d0, d1, cor, e=PEDRA):
+    """trecho de moldura inclinada: ya e yb são funções do ângulo (graus)"""
+    meio = (t0 + t1) / 2
+    th = math.radians(meio)
+    v = math.radians((t1 - t0) / 2 + 0.03) * F.RO(th)
+    F.prisma_vy(th, [(-v, ya(t0)), (v, ya(t1)), (v, yb(t1)), (-v, yb(t0))], d0, d1, cor, e=e)
+
+
+def _rodape_escada(F):
+    """friso inclinado que acompanha os degraus: arremata as faixas e liga as pilastras"""
+    t = -8.0
+    while t < 85.9:
+        t1 = min(86.0, t + 2.0)
+        if _rampa(t) + 0.55 < 16.4:
+            _fita(F, t, t1, lambda a: _rampa(a) + 0.02, lambda a: _rampa(a) + 0.42, -0.16, 0.24, P_PALIDA)
+            _fita(F, t, t1, lambda a: _rampa(a) + 0.42, lambda a: _rampa(a) + 0.52, -0.10, 0.28, OURO, e=0.3)
+        t = t1
+
+
+def _arco_cego(F, ang, meia, y0, apice, d):
+    """arco ogival decorativo: fundo ardósia, aduelas claras, fecho e losango dourado"""
+    th = math.radians(ang)
+    h_reta = apice - y0 - math.sqrt(3.0) * meia
+    pts = [(v, y + y0) for v, y in _arco_ogival(meia, h_reta)]
+    fora = [(v, y + y0) for v, y in _arco_ogival(meia + 0.28, h_reta)]
+    F.prisma_vy(th, pts, d - 0.10, d + 0.14, P_MEIO)          # fundo à frente dos blocos da alvenaria
+    for i in range(len(pts) - 1):
+        F.prisma_vy(th, [pts[i], fora[i], fora[i + 1], pts[i + 1]], d - 0.10, d + 0.30, P_PALIDA if i % 2 else P_CLARA)
+    F.caixa_c(th, -meia - 0.45, meia + 0.45, y0 - 0.22, y0, d - 0.10, d + 0.40, P_PALIDA)
+    topo = y0 + h_reta + math.sqrt(3.0) * meia
+    F.prisma_vy(th, [(-0.17, topo - 0.12), (0.17, topo - 0.12), (0.24, topo + 0.45), (-0.24, topo + 0.45)], d, d + 0.40, P_PALIDA)
+    if h_reta > 1.0:
+        yc, r = y0 + h_reta * 0.72, min(0.42, meia * 0.34)
+        F.prisma_vy(th, [(-r * 0.8, yc), (0.0, yc - r), (r * 0.8, yc), (0.0, yc + r)], d, d + 0.26, OURO, e=0.3)
+        F.caixa_c(th, -0.04, 0.04, y0 + 0.25, yc - r - 0.15, d, d + 0.21, OURO, e=0.3)
+
+
+def _parede_escada(F, pil):
+    """a face de fora da escada, que era um paredão liso: arcada que cresce junto com os degraus,
+    com as mesmas pilastras, faixas e arcos ogivais da torre"""
+    D = 3.56                                                   # face de fora da alvenaria (medida na malha)
+    # rodapé, cornija entre os andares e friso inclinado no alto
+    t = -8.0
+    while t < 85.9:
+        t1 = min(86.0, t + 2.0)
+        baixo = min(_rampa(t), _rampa(t1))
+        if baixo > 1.3:
+            _fita(F, t, t1, lambda a: -0.1, lambda a: 0.70, D - 0.1, D + 0.42, P_BASE)
+            _fita(F, t, t1, lambda a: 0.70, lambda a: 0.86, D - 0.1, D + 0.36, P_CLARA)
+        if baixo > 10.1:
+            _fita(F, t, t1, lambda a: 9.16, lambda a: 9.52, D - 0.1, D + 0.36, P_PALIDA)
+            _fita(F, t, t1, lambda a: 9.52, lambda a: 9.62, D - 0.1, D + 0.38, OURO, e=0.3)
+        if baixo > 1.6:
+            _fita(F, t, t1, lambda a: _rampa(a) - 0.62, lambda a: _rampa(a) - 0.30, D - 0.1, D + 0.34, P_PALIDA)
+            _fita(F, t, t1, lambda a: _rampa(a) - 0.72, lambda a: _rampa(a) - 0.62, D - 0.1, D + 0.36, OURO, e=0.3)
+        t = t1
+    # pilastras nos mesmos ângulos da torre
+    angs = sorted(a for a in (_ang(p) for p in pil) if -8.0 < a < 86.0)
+    for a in angs:
+        th = math.radians(a)
+        topo = _rampa(a + 1.0) - 0.62
+        if topo < 2.4: continue
+        F.caixa_c(th, -0.55, 0.55, -0.1, 1.05, D - 0.1, D + 0.56, P_BASE)
+        F.caixa_c(th, -0.38, 0.38, 1.05, topo, D - 0.1, D + 0.42, P_CLARA)
+        F.caixa_c(th, -0.50, 0.50, topo - 0.34, topo, D - 0.1, D + 0.54, P_PALIDA)
+        F.caixa_c(th, -0.035, 0.035, 1.25, topo - 0.55, D + 0.42, D + 0.47, OURO, e=0.3)
+    # arcos: dois por vão; a ponta de cada um para logo abaixo do friso inclinado
+    cortes = [-8.0] + angs + [86.0]
+    for a0, a1 in zip(cortes, cortes[1:]):
+        for i in range(2):
+            c = a0 + (a1 - a0) * (i + 0.5) / 2
+            r = F.RO(math.radians(c)) + D
+            meia = min(1.35, math.radians((a1 - a0) / 4) * r - 0.55)
+            if meia < 0.45: continue
+            livre = _rampa(c + math.degrees((meia + 0.28) / r)) - 1.05
+            apice = min(livre, 8.55)
+            if apice - 1.35 - math.sqrt(3.0) * meia < 0.2: meia = (apice - 1.55) / math.sqrt(3.0)
+            if meia >= 0.45: _arco_cego(F, c, meia, 1.35, apice, D)
+            alto = min(livre, 15.3)
+            if alto - 10.25 > 1.4:
+                m2 = min(meia if meia >= 0.45 else 1.0, (alto - 10.45) / math.sqrt(3.0), 1.35)
+                if m2 >= 0.45: _arco_cego(F, c, m2, 10.25, alto, D)
 
 
 def _almofada(F, th, meia, y0, y1):
@@ -268,8 +402,8 @@ def _paineis(F):
     for ang, tipo in vaos:
         th = math.radians(ang)
         meia = 1.45 if tipo in ('livre', 'porta') else 1.15
-        baixo = tipo != 'porta' and not F.em_escada(ang, 5.0) and (tipo != 'livre' or F.nivel_base(th) < 0.6)
-        if tipo != 'porta_cima' and not F.em_escada(ang, 5.0): _almofada(F, th, meia, 9.86, 10.82)
+        baixo = tipo != 'porta' and F.livre_da_escada(ang, 4.0, 1.22) and (tipo != 'livre' or F.nivel_base(th) < 0.6)
+        if tipo != 'porta_cima' and F.livre_da_escada(ang, 4.0, 9.86): _almofada(F, th, meia, 9.86, 10.82)
         if baixo: _almofada(F, th, meia, 1.22, 2.55)
 
 
@@ -303,11 +437,21 @@ def especificacoes_janelas(F, todos=None):
         th = math.radians(ang)
         w = 1.05 if tipo == 'livre' else 0.90
         yb = F.nivel_base(th)
-        # nas duas composições das portas a fiada baixa é obrigatória, para os lados ficarem iguais
-        if not F.em_escada(ang, 5.0) and (tipo != 'livre' or yb < 3.0):
-            specs.append(dict(kind='ogival', th=th, sill=3.5, h_reta=3.1, w=w, seed=k))
-        if tipo == 'porta_cima': continue
-        specs.append(dict(kind='ogival', th=th, sill=11.7, h_reta=1.9, w=w, seed=k + 50))
+        # o topo dos arcos é o mesmo em toda a volta; sobre a escada o peitoril sobe junto com os degraus
+        for sill, h_reta, semente, fiada in ((3.5, 3.1, k, 'baixa'), (11.7, 1.9, k + 50, 'alta')):
+            if fiada == 'alta' and tipo == 'porta_cima': continue
+            apice = sill + h_reta + math.sqrt(3.0) * w
+            for meia in (w, 0.75, 0.55):
+                h = F.altura_escada(ang, math.degrees((meia + 0.45) / F.RO(th)))
+                if h == 0.0:                               # longe da escada: a janela padrão
+                    if fiada == 'alta' or tipo != 'livre' or yb < 3.0:
+                        specs.append(dict(kind='ogival', th=th, sill=sill, h_reta=h_reta, w=w, seed=semente))
+                    break
+                base = max(sill, h + 1.1)
+                reto = apice - math.sqrt(3.0) * meia - base
+                if reto >= (0.7 if meia > 0.6 else 0.3):
+                    specs.append(dict(kind='ogival', th=th, sill=base, h_reta=reto, w=meia, seed=semente))
+                    break
     # rosácea central da entrada: também é um vão real, não uma placa sobre a parede.
     specs.append(dict(kind='circular', th=ps[0]['th'], cy=13.0, r=1.45, sill=11.55, seed=900))
     return specs
@@ -460,14 +604,14 @@ def _coroa(F):
     _anel(F, 17.42, 17.70, -0.18, 0.66, P_PALIDA)
     pil, vaos = planta(_porta_ang(F, 0))
     for ang, _t in vaos:                                  # losango no eixo de cada vão
-        if F.em_escada(ang, 4.0): continue
+        if not F.livre_da_escada(ang, 1.0, 16.74): continue
         F.prisma_vy(math.radians(ang), [(-0.34, 16.98), (0.0, 16.74), (0.34, 16.98), (0.0, 17.22)], 0.0, 0.22, OURO, e=0.3)
     ordem = sorted(pil)
     for a0, a1 in zip(ordem, ordem[1:] + [ordem[0] + 360.0]):  # modilhões repartidos por igual entre as pilastras
         n = max(1, int(round((a1 - a0) / 3.1)))
         for i in range(n):
             ang = (a0 + (a1 - a0) * (i + 0.5) / n) % 360.0
-            if F.em_escada(ang, 4.0): continue
+            if not F.livre_da_escada(ang, 0.4, 17.20): continue
             F.caixa_c(math.radians(ang), -0.11, 0.11, 17.20, 17.44, -0.14, 0.54, P_CLARA)
 
 
@@ -481,7 +625,7 @@ def _ameias(F):
         casc = None
     for ang, _t in planta(_porta_ang(F, 0))[1]:
         th = math.radians(ang)
-        if F.em_escada(ang, 4.0): continue
+        if not F.livre_da_escada(ang, 2.0, TOPO - 0.02): continue
         pt = F.pt(th, 0.0)
         if casc and math.hypot(pt[0] - casc[0], pt[1] - casc[1]) < IN.CASC_BOCA_MEIA + 1.0: continue
         F.caixa_c(th, -0.62, 0.62, TOPO - 0.02, TOPO + 0.52, 0.04, 0.42, P_CLARA)
@@ -536,7 +680,7 @@ def construir(m, IN, BIB, vidro=None, specs=None):
     F = Fachada(m, IN, BIB)
     vidro = vidro or m
     n0 = len(m.v)
-    angs = [a for a in planta(math.degrees(BIB.portas()[0]['th']))[0] if not F.em_escada(a, 4.0)]
+    angs = [a for a in planta(math.degrees(BIB.portas()[0]['th']))[0] if F.altura_escada(a, 1.3) < 15.2]
     # Todos os detalhes usam o mesmo passo e o mesmo deslocamento da grade.
     todos = [(BAY_OFF + BAY_STEP * k) % 360.0 for k in range(N_BAYS)]
     specs = specs if specs is not None else especificacoes_janelas(F, todos)
@@ -547,6 +691,8 @@ def construir(m, IN, BIB, vidro=None, specs=None):
     _paineis(F)
     _janelas(F, todos, vidro, specs)
     _rosacea(F, math.degrees(BIB.portas()[0]['th']), 13.0, 1.45, vidro)
+    _rodape_escada(F)
+    _parede_escada(F, planta(math.degrees(BIB.portas()[0]['th']))[0])
     _coroa(F)
     _ameias(F)
     _portas(F)

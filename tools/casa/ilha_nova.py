@@ -1725,6 +1725,7 @@ def _vegetacao(m, I, reta, curva):
             for s_ in (1, -1):
                 px, pz = x - dz / l * s_ * 1.25, z + dx / l * s_ * 1.25
                 if not livre(px, pz, 0.3): continue
+                if 11.0 < px < 27.0 and 9.0 < pz < 31.0: continue      # entrada de baixo da biblioteca: ali ficam os canteiros
                 usados.append((x, z)); k = len(usados)
                 if k % 3 == 0:
                     _rochedo(m, px, 0.0, pz, 0.55 + 0.4 * _h(k, 87), k)

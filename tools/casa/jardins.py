@@ -854,6 +854,52 @@ def encher_frente(ocupado):
         j += 1
 
 
+def encher_baixo():
+    """canteiros no térreo, no mesmo jeito dos jardins de cima: dos dois lados da porta de baixo da biblioteca
+    e na tira de grama ao lado da escada reta"""
+    global Y
+    import caminho, biblioteca, ilha_nova, ilha_rio
+    rotas = caminho.rotas_baixo(ilha_nova)
+    vias = [caminho.Via(ilha_nova, rotas[n], 1.5) for n in ('porta', 'tronco_sul', 'ramal', 'leste')]
+    linhas = [[(float(x), float(z)) for x, z in v.P] for v in vias]
+    porta = biblioteca.portas()[0]
+    raio_torre = biblioteca.R(porta['th']) + biblioteca.ESP
+
+    def folga_via(x, z):
+        """distância até o meio-fio mais próximo (a via da porta alarga num patamar na chegada)"""
+        menor = 99.0
+        for i, linha in enumerate(linhas):
+            larg = 2.2 if i == 0 and math.hypot(x - porta['x'], z - porta['z']) < 6.0 else 1.5
+            menor = min(menor, dist_linha(linha, x, z) - larg - caminho.MEIO_FIO_L)
+        return menor
+
+    def cabe(x, z):
+        return (all(ilha_nova.nivel(x + a, z + b) == 0 for a, b in ((0, 0), (.45, 0), (-.45, 0), (0, .45), (0, -.45)))
+                and math.hypot(x - biblioteca.CX, z - biblioteca.CZ) > raio_torre + 1.0
+                and ilha_rio.dist_corredor(x, z) > ilha_rio.RW + 1.2
+                and math.hypot(x - ilha_nova.CRAT[0], z - ilha_nova.CRAT[1]) > ilha_nova.CRAT[2] + 1.0)
+
+    antes, Y = Y, 0.0
+    R.seed(6161)
+    n = 0
+    # (x0, x1, z0, z1): entrada da biblioteca; tira ao lado da escada
+    for x0, x1, z0, z1 in ((11.0, 24.0, 10.0, 29.0), (-2.0, 1.6, 17.0, 30.0)):
+        z, j = z0, 0
+        while z <= z1:
+            x = x0 + (j % 2) * .3
+            while x <= x1:
+                px, pz = x + R.uniform(-.12, .12), z + R.uniform(-.12, .12)
+                x += .6
+                d = folga_via(px, pz)
+                if d < .28 or d > 4.5 or not cabe(px, pz): continue
+                macico(px, pz, 1 if d < .7 else 2 if d < 1.9 else 3)
+                n += 1
+            z += .52
+            j += 1
+    Y = antes
+    print('jardins do térreo: plantas', n)
+
+
 def construir():
     del V[:], COL[:]
     MAT[0] = VENTO
@@ -883,6 +929,7 @@ def salvar(pasta):
     jardins_volta.construir_volta()
     import jardins, pomar
     jardins.R.seed(4747); pomar.plantar(jardins)
+    jardins.encher_baixo()
     a = np.array(V, '<f4')
     # agrupa os triângulos por quadrado do chão (mantendo a ordem dentro de cada um)
     centro = a[:, :3].reshape(-1, 3, 3).mean(1)

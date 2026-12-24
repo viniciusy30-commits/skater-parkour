@@ -1113,12 +1113,26 @@ def construir(mundo, IN, vidro=None, janelas=None):
     _paredes(mundo, janelas)
     w1 = len(mundo.v)
     _abrir_portas_lista(mundo, w0, w1)                  # a parede de dentro também tem os vãos das portas
-    _pisos(mundo); _escada(mundo); _molduras(mundo); _molduras_janelas(mundo, janelas); _mobilia(mundo, janelas)
+    i0 = len(mundo.v); _pisos(mundo); _escada(mundo); _recolher(mundo, i0, len(mundo.v))
+    _molduras(mundo); _molduras_janelas(mundo, janelas)
+    i0 = len(mundo.v); _mobilia(mundo, janelas); _recolher(mundo, i0, len(mundo.v))
     import fachada_biblioteca as _FB
     _FB.construir(mundo, IN, sys.modules[__name__], vidro, janelas)  # fachada e vãos usam a mesma planta
     # Piso original de pedra uniforme até as duas entradas.
     _FAIXA[1] = len(mundo.v)
     return []
+
+
+def _recolher(mundo, i0, i1):
+    """pontas de vigas e enfeites do salão que atravessavam a parede e apareciam do lado de fora voltam para dentro dela"""
+    for i in range(i0, i1):
+        v = mundo.v[i]
+        dx, dz = v[0] - CX, v[2] - CZ
+        d = math.hypot(dx, dz)
+        if d < 15.0 or not 0.5 < v[1] < TETO + 0.1: continue
+        lim = R(math.atan2(dz, dx)) + ESP - 0.3
+        if d > lim:
+            mundo.v[i] = (CX + dx * lim / d, v[1], CZ + dz * lim / d) + tuple(v[3:])
 
 
 def _abrir_portas_lista(mundo, i0, i1):
