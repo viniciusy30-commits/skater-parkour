@@ -5,14 +5,15 @@
    quando cada chunk é pequeno (antes eram 65 chunks de até 45 mil triângulos, quase todos sempre visíveis).
 2) Cada chunk recebe flags (bit 0 = tem vértices animados no vertex shader; bit 1 = tem folhas caindo), que deixam
    o app usar um shader sem animação nos chunks estáticos.
-3) Gera níveis de detalhe (LOD) por agrupamento de vértices, travando os vértices de fronteira entre chunks
-   (sem rachaduras) e mantendo o código de material do vértice.
+3) Gera níveis de detalhe (lod.py): erro de ~1 pixel na distância em que entram, fronteiras entre chunks travadas
+   (sem rachaduras) e código de material do vértice preservado.
 
-Uso: python3 otimiza_casa.py entrada.binz saida.binz [max_tri=3000] [max_ext=14] [celulas_lod=0.5,1.0]
+Uso: python3 otimiza_casa.py entrada.binz saida.binz [max_tri=3000] [max_ext=14] [lod|none]
 Trailer gravado: MCH3 (chunks, níveis extras; por chunk: first, count, bounds[6], flags, (first, count) por nível extra)."""
 import sys, struct, os
 import numpy as np
 import casabinz as cb
+import lod
 
 def flags_anim(c_alpha):
     a = c_alpha.astype(np.float64) / 255.0
@@ -37,6 +38,12 @@ def kd(cent, ids, max_tri, max_ext, out):
         if not (m.all() or (~m).all()):
             kd(cent, ids[m], max_tri, max_ext, out); kd(cent, ids[~m], max_tri, max_ext, out); return
     order = np.argsort(cent[ids, ax], kind='stable'); h = n // 2   # pesado demais: corta na mediana
+    val = cent[ids[order], ax]
+    # não separa os triângulos de uma mesma peça (todos têm o mesmo centro): anda o corte até a troca de valor
+    trocas = np.nonzero(val[1:] != val[:-1])[0] + 1
+    if len(trocas):
+        melhor = int(trocas[np.argmin(np.abs(trocas - h))])
+        if n * 0.2 <= melhor <= n * 0.8: h = melhor
     kd(cent, ids[order[:h]], max_tri, max_ext, out); kd(cent, ids[order[h:]], max_tri, max_ext, out)
 
 # camadas da casa (paredes, 2º andar, telhado) que entram no MUNDO: ganham pedaços pequenos, descarte fora da tela,
@@ -119,6 +126,19 @@ def copiar_arco(layers):
     A.vbo = v.tobytes(); A.nv = len(v); A.ibo = np.arange(len(v), dtype='<u4').tobytes(); A.n = len(v)
     print(f"arco copiado para a entrada sul: {int(k.sum())} triângulos")
 
+def centros_por_peca(P, idx, cent):
+    """peças pequenas (uma folha, um tufo, uma pedrinha) ficam inteiras no mesmo chunk: o lod.py pode simplificá-las
+    sem esbarrar na fronteira travada entre chunks"""
+    chave = np.round(P.astype(np.float64) * 1000).astype(np.int64)
+    _, pid = np.unique(chave, axis=0, return_inverse=True); pid = pid.reshape(-1)
+    M = lod.Malha.__new__(lod.Malha); M.P = np.zeros((pid.max() + 1, 3)); M.W = pid[idx]
+    comp = M.componentes()[M.W[:, 0]]
+    lo = np.full((len(M.P), 3), 1e9); hi = -lo
+    for k in range(3):
+        np.minimum.at(lo, comp, P[idx[:, k]]); np.maximum.at(hi, comp, P[idx[:, k]])
+    tam = (hi - lo)[comp].max(1)
+    return np.where((tam < 1.6)[:, None], (hi + lo)[comp] / 2, cent).astype(np.float32)
+
 def construir(layers, max_tri, max_ext):
     M = layers[cb.MUNDO]
     V, idx = dividir_grandes(*juntar_casa(layers))
@@ -126,6 +146,7 @@ def construir(layers, max_tri, max_ext):
     cent = (P[idx[:, 0]] + P[idx[:, 1]] + P[idx[:, 2]]) / 3.0
     folhas = []
     casa = na_casa(cent)
+    cent = centros_por_peca(P, idx, cent)
     kd(cent, np.nonzero(~casa)[0], max_tri, max_ext, folhas)
     kd(cent, np.nonzero(casa)[0], max_tri, EXT_CASA, folhas)
     folhas.sort(key=lambda ids: (round(float(cent[ids, 0].mean()) / 20), round(float(cent[ids, 2].mean()) / 20), float(cent[ids, 1].mean())))
@@ -160,51 +181,38 @@ def vertices_travados(V, T, tri_chunk):
     cont = np.bincount(pares[:, 0], minlength=pid.max() + 1)
     return cont[pid] > 1
 
-def representantes(V, travado, cell):
-    """rep[v] = vértice que substitui v neste nível (travados representam a si mesmos; o representante tem o código de material majoritário)"""
-    P = V['p'].astype(np.float64); code = V['c'][:, 3].astype(np.int64); nv = len(P)
-    k = np.floor(P / cell).astype(np.int64); k -= k.min(0)
-    s = k.max(0) + 1
-    key = (k[:, 0] * s[1] + k[:, 1]) * s[2] + k[:, 2]
-    key = np.where(travado, -(np.arange(nv, dtype=np.int64) + 1), key)
-    u, cid = np.unique(key, return_inverse=True); cid = cid.reshape(-1); nc = len(u)
-    cnt = np.bincount(cid, minlength=nc).astype(np.float64)
-    cen = np.stack([np.bincount(cid, weights=P[:, i], minlength=nc) / cnt for i in range(3)], axis=1)
-    d2 = ((P - cen[cid]) ** 2).sum(1)
-    cc = cid * 256 + code
-    uu, ci = np.unique(cc, return_counts=True)
-    cl = uu // 256; cod = uu % 256
-    o = np.lexsort((-ci, cl)); cl, cod, ci = cl[o], cod[o], ci[o]
-    prim = np.r_[True, cl[1:] != cl[:-1]]
-    maj = np.zeros(nc, np.int64); maj[cl[prim]] = cod[prim]
-    ok = code == maj[cid]
-    idx = np.nonzero(ok)[0]
-    o = np.lexsort((d2[idx], cid[idx])); idx = idx[o]
-    prim = np.r_[True, cid[idx][1:] != cid[idx][:-1]]
-    repc = np.full(nc, -1, np.int64); repc[cid[idx][prim]] = idx[prim]
-    assert (repc >= 0).all()
-    return repc[cid]
+# (erro máximo em m, tamanho das miudezas, fração que fica, tamanho dos tufos de folhas, fração deles que fica,
+#  erro máximo nas copas).
+# O app usa o nível 1 além de ~16 m e o 2 além de ~38 m
+NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042), (0.05, 0.3, 0.3, 0.8, 0.42, 0.11))
 
-def construir_lods(V2, I2, chunks, celulas):
-    T = I2.reshape(-1, 3)
+def construir_lods(V2, I2, chunks):
+    """devolve (vértices com os novos no fim, índices extras, faixas por nível)"""
+    T = I2.reshape(-1, 3).astype(np.int64)
     tri_chunk = np.repeat(np.arange(len(chunks)), [c[1] // 3 for c in chunks])
     trav = vertices_travados(V2, T, tri_chunk)
-    base = len(I2); blocos = []; niveis = []
-    for cell in celulas:
-        rep = representantes(V2, trav, cell)
-        R = rep[T]
-        ok = (R[:, 0] != R[:, 1]) & (R[:, 1] != R[:, 2]) & (R[:, 0] != R[:, 2])
-        R = R[ok]; tc = tri_chunk[ok]
-        chave = np.column_stack([tc, np.sort(R, axis=1)])
-        _, first = np.unique(chave, axis=0, return_index=True)
-        first.sort()                                   # mantém a ordem original (agrupada por chunk)
-        R = R[first]; tc = tc[first]
+    M = lod.Malha(V2['p'], V2['n'], V2['c'], T, trav)
+    V = V2; base = len(I2); blocos = []; niveis = []
+    for nivel in NIVEIS:
+        P, N, C, R, orig = M.simplificar(*nivel)
+        novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
+        # reaproveita o vértice que já existe; só os que mudaram de lugar entram no fim
+        nb = novo.dtype.itemsize
+        tudo = np.concatenate([V, novo])
+        _, prim, inv = np.unique(np.frombuffer(tudo.tobytes(), dtype='V%d' % nb), return_index=True, return_inverse=True)
+        para = prim[inv.reshape(-1)][len(V):]
+        extra = np.unique(para[para >= len(V)])
+        final = para.copy(); m = para >= len(V)
+        final[m] = len(V) + np.searchsorted(extra, para[m])
+        V = np.concatenate([V, tudo[extra]])
+        tc = tri_chunk[orig]
+        o = np.argsort(tc, kind='stable')
+        R = final[R][o]; tc = tc[o]
         cont = np.bincount(tc, minlength=len(chunks))
         ini = np.concatenate([[0], np.cumsum(cont)[:-1]])
-        # chunk que ficou sem nenhum triângulo no LOD: faixa vazia (o app desenha nada para ele nesse nível)
         niveis.append([(int(base + ini[k] * 3), int(cont[k] * 3)) for k in range(len(chunks))])
         blocos.append(R.reshape(-1).astype('<u4')); base += R.size
-    return np.concatenate(blocos), niveis
+    return V, np.concatenate(blocos), niveis
 
 def trailer_mch3(chunks, lods):
     b = bytearray(b'MCH3' + struct.pack('<ii', len(chunks), len(lods)))
@@ -217,18 +225,19 @@ if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     max_tri = int(sys.argv[3]) if len(sys.argv) > 3 else 3000
     max_ext = float(sys.argv[4]) if len(sys.argv) > 4 else 14.0
-    # 5º argumento: tamanhos de célula dos níveis de detalhe, ou "none" (padrão) para não gerar nenhum (geometria sempre completa)
-    celulas = [float(x) for x in sys.argv[5].split(",")] if len(sys.argv) > 5 and sys.argv[5] != "none" else []
+    # 5º argumento: "lod" gera os níveis de detalhe (lod.py); "none" (padrão) deixa só a geometria completa
+    com_lod = len(sys.argv) > 5 and sys.argv[5] == "lod"
     layers, tr = cb.ler(src)
     copiar_arco(layers)
     construir_lago(layers)
     V2, I2, ch = construir(layers, max_tri, max_ext)
     M = layers[cb.MUNDO]
     assert len(I2) >= M.n, (len(I2), M.n)
-    extra, niveis = construir_lods(V2, I2, ch, celulas) if celulas else (np.zeros(0, '<u4'), [])
-    for k, c in enumerate(celulas):
-        tot = sum(n[1] for n in niveis[k]) // 3
-        print(f"  LOD{k+1} (celula {c}): {tot} tris ({100*tot/(len(I2)//3):.1f}% do LOD0)")
+    n0 = len(I2) // 3
+    V2, extra, niveis = construir_lods(V2, I2, ch) if com_lod else (V2, np.zeros(0, '<u4'), [])
+    for k, nivel in enumerate(niveis):
+        tot = sum(n[1] for n in nivel) // 3
+        print(f"  LOD{k+1}: {tot} tris ({100*tot/n0:.1f}% do completo)")
     M.ibo = np.concatenate([I2, extra]).tobytes(); M.n = len(M.ibo) // 4
     M.vbo = V2.tobytes(); M.nv = len(V2)
     cb.escrever(dst, layers, trailer_mch3(ch, niveis))

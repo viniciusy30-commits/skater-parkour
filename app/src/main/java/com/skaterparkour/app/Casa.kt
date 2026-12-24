@@ -620,7 +620,7 @@ class CasaMalhas(c: Context) {
                 nvert[i] = Integer.reverseBytes(s.readInt())
                 n[i] = Integer.reverseBytes(s.readInt())
                 val formato = Integer.reverseBytes(s.readInt())
-                require(nvert[i] in 0..4_000_000 && n[i] in 0..8_000_000) { "camada $i contagem invalida v=${nvert[i]} idx=${n[i]}" }
+                require(nvert[i] in 0..4_000_000 && n[i] in 0..24_000_000) { "camada $i contagem invalida v=${nvert[i]} idx=${n[i]}" }
                 glBindBuffer(GL_ARRAY_BUFFER, vbo[i])
                 if (formato == 1) { subir(GL_ARRAY_BUFFER, nvert[i] * 40) }  // agua float40 (AguaGfx)
                 else { subir(GL_ARRAY_BUFFER, nvert[i] * 20)

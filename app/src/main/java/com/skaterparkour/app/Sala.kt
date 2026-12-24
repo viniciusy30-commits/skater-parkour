@@ -570,7 +570,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "gl_FragColor=vec4(cor*esc,modoVidro>.5?alphaVidro:1.);}"
 
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
-class SalaGfx(ctx: Context) {
+class SalaGfx(private val ctx: Context) {
     private val casa = CasaMalhas(ctx)
     init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx) }
     private val agua = AguaGfx()
@@ -873,26 +873,97 @@ class SalaGfx(ctx: Context) {
         }
     }
 
-    private val vboJardins = IntArray(1)
+    /** altura da câmera sem o sobe-e-desce da ilha, para o teste "atrás do piso da plataforma" */
+    private var olhoY = 0f
+    private var olhoX = 0f
+    private var olhoZ = 0f
 
-    /** jardins: malha parada, sobe para a GPU uma vez só (o vento é feito pelo shader) */
-    private fun desenharJardins(vp: FloatArray) {
-        val malha = Jardins.malha ?: return
-        if (vboJardins[0] == 0) {
-            glGenBuffers(1, vboJardins, 0); glBindBuffer(GL_ARRAY_BUFFER, vboJardins[0])
-            malha.position(0); glBufferData(GL_ARRAY_BUFFER, Jardins.total * 20, malha, GL_STATIC_DRAW)
-        } else glBindBuffer(GL_ARRAY_BUFFER, vboJardins[0])
-        glUniform3f(uni("desl"), 0f, 0f, 0f)
-        val p = attr("p"); val n = attr("n"); val c = attr("c")
-        glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
-        glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
-        glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
-        glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
-        // só os pedaços que a câmera enxerga (os jardins dão a volta na casa)
+    /**
+     * A plataforma da casa é um piso maciço em y = 9. Uma caixa inteira abaixo dele, cujos 8 cantos só se veem através
+     * do piso, não aparece na tela: não precisa ser desenhada. A região (elipse) fica ~1,5 m para dentro da borda real.
+     */
+    private fun atrasDoPiso(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float): Boolean {
+        if (olhoY < 9.2f || y1 >= 8.95f) return false
+        for (k in 0..7) {
+            val x = if (k and 1 == 0) x0 else x1
+            val y = if (k and 2 == 0) y0 else y1
+            val z = if (k and 4 == 0) z0 else z1
+            val t = (olhoY - 9f) / (olhoY - y)
+            val u = (olhoX + t * (x - olhoX) - PlataformaCasa.CENTRO_X) / 30f
+            val v = (olhoZ + t * (z - olhoZ) - PlataformaCasa.CENTRO_Z) / 19f
+            if (u * u + v * v > 1f) return false
+        }
+        return true
+    }
+    private fun atrasDoPiso(b: FloatArray): Boolean = atrasDoPiso(b[0], b[1], b[2], b[3], b[4], b[5])
+
+    private fun dist2(cam: FloatArray, b: FloatArray): Float {
+        val dx = max(max(b[0] - cam[0], cam[0] - b[3]), 0f); val dy = max(max(b[1] - cam[1], cam[1] - b[4]), 0f); val dz = max(max(b[2] - cam[2], cam[2] - b[5]), 0f)
+        return dx * dx + dy * dy + dz * dz
+    }
+    private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
+    /** nível de detalhe pela distância; k < 1 quando os quadros estão lentos (os níveis leves entram um pouco antes) */
+    private fun nivelPor(d2: Float, perto: Float, longe: Float): Int {
+        val k = 0.6f + 0.4f * folego
+        return if (d2 > longe * longe * k * k) 2 else if (d2 > perto * perto * k * k) 1 else 0
+    }
+
+    private val vboJardins = IntArray(2)
+    private var jardinsDist = FloatArray(0)
+    private var jardinsOrdem = IntArray(0)
+
+    /** jardins: malha parada na GPU. Só os pedaços visíveis, de perto para longe, com detalhe conforme a distância e o
+     *  shader leve (só as luzes que alcançam o pedaço, sem "discard"): a imagem é a mesma do shader completo. */
+    private fun desenharJardins(vp: FloatArray, cam: FloatArray, seg: Float) {
+        val lista = Jardins.pedacos
+        if (lista.isEmpty()) return
+        if (vboJardins[0] == 0) { glGenBuffers(2, vboJardins, 0); Jardins.subir(ctx, vboJardins[0], vboJardins[1]) }
+        if (jardinsDist.size != lista.size) { jardinsDist = FloatArray(lista.size); jardinsOrdem = IntArray(lista.size) }
         extrairPlanosMundo(vp)
-        for (pd in Jardins.pedacos) if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
-        glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+        var n = 0
+        for (k in lista.indices) {
+            if (!mundoVisivel(lista[k].caixa)) continue
+            val d = dist2(cam, lista[k].justa); jardinsDist[k] = d
+            var i = n++
+            while (i > 0 && jardinsDist[jardinsOrdem[i - 1]] > d) { jardinsOrdem[i] = jardinsOrdem[i - 1]; i-- }
+            jardinsOrdem[i] = k
+        }
+        val dentro = camDentroDaCasa(cam)
+        glBindBuffer(GL_ARRAY_BUFFER, vboJardins[0]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboJardins[1])
+        var atual = -1
+        var p = 0; var nr = 0; var c = 0
+        for (q in 0 until n) {
+            val pd = lista[jardinsOrdem[q]]
+            val nivel = nivelPor(jardinsDist[jardinsOrdem[q]], if (dentro) 9f else 12f, if (dentro) 20f else 27f)
+            if (pd.quantos[nivel] == 0) continue
+            val tipo = if (pd.nLuz > 12) 0 else if (pd.nLuz > 8) 4 else if (pd.nLuz > 4) 3 else 2
+            if (tipo != atual) {
+                if (atual >= 0) { glDisableVertexAttribArray(p); glDisableVertexAttribArray(nr); glDisableVertexAttribArray(c) }
+                atual = tipo
+                programaLeve(progMundo[tipo], vp, cam, seg)
+                p = attr("p"); nr = attr("n"); c = attr("c")
+                glEnableVertexAttribArray(p); glEnableVertexAttribArray(nr); glEnableVertexAttribArray(c)
+                glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
+                glVertexAttribPointer(nr, 3, GL_BYTE, true, 20, 12)
+                glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
+            }
+            if (tipo != 0) glUniform3fv(uni("uL"), 4 * (tipo - 1), pd.luzes, 0)
+            glDrawElements(GL_TRIANGLES, pd.quantos[nivel], GL_UNSIGNED_INT, pd.primeiro[nivel] * 4)
+        }
+        if (atual >= 0) { glDisableVertexAttribArray(p); glDisableVertexAttribArray(nr); glDisableVertexAttribArray(c) }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
+    /** ativa um programa leve do cenário com os valores do quadro */
+    private fun programaLeve(pr: Int, vp: FloatArray, cam: FloatArray, seg: Float) {
+        usar(pr)
+        glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
+        glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
+        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg); glUniform1f(uni("tv"), seg)
+        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
+        glUniform1f(uni("ilhaCircular"), 0f)
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
     }
 
     private val vboFloresta = IntArray(1)
@@ -906,14 +977,8 @@ class SalaGfx(ctx: Context) {
 
     /** folhagem cobre muitos pixels: usa o shader leve (4 luzes, sem "discard") em vez do completo (20 luzes); a imagem é a mesma */
     private fun programaFloresta(vp: FloatArray, cam: FloatArray, seg: Float) {
-        usar(progMundo[2])
-        glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
-        glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
-        glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f); glUniform1f(uni("tf"), seg); glUniform1f(uni("tv"), seg)
-        glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
-        glUniform1f(uni("ilhaCircular"), 0f)
+        programaLeve(progMundo[2], vp, cam, seg)
         glUniform3fv(uni("uL"), 4, luzesFloresta, 0)
-        glUniform3f(uni("desl"), 0f, 0f, 0f)
     }
 
     /** floresta: parada na GPU; o miúdo (flores, capim) só é desenhado perto da câmera */
@@ -932,9 +997,9 @@ class SalaGfx(ctx: Context) {
         extrairPlanosMundo(vp)
         // árvores: um modelo repetido em vários lugares; as mais próximas com todos os detalhes
         arvoresVisiveis.clear()
-        for (a in Floresta.arvores) if (mundoVisivel(a.caixa)) {
-
-            val dx = a.x - cam[0]; val dz = a.z - cam[2]; a.d = dx * dx + dz * dz; arvoresVisiveis.add(a)
+        for (a in Floresta.arvores) if (mundoVisivel(a.caixa) && !atrasDoPiso(a.caixa)) {
+            // distância até o meio da copa, contando a altura: vista do alto da plataforma, a árvore está mais longe
+            val dx = a.x - cam[0]; val dy = a.caixa[4] * 0.6f - cam[1]; val dz = a.z - cam[2]; a.d = dx * dx + dy * dy + dz * dz; arvoresVisiveis.add(a)
         }
         arvoresVisiveis.sortBy { it.d }
         // fôlego do celular: menos árvores detalhadas se os quadros ficarem lentos (abaixo de ~42 fps)
@@ -948,7 +1013,7 @@ class SalaGfx(ctx: Context) {
         }
         val maxPerto = (10 * folego).toInt(); val maxMeio = (36 * folego).toInt()
         for ((i, a) in arvoresVisiveis.withIndex()) {
-            val nivel = if (i < maxPerto && a.d < 30f * 30f) 0 else if (i < maxMeio && a.d < 55f * 55f) 1 else 2
+            val nivel = if (i < maxPerto && a.d < 24f * 24f) 0 else if (i < maxMeio && a.d < 48f * 48f) 1 else 2
             val f = Floresta.modelos[a.modelo]
             glUniform3f(uni("desl"), a.x, 0f, a.z)
             glDrawArrays(GL_TRIANGLES, f[nivel * 2], f[nivel * 2 + 1])
@@ -956,10 +1021,9 @@ class SalaGfx(ctx: Context) {
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         for (pd in Floresta.pedacos) {
             if (pd.nivel != 0) {
-                val dx = cam[0] - cam[0].coerceIn(pd.caixa[0], pd.caixa[3]); val dz = cam[2] - cam[2].coerceIn(pd.caixa[2], pd.caixa[5])
-                if ((dx * dx + dz * dz > 30f * 30f) == (pd.nivel == 1)) continue
+                if ((dist2(cam, pd.caixa) > 30f * 30f) == (pd.nivel == 1)) continue
             }
-            if (mundoVisivel(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
+            if (mundoVisivel(pd.caixa) && !atrasDoPiso(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
         }
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
@@ -1043,8 +1107,8 @@ class SalaGfx(ctx: Context) {
     }
 
     private var mundoDist = FloatArray(0)
-    private var grupoIdx = Array(10) { IntArray(0) }
-    private val grupoN = IntArray(10)
+    private var grupoIdx = Array(30) { IntArray(0) }
+    private val grupoN = IntArray(30)
 
     /** MUNDO: só os chunks visíveis (frustum com folga), do mais perto para o mais longe (early-Z), com nível de detalhe
      *  pela distância e o programa mais barato que serve para cada chunk (4 luzes, com ou sem animação de vértice). */
@@ -1058,14 +1122,15 @@ class SalaGfx(ctx: Context) {
         }
         extrairPlanosMundo(vp)
         val chunks = casa.mundoChunks
-        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(10) { IntArray(chunks.size) } }
+        if (mundoDist.size != chunks.size) { mundoDist = FloatArray(chunks.size); grupoIdx = Array(30) { IntArray(chunks.size) } }
         grupoN.fill(0)
         mundoChunksTotal = chunks.size; mundoNiveis = chunks[0].lodFirst.size - 1; mundoChunksVisiveis = 0
         for (q in 0..4) mundoTrisNivel[q] = 0
         val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
+        val dentroCasa = camDentroDaCasa(cam)
         for (k in chunks.indices) {
             val ch = chunks[k]
-            if (!mundoVisivel(ch.pad)) continue
+            if (!mundoVisivel(ch.pad) || atrasDoPiso(ch.pad)) continue
             // Ilha da Casa: tudo que fica fora da caixa da plataforma (mesma do recorte do shader) nem é enviado à GPU
             if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
             // chunks em que o recorte da ilha apagaria todos os pixels: nem vão para a GPU
@@ -1075,7 +1140,10 @@ class SalaGfx(ctx: Context) {
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
             mundoDist[k] = d
             val tipo = if (ch.nLuz > 12) 0 else if (ch.nLuz > 8) 4 else if (ch.nLuz > 4) 3 else if (ch.flags and 1 != 0) 2 else 1
-            val g = tipo + (if (ilhaCircular > .5f && ch.recorteIlha) 5 else 0)
+            // três faixas de distância (até 6 m, até 14 m, resto): o que está perto é pintado primeiro, seja qual for o
+            // programa, e a GPU pula os pixels escondidos atrás das paredes
+            val faixa = if (d < 36f) 0 else if (d < 196f) 1 else 2
+            val g = faixa * 10 + tipo + (if (ilhaCircular > .5f && ch.recorteIlha) 5 else 0)
             val lista = grupoIdx[g]; var i = grupoN[g]++
             while (i > 0 && mundoDist[lista[i - 1]] > d) { lista[i] = lista[i - 1]; i-- }   // inserção ordenada: poucas centenas
             lista[i] = k
@@ -1083,9 +1151,9 @@ class SalaGfx(ctx: Context) {
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         glDepthFunc(GL_LEQUAL)
-        for (g in 0..9) {   // primeiro os programas sem recorte (os que aproveitam early-Z)
+        for (g in 0 until 30) {   // perto primeiro; dentro da faixa, antes os programas sem recorte
             if (grupoN[g] == 0) continue
-            usar(progMundo[g])
+            usar(progMundo[g % 10])
             glUniformMatrix4fv(uni("m"), 1, false, vp, 0)
             glUniform3f(uni("olho"), cam[0], cam[1], cam[2])
             glUniform3f(uni("alvo"), foco[0], foco[1], foco[2])
@@ -1108,7 +1176,11 @@ class SalaGfx(ctx: Context) {
             val lista = grupoIdx[g]
             for (q in 0 until grupoN[g]) {
                 val k = lista[q]; val ch = chunks[k]; val d2 = mundoDist[k]
-                val nivel = 0   // sem níveis de detalhe: a geometria é sempre completa (perto ou longe)
+                // longe da câmera entra a versão com erro de ~1 pixel (tools/casa/lod.py). De dentro da casa, o que está
+                // lá fora só aparece pelas janelas e portas: os níveis leves entram antes
+                val b = ch.bounds
+                val fora = dentroCasa && (b[0] > -5.5f || b[3] < -26.5f || b[2] > 6.5f || b[5] < -13.5f)
+                val nivel = min(nivelPor(d2, if (fora) 10f else 16f, if (fora) 24f else 38f), ch.lodCount.size - 1)
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, nLuzG, ch.luzes, 0)
@@ -1161,7 +1233,8 @@ class SalaGfx(ctx: Context) {
 
     /** céu preso à câmera: estrelas, nebulosas, galáxia, planetas e três cometas que vão e voltam */
     private fun ceu(cam: FloatArray) {
-        glDisable(GL_DEPTH_TEST)
+        // desenhado DEPOIS do cenário, "no fundo de tudo" (profundidade 1): só pinta os pixels que sobraram
+        glDepthRangef(1f, 1f); glDepthFunc(GL_LEQUAL); glDepthMask(false)
         camada(CasaMalhas.CEU, cam[0], cam[1], cam[2])
         somar(true)
         camada(CasaMalhas.CEU_BRILHO, cam[0], cam[1], cam[2])
@@ -1172,7 +1245,7 @@ class SalaGfx(ctx: Context) {
             if (d < 110f) camada(CasaMalhas.COMETA, cam[0] + k[0] + d * 0.963f, cam[1] + k[1] - d * 0.27f, cam[2] + k[2])
         }
         somar(false)
-        glEnable(GL_DEPTH_TEST)
+        glDepthRangef(0f, 1f); glDepthFunc(GL_LESS)
     }
 
     fun draw(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
@@ -1202,11 +1275,10 @@ class SalaGfx(ctx: Context) {
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         glUniform1f(uni("flOn"), 0f)
         glUniform1f(uni("modoVidro"), 0f)
-        glUniform1f(uni("ilhaCircular"), 0f) // mantém o céu inteiro
-        ceu(cam)
         glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
+        olhoX = cam[0]; olhoY = cam[1] - Flutua.b(); olhoZ = cam[2]
         if (j.ilhaCasaRedonda) {
             mundoTrianglesDrawn = 0
             bordaEArco(vp, cam, seg)
@@ -1216,10 +1288,10 @@ class SalaGfx(ctx: Context) {
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         desenharBalanco()
         if (!j.ilhaCasaRedonda) {
-            desenharJardins(vp)
+            desenharJardins(vp, cam, seg)
             programaFloresta(vp, cam, seg)
             desenharFloresta(vp, cam)
-            val nb = FlorestaBichos.montar(cam[0], cam[2], seg)
+            val nb = FlorestaBichos.montar(cam[0], cam[2], seg) { x, y, z -> atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f) }
             if (nb > 0) desenhar(FlorestaBichos.malha, nb, 0f, 0f, 0f)
             usar(progH)
         }
@@ -1245,6 +1317,9 @@ class SalaGfx(ctx: Context) {
         fixa?.let { desenhar(it, nFixa, 0f, 0f, 0f) }
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
+        glUniform1f(uni("ilhaCircular"), 0f); glUniform1f(uni("flOn"), 0f); glUniform1f(uni("tv"), 0f) // céu inteiro e parado
+        ceu(cam)
+        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f); glUniform1f(uni("flOn"), 1f); glUniform1f(uni("tv"), seg)
     }
 
     /** transparentes: depois dos personagens, para a água cobrir as pernas de quem toma banho */

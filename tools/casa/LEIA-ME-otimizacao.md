@@ -2,12 +2,12 @@
 
 `casa.binz` é gerado por `gen_casa.py` e depois reorganizado por `otimiza_casa.py` (o build roda os dois):
 
-    python3 tools/casa/otimiza_casa.py entrada.binz saida.binz 3000 14 none
+    python3 tools/casa/otimiza_casa.py entrada.binz saida.binz 3000 14 lod
+    python3 tools/casa/jardins_lod.py   # o build roda também; converte o jardins.bin (gzip, indexado, 3 níveis)
 
 - Chunks espaciais pequenos (~1200 triângulos): o app descarta o que está fora da tela (e, na Ilha da Casa, fora da plataforma).
 - Flags por chunk: sem vértices animados usa shader sem animação; até 4 luzes por perto usa shader de 4 luzes.
-- SEM níveis de detalhe: a geometria é sempre completa. (O 5º argumento aceita tamanhos de célula, ex. `0.2,0.45,1.0`,
-  se um dia quiser LOD de novo; o app lê os níveis automaticamente.)
+- Níveis de detalhe (`lod.py`): perto é a geometria completa; longe, versões com erro de ~1 pixel.
 
 ## v176
 - Resolução fixa em 100% (sem redução automática) e sem MSAA.
@@ -23,3 +23,10 @@
 ## v178 (Ilha da Casa)
 - O arco foi para a entrada sul: cópia na camada 13 (`copiar_arco`), desenhada só na Ilha da Casa.
 - Borda e cerca são uma peça só (PlataformaCasa.kt); o shader apaga a antiga numa faixa de 1,15 m.
+
+## Lag na plataforma (depois da floresta)
+- MUNDO com 3 níveis (16 m / 38 m) e jardins com 3 níveis (12 m / 27 m); de dentro da casa entram antes.
+- Jardins no shader leve (luzes por pedaço, sem `discard`), de perto para longe.
+- Nada é desenhado quando está inteiro atrás do piso da plataforma (`atrasDoPiso`, Sala.kt). Se abrir um buraco
+  grande no piso da casa (y = 9), revise essa elipse.
+- MUNDO ordenado em faixas de distância; céu desenhado por último, só nos pixels vazios.

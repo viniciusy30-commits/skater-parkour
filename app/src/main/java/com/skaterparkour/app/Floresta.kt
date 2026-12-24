@@ -242,14 +242,16 @@ object FlorestaBichos {
     }
 
     /** monta os bichos perto da câmera; devolve o número de vértices */
-    fun montar(cx: Float, cz: Float, t: Float): Int {
+    fun montar(cx: Float, cz: Float, t: Float, escondido: (Float, Float, Float) -> Boolean): Int {
         n = 0
         val s = Floresta.spots
         var i = 0; var id = 0
         while (i < s.size) {
             val x = s[i + 1]; val y = s[i + 2]; val z = s[i + 3]; val ang = s[i + 4]; val par = s[i + 5]
             val dx = x - cx; val dz = z - cz
-            if (dx * dx + dz * dz < 26f * 26f) when (s[i].toInt()) {
+            val tipo = s[i].toInt()
+            val chao = tipo == 0 || tipo == 5 || tipo == 6   // coelho, veado e raposa andam no chão
+            if (dx * dx + dz * dz < 26f * 26f && !escondido(x, if (chao) 0f else y, z)) when (tipo) {
                 0 -> coelho(x, z, par, ang, id, t)
                 1 -> coruja(x, y, z, ang, par, t)
                 2 -> passaros(x, y, z, ang, par, id, t)
