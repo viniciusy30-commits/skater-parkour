@@ -633,7 +633,8 @@ def paredes(I, mundo, bri, saida, janelas=None):
                         ya = min(bots); passo_y = 0.12
                         while ya < top - 1e-6:
                             yb = min(top, ya + passo_y); ym = (ya + yb) * 0.5
-                            aberto = any(dist_station(sm, q['s']) < FB.largura_abertura(q['spec'], ym) + 0.035 for q in aberturas_janela)
+                            # só conta como vão onde a janela tem largura: antes, a coluna do eixo sumia do chão ao beiral (fresta)
+                            aberto = any(FB.largura_abertura(q['spec'], ym) > 0 and dist_station(sm, q['s']) < FB.largura_abertura(q['spec'], ym) + 0.035 for q in aberturas_janela)
                             if not aberto and not omitir:
                                 a0, b0 = max(ya, bots[0]), max(ya, bots[1])
                                 a1, b1 = min(yb, top), min(yb, top)
@@ -734,7 +735,8 @@ def paredes(I, mundo, bri, saida, janelas=None):
                 for ss in (a0, a1):
                     mundo.quad(boca_ponto(ss, -0.65, abertura[2]), boca_ponto(ss, 0.55, abertura[2]),
                                boca_ponto(ss, 0.55, abertura[3]), boca_ponto(ss, -0.65, abertura[3]), 0x626b70, CORTICA)
-                _alvenaria_pedra(mundo, P, N, S, info, fechada, abertura)
+            elif k == 2 and fechada:
+                pass    # parede da biblioteca: sem blocos soltos sorteados; o relevo simétrico vem de fachada_biblioteca
             elif k in (1, 2, 3):
                 _alvenaria_pedra(mundo, P, N, S, info, fechada, aberturas=aberturas_janela)
             else:

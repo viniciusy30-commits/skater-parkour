@@ -174,7 +174,9 @@ def portas():
     th = math.radians(172)
     for _ in range(8):                                  # porta de baixo alinhada em z = 20
         th = math.pi - math.asin(3.0 / (R(th) + ESP))
-    return [_porta(th, 2.2, 0.0, 6.0), _porta(math.radians(205), 1.7, F1, 4.4)]
+    # a porta de cima fica no meio do trecho onde a plataforma da casa encosta na torre
+    import fachada_biblioteca as FB
+    return [_porta(th, 2.2, 0.0, 6.0), _porta(th + math.radians(FB.MEIO_CONEXAO), 1.7, F1, 4.4)]
 
 
 
@@ -215,11 +217,10 @@ def _paredes(m, janelas=None):
                 if not abertura(th, ym):
                     quad(m, pol(a, R(a), y), pol(b, R(b), y), pol(b, R(b), yy), pol(a, R(a), yy), c, canal=PEDRA)
                 y = yy
-        passo_bay = n // FB.N_BAYS
-        inicio_bay = round(FB.BAY_OFF / 360.0 * n)
-        if (i - inicio_bay) % passo_bay == 0:            # pilastras alinhadas à fachada e às estantes
-            p = pol(a, R(a) - 0.14, TETO / 2)
-            obox(m, p[0], p[1], p[2], 0.72, TETO, 0.34, 0xc5beae, a + math.pi / 2)
+    for ang in FB.planta(math.degrees(portas()[0]['th']))[0]:   # pilastras no ângulo exato das da fachada
+        a = math.radians(ang)
+        p = pol(a, R(a) - 0.14, TETO / 2)
+        obox(m, p[0], p[1], p[2], 0.72, TETO, 0.34, 0xc5beae, a + math.pi / 2)
 
 
 def _molduras_janelas(m, janelas):
@@ -621,9 +622,8 @@ def _estantes_parede(m, y0, alt, filtro, janelas=None):
     import fachada_biblioteca as FB
     # Cada módulo ocupa um eixo estrutural da mesma grade usada pela fachada.
     larg = 3.15
-    n = FB.N_BAYS
-    for i in range(n):
-        th = math.radians(FB.BAY_OFF + FB.BAY_STEP * i)
+    for i, ang_div in enumerate(FB.planta(math.degrees(portas()[0]['th']))[0]):
+        th = math.radians(ang_div)
         meio = (larg / 2 + 0.15) / R(th)
         e0, e1 = pol(th - meio, R(th - meio) - 0.1, 0), pol(th + meio, R(th + meio) - 0.1, 0)
         a = math.atan2(e1[2] - e0[2], e1[0] - e0[0])                           # alinhada à parede de verdade
