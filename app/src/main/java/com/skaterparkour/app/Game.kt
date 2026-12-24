@@ -473,6 +473,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (editing) { ed?.step(dt); return }
         Arena.refY = P.f.y
         if (introT >= 0f && mode == 3 && course.map == 1) introTick(dt)
+        if (Abertura.camera) { input.events.clear(); input.stickX = 0f; input.stickY = 0f; input.camDX = 0f; input.camDY = 0f }
         val sl = sala
         Casa.noAr = Arena.naCasa && P.st == St.AIR
         if (P.st != St.AIR) { Casa.saida = false; Casa.lunar = false }
@@ -502,6 +503,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (t < dashTrailUntil) trail()
         camera(dt)
         sala?.camera(cam)
+        Abertura.tick(dtReal, cam)
         markers()
         publish()
     }

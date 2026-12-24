@@ -157,7 +157,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         val w = width.toFloat(); val h = height.toFloat(); val u = min(w, h) / 100f
         if (hud.loading) {
             p.color = 0xff07050f.toInt(); c.drawRect(0f, 0f, w, h, p)
-            tp.color = Color.WHITE; tp.textSize = 6 * u; c.drawText("NEON DRIFT", w / 2, h / 2 - 4 * u, tp)
+            tp.color = Color.WHITE; tp.textSize = 6 * u; c.drawText("HOME TOGETHER", w / 2, h / 2 - 4 * u, tp)
             tp.textSize = 3.2f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(hud.loadMsg, w / 2, h / 2 + 5 * u, tp)
             return
         }
@@ -279,7 +279,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
         val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "ILHA DA CASA" to "ilha_casa", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
-            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update")
+            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Skin: ${hud.skinName}" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update", "Menu inicial" to "inicio")
+            .filter { MOSTRAR_OUTROS_MAPAS || it.second !in MODOS_OCULTOS }
         val debugItems: List<Pair<String, String>> = if (hud.showPerf) listOf(
             "Vidro alpha (casa): ${if (hud.skipGlassAlphaForTest) "OFF" else "ON"}" to "glass"
         ) else emptyList()

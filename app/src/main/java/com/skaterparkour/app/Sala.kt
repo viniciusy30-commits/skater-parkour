@@ -613,6 +613,7 @@ class SalaGfx(private val ctx: Context) {
     private var fixa: FloatBuffer? = null; private var nFixa = 0
     private var movel: FloatBuffer? = null; private var nMovel = 0
     private var versao = -1; private var movendo: Lance? = null
+    private val frente = Malha(); private var frenteBuf: FloatBuffer? = null
     private val portasBuf = arrayOfNulls<FloatBuffer>(Portas.N); private val nPortas = IntArray(Portas.N); private val portasVer = IntArray(Portas.N) { -1 }; private val portasMalha = Array(Portas.N) { Malha() }
     private val pos = FloatArray(3)
     private val planosMundo = FloatArray(24)
@@ -1386,6 +1387,10 @@ class SalaGfx(private val ctx: Context) {
         glUniform1f(uni("corta"), 0f)
         // o telhado (e o forro de cima) some quando se está no andar de cima com a câmera alta
         camada(CasaMalhas.TELHADO)
+        if (Abertura.camera && !j.ilhaCasaRedonda) {
+            frente.limpar(); Abertura.porta(frente); frenteBuf = frente.preencher(frenteBuf)
+            frenteBuf?.let { desenhar(it, frente.n / 10, 0f, 0f, 0f) }
+        }
         // folhas das portas da biblioteca: cada porta tem a sua malha, refeita só quando ela se mexe
         for (k in 0 until Portas.N) {
             if (portasVer[k] != Portas.ver[k] || portasBuf[k] == null) {

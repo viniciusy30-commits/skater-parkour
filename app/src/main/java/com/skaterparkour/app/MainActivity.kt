@@ -20,6 +20,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var renderer: Renderer
     private lateinit var hudView: HudView
     private lateinit var edView: EdView
+    private lateinit var home: HomeMenu
+    private lateinit var salaHud: View
     private val input = Input()
     private val hud = HudState()
     private val audio = Audio()
@@ -47,11 +49,15 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this)
         root.addView(glView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(hudView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(SalaHud(this, { if (hud.paused) null else renderer.sala }, hudView), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        salaHud = SalaHud(this, { if (hud.paused) null else renderer.sala }, hudView)
+        root.addView(salaHud, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         edView = EdView(this, input, hud)
         root.addView(edView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        home = HomeMenu(this, hud) { a -> menu(a) }
+        root.addView(home, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        mostrarInicio()
         setContentView(root)
-        hud.title = "Neon Drift v" + Updater.installedVersion(this)
+        hud.title = "Home Together v" + Updater.installedVersion(this)
         immersive()
         Updater.autoCheck(this)
     }
@@ -70,8 +76,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun mostrarInicio() {
+        Abertura.menu(); hudView.visibility = View.INVISIBLE; salaHud.visibility = View.INVISIBLE
+        home.visibility = View.VISIBLE; home.invalidate()
+    }
+
+    private fun sairDoInicio() { hudView.visibility = View.VISIBLE; salaHud.visibility = View.VISIBLE }
+
     private fun menu(a: String) {
         when (a) {
+            "entrou" -> sairDoInicio()
+            "ajustes" -> { Abertura.fase = 0; home.visibility = View.GONE; sairDoInicio(); setPaused(true) }
+            "inicio" -> { setPaused(false); renderer.action("sala"); mostrarInicio() }
             "pause" -> setPaused(true)
             "resume" -> setPaused(false)
             "restart" -> { renderer.action("restart"); setPaused(false) }
@@ -91,13 +107,14 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
     override fun onPause() { super.onPause(); glView.onPause(); if (!hud.loading) setPaused(true); audio.paused = true }
     override fun onResume() {
-        super.onResume(); glView.onResume(); glView.requestRender(); if (!hud.paused) audio.paused = false
+        super.onResume(); glView.onResume(); glView.requestRender(); if (home.visibility == View.VISIBLE) setPaused(false); if (!hud.paused) audio.paused = false
         if (LevelStore.playNow) { LevelStore.playNow = false; renderer.action("custom"); setPaused(false) }
     }
     override fun onDestroy() { audio.stop(); super.onDestroy() }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (hud.editing && !hud.paused) hud.edCmds.add("back")
+        if (home.visibility == View.VISIBLE) moveTaskToBack(true)
+        else if (hud.editing && !hud.paused) hud.edCmds.add("back")
         else if (hud.paused) setPaused(false) else setPaused(true)
     }
 }

@@ -12,7 +12,7 @@ import kotlin.math.*
 class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio: Audio) : GLSurfaceView.Renderer {
     var game: Game? = null; private set
     @Volatile var paused = false
-    @Volatile private var pendingAction: String? = null
+    @Volatile private var pendingAction: String? = "sala"
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
     private lateinit var boxP: Gl.Prog; private var boxVao = 0
     private lateinit var wallP: Gl.Prog; private var wallVao = 0; private var wallN = 0; private var wallBuilt = false
@@ -375,7 +375,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         cityTriangles = 0; wallTriangles = 0; neonTriangles = 0
         val asp = w / h.toFloat()
         val naSala = g.sala != null   // dentro da casa: plano de corte mais longe => o chão e as paredes não piscam
-        M.perspective(g.fov * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (naSala) 150f else 110f, PM)
+        M.perspective((if (Abertura.camera) 46f else g.fov) * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (naSala) 150f else 110f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         g.sala?.let { desenharSala(g, it); return }
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)
