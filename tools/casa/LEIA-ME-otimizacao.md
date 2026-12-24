@@ -30,3 +30,9 @@
 - Nada é desenhado quando está inteiro atrás do piso da plataforma (`atrasDoPiso`, Sala.kt). Se abrir um buraco
   grande no piso da casa (y = 9), revise essa elipse.
 - MUNDO ordenado em faixas de distância; céu desenhado por último, só nos pixels vazios.
+
+## Trancos ao virar a câmera
+- Cada desenho precisa ler um trecho curto e contínuo de vértices: `lod.agrupar_vertices` (casa e jardins). Vértices novos
+  no fim do buffer fazem um pedaço distante varrer dezenas de MB.
+- O app usa `glDrawRangeElements` com as faixas gravadas nos arquivos (trailer MCH4 e JLD2).
+- `SalaGfx.aquecer` desenha o mapa inteiro uma vez, em 1 pixel, antes do primeiro quadro. Malha nova: inclua lá.

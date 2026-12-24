@@ -49,12 +49,13 @@ def chunks_mch1(trailer):
     return out
 
 def chunks_mch3(trailer):
-    if trailer[:4] != b'MCH3': return [], 0
+    if trailer[:4] not in (b'MCH3', b'MCH4'): return [], 0
     q, nl = struct.unpack_from('<ii', trailer, 4); p = 12; out = []
     for _ in range(q):
         a, b = struct.unpack_from('<ii', trailer, p); bb = struct.unpack_from('<6f', trailer, p + 8); fl = struct.unpack_from('<i', trailer, p + 32)[0]; p += 36
         lods = []
         for _ in range(nl):
             lods.append(struct.unpack_from('<ii', trailer, p)); p += 8
+        if trailer[:4] == b'MCH4': p += 8 * (nl + 1)   # faixas de vértices
         out.append((a, b, bb, fl, lods))
     return out, nl

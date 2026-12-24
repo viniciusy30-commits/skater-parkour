@@ -912,12 +912,16 @@ class SalaGfx(private val ctx: Context) {
     private var jardinsDist = FloatArray(0)
     private var jardinsOrdem = IntArray(0)
 
+    private fun subirJardins() {
+        if (vboJardins[0] == 0) { glGenBuffers(2, vboJardins, 0); Jardins.subir(ctx, vboJardins[0], vboJardins[1]) }
+    }
+
     /** jardins: malha parada na GPU. Só os pedaços visíveis, de perto para longe, com detalhe conforme a distância e o
      *  shader leve (só as luzes que alcançam o pedaço, sem "discard"): a imagem é a mesma do shader completo. */
     private fun desenharJardins(vp: FloatArray, cam: FloatArray, seg: Float) {
         val lista = Jardins.pedacos
         if (lista.isEmpty()) return
-        if (vboJardins[0] == 0) { glGenBuffers(2, vboJardins, 0); Jardins.subir(ctx, vboJardins[0], vboJardins[1]) }
+        subirJardins()
         if (jardinsDist.size != lista.size) { jardinsDist = FloatArray(lista.size); jardinsOrdem = IntArray(lista.size) }
         extrairPlanosMundo(vp)
         var n = 0
@@ -948,7 +952,7 @@ class SalaGfx(private val ctx: Context) {
                 glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
             }
             if (tipo != 0) glUniform3fv(uni("uL"), 4 * (tipo - 1), pd.luzes, 0)
-            glDrawElements(GL_TRIANGLES, pd.quantos[nivel], GL_UNSIGNED_INT, pd.primeiro[nivel] * 4)
+            glDrawRangeElements(GL_TRIANGLES, pd.menor[nivel], pd.maior[nivel], pd.quantos[nivel], GL_UNSIGNED_INT, pd.primeiro[nivel] * 4)
         }
         if (atual >= 0) { glDisableVertexAttribArray(p); glDisableVertexAttribArray(nr); glDisableVertexAttribArray(c) }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
@@ -981,13 +985,18 @@ class SalaGfx(private val ctx: Context) {
         glUniform3fv(uni("uL"), 4, luzesFloresta, 0)
     }
 
-    /** floresta: parada na GPU; o miúdo (flores, capim) só é desenhado perto da câmera */
-    private fun desenharFloresta(vp: FloatArray, cam: FloatArray) {
-        val malha = Floresta.malha ?: return
+    /** deixa o buffer da floresta ligado (envia na primeira vez) */
+    private fun subirFloresta(malha: ByteBuffer) {
         if (vboFloresta[0] == 0) {
             glGenBuffers(1, vboFloresta, 0); glBindBuffer(GL_ARRAY_BUFFER, vboFloresta[0])
             malha.position(0); glBufferData(GL_ARRAY_BUFFER, Floresta.total * 20, malha, GL_STATIC_DRAW)
         } else glBindBuffer(GL_ARRAY_BUFFER, vboFloresta[0])
+    }
+
+    /** floresta: parada na GPU; o miúdo (flores, capim) só é desenhado perto da câmera */
+    private fun desenharFloresta(vp: FloatArray, cam: FloatArray) {
+        val malha = Floresta.malha ?: return
+        subirFloresta(malha)
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         val p = attr("p"); val n = attr("n"); val c = attr("c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
@@ -1184,7 +1193,8 @@ class SalaGfx(private val ctx: Context) {
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, nLuzG, ch.luzes, 0)
-                glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
+                if (nivel < ch.lodMin.size) glDrawRangeElements(GL_TRIANGLES, ch.lodMin[nivel], ch.lodMax[nivel], cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
+                else glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, ch.lodFirst[nivel] * 4)
                 mundoTrianglesDrawn += cnt / 3; mundoTrisNivel[min(nivel, 4)] += cnt / 3
             }
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
@@ -1248,6 +1258,77 @@ class SalaGfx(private val ctx: Context) {
         glDepthRangef(0f, 1f); glDepthFunc(GL_LESS)
     }
 
+    private var aqueceuMundo = false
+    private var aqueceuJardins = false
+
+    /**
+     * O driver do celular só termina de preparar uma malha ou um shader na primeira vez em que são desenhados; por isso
+     * cada direção nova dava um tranco. Aqui o mapa inteiro é desenhado uma vez, em 1 pixel, antes do primeiro quadro
+     * (que demora um pouco mais). Depois disso, virar a câmera não carrega nada novo.
+     */
+    private fun aquecer(vp: FloatArray, cam: FloatArray, comJardins: Boolean) {
+        val mundo = !aqueceuMundo
+        val jardins = comJardins && !aqueceuJardins
+        if (!mundo && !jardins) return
+        glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 1, 1)
+        fun ligar(vbo: Int) {
+            glBindBuffer(GL_ARRAY_BUFFER, vbo)
+            val p = attr("p"); val n = attr("n"); val c = attr("c")
+            glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
+            glVertexAttribPointer(p, 3, GL_FLOAT, false, 20, 0)
+            glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
+            glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
+        }
+        fun desligar() {
+            glDisableVertexAttribArray(attr("p")); glDisableVertexAttribArray(attr("n")); glDisableVertexAttribArray(attr("c"))
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0); glBindBuffer(GL_ARRAY_BUFFER, 0)
+        }
+        if (mundo) {
+            aqueceuMundo = true
+            val chunks = casa.mundoChunks
+            if (chunks.isNotEmpty()) {
+                // os 10 programas do cenário, cada um desenhando um pedaço
+                for (pr in progMundo) {
+                    programaLeve(pr, vp, cam, 0f)
+                    ligar(casa.vbo[CasaMalhas.MUNDO]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[CasaMalhas.MUNDO])
+                    glDrawElements(GL_TRIANGLES, chunks[0].indexCount, GL_UNSIGNED_INT, chunks[0].firstIndex * 4)
+                    desligar()
+                }
+                // todos os pedaços, em todos os níveis de detalhe
+                programaLeve(progMundo[1], vp, cam, 0f)
+                ligar(casa.vbo[CasaMalhas.MUNDO]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, casa.ibo[CasaMalhas.MUNDO])
+                for (ch in chunks) for (l in ch.lodCount.indices) if (ch.lodCount[l] > 0 && l < ch.lodMin.size)
+                    glDrawRangeElements(GL_TRIANGLES, ch.lodMin[l], ch.lodMax[l], ch.lodCount[l], GL_UNSIGNED_INT, ch.lodFirst[l] * 4)
+                desligar()
+            }
+            programaLeve(progH, vp, cam, 0f)
+            for (i in casa.n.indices) if (i != CasaMalhas.MUNDO && i < CasaMalhas.AGUA) camada(i)
+            glFlush()
+        }
+        if (jardins) {
+            aqueceuJardins = true
+            if (Jardins.pedacos.isNotEmpty()) {
+                subirJardins()
+                programaLeve(progMundo[2], vp, cam, 0f)
+                ligar(vboJardins[0]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboJardins[1])
+                for (pd in Jardins.pedacos) for (l in 0..2) if (pd.quantos[l] > 0)
+                    glDrawRangeElements(GL_TRIANGLES, pd.menor[l], pd.maior[l], pd.quantos[l], GL_UNSIGNED_INT, pd.primeiro[l] * 4)
+                desligar()
+                glFlush()
+            }
+            val malha = Floresta.malha
+            if (malha != null) {
+                programaFloresta(vp, cam, 0f)
+                subirFloresta(malha); ligar(vboFloresta[0])
+                glDrawArrays(GL_TRIANGLES, 0, Floresta.total)
+                desligar()
+            }
+        }
+        glFinish()
+        glDisable(GL_SCISSOR_TEST)
+        usar(progH)
+    }
+
     fun draw(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         Matrix.invertM(j.invVP, 0, vp, 0)
         val l = j.lanceAtual
@@ -1261,9 +1342,10 @@ class SalaGfx(private val ctx: Context) {
                 movel = m.buffer(); nMovel = m.n / 10
             }
         }
-        glClearColor(0.022f, 0.016f, 0.06f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
-        glUseProgram(prog); amarrarIlha()
+        usar(progH); amarrarIlha()
+        aquecer(vp, cam, !j.ilhaCasaRedonda)   // só trabalha na primeira vez; o glClear logo abaixo apaga o que ele fez
+        glClearColor(0.022f, 0.016f, 0.06f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         glUniformMatrix4fv(glGetUniformLocation(prog, "m"), 1, false, vp, 0)
         glUniform3f(glGetUniformLocation(prog, "olho"), cam[0], cam[1], cam[2])
         j.foco(foco)

@@ -9,7 +9,8 @@
    (sem rachaduras) e código de material do vértice preservado.
 
 Uso: python3 otimiza_casa.py entrada.binz saida.binz [max_tri=3000] [max_ext=14] [lod|none]
-Trailer gravado: MCH3 (chunks, níveis extras; por chunk: first, count, bounds[6], flags, (first, count) por nível extra)."""
+Trailer gravado: MCH4 (chunks, níveis extras; por chunk: first, count, bounds[6], flags, (first, count) por nível extra,
+(menor, maior) índice de vértice de cada nível, o completo primeiro)."""
 import sys, struct, os
 import numpy as np
 import casabinz as cb
@@ -214,11 +215,21 @@ def construir_lods(V2, I2, chunks):
         blocos.append(R.reshape(-1).astype('<u4')); base += R.size
     return V, np.concatenate(blocos), niveis
 
-def trailer_mch3(chunks, lods):
-    b = bytearray(b'MCH3' + struct.pack('<ii', len(chunks), len(lods)))
+def juntar_por_chunk(V, I, chunks, niveis):
+    """reordena os vértices por chunk (lod.agrupar_vertices); os índices ficam nas mesmas posições do IBO"""
+    onde = [[(c[0], c[1])] + [nivel[k] for nivel in niveis] for k, c in enumerate(chunks)]
+    V2, idx, faixas = lod.agrupar_vertices(V, [[I[a:a + q].astype(np.int64) for a, q in o] for o in onde])
+    I2 = np.zeros(len(I), '<u4')
+    for o, partes in zip(onde, idx):
+        for (a, q), t in zip(o, partes): I2[a:a + q] = t
+    return V2, I2, faixas
+
+def trailer_mch4(chunks, lods, faixas):
+    b = bytearray(b'MCH4' + struct.pack('<ii', len(chunks), len(lods)))
     for k, (first, cnt, bd, fl) in enumerate(chunks):
         b += struct.pack('<ii6fi', first, cnt, *[float(x) for x in bd], fl)
         for nivel in lods: b += struct.pack('<ii', *nivel[k])
+        for faixa in faixas[k]: b += struct.pack('<ii', *faixa)   # menor e maior vértice de cada nível
     return bytes(b)
 
 if __name__ == '__main__':
@@ -238,8 +249,10 @@ if __name__ == '__main__':
     for k, nivel in enumerate(niveis):
         tot = sum(n[1] for n in nivel) // 3
         print(f"  LOD{k+1}: {tot} tris ({100*tot/n0:.1f}% do completo)")
-    M.ibo = np.concatenate([I2, extra]).tobytes(); M.n = len(M.ibo) // 4
+    I2, extra_n = np.concatenate([I2, extra]).astype('<u4'), len(extra)
+    V2, I2, faixas = juntar_por_chunk(V2, I2, ch, niveis)
+    M.ibo = I2.tobytes(); M.n = len(I2)
     M.vbo = V2.tobytes(); M.nv = len(V2)
-    cb.escrever(dst, layers, trailer_mch3(ch, niveis))
+    cb.escrever(dst, layers, trailer_mch4(ch, niveis, faixas))
     tri = [c[1] // 3 for c in ch]
     print(f"chunks={len(ch)} verts={len(V2)} tris/chunk min={min(tri)} med={sorted(tri)[len(tri)//2]} max={max(tri)} bytes={os.path.getsize(dst)/1e6:.1f}MB")

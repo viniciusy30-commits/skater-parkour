@@ -2,8 +2,8 @@
 """Roda no build (depois do mapa): converte o jardins.bin em malha indexada com 3 níveis de detalhe (lod.py).
 A geometria de perto é exatamente a mesma; longe da câmera entram versões com erro de ~1 pixel.
 
-Saída (no mesmo arquivo, comprimida com gzip): 'JLD1'; int32 ncol, ncol x 5 f32; int32 npedaços, por pedaço: caixa 6 f32 + 3 x (primeiro índice,
-quantos); int32 nvert, vértices de 20 B; int32 nidx, índices uint32. Se o arquivo já está convertido, não faz nada."""
+Saída (no mesmo arquivo, comprimida com gzip): 'JLD2'; int32 ncol, ncol x 5 f32; int32 npedaços, por pedaço: caixa 6 f32 + 3 x (primeiro índice,
+quantos, menor vértice, maior vértice); int32 nvert, vértices de 20 B; int32 nidx, índices uint32. Se o arquivo já está convertido, não faz nada."""
 import gzip, os, struct, sys
 import numpy as np
 import lod
@@ -55,12 +55,16 @@ def converter(caminho):
     for t, tc in niveis:
         cont = np.bincount(tc, minlength=m) * 3; ini = base + np.r_[0, np.cumsum(cont)[:-1]]
         faixas.append((ini, cont)); base += t.size
+    # vértices de cada pedaço juntos na memória (os índices ficam nas mesmas posições)
+    V, idx, extremos = lod.agrupar_vertices(V, [[todos[ini[k]:ini[k] + cont[k]].astype(np.int64) for ini, cont in faixas] for k in range(m)])
+    for k in range(m):
+        for (ini, cont), t in zip(faixas, idx[k]): todos[ini[k]:ini[k] + cont[k]] = t
 
     with gzip.open(caminho + '.tmp', 'wb', compresslevel=6) as f:
-        f.write(b'JLD1' + struct.pack('<i', ncol) + col + struct.pack('<i', m))
+        f.write(b'JLD2' + struct.pack('<i', ncol) + col + struct.pack('<i', m))
         for k, p in enumerate(ped):
             f.write(struct.pack('<6f', *p[:6]))
-            for ini, cont in faixas: f.write(struct.pack('<2i', int(ini[k]), int(cont[k])))
+            for (ini, cont), e in zip(faixas, extremos[k]): f.write(struct.pack('<4i', int(ini[k]), int(cont[k]), *e))
         f.write(struct.pack('<i', len(V))); f.write(V.tobytes())
         f.write(struct.pack('<i', len(todos))); f.write(todos.tobytes())
     os.replace(caminho + '.tmp', caminho)

@@ -192,3 +192,23 @@ class Malha:
             W, orig = W[vivo], orig[vivo]
             if len(u) < n * 0.002 and rodada > 8: break
         return W, orig
+
+
+def agrupar_vertices(V, grupos):
+    """Junta na memória os vértices de cada pedaço, para cada desenho ler um trecho curto e contínuo do buffer.
+    Sem isso um pedaço longe lia vértices espalhados por dezenas de MB, e o celular travava ao virar a câmera.
+    grupos: por pedaço, uma lista (nível 0, 1, 2) de arrays de índices em V.
+    Devolve (V novo, por pedaço a lista de índices novos, por pedaço a lista de (menor, maior) índice de cada nível).
+    Dentro do pedaço vêm primeiro os vértices do nível mais grosso, depois os que os níveis finos acrescentam."""
+    blocos = []; idx = []; faixas = []; base = 0
+    for niveis in grupos:
+        todos = np.concatenate(niveis[::-1])
+        u, prim, inv = np.unique(todos, return_index=True, return_inverse=True)
+        ordem = np.argsort(prim, kind='stable')
+        rank = np.empty_like(ordem); rank[ordem] = np.arange(len(ordem))
+        novos = rank[inv.reshape(-1)] + base
+        partes = np.split(novos, np.cumsum([len(t) for t in niveis[::-1]])[:-1])[::-1]
+        idx.append(partes)
+        faixas.append([(int(p.min()), int(p.max())) if len(p) else (0, 0) for p in partes])
+        blocos.append(u[ordem]); base += len(u)
+    return V[np.concatenate(blocos)], idx, faixas

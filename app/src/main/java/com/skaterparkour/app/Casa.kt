@@ -542,7 +542,9 @@ class CasaMalhas(c: Context) {
      *  lodFirst/lodCount: faixa de índices de cada nível de detalhe (0 = completo; 1 e 2 = simplificados para o que está longe).
      *  flags: bit 0 = tem vértices animados no vertex shader (balanço); bit 1 = tem folhas caindo. */
     class MundoChunk(val firstIndex: Int, val indexCount: Int, val bounds: FloatArray, val flags: Int = 0,
-                     val lodFirst: IntArray = intArrayOf(firstIndex), val lodCount: IntArray = intArrayOf(indexCount)) {
+                     val lodFirst: IntArray = intArrayOf(firstIndex), val lodCount: IntArray = intArrayOf(indexCount),
+                     /** menor e maior vértice de cada nível (para o glDrawRangeElements); vazio em assets antigos */
+                     val lodMin: IntArray = IntArray(0), val lodMax: IntArray = IntArray(0)) {
         /** caixa com folga para tudo que o vertex shader desloca (flutuação do reino, balanço, folhas): só para o teste de visibilidade */
         val pad = FloatArray(6)
         /** quantas luzes pontuais (CasaDados.LUZ, raio 5) alcançam este chunk */
@@ -628,15 +630,16 @@ class CasaMalhas(c: Context) {
                 val e = glGetError(); require(e == GL_NO_ERROR) { "glGetError=$e na camada $i" }
             }
             // Trailer opcional: chunks MUNDO para frustum culling e níveis de detalhe. Assets antigos não o têm.
+            //   MCH4: como o MCH3, e depois de cada chunk (menor, maior) vértice de cada nível
             //   MCH3: chunks, níveis extras; por chunk: first, count, bounds[6], flags, (first, count) por nível extra
             //   MCH2: chunks; por chunk: first, count, bounds[6], flags
             //   MCH1: chunks; por chunk: first, count, bounds[6]
             try {
                 val tag = ByteArray(4); s.readFully(tag)
-                val versao = if (tag.contentEquals(byteArrayOf(77, 67, 72, 51))) 3 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 50))) 2 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 49))) 1 else 0
+                val versao = if (tag.contentEquals(byteArrayOf(77, 67, 72, 52))) 4 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 51))) 3 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 50))) 2 else if (tag.contentEquals(byteArrayOf(77, 67, 72, 49))) 1 else 0
                 if (versao > 0) {
                     val quantidade = Integer.reverseBytes(s.readInt())
-                    val niveis = if (versao == 3) Integer.reverseBytes(s.readInt()) else 0
+                    val niveis = if (versao >= 3) Integer.reverseBytes(s.readInt()) else 0
                     require(quantidade in 0..4096) { "MUNDO chunks invalidos: $quantidade" }
                     require(niveis in 0..4) { "MUNDO niveis invalidos: $niveis" }
                     repeat(quantidade) {
@@ -648,9 +651,14 @@ class CasaMalhas(c: Context) {
                         lodFirst[0] = inicio; lodCount[0] = indices
                         for (l in 1..niveis) { lodFirst[l] = Integer.reverseBytes(s.readInt()); lodCount[l] = Integer.reverseBytes(s.readInt()) }
                         for (l in 0..niveis) require(lodFirst[l] >= 0 && lodCount[l] >= 0 && lodCount[l] % 3 == 0 && lodFirst[l] + lodCount[l] <= n[MUNDO]) { "range MUNDO invalido (nivel $l)" }
+                        val lodMin = IntArray(if (versao >= 4) niveis + 1 else 0); val lodMax = IntArray(lodMin.size)
+                        for (l in lodMin.indices) {
+                            lodMin[l] = Integer.reverseBytes(s.readInt()); lodMax[l] = Integer.reverseBytes(s.readInt())
+                            require(lodMin[l] >= 0 && lodMax[l] >= lodMin[l] && lodMax[l] < nvert[MUNDO]) { "vertices MUNDO invalidos (nivel $l)" }
+                        }
                         require(indices > 0) { "range MUNDO invalido" }
                         require(bounds.none { it.isNaN() || it.isInfinite() } && bounds[0] <= bounds[3] && bounds[1] <= bounds[4] && bounds[2] <= bounds[5]) { "bounds MUNDO invalidos" }
-                        mundoChunks.add(MundoChunk(inicio, indices, bounds, flags, lodFirst, lodCount))
+                        mundoChunks.add(MundoChunk(inicio, indices, bounds, flags, lodFirst, lodCount, lodMin, lodMax))
                     }
                 }
             } catch (_: java.io.EOFException) { mundoChunks.clear() }

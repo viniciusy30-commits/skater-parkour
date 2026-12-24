@@ -15,7 +15,8 @@ object Jardins {
     /** caixas sólidas: x0, x1, z0, z1, teto */
     @Volatile var colisao = FloatArray(0); private set
     /** um quadrado do chão: caixa de visibilidade, caixa justa e a faixa de índices de cada nível de detalhe */
-    class Pedaco(val caixa: FloatArray, val justa: FloatArray, val primeiro: IntArray, val quantos: IntArray) {
+    class Pedaco(val caixa: FloatArray, val justa: FloatArray, val primeiro: IntArray, val quantos: IntArray,
+                 val menor: IntArray, val maior: IntArray) {
         /** luzes da casa que alcançam o pedaço (as 12 primeiras; o resto fica longe e não soma nada) */
         val luzes = FloatArray(36) { 100000f }
         val nLuz: Int
@@ -44,14 +45,14 @@ object Jardins {
     /** lê colisões e pedaços, deixando o fluxo no começo dos vértices */
     private fun cabecalho(s: DataInputStream): Pair<FloatArray, List<Pedaco>> {
         val tag = ByteArray(4); s.readFully(tag)
-        require(String(tag) == "JLD1") { "jardins.bin sem níveis de detalhe (rode tools/casa/jardins_lod.py)" }
+        require(String(tag) == "JLD2") { "jardins.bin sem níveis de detalhe (rode tools/casa/jardins_lod.py)" }
         val col = FloatArray(s.i32() * 5) { s.f32() }
         val lista = List(s.i32()) {
             val b = FloatArray(6) { s.f32() }
-            val ini = IntArray(3); val n = IntArray(3)
-            for (k in 0..2) { ini[k] = s.i32(); n[k] = s.i32() }
+            val ini = IntArray(3); val n = IntArray(3); val menor = IntArray(3); val maior = IntArray(3)
+            for (k in 0..2) { ini[k] = s.i32(); n[k] = s.i32(); menor[k] = s.i32(); maior[k] = s.i32() }
             // folga para o vento, as folhas que caem até o chão e o sobe-e-desce da ilha
-            Pedaco(floatArrayOf(b[0] - 1f, minOf(b[1], 9f) - .4f, b[2] - 1f, b[3] + 1f, b[4] + .4f, b[5] + 1f), b, ini, n)
+            Pedaco(floatArrayOf(b[0] - 1f, minOf(b[1], 9f) - .4f, b[2] - 1f, b[3] + 1f, b[4] + .4f, b[5] + 1f), b, ini, n, menor, maior)
         }
         return col to lista
     }
