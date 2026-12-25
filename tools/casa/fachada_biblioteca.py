@@ -288,10 +288,6 @@ def _contrafortes(F, angs):
             for s in (-1, 1):                                     # caneluras em par
                 F.caixa_c(th, s * 0.20 - 0.07, s * 0.20 + 0.07, y0, y1, 0.56, 0.62, P_PALIDA)
             F.caixa_c(th, -0.035, 0.035, y0, y1, 0.56, 0.61, OURO, e=0.3)
-        if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
-            F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
-        if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
-            F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
 
 
 def _topo_batente(t):
@@ -338,10 +334,6 @@ def _pilastra_escada(F, ang):
         for lado in (-1, 1):
             _em_pe(F, a, lado * 0.20 - 0.07, lado * 0.20 + 0.07, ya, yb, 0.22, 0.29, P_PALIDA)
         _em_pe(F, a, -0.035, 0.035, ya, yb, 0.22, 0.285, OURO, e=0.3)
-    if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
-        F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
-    if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
-        F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
 
 
 SOCO = 0.9          # quanto o soco sobe acima da linha dos degraus
@@ -493,11 +485,13 @@ def especificacoes_janelas(F, todos=None):
     """planta única das aberturas, reutilizada no exterior, na casca interna e no vidro"""
     if todos is None:
         todos = [(BAY_OFF + BAY_STEP * k) % 360.0 for k in range(N_BAYS)]
+    import deck
     ps = F.B.portas()
     _, vaos = planta(math.degrees(ps[0]['th']))
     specs = []
     for k, (ang, tipo) in enumerate(vaos):
         if tipo == 'porta': continue                       # o vão da porta principal recebe a rosácea
+        if deck.coberto(ang): continue                     # vãos cegos embaixo do deck: as escoras saem daqui
         th = math.radians(ang)
         w = 1.05 if tipo == 'livre' else 0.90
         yb = F.nivel_base(th)
@@ -681,6 +675,7 @@ def _coroa(F):
 
 def _ameias(F):
     """merlões baixos, alinhados com as pilastras da fachada"""
+    import deck
     IN = F.IN
     try:
         _, rb, cb, sb = IN._queda()
@@ -691,6 +686,7 @@ def _ameias(F):
         th = math.radians(ang)
         if -19.0 <= _ang(ang) <= -5.0 or F.altura_escada(ang, 2.0) >= TOPO - 0.5: continue      # a chegada da escada fica aberta
         pt = F.pt(th, 0.0)
+        if deck.coberto(ang, 1.0): continue
         if casc and math.hypot(pt[0] - casc[0], pt[1] - casc[1]) < IN.CASC_BOCA_MEIA + 1.0: continue
         F.caixa_c(th, -0.62, 0.62, TOPO - 0.02, TOPO + 0.52, 0.04, 0.42, P_CLARA)
         F.caixa_c(th, -0.70, 0.70, TOPO + 0.52, TOPO + 0.60, 0.02, 0.44, P_PALIDA)

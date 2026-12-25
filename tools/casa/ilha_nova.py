@@ -1753,18 +1753,19 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     reta, curva = escadas()
     _degraus(mundo, reta); _degraus(mundo, curva, curva=True)
     import cercas_plataforma as CP
+    import deck
     contornos = [cadeias(I.segs[k]) for k in range(4)]
-    _, rb, cb, sb = _queda()
-    casc_x, casc_z = 44.0 + cb * rb, 17.0 + sb * rb
 
+    # A boca da cachoeira fica toda abaixo do piso do topo: a cerca passa direto por cima dela.
     # Só interromper a cerca onde cada escadaria desemboca no nível superior.
     # Usar todos os degraus abria dezenas de metros de muro ao longo do traçado.
     def bloquear_cerca(k, y, x, z):
         if k == 1 and math.hypot(x-reta[-1][0], z-reta[-1][1]) < 2.25: return True
         if k == 2 and -16.0 < math.degrees(math.atan2(z - 17, x - 44)) < -8.0 \
                 and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
+        if k == 2 and deck.coberto(math.degrees(math.atan2(z - 17, x - 44))) \
+                and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
         if abs(z-PONTE_Z) < 3.0 and abs(x-CRAT[0]) < PONTE_M+1.8: return True
-        if k == 2 and math.hypot(x-casc_x, z-casc_z) < CASC_BOCA_MEIA+1.0: return True
         return False
 
     # Mesmas coordenadas de nos[-1] em _degraus(): os quatro pilares de
@@ -1782,6 +1783,9 @@ def construir(G, PLATAFORMAS, CANTEIROS):
                                   nivel_cerca))
     for graus in (-16.0, -8.0):                # os dois pilares do vão onde a escada chega ao terraço
         t = math.radians(graus); r = _borda2(t) - 0.05
+        ancoras_cerca.append((44 + r * math.cos(t), 17 + r * math.sin(t), HN[2]))
+    for graus in deck.limites():               # a cerca emenda nos pilares dos dois cantos do deck
+        t = math.radians(graus); r = _borda2(t)
         ancoras_cerca.append((44 + r * math.cos(t), 17 + r * math.sin(t), HN[2]))
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
     CP.construir_cercas(mundo, runs, cor=_cor_cerca, pedra=PEDRA, pedra_esc=CERCA_BASE,
@@ -1801,5 +1805,6 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     PLATAFORMAS += plataformas(reta, curva)
     import praca, lar_moveis
     praca.construir(mundo, viga, lar_moveis.luz, BIB._col, PLATAFORMAS)
+    deck.construir(mundo, sys.modules[__name__], lar_moveis.luz, BIB._col, PLATAFORMAS)
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     LM.luz(22.0, 2.0, 40.0)
