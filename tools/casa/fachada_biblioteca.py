@@ -231,6 +231,9 @@ def _anel(F, y0, y1, d0, d1, cor, e=PEDRA, fora=(), cor_topo=None, escada=True):
         h = F.saia(meio, passo / 2)
         f1 = min(d1, 0.27) if h and y0 < h + 1.4 else d1
         for x, y in pedacos:
+            if h:
+                _acima_do_batente(F, a0 + x, a0 + y, y0, y1, min(d0, f1 - 0.03), f1, cor, e)
+                continue
             F.faixa(a0 + x, a0 + y, y0, y1, min(d0, f1 - 0.03), f1, cor, e=e, passo=passo, cor_topo=cor_topo)
 
 
@@ -247,7 +250,8 @@ def _embasamento(F):
         meio = a0 + passo / 2
         if _dif(meio, eixo) < 9.0: continue
         yb = F.nivel_base(math.radians(meio))
-        fundo = 0.27 if F.saia(meio, passo / 2) else 9.0      # no pé da escada a base fica rente ao soco
+        if F.saia(meio, passo / 2): continue                  # quem faz a base ali é o batente
+        fundo = 9.0
         if yb > 8.0 and _dif(meio, _porta_ang(F, 1)) < 8.5: continue      # a base virava um degrau na porta de cima
         F.faixa(a0, a0 + passo, yb - 0.18, yb + 0.72, -0.18, min(0.48, fundo), P_BASE, passo=passo, cor_topo=P_MEIO)
         F.faixa(a0, a0 + passo, yb + 0.72, yb + 0.88, -0.16, min(0.42, fundo), P_CLARA, passo=passo)
@@ -284,31 +288,60 @@ def _contrafortes(F, angs):
             for s in (-1, 1):                                     # caneluras em par
                 F.caixa_c(th, s * 0.20 - 0.07, s * 0.20 + 0.07, y0, y1, 0.56, 0.62, P_PALIDA)
             F.caixa_c(th, -0.035, 0.035, y0, y1, 0.56, 0.61, OURO, e=0.3)
-        F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
-        F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
+        if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
+            F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
+        if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
+            F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
+
+
+def _topo_batente(t):
+    return min(16.45, _rampa(t) + SOCO)
+
+
+def _em_pe(F, ang, v0, v1, ya, yb, d0, d1, cor, e=PEDRA):
+    """peça vertical da pilastra (lateral v0..v1 em metros): o pé acompanha o batente e nada desce além dele"""
+    th = math.radians(ang)
+    pe0, pe1 = (max(ya, _topo_batente(ang + math.degrees(v / F.RO(th)))) for v in (v0, v1))
+    if max(pe0, pe1) >= yb - 0.05: return
+    F.prisma_vy(th, [(v0, pe0), (v1, pe1), (v1, yb), (v0, yb)], d0, d1, cor, e=e)
+
+
+def _acima_do_batente(F, a0, a1, y0, y1, d0, d1, cor, e):
+    """trecho de faixa horizontal que termina em bisel no batente"""
+    cortes = [a0, a1]
+    for y in (y0, y1):
+        t = 88.0 - (y - SOCO - 0.45) / 0.45 * 2.4          # onde o batente cruza essa altura
+        for x in (t, t + 360.0, t - 360.0):
+            if a0 < x < a1: cortes.append(x)
+    cortes.sort()
+    for t0, t1 in zip(cortes, cortes[1:]):
+        base = lambda t: max(y0, _topo_batente(_ang(t)))
+        if t1 - t0 < 0.02 or y1 - (base(t0) + base(t1)) / 2 < 0.01: continue
+        _fita(F, t0, t1, lambda t: min(y1, base(t)), lambda t: y1, d0, d1, cor, e=e)
 
 
 def _pilastra_escada(F, ang):
-    """a mesma pilastra dos outros lados, saindo de dentro do soco: rasa (menos que o soco), o corte fica inclinado"""
+    """a mesma pilastra dos outros lados, apoiada em cima do batente da escada"""
     th = math.radians(ang)
     a = _ang(ang)
-    pe = _rampa(a) - 0.2
-    F.caixa_c(th, -0.38, 0.38, pe, TOPO - 0.10, -0.18, 0.27, P_CLARA)
-    meia = math.degrees(0.46 / F.RO(th))
-    _fita(F, a - meia, a + meia, lambda t: _rampa(t) + SOCO - 0.04, lambda t: _rampa(t) + SOCO + 0.24, -0.16, 0.315, P_PALIDA)
+    meia = math.degrees(0.48 / F.RO(th))
+    _fita(F, a - meia, a + meia, _topo_batente, lambda t: _topo_batente(t) + 0.24, -0.16, 0.30, P_PALIDA)
+    pe = _rampa(a) + SOCO - 0.45                                # abaixo do batente: _em_pe corta
+    _em_pe(F, a, -0.38, 0.38, pe, TOPO - 0.10, -0.18, 0.26, P_CLARA)
     topo_soco = F.saia(ang, 1.3)
     for y in (8.72, 15.98):
         if y < topo_soco + 0.45: continue
         alto = y >= topo_soco + 1.4
         for k, (m, fundo) in enumerate(((0.43, 0.64), (0.50, 0.72), (0.55, 0.78))):
             F.caixa_c(th, -m, m, y + k * 0.15, y + (k + 1) * 0.15, -0.20, fundo if alto else 0.285 + k * 0.005, P_PALIDA if k < 2 else P_CLARA)
-    for ya, yb in ((pe + 0.3, 8.55), (max(pe + 0.3, 9.95), 15.80)):
-        if yb - ya < 0.4: continue
+    for ya, yb in ((pe, 8.55), (max(pe, 9.95), 15.80)):
         for lado in (-1, 1):
-            F.caixa_c(th, lado * 0.20 - 0.07, lado * 0.20 + 0.07, ya, yb, 0.25, 0.292, P_PALIDA)
-        F.caixa_c(th, -0.035, 0.035, ya, yb, 0.25, 0.288, OURO, e=0.3)
-    F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
-    F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
+            _em_pe(F, a, lado * 0.20 - 0.07, lado * 0.20 + 0.07, ya, yb, 0.22, 0.29, P_PALIDA)
+        _em_pe(F, a, -0.035, 0.035, ya, yb, 0.22, 0.285, OURO, e=0.3)
+    if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
+        F.caixa_c(th, -0.34, 0.34, TOPO + 0.60, TOPO + 0.95, 0.06, 0.40, P_CLARA)
+    if not -19.0 <= _ang(math.degrees(th)) <= -5.0:          # o vão de chegada da escada fica livre
+        F.esfera(th, 0.0, 0.23, TOPO + 1.20, 0.27, P_PALIDA, PEDRA)
 
 
 SOCO = 0.9          # quanto o soco sobe acima da linha dos degraus
@@ -348,78 +381,71 @@ def _rodape_escada(F):
     """soco de pedra encostado na torre, subindo com os degraus: ocupa a folga até a escada (0,30 m);
     pilastras e faixas saem de dentro dele"""
     t = -8.0
-    while t < 92.9:
-        t1 = min(93.0, t + 2.0)
+    while t < 86.9:
+        t1 = min(87.0, t + 2.0)
         topo = lambda a: min(16.45, _rampa(a) + SOCO)
         _fita(F, t, t1, lambda a: min(16.2, _rampa(a) - 0.8), lambda a: topo(a) - 0.16, -0.16, 0.30, P_CLARA)
         _fita(F, t, t1, lambda a: topo(a) - 0.16, topo, -0.16, 0.315, P_PALIDA)
-        _fita(F, t, t1, lambda a: topo(a) - 0.25, lambda a: topo(a) - 0.19, 0.28, 0.31, OURO, e=0.3)
+        _fita(F, t, t1, lambda a: topo(a) - 0.25, lambda a: topo(a) - 0.19, 0.28, 0.335, OURO, e=0.3)
         t = t1
 
 
-def _arco_cego(F, ang, meia, y0, apice, d):
-    """arco ogival decorativo: fundo ardósia, aduelas claras, fecho e losango dourado"""
-    th = math.radians(ang)
-    h_reta = apice - y0 - math.sqrt(3.0) * meia
-    pts = [(v, y + y0) for v, y in _arco_ogival(meia, h_reta)]
-    fora = [(v, y + y0) for v, y in _arco_ogival(meia + 0.28, h_reta)]
-    F.prisma_vy(th, pts, d - 0.10, d + 0.14, P_MEIO)          # fundo à frente dos blocos da alvenaria
-    for i in range(len(pts) - 1):
-        F.prisma_vy(th, [pts[i], fora[i], fora[i + 1], pts[i + 1]], d - 0.10, d + 0.30, P_PALIDA if i % 2 else P_CLARA)
-    F.caixa_c(th, -meia - 0.45, meia + 0.45, y0 - 0.22, y0, d - 0.10, d + 0.40, P_PALIDA)
-    topo = y0 + h_reta + math.sqrt(3.0) * meia
-    F.prisma_vy(th, [(-0.17, topo - 0.12), (0.17, topo - 0.12), (0.24, topo + 0.45), (-0.24, topo + 0.45)], d, d + 0.40, P_PALIDA)
-    if h_reta > 1.0:
-        yc, r = y0 + h_reta * 0.72, min(0.42, meia * 0.34)
-        F.prisma_vy(th, [(-r * 0.8, yc), (0.0, yc - r), (r * 0.8, yc), (0.0, yc + r)], d, d + 0.26, OURO, e=0.3)
-        F.caixa_c(th, -0.04, 0.04, y0 + 0.25, yc - r - 0.15, d, d + 0.21, OURO, e=0.3)
+def _escada_fora(F):
+    """lado de fora da escada em tijolo (o mesmo material da parede da torre), patamar de chegada fechado
+    e a mesma cerca do topo acompanhando os degraus até emendar nela"""
+    from cercas_plataforma import _pillar, _beam
+    cor = F.IN._cor_cerca
+    base = F.IN.CERCA_BASE
 
+    def topo(t): return min(TOPO + 0.2, (88.0 - t) / 2.4 * 0.45 + 0.65)
 
-def _parede_escada(F, pil):
-    """a face de fora da escada, que era um paredão liso: arcada que cresce junto com os degraus,
-    com as mesmas pilastras, faixas e arcos ogivais da torre"""
-    D = 3.56                                                   # face de fora da alvenaria (medida na malha)
-    # rodapé, cornija entre os andares e friso inclinado no alto
-    t = -8.0
-    while t < 85.9:
-        t1 = min(86.0, t + 2.0)
-        baixo = min(_rampa(t), _rampa(t1))
-        if baixo > 1.3:
-            _fita(F, t, t1, lambda a: -0.1, lambda a: 0.70, D - 0.1, D + 0.42, P_BASE)
-            _fita(F, t, t1, lambda a: 0.70, lambda a: 0.86, D - 0.1, D + 0.36, P_CLARA)
-        if baixo > 10.1:
-            _fita(F, t, t1, lambda a: 9.16, lambda a: 9.52, D - 0.1, D + 0.36, P_PALIDA)
-            _fita(F, t, t1, lambda a: 9.52, lambda a: 9.62, D - 0.1, D + 0.38, OURO, e=0.3)
-        if baixo > 1.6:
-            _fita(F, t, t1, lambda a: _rampa(a) - 0.62, lambda a: _rampa(a) - 0.30, D - 0.1, D + 0.34, P_PALIDA)
-            _fita(F, t, t1, lambda a: _rampa(a) - 0.72, lambda a: _rampa(a) - 0.62, D - 0.1, D + 0.36, OURO, e=0.3)
+    # parede lisa de tijolo + capa de pedra
+    t = -16.0
+    while t < 87.0:
+        t1 = min(87.2, t + 2.0 if t + 2.0 < -8.0 or t >= -8.0 else -8.0)
+        _fita(F, t, t1, lambda a: -0.1, topo, 3.02, 3.50, 0x62696e, e=0.094)
+        _fita(F, t, t1, topo, lambda a: topo(a) + 0.15, 2.96, 3.58, base)
         t = t1
-    # pilastras nos mesmos ângulos da torre
-    angs = sorted(a for a in (_ang(p) for p in pil) if -8.0 < a < 86.0)
-    for a in angs:
-        th = math.radians(a)
-        topo = _rampa(a + 1.0) - 0.62
-        if topo < 2.4: continue
-        F.caixa_c(th, -0.55, 0.55, -0.1, 1.05, D - 0.1, D + 0.56, P_BASE)
-        F.caixa_c(th, -0.38, 0.38, 1.05, topo, D - 0.1, D + 0.42, P_CLARA)
-        F.caixa_c(th, -0.50, 0.50, topo - 0.34, topo, D - 0.1, D + 0.54, P_PALIDA)
-        F.caixa_c(th, -0.035, 0.035, 1.25, topo - 0.55, D + 0.42, D + 0.47, OURO, e=0.3)
-    # arcos: dois por vão; a ponta de cada um para logo abaixo do friso inclinado
-    cortes = [-8.0] + angs + [86.0]
-    for a0, a1 in zip(cortes, cortes[1:]):
-        for i in range(2):
-            c = a0 + (a1 - a0) * (i + 0.5) / 2
-            r = F.RO(math.radians(c)) + D
-            meia = min(1.35, math.radians((a1 - a0) / 4) * r - 0.55)
-            if meia < 0.45: continue
-            livre = _rampa(c + math.degrees((meia + 0.28) / r)) - 1.05
-            apice = min(livre, 8.55)
-            if apice - 1.35 - math.sqrt(3.0) * meia < 0.2: meia = (apice - 1.55) / math.sqrt(3.0)
-            if meia >= 0.45: _arco_cego(F, c, meia, 1.35, apice, D)
-            alto = min(livre, 15.3)
-            if alto - 10.25 > 1.4:
-                m2 = min(meia if meia >= 0.45 else 1.0, (alto - 10.45) / math.sqrt(3.0), 1.35)
-                if m2 >= 0.45: _arco_cego(F, c, m2, 10.25, alto, D)
+
+    # patamar de chegada: piso inteiro da borda do terraço até a parede de fora, sem vão
+    _fita(F, -16.0, -12.0, lambda a: TOPO - 0.4, lambda a: TOPO - 0.005, -0.5, 3.04, 0x838989)
+    _fita(F, -12.0, -8.0, lambda a: TOPO - 0.4, lambda a: TOPO - 0.005, -0.5, 3.04, 0x838989)
+    # nos degraus do alto o batente já acabou: tapa a folga de 30 cm entre o degrau e a torre
+    for x, z, dx, dz, comp, larg, h in F.IN.escadas()[1][:-1]:
+        if h < 16.0: continue
+        a = math.degrees(math.atan2(z - CZ, x - CX))
+        _fita(F, a - 1.25, a + 1.25, lambda t: h - 0.4, lambda t: h - 0.01, -0.2, 0.34, 0x838989)
+
+    def ponto(a, d): return F.pt(math.radians(a), d)
+
+    # parede que fecha o fim do patamar
+    cantos = [ponto(-16.0, -0.2), ponto(-16.0, 3.5), ponto(-14.8, 3.5), ponto(-14.8, -0.2)]
+    b = [(p[0], -0.1, p[1]) for p in cantos]
+    F.solido(b, [(p[0], TOPO - 0.01, p[1]) for p in cantos], 0x62696e, 0.094)
+
+    # cerca: mesmos pilares e dois trilhos da cerca do terraço
+    MEIO = 3.27
+    trechos = 14
+    postes = []
+    for i in range(trechos + 1):
+        a = 87.2 - (87.2 + 8.0) * i / trechos
+        x, z = ponto(a, MEIO)
+        postes.append((x, topo(a) + 0.08, z, i > 0))
+    # no pé, o trilho entra no pilar que já existe
+    deg = F.IN.escadas()[1][0]
+    ix, iz = deg[0] - deg[2] * deg[4] / 2, deg[1] - deg[3] * deg[4] / 2
+    lado = max(((ix - deg[3] * s_ * 1.65, iz + deg[2] * s_ * 1.65) for s_ in (-1, 1)),
+               key=lambda p: math.hypot(p[0] - CX, p[1] - CZ))
+    postes[0] = (lado[0], 0.0, lado[1], False)
+    x, z = ponto(-15.4, MEIO); postes.append((x, TOPO, z, True))        # canto do patamar
+    x, z = ponto(-16.0, -0.05); postes.append((x, TOPO, z, True))       # emenda na cerca do terraço
+    for x, y, z, novo in postes:
+        if novo: _pillar(F.m, x, y, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1])
+    for p, q in zip(postes, postes[1:]):
+        for alt in (0.40, 0.78):
+            _beam(F.m, (p[0], p[1] + alt, p[2]), (q[0], q[1] + alt, q[2]), 0.17, 0.14, base, PEDRA)
+    x, z = ponto(-8.0, -0.05)                                           # outro lado do vão de entrada
+    _pillar(F.m, x, TOPO, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1])
 
 
 def _almofada(F, th, meia, y0, y1):
@@ -663,7 +689,7 @@ def _ameias(F):
         casc = None
     for ang, _t in planta(_porta_ang(F, 0))[1]:
         th = math.radians(ang)
-        if F.altura_escada(ang, 2.0) >= TOPO - 0.5: continue      # a chegada da escada fica aberta
+        if -19.0 <= _ang(ang) <= -5.0 or F.altura_escada(ang, 2.0) >= TOPO - 0.5: continue      # a chegada da escada fica aberta
         pt = F.pt(th, 0.0)
         if casc and math.hypot(pt[0] - casc[0], pt[1] - casc[1]) < IN.CASC_BOCA_MEIA + 1.0: continue
         F.caixa_c(th, -0.62, 0.62, TOPO - 0.02, TOPO + 0.52, 0.04, 0.42, P_CLARA)
@@ -716,7 +742,6 @@ def _fundo(F, specs):
 # ===================================================================== entrada
 def construir(m, IN, BIB, vidro=None, specs=None):
     F = Fachada(m, IN, BIB)
-    inicio = len(F.m.v)
     vidro = vidro or m
     n0 = len(m.v)
     angs = [a for a in planta(math.degrees(BIB.portas()[0]['th']))[0] if F.saia(a, 1.3) < 15.2]
@@ -727,13 +752,16 @@ def construir(m, IN, BIB, vidro=None, specs=None):
     _embasamento(F)
     _cornija_media(F)
     _contrafortes(F, angs)
+    i0 = len(F.m.v)
     _paineis(F)
     _janelas(F, todos, vidro, specs)
     _rosacea(F, math.degrees(BIB.portas()[0]['th']), 13.0, 1.45, vidro)
+    _achatar_na_escada(F, i0)
     _rodape_escada(F)
-    _parede_escada(F, planta(math.degrees(BIB.portas()[0]['th']))[0])
+    _escada_fora(F)
+    i0 = len(F.m.v)
     _coroa(F)
+    _achatar_na_escada(F, i0)
     _ameias(F)
     _portas(F)
-    _achatar_na_escada(F, inicio)
     print('biblioteca fachada: contrafortes', len(angs), '| triângulos', (len(m.v) - n0) // 3)

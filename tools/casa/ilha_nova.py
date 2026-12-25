@@ -1006,7 +1006,7 @@ def _pilar(m, x, y, z, alt=1.15, paleta=PEDRAS, pedra_esc=PEDRA_ESC, pedra_clara
         _tufo(m, x + math.cos(a) * 0.42, y, z + math.sin(a) * 0.42, i + int(z), 1.3)
 
 
-def _degraus(mundo, lista):
+def _degraus(mundo, lista, curva=False):
     nos = []
     n = len(lista)
     for i in range(n + 1):
@@ -1015,7 +1015,7 @@ def _degraus(mundo, lista):
         if i == 0: x, z = b[0] - b[2] * b[4] / 2, b[1] - b[3] * b[4] / 2
         else: x, z = a[0] + a[2] * a[4] / 2, a[1] + a[3] * a[4] / 2
         nos.append((x, z, -dz, dx, (0.45 if i == 0 else a[6]) + 0.55, a[5] / 2))
-    for i, (cx, cz, dx, dz, l, w, h) in enumerate(lista):
+    for i, (cx, cz, dx, dz, l, w, h) in enumerate(lista[:-1] if curva else lista):
         ang = math.atan2(dz, dx); lx, lz = -dz, dx
         mundo.caixa(cx, (h - 0.14) / 2, cz, l - 0.04, h - 0.14, w, PEDRA_ESC, PEDRA, ang)
         # piso de cada degrau: 3 ou 4 pedras de larguras diferentes, com junta
@@ -1032,7 +1032,7 @@ def _degraus(mundo, lista):
                 vm = (w / 2 - 0.12) * (1 if j else -1)
                 _tufo(mundo, cx + lx * vm + dx * l * 0.3, h, cz + lz * vm + dz * l * 0.3, i * 3 + j, 0.8)
     # muretas em fiadas de blocos, com capa de pedra
-    for i, (p, q) in enumerate(zip(nos, nos[1:])):
+    for i, (p, q) in enumerate([] if curva else zip(nos, nos[1:])):
         for s_ in (-1, 1):
             def c(no, e): return (no[0] + no[2] * s_ * (no[5] + e), no[1] + no[3] * s_ * (no[5] + e))
             topo = [p[4], q[4], q[4], p[4]]
@@ -1053,7 +1053,7 @@ def _degraus(mundo, lista):
                 x, z = c(q, 0.62); _tufo(mundo, x, max(0.0, p[4] - 40), z, i + 90, 1.5)
             if _h(i, s_ + 3, 15) < 0.3:
                 x, z = c(q, 0.25); _tufo(mundo, x, q[4] + 0.19, z, i, 0.9)
-    for no in (nos[0], nos[-1]):
+    for no in ((nos[0],) if curva else (nos[0], nos[-1])):
         for s_ in (-1, 1):
             x, z = no[0] + no[2] * s_ * (no[5] + 0.25), no[1] + no[3] * s_ * (no[5] + 0.25)
             _pilar(mundo, x, max(0.0, no[4] - 1.0), z)
@@ -1680,6 +1680,10 @@ def plataformas(reta, curva):
         u = (X - cx) * dx + (Z - cz) * dz; v = -(X - cx) * dz + (Z - cz) * dx
         m = (np.abs(u) <= l / 2 + 0.12) & (np.abs(v) <= w / 2)
         H[m] = np.fmax(H[m], h)
+    ang_ = np.degrees(np.arctan2(Z - 17, X - 44)); raio_ = np.hypot(X - 44, Z - 17)
+    borda_ = _borda2(math.radians(-12.0))
+    m = (ang_ >= -16.0) & (ang_ <= -6.0) & (raio_ >= borda_ - 0.6) & (raio_ <= borda_ + 3.05)
+    H[m] = np.fmax(H[m], TOPO)
     for x0, x1, y0, y1 in ponte():
         m = (X >= x0) & (X <= x1) & (np.abs(Z - PONTE_Z) <= 1.9)
         H[m] = np.fmax(H[m], max(y0, y1) + 0.04)
@@ -1747,7 +1751,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     paredes(I, mundo, bri, saida, janelas_bib)
     _baixo(mundo, bri, saida)
     reta, curva = escadas()
-    _degraus(mundo, reta); _degraus(mundo, curva)
+    _degraus(mundo, reta); _degraus(mundo, curva, curva=True)
     import cercas_plataforma as CP
     contornos = [cadeias(I.segs[k]) for k in range(4)]
     _, rb, cb, sb = _queda()
@@ -1757,7 +1761,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # Usar todos os degraus abria dezenas de metros de muro ao longo do traçado.
     def bloquear_cerca(k, y, x, z):
         if k == 1 and math.hypot(x-reta[-1][0], z-reta[-1][1]) < 2.25: return True
-        if k == 2 and math.hypot(x-curva[-1][0], z-curva[-1][1]) < 2.25: return True
+        if k == 2 and -16.0 < math.degrees(math.atan2(z - 17, x - 44)) < -8.0 \
+                and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
         if abs(z-PONTE_Z) < 3.0 and abs(x-CRAT[0]) < PONTE_M+1.8: return True
         if k == 2 and math.hypot(x-casc_x, z-casc_z) < CASC_BOCA_MEIA+1.0: return True
         return False
@@ -1765,7 +1770,7 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # Mesmas coordenadas de nos[-1] em _degraus(): os quatro pilares de
     # extremidade já existentes recebem diretamente as duas extremidades da cerca.
     ancoras_cerca = []
-    for degrau, nivel_cerca in ((reta[-1], HN[1]), (curva[-1], HN[2])):
+    for degrau, nivel_cerca in ((reta[-1], HN[1]),):
         dx, dz = degrau[2], degrau[3]
         fim_x = degrau[0] + dx * degrau[4] / 2
         fim_z = degrau[1] + dz * degrau[4] / 2
@@ -1775,6 +1780,9 @@ def construir(G, PLATAFORMAS, CANTEIROS):
             ancoras_cerca.append((fim_x + lado_x * sinal * desloc_lado,
                                   fim_z + lado_z * sinal * desloc_lado,
                                   nivel_cerca))
+    for graus in (-16.0, -8.0):                # os dois pilares do vão onde a escada chega ao terraço
+        t = math.radians(graus); r = _borda2(t) - 0.05
+        ancoras_cerca.append((44 + r * math.cos(t), 17 + r * math.sin(t), HN[2]))
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
     CP.construir_cercas(mundo, runs, cor=_cor_cerca, pedra=PEDRA, pedra_esc=CERCA_BASE,
                         pedra_clara=CERCA_BASE, bola_cor=CERCA_PEDRAS[1], anchors=ancoras_cerca)
