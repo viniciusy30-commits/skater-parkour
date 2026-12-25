@@ -3,14 +3,19 @@
 as árvores e as flores do resto do mapa (o cinza com textura de pedra sai creme na gravação)."""
 import math
 
-CX, CZ, Y = 44.0, 17.0, 18.0
-ALT, N, ARCO = 10.0, 30, 330          # altura do mirante, degraus, volta da escada (graus)
-VAO0 = 190                            # o piso do mirante abre de VAO0 até ARCO para a escada chegar
+CX, CZ, Y = 44.0, 17.0, 18.0          # centro da plataforma: a torre fica exatamente no meio
+ALT, N, ARCO = 14.0, 42, 330          # altura do observatório, degraus, volta da escada (graus)
+VAO0 = 200                            # o piso do observatório abre de VAO0 até ARCO para a escada chegar
+R = 3.6                               # raio (nos cantos) do fuste octogonal
+C = math.cos(math.radians(22.5))
+RI, RE = R * C, 5.9                   # escada: raio de dentro e de fora
+RB, RC, HC = 9.0, 7.6, 4.8            # beiral do observatório, raio e altura das colunas
+AZ, EL = 325, 28                      # para onde o telescópio aponta (azimute, elevação)
 PEDRA, PISO, GRAMA = 0.11, 0.064, 0.047
 P0, P1, P2, ESC = 0x838989, 0x8a9091, 0x929796, 0x747a7e     # viram tons de creme
 OURO, OURO_C, MADEIRA, VIDRO = 0xc79a48, 0xe6c06a, 0x7a5232, 0x4a5a66
-# pisos usam as cores finais (o canal PISO não passa pelo tingimento das pedras)
 C0, C1, C2, C3, AZUL = 0xc5beae, 0xdbd2c1, 0xe2dccd, 0x6f858c, 0x2d3a55
+MARFIM, LUZ, CRISTAL, FOLHA = 0xeadfc4, 0xffd98a, 0x9fd9e5, 0x5f9c48
 EIXOS = [(-12 + 45 * i) % 360 for i in range(8)]             # caminhos (o primeiro vem da escada)
 
 
@@ -108,254 +113,629 @@ def losango(m, g, r, comp, larg, y, cor):
     m.tri(q(-comp, 0), q(comp, 0), q(0, larg), cor, PISO)
 
 
-def mosaico(m, plats):
-    """piso desenhado: rosa dos ventos ao pé da torre, faixas nos caminhos e anéis na borda"""
+def xz(r, g):
+    x, _, z = P(r, g, 0)
+
+    return x, z
+
+
+def caixa(m, r, g, y0, y1, ra, ta, cor, e=PEDRA):
+    """bloco orientado: ra = meia medida radial, ta = meia medida tangencial"""
+    t = math.radians(g)
+    def q(a, l, y):
+        return (CX + (r + a) * math.cos(t) - l * math.sin(t), y, CZ + (r + a) * math.sin(t) + l * math.cos(t))
+    c = [(-ra, -ta), (ra, -ta), (ra, ta), (-ra, ta)]
+    for i in range(4):
+        a, b = c[i], c[(i + 1) % 4]
+        m.quad(q(*a, y0), q(*b, y0), q(*b, y1), q(*a, y1), cor, e)
+    m.quad(*[q(a, l, y1) for a, l in c], cor, e)
+
+
+def disco(m, x, y, z, r, cor, e=PISO, n=20):
+    for i in range(n):
+        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        m.tri((x, y, z), (x + r * math.cos(a), y, z + r * math.sin(a)), (x + r * math.cos(b), y, z + r * math.sin(b)), cor, e)
+
+
+def aro(m, pts, esp, cor, e=0.0, n=5):
+    for a, b in zip(pts, pts[1:]):
+        cil(m, a, b, esp, esp, cor, e, n)
+
+
+def circulo(cx, y, cz, r, n=24, plano='h', giro=0.0):
+    out = []
+    for i in range(n + 1):
+        t = 2 * math.pi * i / n
+        c, s = r * math.cos(t), r * math.sin(t)
+        if plano == 'h':
+
+            out.append((cx + c, y, cz + s))
+        else:
+            out.append((cx + c * math.cos(giro), y + s, cz + c * math.sin(giro)))
+    return out
+
+
+def chao_redondo(plats, r, y):
+    """plataforma física de um disco, em faixas de 0,5 m"""
+    z = -r
+    while z < r - 1e-6:
+        w = math.sqrt(max(0.0, r * r - (z + .25) ** 2))
+        plats.append((CX - w, CX + w, CZ + z, CZ + z + .5, round(y, 3)))
+        z += .5
+
+
+# estrelas (x, y entre -1 e 1) e as ligações de oito constelações do piso
+CONSTEL = [
+    ([(-.7, .2), (-.3, .35), (0, .1), (.35, .05), (.4, -.45), (.75, -.35), (.7, .15)], "01122334455663"),
+    ([(-.6, -.6), (-.3, -.1), (0, .25), (.3, -.1), (.65, .5)], "01122334"),
+    ([(0, .75), (0, .2), (0, -.7), (-.6, .1), (.6, .3)], "01123114"),
+    ([(-.7, .4), (-.35, -.2), (0, .2), (.35, -.3), (.7, .25)], "01122334"),
+    ([(-.45, .55), (.4, .65), (-.12, .05), (0, 0), (.13, -.05), (-.35, -.65), (.5, -.55)], "0213243546"),
+    ([(-.6, .0), (-.2, .45), (.4, .4), (.55, -.1), (.1, -.35), (-.1, -.75)], "011223344045"),
+    ([(-.75, -.1), (-.25, .0), (.15, .35), (.55, .55), (.2, -.35), (.65, -.55)], "0112231445"),
+    ([(-.3, .7), (.2, .45), (-.1, .0), (.35, -.25), (.0, -.65), (.55, -.7)], "0112233445"),
+]
+
+
+def constelacao(m, x, z, k, y):
+    disco(m, x, y, z, 1.08, OURO, n=28)
+    disco(m, x, y + .006, z, .98, AZUL, n=28)
+    estrelas, lig = CONSTEL[k]
+
+    pt = [(x + a * .72, y + .012, z + b * .72) for a, b in estrelas]
+    for i in range(0, len(lig), 2):
+        a, b = pt[int(lig[i])], pt[int(lig[i + 1])]
+        dx, dz = b[0] - a[0], b[2] - a[2]
+        l = math.hypot(dx, dz) or 1
+        ox, oz = -dz / l * .018, dx / l * .018
+        m.quad((a[0] + ox, a[1], a[2] + oz), (a[0] - ox, a[1], a[2] - oz), (b[0] - ox, b[1], b[2] - oz), (b[0] + ox, b[1], b[2] + oz), C2, PISO)
+    for n, (a, _, c) in enumerate(pt):
+        s = .13 if n % 3 == 0 else .085
+        for g in (0, 90, 180, 270):
+            t = math.radians(g)
+            m.tri((a + s * math.cos(t), y + .018, c + s * math.sin(t)),
+                  (a + s * .3 * math.cos(t + .8), y + .018, c + s * .3 * math.sin(t + .8)),
+                  (a, y + .018, c), OURO_C, .55)
+            m.tri((a + s * math.cos(t), y + .018, c + s * math.sin(t)), (a, y + .018, c),
+                  (a + s * .3 * math.cos(t - .8), y + .018, c + s * .3 * math.sin(t - .8)), OURO_C, .55)
+
+
+def mosaico(m, borda):
+    """piso da plataforma inteira: rosa dos ventos, passeios, constelações e moldura que segue a beirada"""
     y = Y + .012
-    for r0, r1, cor in ((5.0, 5.3, C3), (5.3, 5.42, OURO), (6.95, 7.0, C0), (7.75, 7.95, C0),
-                        (12.75, 12.95, C0), (13.0, 13.12, OURO), (14.05, 14.3, C3)):
-        anel(m, r0, r1, y, cor, e=PISO, n=72)
+    for r0, r1, cor in ((8.0, 8.25, C3), (8.25, 8.36, OURO), (10.1, 10.18, OURO), (10.18, 10.42, C0),
+                        (14.65, 14.8, C0), (14.8, 14.9, OURO), (16.8, 16.9, OURO), (16.9, 17.1, C3)):
+        anel(m, r0, r1, y, cor, e=PISO, n=96)
     for i, eixo in enumerate(EIXOS):
-        estrela(m, eixo, 5.42, 7.6, 9, y + .012, OURO_C, OURO)
-        estrela(m, eixo + 22.5, 5.42, 6.75, 7, y + .012, 0x8ea1a6, C3)
-        for k, r in enumerate((8.5, 9.6, 10.7, 11.8)):
-            losango(m, eixo, r, .46, .34, y, C3 if k % 2 else C0)
-            losango(m, eixo, r, .22, .16, y + .01, OURO_C if k % 2 else C2)
-        for k in range(8):                                  # pedrinhas alternadas na borda
-            losango(m, eixo + k * 5.625, 13.55, .28, .28, y, C3 if k % 2 else C0)
+        estrela(m, eixo, 8.36, 10.1, 9, y + .012, OURO_C, OURO)
+        estrela(m, eixo + 22.5, 8.36, 9.6, 8, y + .012, 0x8ea1a6, C3)
+        for k, r in enumerate((11.0, 12.2, 13.4, 14.2)):          # passeios
+            losango(m, eixo, r, .5, .42, y, C3 if k % 2 else C0)
+            losango(m, eixo, r, .24, .2, y + .01, OURO_C if k % 2 else C2)
+        for s in (-1, 1):
+            for k in range(9):
+
+                losango(m, eixo + s * math.degrees(1.25 / (10.8 + k * .45)), 10.8 + k * .45, .17, .09, y, C0)
+        estrela(m, eixo, 15.0, 16.6, 3, y + .012, OURO_C, OURO)
+        x, z = xz(15.75, eixo + 22.5)
+        constelacao(m, x, z, i, y)
+        for k in (8, 11, 34, 37):
+            losango(m, eixo + k, 15.75, .34, .26, y, C3)
+    for i in range(120):                                           # moldura na beirada
+        a, b = i * 3, (i + 1) * 3
+        ra, rb = borda(a), borda(b)
+        for d0, d1, cor, h in ((1.45, 1.3, OURO, .0), (1.3, .95, C3 if i % 2 else C0, .002)):
+            m.quad(P(ra - d0, a, y + h), P(ra - d1, a, y + h), P(rb - d1, b, y + h), P(rb - d0, b, y + h), cor, PISO)
+        if i % 2 == 0:
+            r = borda(a + 3)
+            losango(m, a + 3, r - 2.0, .3, .3, y, C3 if i % 4 else OURO)
 
 
-def cupula_por_dentro(m, h, hc, az):
-    """céu estrelado pintado no forro, com a fenda do telescópio aberta"""
+def poste(m, col, r, g, alto=3.0):
+    x, z = xz(r, g)
+    for y0, y1, r0, r1, cor in ((0, .18, .36, .34, P0), (.18, .55, .24, .17, P2), (.55, alto, .1, .075, P1),
+                                (alto, alto + .14, .08, .27, OURO), (alto + .14, alto + .66, .19, .27, LUZ),
+                                (alto + .66, alto + 1.05, .36, .0, OURO)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, .93 if cor == LUZ else (0 if cor == OURO else PEDRA), 8)
+    m.bola(x, Y + alto + 1.12, z, .07, OURO_C, 0, 6, 4)
+    col(x - .2, x + .2, z - .2, z + .2, Y, Y + 3)
+
+
+def vaso(m, col, r, g):
+    x, z = xz(r, g)
+    for y0, y1, r0, r1, cor in ((0, .14, .42, .38, P0), (.14, .4, .2, .16, P1), (.4, .95, .2, .52, P2), (.95, 1.05, .58, .58, OURO)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0 if cor == OURO else PEDRA, 12)
+    for k in range(14):
+        t, rr = k * 2.4, .12 + .3 * ((k * .618) % 1)
+
+        m.bola(x + rr * math.cos(t), Y + 1.14 + .22 * (1 - rr * 2), z + rr * math.sin(t), .13,
+               (FOLHA, 0xf58ab0, FOLHA, 0xc4a6f5, 0xfffaf2)[k % 5], 0, 6, 4)
+    col(x - .5, x + .5, z - .5, z + .5, Y, Y + 1.1)
+
+
+def canteiros_e_bancos(m, col):
+    for i, eixo in enumerate(EIXOS):
+        a0, a1 = eixo + 7.5, eixo + 37.5
+        anel(m, 10.7, 14.4, Y + .3, 0x8fbc62, a0, a1, GRAMA, 8)
+        for r in (10.7, 14.4):
+            parede(m, r - .2, a0, a1, Y, Y + .46, P1, n=8); parede(m, r + .2, a0, a1, Y, Y + .46, P1, n=8)
+            anel(m, r - .24, r + .24, Y + .46, P2, a0, a1, n=8)
+            parede(m, r + (.205 if r > 12 else -.205), a0, a1, Y + .3, Y + .35, OURO, 0, 8)
+        for a in (a0, a1):
+            cil(m, P(10.7, a, Y + .34), P(14.4, a, Y + .34), .2, .2, P2, PEDRA, 6)
+            for r in (10.7, 14.4):
+                cil(m, P(r, a, Y), P(r, a, Y + .8), .32, .27, P0, PEDRA, 10)
+                cil(m, P(r, a, Y + .8), P(r, a, Y + .9), .38, .38, P2, PEDRA, 10)
+                m.bola(*P(r, a, Y + 1.12), .24, OURO_C if r < 12 else P2, 0 if r < 12 else PEDRA, 12, 7)
+        for k in range(12):                                   # cerca-viva junto à mureta de fora
+            m.bola(*P(13.95, a0 + 2 + k * 2.36, Y + .5), .3, FOLHA if k % 2 else 0x6fae52, 0, 7, 5)
+        anel(m, 11.9, 12.05, Y + .315, C2, a0 + 3, a1 - 3, PISO, 8)
+        for r in (11.3, 12.8, 14.0):                          # colisão do canteiro
+            for d in (13, 22.5, 32):
+                x, z = xz(r, eixo + d)
+                col(x - .65, x + .65, z - .65, z + .65, Y, Y + .45)
+        for k in range(5):                                    # banco curvo de frente para a torre
+            b0, b1 = eixo + 14 + k * 3.4, eixo + 17.2 + k * 3.4
+            anel(m, 17.45, 18.05, Y + .5, P2, b0, b1, n=1); parede(m, 17.45, b0, b1, Y + .36, Y + .5, P1)
+            parede(m, 18.07, b0, b1, Y + .5, Y + 1.1, P1); parede(m, 18.17, b0, b1, Y + .5, Y + 1.1, P1)
+            cil(m, P(18.12, b0, Y + 1.14), P(18.12, b1, Y + 1.14), .11, .11, OURO, 0, 6)
+            caixa(m, 17.75, b0 + .3, Y, Y + .46, .24, .1, P0)
+
+        caixa(m, 17.75, eixo + 30.7, Y, Y + .7, .34, .16, P2)
+        caixa(m, 17.75, eixo + 14, Y, Y + .7, .34, .16, P2)
+        for d in (16.5, 22.5, 28.5):
+            x, z = xz(17.8, eixo + d)
+            col(x - .5, x + .5, z - .5, z + .5, Y, Y + .55)
+        vaso(m, col, 17.8, eixo + 10.5)
+        vaso(m, col, 17.8, eixo + 34.5)
+        poste(m, col, 17.0, eixo - 6.2)
+        poste(m, col, 17.0, eixo + 6.2)
+
+
+def pergola(m, col, eixo):
+    """caramanchão com glicínias lilases no fim do passeio"""
+    for s in (-5, 5):
+        for r in (16.9, 18.5):
+            x, z = xz(r, eixo + s)
+            cil(m, (x, Y, z), (x, Y + .35, z), .28, .22, P0, PEDRA, 8)
+            cil(m, (x, Y + .35, z), (x, Y + 3.0, z), .14, .12, P2, PEDRA, 10)
+            cil(m, (x, Y + 2.9, z), (x, Y + 3.1, z), .14, .25, OURO, 0, 8)
+            col(x - .2, x + .2, z - .2, z + .2, Y, Y + 3)
+    for r in (16.9, 18.5):
+        arco(m, P(r, eixo - 5, Y + 3.05), P(r, eixo + 5, Y + 3.05), .8, .1, P2)
+    for k in range(7):
+        a = eixo - 5.6 + k * 1.87
+        alt = 3.2 + .72 * math.sin(math.pi * k / 6)
+        cil(m, P(16.6, a, Y + alt), P(18.8, a, Y + alt), .06, .06, MADEIRA, 0, 5)
+        for j in range(5):
+            r = 16.8 + j * .45
+            for q in range(3 + (k + j) % 3):
+                m.bola(*P(r, a + .5 * math.sin(q + j), Y + alt - .05 - q * .2), .2 - q * .025,
+                       (0xc4a6f5, 0x9d7ade, 0xdcc4ff)[(k + j + q) % 3], 0, 6, 4)
+
+
+
+def planetario(m, col, eixo):
+    """sistema solar de latão sobre pedestal"""
+    x, z = xz(17.6, eixo)
+    for y0, y1, r0, r1, cor in ((0, .25, 1.15, 1.1, P0), (.25, .45, .85, .8, P2), (.45, 1.3, .4, .28, P1), (1.3, 1.45, .28, .55, OURO)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0 if cor == OURO else PEDRA, 16)
+    cil(m, (x, Y + 1.45, z), (x, Y + 2.3, z), .05, .05, OURO, 0, 6)
+    m.bola(x, Y + 2.4, z, .32, 0xffcf60, .93, 14, 9)
+    for k, (r, cor, s) in enumerate(((.55, 0xc9a27a, .08), (.85, 0x6fc4e8, .12), (1.15, 0xe07a60, .1), (1.45, 0xdcc4ff, .17))):
+        aro(m, circulo(x, Y + 1.75 + k * .06, z, r, 24), .018, OURO_C)
+        a = k * 2.1 + .5
+        cil(m, (x + r * math.cos(a), Y + 1.75 + k * .06, z + r * math.sin(a)), (x + r * math.cos(a), Y + 2.3, z + r * math.sin(a)), .015, .015, OURO, 0, 4)
+        m.bola(x + r * math.cos(a), Y + 2.38, z + r * math.sin(a), s, cor, .25, 10, 7)
+    col(x - 1.1, x + 1.1, z - 1.1, z + 1.1, Y, Y + 1.4)
+
+
+def obelisco(m, col, eixo):
+    x, z = xz(17.6, eixo)
+    for y0, y1, r0, r1, cor in ((0, .3, .8, .76, P0), (.3, .8, .55, .5, P2), (.8, .9, .62, .62, OURO), (.9, 3.6, .38, .22, P1), (3.6, 3.75, .3, .3, OURO)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0 if cor == OURO else PEDRA, 4 if y0 == .9 else 12)
+    for g in (0, 1.05, 2.1):
+        aro(m, circulo(x, Y + 4.3, z, .52, 20, 'v', g), .028, OURO_C)
+    aro(m, circulo(x, Y + 4.3, z, .52, 20), .028, OURO)
+    m.bola(x, Y + 4.3, z, .17, CRISTAL, .93, 10, 7)
+    col(x - .7, x + .7, z - .7, z + .7, Y, Y + 1.0)
+
+
+def portico(m, col):
+    for a in (-18, -6):
+        cil(m, P(18.6, a, Y), P(18.6, a, Y + .7), .7, .6, P0, PEDRA, 8)
+        cil(m, P(18.6, a, Y + .7), P(18.6, a, Y + 4.6), .42, .34, P2, PEDRA, 12)
+        for y in (1.6, 2.6, 3.6):
+
+            cil(m, P(18.6, a, Y + y), P(18.6, a, Y + y + .1), .46, .46, OURO, 0, 12)
+        cil(m, P(18.6, a, Y + 4.6), P(18.6, a, Y + 5.0), .38, .62, OURO, 0, 8)
+        cil(m, P(18.6, a, Y + 5.0), P(18.6, a, Y + 6.6), .4, 0, P1, PEDRA, 8)
+        m.bola(*P(18.6, a, Y + 6.75), .2, OURO_C, 0, 8, 5)
+        x, z = xz(18.6, a)
+        col(x - .5, x + .5, z - .5, z + .5, Y, Y + 4)
+    for h, sobe, esp, cor in ((4.4, 2.1, .24, P2), (4.1, 1.85, .08, OURO)):
+        pts = arco(m, P(18.6, -18, Y + h), P(18.6, -6, Y + h), sobe, esp, cor, 0 if cor == OURO else PEDRA)
+    m.bola(*P(18.6, -12, Y + 6.55), .34, LUZ, .93, 12, 8)
+    for g in (0, 90, 45, 135):
+        t = math.radians(g)
+        x, y, z = P(18.6, -12, Y + 6.55)
+        lx, lz = -math.sin(math.radians(-12)), math.cos(math.radians(-12))
+        L = .75 if g % 90 == 0 else .5
+        cil(m, (x - lx * L * math.cos(t), y - L * math.sin(t), z - lz * L * math.cos(t)),
+            (x + lx * L * math.cos(t), y + L * math.sin(t), z + lz * L * math.cos(t)), .04, .04, OURO_C, 0, 5)
+
+
+def cupula_por_dentro(m, h):
+    """céu estrelado no forro, com constelações e a fenda do telescópio aberta"""
     def D(a, f, k=1.0):
         t = f * math.pi / 2
-        return P(4.45 * k * math.cos(t), a, h + hc + 1.0 + 2.86 * k * math.sin(t))
-    aberto = lambda a: abs((a - az + 180) % 360 - 180) < 34
+        return P(7.25 * k * math.cos(t), a, h + HC + 1.0 + 4.45 * k * math.sin(t))
+    aberto = lambda a: abs((a - AZ + 180) % 360 - 180) < 25
     for i in range(32):
         a, b = i * 11.25, (i + 1) * 11.25
         if aberto(a + 5.6):
             continue
         for j in range(7):
             m.quad(D(b, j / 8), D(a, j / 8), D(a, (j + 1) / 8), D(b, (j + 1) / 8), AZUL, 0)
-    for k in range(70):
-        a, f = (k * .7548776662 % 1) * 360, .08 + .76 * (k * .5698402909 % 1)
+    for k in range(150):
+        a, f = (k * .7548776662 % 1) * 360, .06 + .8 * (k * .5698402909 % 1)
+
         if not aberto(a):
-            m.bola(*D(a, f, .975), .075 if k % 9 == 0 else .042, 0xffe9a0 if k % 3 else 0xbdefff, .93, 6, 4)
+            m.bola(*D(a, f, .975), .1 if k % 11 == 0 else .048, 0xffe9a0 if k % 3 else 0xbdefff, .93, 6, 4)
+    for k in range(6):
+        a0 = 20 + 47 * k
+        if aberto(a0) or aberto(a0 + 22):
+            continue
+        estrelas, lig = CONSTEL[k]
+        pt = [D(a0 + e[0] * 12, .34 + .2 * (k % 2) + e[1] * .13, .968) for e in estrelas]
+        for i in range(0, len(lig), 2):
+            cil(m, pt[int(lig[i])], pt[int(lig[i + 1])], .016, .016, 0xbdefff, .8, 4)
+        for p in pt:
+            m.bola(*p, .11, 0xffe9a0, .93, 7, 5)
 
 
-def lua(m, y):
-    cil(m, (CX, y, CZ), (CX, y + .06, CZ), 1.2, 1.2, AZUL, 0, 24)
-    m.bola(CX, y - .02, CZ, .3, 0xffe9a0, .93, 12, 8)
-
-
-def esfera_armilar(m, y):
-    """três aros dourados cruzados no alto do pináculo"""
-    R_ = .72
-    for plano in range(3):
-        def q(i):
-            t = 2 * math.pi * i / 20
-            c, s = R_ * math.cos(t), R_ * math.sin(t)
-            if plano == 0: return (CX + c, y, CZ + s)
-            if plano == 1: return (CX + c, y + s, CZ + c * .35)
-            return (CX + c * .35, y + s, CZ + c)
-        for i in range(20):
-            cil(m, q(i), q(i + 1), .035, .035, OURO_C, 0, 5)
-
-
-def construir(m, viga, luz, col, plats):
+def torre(m, col, plats):
     import cercas_plataforma as CP, ilha_nova as I
-    cerca = lambda runs, esp: CP.construir_cercas(m, runs, cor=I._cor_cerca, pedra=PEDRA, pedra_esc=ESC,
-                                                  pedra_clara=P2, bola_cor=P1, spacing=esp)
-    C = math.cos(math.radians(22.5))
-    R = 2.3                                   # raio (nos cantos) do fuste octogonal
     # ---------------- embasamento em dois degraus
-    for r, h in ((5.0, .16), (4.6, .32)):
-        anel(m, 0, r, Y + h, C2 if h > .2 else C0, e=PISO, n=32)
-        parede(m, r, 0, 360, Y, Y + h, P0, n=32)
-        plats.append((CX - r * .7, CX + r * .7, CZ - r * .7, CZ + r * .7, Y + h))
-    mosaico(m, plats)
-    # ---------------- fuste: blocos, pilastras de canto, janelas, cornijas e losangos
+    for r, a, cor in ((8.0, .16, C0), (7.4, .32, C2)):
+        anel(m, 0, r, Y + a, cor, e=PISO, n=64)
+        parede(m, r, 0, 360, Y, Y + a, P0, n=64)
+        parede(m, r + .01, 0, 360, Y + a - .05, Y + a - .02, OURO, 0, 64)
+        chao_redondo(plats, r - .1, Y + a)
+    # ---------------- fuste: pilastras, contrafortes, janelas, porta, cornijas
     parede(m, R, 0, 360, Y, Y + ALT, P1, n=8)
+    niveis = (0, 4.6, 9.2, ALT)
     for i in range(8):
-        a = i * 45
-        for h0, h1, rr in ((0, 3.3, .30), (3.3, 6.6, .24), (6.6, ALT, .19)):
+        a, f, rf = i * 45, i * 45 + 22.5, R * C
+        for j, rr in enumerate((.42, .34, .27)):
+            h0, h1 = niveis[j], niveis[j + 1]
             cil(m, P(R, a, Y + h0), P(R, a, Y + h1), rr, rr * .92, P2, PEDRA, 8)
-            m.bola(*P(R + rr * .6, a, Y + h1 - .25), .13, OURO, 0, 8, 5)
-        f, rf = a + 22.5, R * C
-        for k, (h, alto) in enumerate(((1.0, 1.7), (4.2, 1.7), (7.4, 1.8))):
-            if (i + k) % 2 == 0:
-                janela(m, f, rf, Y + h, .85, alto)
-            else:
-                c = P(rf + .05, f, Y + h + .85)
-                s = P(rf + .05, f + 7, Y + h + .85); o = P(rf + .05, f - 7, Y + h + .85)
-                alto_ = (c[0], c[1] + .42, c[2]); baixo = (c[0], c[1] - .42, c[2])
-                m.tri(o, alto_, s, OURO, 0); m.tri(o, s, baixo, OURO, 0)
-    for h in (3.2, 6.5):
-        cornija(m, R, Y + h)
+            cil(m, P(R, a, Y + h0 + .32), P(R, a, Y + h0 + .55), rr * 1.3, rr * 1.15, P0, PEDRA, 8)
+            m.bola(*P(R + rr * .7, a, Y + h1 - .4), .17, OURO, 0, 8, 5)
+
+        for k, (h, alto) in enumerate(((1.2, 2.5), (5.6, 2.5), (10.0, 2.7))):
+            if k == 0 and i == 0:
+                continue
+            janela(m, f, rf, Y + h, 1.25, alto)
+    # porta de entrada (virada para o pórtico)
+    janela(m, -22.5 + 360, R * C, Y + .34, 1.5, 3.1)
+    caixa(m, R * C + .06, -22.5, Y + .32, Y + 2.3, .04, .6, MADEIRA, 0)
+    for h in (4.45, 9.05):
+        cornija(m, R, Y + h, 8, .34)
+    s = R / 2.3
     for dx, dz in ((2.15, .9), (.9, 2.15), (1.65, 1.65)):
-        col(CX - dx, CX + dx, CZ - dz, CZ + dz, Y, Y + ALT - .5)
+        col(CX - dx * s, CX + dx * s, CZ - dz * s, CZ + dz * s, Y, Y + ALT - .5)
     # ---------------- escada de pedra em volta, com balaustrada
     ant = None
     for i in range(N):
         a0, a1, h = i * ARCO / N, (i + 1) * ARCO / N, Y + ALT * (i + 1) / N
-        anel(m, R * C, 4.4, h, C2 if i % 2 else C1, a0, a1, PISO, 2)
-        anel(m, R * C, 4.4, h - .42, ESC, a0, a1, PEDRA, 2)
-        parede(m, 4.4, a0, a1, h - .42, h, P1, n=2)
+        anel(m, RI, RE, h, C2 if i % 2 else C1, a0, a1, PISO, 2)
+        anel(m, RI, RE, h - .45, ESC, a0, a1, PEDRA, 2)
+        parede(m, RE, a0, a1, h - .45, h, P1, n=2)
         for a in (a0, a1):
-            m.quad(P(R * C, a, h - .42), P(4.4, a, h - .42), P(4.4, a, h), P(R * C, a, h), P0, PEDRA)
-        parede(m, 4.43, a0, a1, h - .09, h - .03, OURO, 0, 2)
-        x, _, z = P(3.3, (a0 + a1) / 2, 0)
-        plats.append((x - .75, x + .75, z - .75, z + .75, round(h, 3)))
-        topo = P(4.25, a1, h + 1.05)
-        cil(m, P(4.25, a1, h), topo, .08, .06, P2, PEDRA, 8)
-        m.bola(*P(4.25, a1, h + .5), .12, P1, PEDRA, 8, 5)
+            m.quad(P(RI, a, h - .45), P(RE, a, h - .45), P(RE, a, h), P(RI, a, h), P0, PEDRA)
+        parede(m, RE + .03, a0, a1, h - .1, h - .03, OURO, 0, 2)
+        x, z = xz((RI + RE) / 2, (a0 + a1) / 2)
+        plats.append((x - 1.0, x + 1.0, z - 1.0, z + 1.0, round(h, 3)))
+        topo = P(RE - .15, a1, h + 1.1)
+        cil(m, P(RE - .15, a1, h), topo, .09, .065, P2, PEDRA, 8)
+        m.bola(*P(RE - .15, a1, h + .5), .13, P1, PEDRA, 8, 5)
         if ant:
-            cil(m, ant, topo, .09, .09, P2, PEDRA, 8)
+            cil(m, ant, topo, .1, .1, P2, PEDRA, 8)
         ant = topo
-        if i % 5 == 1:
-            m.bola(topo[0], topo[1] + .2, topo[2], .16, 0xffd98a, .93, 10, 6)
-    # ---------------- mirante sobre mísulas em arco
+        if i % 6 == 2:
+            m.bola(topo[0], topo[1] + .22, topo[2], .18, LUZ, .93, 10, 6)
+
+    # ---------------- observatório sobre mísulas
     h = Y + ALT
     for i in range(16):
         a = i * 22.5 + 11
-        cil(m, P(R, a, h - 2.0), P(3.6, a, h - .9), .14, .18, P0, PEDRA, 6)
-        cil(m, P(3.6, a, h - .9), P(5.4, a, h - .45), .18, .2, P2, PEDRA, 6)
-    for r0, r1, a0, a1 in ((0, R * C, 0, 360), (R * C, 4.4, 0, VAO0), (R * C, 4.4, ARCO, 360), (4.4, 5.8, 0, 360)):
-        anel(m, r0, r1, h + .01, C1, a0, a1, PISO)
-        anel(m, r0, r1, h - .42, ESC, a0, a1)
-    parede(m, 5.8, 0, 360, h - .42, h, P1, n=60)
-    cornija(m, 5.6, h - .5, 60, .22)
-    z = CZ - 5.6
-    while z < CZ + 5.6:
+        if 225 < a < 345:
+            cil(m, P(RE, a, h - 1.0), P(RB - .5, a, h - .45), .2, .24, P2, PEDRA, 6)
+            continue
+        cil(m, P(R, a, h - 3.2), P(5.9, a, h - 1.4), .18, .24, P0, PEDRA, 6)
+        cil(m, P(5.9, a, h - 1.4), P(RB - .5, a, h - .45), .24, .28, P2, PEDRA, 6)
+        m.bola(*P(5.9, a, h - 1.5), .3, OURO, 0, 10, 6)
+    for r0, r1, a0, a1 in ((0, RI, 0, 360), (RI, RE, 0, VAO0), (RI, RE, ARCO, 360), (RE, RB, 0, 360)):
+        anel(m, r0, r1, h + .01, C1, a0, a1, PISO, max(8, int((a1 - a0) / 5)))
+        anel(m, r0, r1, h - .45, ESC, a0, a1)
+    for a0, a1 in ((0, VAO0), (ARCO, 360)):                      # céu no piso
+        for r0, r1, cor in ((3.75, 3.9, OURO), (5.5, 5.65, C3)):
+            anel(m, r0, r1, h + .022, cor, a0, a1, PISO)
+    for r0, r1, cor in ((6.5, 7.15, AZUL), (6.4, 6.5, OURO), (7.15, 7.25, OURO), (8.1, 8.3, C3)):
+        anel(m, r0, r1, h + .022, cor, e=PISO, n=72)
+    for k in range(72):
+        losango(m, k * 5, 6.82, .22 if k % 6 == 0 else .07, .07 if k % 6 == 0 else .04, h + .032, OURO_C)
+    parede(m, RB, 0, 360, h - .45, h, P1, n=72)
+    cornija(m, RB - .2, h - .55, 72, .26)
+    z = -RB
+    while z < RB - 1e-6:
         ini = None
-        for k in range(24):
-            x = CX - 5.75 + k * .5
-            r = math.hypot(x + .25 - CX, z + .25 - CZ)
-            g = math.degrees(math.atan2(z + .25 - CZ, x + .25 - CX)) % 360
-            ok = k < 23 and r <= 5.8 and not (2.25 < r < 4.4 and VAO0 <= g < ARCO - 4)
+        for k in range(int(2 * RB / .5) + 1):
+            x = -RB + k * .5
+            r = math.hypot(x + .25, z + .25)
+            g = math.degrees(math.atan2(z + .25, x + .25)) % 360
+            ok = k < int(2 * RB / .5) and r <= RB and not (RI < r < RE and VAO0 <= g < ARCO - 4)
             if ok and ini is None:
                 ini = x
+
             elif not ok and ini is not None:
-                plats.append((ini, x, z, z + .5, h)); ini = None
+                plats.append((CX + ini, CX + x, CZ + z, CZ + z + .5, h)); ini = None
         z += .5
-    cerca([([(P(5.5, a, 0)[0], P(5.5, a, 0)[2]) for a in range(0, 360, 6)], True, h)], 2.45)
-    # ---------------- arcada, cúpula de pedra com nervuras douradas e fenda para o telescópio
-    AZ, RC, HC = 325, 4.75, 3.4
+    CP.construir_cercas(m, [([xz(RB - .3, a) for a in range(0, 360, 5)], True, h)], cor=I._cor_cerca,
+                        pedra=PEDRA, pedra_esc=ESC, pedra_clara=P2, bola_cor=P1, spacing=2.3)
+    # ---------------- arcada e cúpula com fenda
     cols = [22.5 + 45 * i for i in range(8)]
     for a in cols:
-        cil(m, P(RC, a, h), P(RC, a, h + .35), .34, .28, P0, PEDRA, 10)
-        cil(m, P(RC, a, h + .35), P(RC, a, h + HC), .2, .16, P2, PEDRA, 10)
-        cil(m, P(RC, a, h + HC - .2), P(RC, a, h + HC), .18, .32, OURO, 0, 10)
-        cil(m, P(RC, a, h + HC + .9), P(RC, a, h + HC + 2.1), .22, .0, P2, PEDRA, 8)     # pináculo
-        cil(m, P(RC, a, h + HC), P(RC, a, h + HC + .95), .24, .24, P1, PEDRA, 8)
-        m.bola(*P(RC, a, h + HC + 2.15), .13, OURO_C, 0, 8, 5)
+        for d in (-2.4, 2.4):
+            cil(m, P(RC, a + d, h + .35), P(RC, a + d, h + HC - .2), .17, .14, P2, PEDRA, 12)
+            cil(m, P(RC, a + d, h + HC - .3), P(RC, a + d, h + HC), .15, .28, OURO, 0, 10)
+        caixa(m, RC, a, h, h + .35, .32, .62, P0)
+        caixa(m, RC, a, h + HC, h + HC + .9, .34, .6, P1)
+        cil(m, P(RC, a, h + HC + .9), P(RC, a, h + HC + 1.3), .3, .3, P2, PEDRA, 8)
+        cil(m, P(RC, a, h + HC + 1.3), P(RC, a, h + HC + 2.9), .3, 0, P1, PEDRA, 8)
+        m.bola(*P(RC, a, h + HC + 3.0), .16, OURO_C, 0, 8, 5)
+        x, z = xz(RC, a)
+        col(x - .35, x + .35, z - .35, z + .35, h, h + HC)
     for a in cols:
         if not abs((a + 22.5 - AZ + 180) % 360 - 180) < 30:
-            arco(m, P(RC, a, h + HC - .9), P(RC, a + 45, h + HC - .9), .85, .11, P2)
-    def D(a, f):
+            arco(m, P(RC, a + 2.4, h + HC - 1.3), P(RC, a + 42.6, h + HC - 1.3), 1.25, .14, P2)
+            arco(m, P(RC, a + 2.4, h + HC - 1.5), P(RC, a + 42.6, h + HC - 1.5), 1.1, .05, OURO, 0)
+
+    def D(a, f, k=1.0):
         t = f * math.pi / 2
-        return P(4.6 * math.cos(t), a, h + HC + 1.0 + 3.0 * math.sin(t))
-    livre = lambda a: abs((a - AZ + 180) % 360 - 180) < 34
+        return P(7.45 * k * math.cos(t), a, h + HC + 1.0 + 4.6 * k * math.sin(t))
+    livre = lambda a: abs((a - AZ + 180) % 360 - 180) < 25
     for i in range(32):
         a, b = i * 11.25, (i + 1) * 11.25
         if livre(a + 5.6):
             continue
         for j in range(7):
+
             m.quad(D(a, j / 8), D(b, j / 8), D(b, (j + 1) / 8), D(a, (j + 1) / 8), P2 if (i // 4) % 2 else P1, PEDRA)
-        cil(m, D(a, 0), D(b, 0), .2, .2, P0, PEDRA, 6)
-        cil(m, D(a, .05), D(b, .05), .1, .1, OURO, 0, 6)
-        if i % 4 == 2 or livre(a - 5.6) or livre(b + 5.6):
+        cil(m, D(a, 0), D(b, 0), .26, .26, P0, PEDRA, 6)
+        cil(m, D(a, .06), D(b, .06), .12, .12, OURO, 0, 6)
+        cil(m, D(a, .62, 1.01), D(b, .62, 1.01), .07, .07, OURO, 0, 5)
+        if i % 2 == 0 or livre(a - 5.6):
             for j in range(7):
-                cil(m, D(a, j / 8), D(a, (j + 1) / 8), .09, .09, OURO_C, 0, 6)
-    topo = h + HC + 3.95
-    for y0, y1, r0, r1, cor in ((0, .25, 1.0, .85, P0), (.25, 1.0, .5, .5, P2), (1.0, 2.4, .65, .0, P1), (2.3, 3.2, .05, .02, OURO)):
+                cil(m, D(a, j / 8, 1.01), D(a, (j + 1) / 8, 1.01), .09, .09, OURO_C, 0, 5)
+        if livre(b + 5.6):
+            for j in range(7):
+                cil(m, D(b, j / 8, 1.01), D(b, (j + 1) / 8, 1.01), .14, .14, OURO_C, 0, 6)
+    topo = h + HC + 5.55
+    for y0, y1, r0, r1, cor in ((0, .35, 1.55, 1.3, P0), (.35, 1.4, .8, .8, P2), (1.4, 3.0, 1.05, .0, P1), (2.8, 4.1, .08, .03, OURO)):
         cil(m, (CX, topo + y0, CZ), (CX, topo + y1, CZ), r0, r1, cor, 0 if cor == OURO else PEDRA)
-    m.bola(CX, topo + 3.3, CZ, .24, 0xffe9a0, .93, 12, 8)
-    cupula_por_dentro(m, h, HC, AZ)
-    lua(m, h + HC + 3.72)
-    esfera_armilar(m, topo + 3.3)
-    # ---------------- o grande telescópio
-    for r0, r1, y0, y1, cor in ((1.3, 1.2, 0, .25, P0), (.8, .5, .25, .5, P2), (.42, .34, .5, 1.6, P1)):
-        cil(m, (CX, h + y0, CZ), (CX, h + y1, CZ), r0, r1, cor, PEDRA, 16)
-    g, el = math.radians(AZ), math.radians(24)
-    d = (math.cos(el) * math.cos(g), math.sin(el), math.cos(el) * math.sin(g))
+    m.bola(CX, topo + 4.2, CZ, .34, 0xffe9a0, .93, 12, 8)
+    for g in (0, 1.05, 2.1):
+        aro(m, circulo(CX, topo + 4.2, CZ, 1.0, 20, 'v', g), .045, OURO_C)
+    cupula_por_dentro(m, h)
+
+
+def tubo_telescopio(m, h, az, el):
+    """parte móvel (gira em volta do eixo do garfo, a 3,4 m do piso); separada da montagem para a mecânica futura"""
+    g, e = math.radians(az), math.radians(el)
+    d = (math.cos(e) * math.cos(g), math.sin(e), math.cos(e) * math.sin(g))
     lado = (-math.sin(g), 0, math.cos(g))
-    T = lambda s, o=0.0, v=0.0: (CX + d[0] * s + lado[0] * o, h + 2.3 + d[1] * s + v, CZ + d[2] * s + lado[2] * o)
-    for o in (-.75, .75):
-        cil(m, (T(0, o)[0], h + 1.45, T(0, o)[2]), T(0, o), .14, .11, OURO, 0, 10)
-        cil(m, T(0, o * .9), T(0, o * 1.25), .34, .34, OURO_C, 0, 18)
-    cil(m, T(0, -.75, -.85), T(0, .75, -.85), .12, .12, MADEIRA)
-    for s0, s1, r0, r1, cor in ((-2.3, -1.9, .13, .13, MADEIRA), (-1.9, -1.2, .24, .3, OURO), (-1.2, 1.0, .46, .5, OURO_C),
-                                (1.0, 3.0, .54, .6, OURO_C), (3.0, 4.6, .66, .74, OURO), (4.6, 4.75, .86, .86, OURO_C)):
-        cil(m, T(s0), T(s1), r0, r1, cor, 0, 20)
-    for s, r in ((-1.2, .56), (-.3, .57), (1.0, .66), (2.0, .66), (3.0, .80), (3.8, .77)):
-        cil(m, T(s), T(s + .14), r, r, MADEIRA, 0, 20)
-    cil(m, T(4.75), T(4.77), .7, .7, 0x9fd9e5, .93, 20)
-    cil(m, T(-.8, .1, .72), T(1.6, .1, .72), .13, .17, OURO, 0, 10)
-    cil(m, T(1.6, .1, .72), T(1.65, .1, .72), .15, .15, 0x9fd9e5, .93, 10)
-    col(CX - .9, CX + .9, CZ - .9, CZ + .9, h, h + 2.0)
-    for a in (110, 200):
-        luz(*P(3.0, a, h + 3.0))
-    # ---------------- oito canteiros com mureta, bancos, fontes e postes
-    for i, eixo in enumerate(EIXOS):
-        a0, a1 = eixo + 8, eixo + 37
-        anel(m, 8.0, 12.4, Y + .26, 0x8fbc62, a0, a1, GRAMA)
-        for r in (8.0, 12.4):
-            parede(m, r - .18, a0, a1, Y, Y + .42, P1, n=6); parede(m, r + .18, a0, a1, Y, Y + .42, P1, n=6)
-            anel(m, r - .18, r + .18, Y + .42, P2, a0, a1)
-        for a in (a0, a1):
-            cil(m, P(8.0, a, Y + .3), P(12.4, a, Y + .3), .17, .17, P2, PEDRA, 6)
-            for r in (8.0, 12.4):
-                cil(m, P(r, a, Y), P(r, a, Y + .7), .27, .24, P0, PEDRA, 10)
-                m.bola(*P(r, a, Y + .9), .22, P2, PEDRA, 12, 7)
-        for k in range(4):                                # banco de pedra com encosto
-            b0, b1 = eixo + 12 + k * 5.3, eixo + 16.6 + k * 5.3
-            anel(m, 7.0, 7.6, Y + .5, P2, b0, b1); parede(m, 7.0, b0, b1, Y + .34, Y + .5, P1)
-            parede(m, 7.62, b0, b1, Y + .5, Y + 1.05, P1); cil(m, P(7.62, b0, Y + 1.07), P(7.62, b1, Y + 1.07), .08, .08, OURO, 0, 6)
-            cil(m, P(7.3, b0 + 1, Y), P(7.3, b0 + 1, Y + .46), .16, .12, P0, PEDRA, 8)
-        col(*(lambda p: (p[0] - 1.6, p[0] + 1.6, p[2] - 1.6, p[2] + 1.6))(P(10.2, eixo + 22.5, 0)), Y, Y + .45)
-        x, _, z = P(13.4, eixo + 7, 0)                    # poste
-        cil(m, (x, Y, z), (x, Y + .5, z), .3, .2, P0, PEDRA, 10)
-        cil(m, (x, Y + .5, z), (x, Y + 2.9, z), .11, .08, P2, PEDRA, 10)
-        cil(m, (x, Y + 2.9, z), (x, Y + 3.05, z), .08, .26, OURO, 0, 8)
-        cil(m, (x, Y + 3.05, z), (x, Y + 3.55, z), .2, .27, 0xffd98a, .93, 8)
-        cil(m, (x, Y + 3.55, z), (x, Y + 3.95, z), .36, .0, OURO, 0, 8)
-        col(x - .2, x + .2, z - .2, z + .2, Y, Y + 3)
-        if i % 2 == 1:                                    # fonte de três bacias
-            x, _, z = P(10.2, eixo, 0)
-            for y0, y1, r0, r1, cor in ((0, .5, 1.35, 1.5, P1), (.5, 1.25, .34, .2, P2), (1.25, 1.5, .25, .85, P1),
-                                        (1.5, 2.1, .16, .12, P2), (2.1, 2.3, .14, .46, P1), (2.3, 2.75, .08, .03, OURO)):
-                cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0 if cor == OURO else PEDRA, 16)
-            for y, r in ((.52, 1.38), (1.52, .76), (2.32, .4)):
-                cil(m, (x, Y + y, z), (x, Y + y + .01, z), r, r, 0x6fc4e8, .55, 16)
-            for k in range(10):
-                t = k * .628
-                q = lambda r, y: (x + math.cos(t) * r, Y + y, z + math.sin(t) * r)
-                cil(m, q(.82, 1.5), q(1.05, .55), .025, .02, 0xbdefff, .6, 5)
-            col(x - 1.3, x + 1.3, z - 1.3, z + 1.3, Y, Y + .5)
-    # ---------------- balaustrada em volta da praça, aberta nos caminhos, e pórtico de entrada
-    runs = []
-    for eixo in EIXOS:
-        runs.append(([(P(14.6, a, 0)[0], P(14.6, a, 0)[2]) for a in range(int(eixo) + 7, int(eixo) + 39, 3)], False, Y))
-    cerca(runs, 2.6)
-    for a in (-19, -5):
-        cil(m, P(14.6, a, Y), P(14.6, a, Y + .6), .55, .45, P0, PEDRA, 8)
-        cil(m, P(14.6, a, Y + .6), P(14.6, a, Y + 3.4), .34, .28, P2, PEDRA, 8)
-        cil(m, P(14.6, a, Y + 3.4), P(14.6, a, Y + 3.75), .3, .48, OURO, 0, 8)
-        cil(m, P(14.6, a, Y + 3.75), P(14.6, a, Y + 5.1), .3, 0, P1, PEDRA, 8)
-        m.bola(*P(14.6, a, Y + 5.2), .17, OURO_C, 0, 8, 5)
-    arco(m, P(14.6, -19, Y + 3.2), P(14.6, -5, Y + 3.2), 1.7, .2, P2)
-    arco(m, P(14.6, -19, Y + 3.0), P(14.6, -5, Y + 3.0), 1.5, .07, OURO, 0)
+    cima = (-math.sin(e) * math.cos(g), math.cos(e), -math.sin(e) * math.sin(g))
+    def T(s, o=0.0, v=0.0):
+        return tuple((CX, h + 3.4, CZ)[k] + d[k] * s + lado[k] * o + cima[k] * v for k in range(3))
+    for s0, s1, r0, r1, cor in ((-3.1, -2.8, .2, .45, OURO), (-2.8, -2.45, .5, .5, OURO_C), (-2.45, -.7, .5, .55, MARFIM),
+                                (-.7, .7, .66, .66, OURO), (.7, 4.0, .6, .72, MARFIM), (4.0, 5.3, .78, .82, OURO_C),
+                                (5.3, 6.3, .95, 1.0, MARFIM), (6.3, 6.45, 1.08, 1.08, OURO)):
+        cil(m, T(s0), T(s1), r0, r1, cor, 0, 28)
+    for s, r in ((-2.45, .55), (-1.6, .56), (-.75, .7), (.62, .71), (1.7, .67), (2.8, .7), (3.9, .76), (5.28, .99), (6.2, 1.05)):
+
+        cil(m, T(s), T(s + .14), r, r, OURO, 0, 28)
+        for k in range(14):                                   # rebites
+            t = 2 * math.pi * k / 14
+            m.bola(*T(s + .07, r * math.cos(t), r * math.sin(t)), .045, OURO_C, 0, 5, 3)
+    for k in range(6):                                        # frisos de madeira
+        t = 2 * math.pi * k / 6 + .5
+        cil(m, T(.85, .63 * math.cos(t), .63 * math.sin(t)), T(3.85, .73 * math.cos(t), .73 * math.sin(t)), .03, .03, MADEIRA, 0, 5)
+    cil(m, T(6.46), T(6.47), .9, .9, 0x1c2438, 0, 28)        # boca e lente
+    cil(m, T(6.47), T(6.5), .72, .66, CRISTAL, .93, 28)
+    cil(m, T(6.5), T(6.52), .24, .2, 0xeaffff, .93, 20)
+    for s in (.0, 2.6):                                       # luneta buscadora
+        cil(m, T(s, 0, .62), T(s, 0, 1.05), .07, .06, OURO, 0, 8)
+    cil(m, T(-.8, 0, 1.12), T(3.0, 0, 1.12), .15, .19, OURO_C, 0, 14)
+    cil(m, T(3.0, 0, 1.12), T(3.35, 0, 1.12), .25, .25, OURO, 0, 14)
+    cil(m, T(3.36, 0, 1.12), T(3.37, 0, 1.12), .19, .19, CRISTAL, .93, 14)
+    cil(m, T(-1.15, 0, 1.12), T(-.8, 0, 1.12), .09, .13, MADEIRA, 0, 10)
+    cil(m, T(-3.1), T(-3.5), .17, .17, OURO, 0, 12)           # prisma e ocular
+    cil(m, T(-3.45), T(-3.45, 0, .55), .14, .11, OURO_C, 0, 12)
+    cil(m, T(-3.45, 0, .55), T(-3.45, 0, .78), .17, .17, MADEIRA, 0, 12)
+    cil(m, T(-3.45, 0, .78), T(-3.45, 0, .8), .09, .09, CRISTAL, .93, 12)
+    for s in (-1, 1):                                         # botões de foco
+        cil(m, T(-2.65, s * .48), T(-2.65, s * .72), .07, .07, OURO, 0, 8)
+        cil(m, T(-2.65, s * .72), T(-2.65, s * .86), .18, .18, MADEIRA, 0, 12)
+    cil(m, T(-1.3, 0, -.5), T(-1.3, 0, -1.7), .07, .07, OURO, 0, 8)  # contrapeso
+    for v, r in ((-1.25, .34), (-1.45, .42), (-1.66, .3)):
+        cil(m, T(-1.3, 0, v), T(-1.3, 0, v - .15), r, r, MADEIRA if r > .4 else OURO, 0, 18)
+
+
+def engrenagem(m, centro, u, v, r, dentes, cor, esp=.07, raios=6):
+    """roda dentada no plano (u, v)"""
+    def q(rr, t):
+        return tuple(centro[k] + rr * (u[k] * math.cos(t) + v[k] * math.sin(t)) for k in range(3))
+
+    for i in range(32):
+        cil(m, q(r, i * math.pi / 16), q(r, (i + 1) * math.pi / 16), esp, esp, cor, 0, 6)
+    for i in range(dentes):
+        t = 2 * math.pi * i / dentes
+        cil(m, q(r, t), q(r + esp * 2.3, t), esp * .75, esp * .45, cor, 0, 5)
+    for i in range(raios):
+        cil(m, centro, q(r, 2 * math.pi * i / raios), esp * .6, esp * .6, OURO, 0, 5)
+    m.bola(*centro, esp * 1.9, OURO_C, 0, 8, 5)
+
+
+def montagem(m, col, h):
+    """base giratória graduada, coluna, coroa dentada e garfo"""
+    for r0, r1, y0, y1, cor in ((2.6, 2.55, 0, .14, P0), (2.3, 2.25, .14, .26, P2), (1.25, 1.1, .26, .55, P0),
+                                (.75, .55, .55, 1.6, P2), (.66, .66, .9, 1.02, OURO), (.55, 1.0, 1.6, 1.9, OURO)):
+        cil(m, (CX, h + y0, CZ), (CX, h + y1, CZ), r0, r1, cor, 0 if cor == OURO else PEDRA, 28)
+    aro(m, circulo(CX, h + .29, CZ, 2.02, 48), .05, OURO)
+    aro(m, circulo(CX, h + .29, CZ, 1.6, 48), .035, OURO_C)
+    for k in range(72):
+        a = k * 5
+        cil(m, P(1.68 if k % 6 == 0 else 1.86, a, h + .28), P(1.97, a, h + .28), .025, .025, OURO_C, 0, 4)
+    for k in range(8):
+        m.bola(*P(2.42, k * 45, h + .2), .1, OURO, 0, 7, 5)
+    for k in range(4):                                        # mãos-francesas
+        a = 45 + 90 * k
+        cil(m, P(1.5, a, h + .3), P(.58, a, h + 1.35), .11, .08, OURO, 0, 8)
+        m.bola(*P(1.5, a, h + .36), .17, OURO_C, 0, 8, 5)
+    engrenagem(m, (CX, h + 1.98, CZ), (1, 0, 0), (0, 0, 1), 1.1, 36, OURO_C, .08, 8)
+    g = math.radians(AZ)
+    d, lado = (math.cos(g), 0, math.sin(g)), (-math.sin(g), 0, math.cos(g))
+    def Q(s, o, v):
+        return (CX + d[0] * s + lado[0] * o, h + v, CZ + d[2] * s + lado[2] * o)
+    cil(m, Q(0, -1.0, 2.15), Q(0, 1.0, 2.15), .24, .24, OURO, 0, 14)
+
+    for o in (-1, 1):                                         # garfo
+        for s in (-.45, .45):
+            cil(m, Q(s, o * .95, 2.15), Q(s * .35, o * .95, 3.4), .17, .12, OURO, 0, 10)
+        cil(m, Q(0, o * .95, 2.15), Q(0, o * .95, 3.4), .1, .1, MADEIRA, 0, 8)
+        cil(m, Q(0, o * .62, 3.4), Q(0, o * 1.12, 3.4), .36, .36, OURO_C, 0, 20)
+        m.bola(*Q(0, o * 1.16, 3.4), .2, CRISTAL, .93, 10, 7)
+    engrenagem(m, Q(0, 1.24, 3.4), d, (0, 1, 0), .78, 24, OURO, .055)
+    engrenagem(m, Q(.85, 1.3, 2.45), d, (0, 1, 0), .3, 10, OURO_C, .05, 4)
+    volante = Q(-.2, -1.45, 2.7)
+    cil(m, Q(-.2, -.9, 2.7), volante, .06, .06, OURO, 0, 8)
+    engrenagem(m, volante, d, (0, 1, 0), .46, 0, MADEIRA, .055)
+    col(CX - 1.3, CX + 1.3, CZ - 1.3, CZ + 1.3, h, h + 2.2)
+
+
+def mobilia(m, col, h):
+    """poltrona do observador, mesa de cartas celestes, globo, planetário, estante e astrolábio"""
+    # poltrona atrás da ocular
+    a = AZ - 180
+    cil(m, P(4.9, a, h), P(4.9, a, h + .45), .16, .12, OURO, 0, 10)
+    caixa(m, 4.9, a, h + .45, h + .7, .48, .5, 0x6a4a8a, 0)
+    caixa(m, 5.36, a, h + .7, h + 1.75, .1, .52, 0x7a589c, 0)
+    for s in (-1, 1):
+        caixa(m, 4.9, a + s * 6.4, h + .7, h + 1.0, .44, .08, MADEIRA, 0)
+    cil(m, P(5.4, a - 6, h + 1.82), P(5.4, a + 6, h + 1.82), .08, .08, OURO, 0, 8)
+    # mesa com carta celeste, livros e lampião
+    cil(m, P(6.0, 112, h), P(6.0, 112, h + .9), .2, .12, MADEIRA, 0, 10)
+    cil(m, P(6.0, 112, h + .9), P(6.0, 112, h + 1.02), .95, .95, MADEIRA, 0, 24)
+    x, z = xz(6.0, 112)
+    disco(m, x, h + 1.03, z, .72, AZUL, 0)
+    for r in (.3, .52):
+        aro(m, circulo(x, h + 1.045, z, r, 24), .01, OURO_C)
+    for k in range(16):
+
+        t, rr = k * 2.39, .12 + .55 * ((k * .618) % 1)
+        m.bola(x + rr * math.cos(t), h + 1.05, z + rr * math.sin(t), .028, 0xffe9a0, .9, 5, 3)
+    for k, cor in enumerate((0x9a4a50, 0x4a6a8a, 0x5a7a4a)):
+        caixa(m, 6.55, 110 + k * .6, h + 1.03 + k * .09, h + 1.11 + k * .09, .17, .24, cor, 0)
+    m.bola(*P(5.5, 115, h + 1.22), .14, LUZ, .93, 10, 7)
+    col(x - .95, x + .95, z - .95, z + .95, h, h + 1.0)
+    # globo celeste
+    x, z = xz(6.0, 40)
+    cil(m, (x, h, z), (x, h + .12, z), .55, .5, MADEIRA, 0, 14)
+    cil(m, (x, h + .12, z), (x, h + .75, z), .09, .07, OURO, 0, 8)
+    m.bola(x, h + 1.45, z, .6, 0x3a5080, .15, 20, 14)
+    aro(m, circulo(x, h + 1.45, z, .7, 28), .03, OURO_C)
+    aro(m, circulo(x, h + 1.45, z, .7, 28, 'v', .7), .03, OURO)
+    for k in range(34):
+        u, t = -1 + 2 * ((k + .5) / 34), k * 2.39996
+        s = math.sqrt(1 - u * u)
+        m.bola(x + .61 * s * math.cos(t), h + 1.45 + .61 * u, z + .61 * s * math.sin(t), .028, 0xffe9a0, .93, 5, 3)
+    col(x - .65, x + .65, z - .65, z + .65, h, h + 2.0)
+    # planetário pequeno
+    x, z = xz(6.0, 75)
+    cil(m, (x, h, z), (x, h + .8, z), .18, .1, MADEIRA, 0, 10)
+    m.bola(x, h + 1.05, z, .19, 0xffcf60, .93, 10, 7)
+    for k, cor in enumerate((0x6fc4e8, 0xe07a60, 0xdcc4ff)):
+        r, t = .38 + k * .2, k * 2.2
+        aro(m, circulo(x, h + .85 + k * .05, z, r, 20), .012, OURO_C)
+        m.bola(x + r * math.cos(t), h + 1.0, z + r * math.sin(t), .07 + k * .015, cor, .2, 8, 5)
+    col(x - .5, x + .5, z - .5, z + .5, h, h + 1.0)
+    # estante curva com livros e rolos
+    cores = (0x9a4a50, 0x4a6a8a, 0x5a7a4a, 0xc79a48, 0x6a4a8a, 0xe8dcc0)
+    for s, a in enumerate((172, 180, 188)):
+        caixa(m, 6.3, a, h, h + .14, .28, .46, MADEIRA, 0)
+        for dy in (.75, 1.45, 2.15):
+
+            caixa(m, 6.3, a, h + dy, h + dy + .09, .28, .46, MADEIRA, 0)
+        for d in (-4, 4):
+            caixa(m, 6.3, a + d, h, h + 2.24, .28, .04, MADEIRA, 0)
+        for j, dy in enumerate((.14, .84, 1.54)):
+            for k in range(8):
+                caixa(m, 6.3, a - 3.1 + k * .88, h + dy, h + dy + .36 + .2 * ((k * 3 + j + s) % 4) / 4, .2, .045,
+                      cores[(k + j * 2 + s) % 6], 0)
+        x, z = xz(6.3, a)
+        col(x - .45, x + .45, z - .45, z + .45, h, h + 2.2)
+    # astrolábio em pedestal
+    x, z = xz(6.5, 262)
+    cil(m, (x, h, z), (x, h + 1.0, z), .28, .12, P2, PEDRA, 10)
+    for g in (0, 1.05, 2.1):
+        aro(m, circulo(x, h + 1.65, z, .6, 24, 'v', g), .03, OURO_C)
+    aro(m, circulo(x, h + 1.65, z, .6, 24), .03, OURO)
+    m.bola(x, h + 1.65, z, .16, CRISTAL, .93, 10, 7)
+    col(x - .5, x + .5, z - .5, z + .5, h, h + 2.0)
+
+
+def construir(m, viga, luz, col, plats):
+    import ilha_nova as I
+    cache = {}
+    def borda(g):
+        g %= 360
+        if g not in cache:
+            cache[g] = I._borda2(math.radians(g))
+        return cache[g]
+    h = Y + ALT
+    mosaico(m, borda)
+    torre(m, col, plats)
+    montagem(m, col, h)
+    tubo_telescopio(m, h, AZ, EL)
+
+    mobilia(m, col, h)
+    canteiros_e_bancos(m, col)
+    portico(m, col)
+    pergola(m, col, EIXOS[2])
+    pergola(m, col, EIXOS[6])
+    planetario(m, col, EIXOS[4])
+    for i in (1, 3, 5, 7):
+        obelisco(m, col, EIXOS[i])
+    for a in (60, 200, 325):
+        luz(*P(4.5, a, h + 3.5))
+    for a in (33, 213):
+        luz(*P(13.0, a, Y + 3.5))
 
 
 def jardim(J):
-    """árvores floridas e flores nos canteiros, com as mesmas plantas dos jardins do térreo"""
-    antes, J.Y = J.Y, Y + .27
+    """árvores floridas, topiarias e flores, com as mesmas plantas dos jardins do térreo"""
+    antes, J.Y = J.Y, Y + .31
     J.R.seed(1225)
     for i, eixo in enumerate(EIXOS):
-        t = P(10.4, eixo + 22.5, 0)
-        J.arvore(t[0], t[2], 2.5, 1.35, J.PINK if i % 2 else J.LILAS, J.ROSA if i % 2 else J.ROXO, luzes=1)
-        for k in range(22):
-            r = (8.6, 9.5, 11.4, 11.9)[k % 4]
-            x, _, z = P(r, eixo + 11 + (k * 7.3) % 23, 0)
+        x, z = xz(12.6, eixo + 22.5)
+        J.arvore(x, z, 3.4, 1.85, J.PINK if i % 2 else J.LILAS, J.ROSA if i % 2 else J.ROXO, luzes=1)
+        for d in (13.5, 31.5):
+            x, z = xz(12.7, eixo + d)
+            J.arvore(x, z, 1.3, .62, J.LILAS if i % 2 else J.PINK, J.BRANCO, luzes=0)
+        for k in range(26):
+            r = (11.15, 11.55, 13.35, 11.2)[k % 4]
+            x, z = xz(r, eixo + 11 + (k * 7.3) % 23)
             J.canteiro(x, z, i + k // 3)
     J.Y = antes

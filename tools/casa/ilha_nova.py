@@ -73,7 +73,7 @@ def _supe(X, Z, cx, cz, a, b, e, lob):
 
 
 _L0 = _lob(11, 0.8); _L1 = _lob(23, 0.55); _L2 = _lob(37, 0.4)
-PIL = (30.0, 7.0, 3.3)    # pilar do telescópio: cx, cz, raio (em cima do platô)
+PIL = (30.0, 7.0, -1.0)   # antigo pilar da luneta (raio negativo = não existe; a praça ocupa o topo todo)
 
 
 def campos(X, Z):
@@ -831,7 +831,6 @@ def paredes(I, mundo, bri, saida, janelas=None):
     ligacoes = (
         (1, (30.6879096, 0.63998054), 2, (30.889, 0.956), '1-2 leste'),
         (1, (22.32437267, 12.91142522), 2, (23.01277037, 13.07545337), '1-2 norte'),
-        (2, (27.012, 4.084), 3, (27.66654762, 4.66654762), '2-3 pilar'),
     )
     reta, curva = escadas()
     trilhas_protegidas = (_caminho_terraco(), *_polilinhas(curva))
@@ -1803,9 +1802,4 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     import praca, lar_moveis
     praca.construir(mundo, viga, lar_moveis.luz, BIB._col, PLATAFORMAS)
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
-    # luneta em cima do pilar
-    px, pz = PIL[0], PIL[1]
-    mundo.torno(px, PICO, pz, [(0.2, 0), (0.15, 1.3), (0, 1.3)], 0x6a5238, 0, 8)
-    viga(mundo, (px - 0.6, PICO + 1.2, pz + 0.6), (px + 0.9, PICO + 2.1, pz - 0.9), 0.4, 0.4, 0xd8a840)
-    col_ext(px, pz, 0.4, ytopo=PICO + 2.0)
-    LM.luz(22.0, 2.0, 40.0); LM.luz(px, PICO + 2.0, pz)
+    LM.luz(22.0, 2.0, 40.0)
