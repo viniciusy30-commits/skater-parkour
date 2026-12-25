@@ -36,15 +36,15 @@ object Gl {
 }
 
 /** Malha com skin enviada à GPU. */
-class GpuModel(md: ModelData) {
+class GpuModel(val nJ: Int, texturas: List<ByteArray>, malhas: List<ModelData.Prim>) {
+    constructor(md: ModelData) : this(md.joints.size, md.textures, md.prims)
     class P(val vao: Int, val count: Int, val tex: Int)
     val prims = ArrayList<P>()
     val jointTex: Int
-    val nJ = md.joints.size
     private val jbuf: FloatBuffer = ByteBuffer.allocateDirect(nJ * 16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     init {
-        val texIds = md.textures.map { bytes ->
+        val texIds = texturas.map { bytes ->
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPremultiplied = false })
             val t = IntArray(1); glGenTextures(1, t, 0); glBindTexture(GL_TEXTURE_2D, t[0])
             GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0); bmp.recycle()
@@ -53,7 +53,7 @@ class GpuModel(md: ModelData) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
             t[0]
         }
-        for (p in md.prims) {
+        for (p in malhas) {
             val v = IntArray(1); glGenVertexArrays(1, v, 0); glBindVertexArray(v[0])
             fun attr(loc: Int, a: FloatArray, n: Int) {
                 Gl.buffer(GL_ARRAY_BUFFER, Gl.fb(a), a.size * 4); glEnableVertexAttribArray(loc); glVertexAttribPointer(loc, n, GL_FLOAT, false, 0, 0)

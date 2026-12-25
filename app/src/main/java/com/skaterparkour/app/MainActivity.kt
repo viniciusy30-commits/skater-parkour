@@ -22,6 +22,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var edView: EdView
     private lateinit var home: HomeMenu
     private lateinit var salaHud: View
+    private lateinit var guarda: GuardaRoupa
+    private var antesDoGuarda: List<Pair<View, Int>> = emptyList()
     private val input = Input()
     private val hud = HudState()
     private val audio = Audio()
@@ -55,6 +57,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(edView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         home = HomeMenu(this, hud) { a -> menu(a) }
         root.addView(home, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        guarda = GuardaRoupa(this, renderer) { fecharGuarda() }
+        guarda.visibility = View.GONE
+        root.addView(guarda, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         mostrarInicio()
         setContentView(root)
         hud.title = "Home Together v" + Updater.installedVersion(this)
@@ -81,6 +86,21 @@ class MainActivity : AppCompatActivity() {
         home.visibility = View.VISIBLE; home.invalidate()
     }
 
+    private fun abrirGuarda() {
+        if (hud.loading || guarda.visibility == View.VISIBLE) return
+        antesDoGuarda = listOf(hudView, salaHud, edView, home).map { it to it.visibility }
+        antesDoGuarda.forEach { it.first.visibility = View.INVISIBLE }
+        renderer.provaGiro = 0f; renderer.provaZoom = false; renderer.provador = true
+        guarda.visibility = View.VISIBLE; guarda.invalidate()
+        glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+
+    private fun fecharGuarda() {
+        renderer.provador = false; guarda.visibility = View.GONE
+        antesDoGuarda.forEach { it.first.visibility = it.second; it.first.invalidate() }
+        setPaused(hud.paused)
+    }
+
     private fun sairDoInicio() { hudView.visibility = View.VISIBLE; salaHud.visibility = View.VISIBLE }
 
     private fun menu(a: String) {
@@ -94,7 +114,7 @@ class MainActivity : AppCompatActivity() {
             "dance" -> { renderer.action("dance"); setPaused(false) }
             "custom" -> { renderer.action("custom"); setPaused(false) }
             "editor" -> { renderer.action("editor"); setPaused(false) }
-            "skin" -> renderer.action("skin")
+            "skin" -> abrirGuarda()
             "perf" -> hud.showPerf = !hud.showPerf
             "glass" -> hud.skipGlassAlphaForTest = !hud.skipGlassAlphaForTest
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
@@ -108,12 +128,14 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); glView.onPause(); if (!hud.loading) setPaused(true); audio.paused = true }
     override fun onResume() {
         super.onResume(); glView.onResume(); glView.requestRender(); if (home.visibility == View.VISIBLE) setPaused(false); if (!hud.paused) audio.paused = false
+        if (guarda.visibility == View.VISIBLE) glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         if (LevelStore.playNow) { LevelStore.playNow = false; renderer.action("custom"); setPaused(false) }
     }
     override fun onDestroy() { audio.stop(); super.onDestroy() }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (home.visibility == View.VISIBLE) moveTaskToBack(true)
+        if (guarda.visibility == View.VISIBLE) fecharGuarda()
+        else if (home.visibility == View.VISIBLE) moveTaskToBack(true)
         else if (hud.editing && !hud.paused) hud.edCmds.add("back")
         else if (hud.paused) setPaused(false) else setPaused(true)
     }

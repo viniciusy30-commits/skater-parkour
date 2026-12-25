@@ -1500,6 +1500,7 @@ def _magia(mundo, col_ext, G, reta, curva):
     import caminho
     TERR = [_caminho_terraco(), caminho.caminho_biblioteca(sys.modules[__name__], BIB)]
     def livre(x, z, folga=0.0):
+        if nivel(x, z) == 2 and math.hypot(x - 44, z - 17) < 15.0 + folga: return False       # praça da torre
         if -31 - folga < x < -5 + folga and -14 - folga < z < 6.5 + folga: return False          # casa
         if nivel(x, z) == 1 and jardim.dentro(x, z, folga): return False                          # jardim
         if y_terraco(x, z) < 2.6: return False                                                   # caminho do terraço
@@ -1799,6 +1800,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     import quintal
     quintal.construir(mundo, bri, col_ext, I.segs[1])
     PLATAFORMAS += plataformas(reta, curva)
+    import praca, lar_moveis
+    praca.construir(mundo, viga, lar_moveis.luz, BIB._col, PLATAFORMAS)
     # Jardim e canteiros removidos da ilha; CANTEIROS fica vazio no export gerado.
     # luneta em cima do pilar
     px, pz = PIL[0], PIL[1]

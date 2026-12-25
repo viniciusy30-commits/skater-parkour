@@ -171,7 +171,7 @@ class HomeMenu(c: Context, private val hud: HudState, private val acao: (String)
                 if (a != null && a === alvo) when (a.id) {
                     "entrar" -> { acao("resume"); Abertura.entrar() }
                     "jogos" -> aviso("Os minigames ficam na casa: entre e chegue perto deles")
-                    "skin" -> { acao("skin"); aviso("Visual trocado") }
+                    "skin" -> acao("skin")
                     "amor" -> aviso("Jogar juntos chega em breve")
                     "ajustes" -> acao("ajustes")
                 }

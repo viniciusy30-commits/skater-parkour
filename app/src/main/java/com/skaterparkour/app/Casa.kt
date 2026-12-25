@@ -140,17 +140,21 @@ object Casa {
     }
 
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
-    private fun alturaPlataforma(x: Float, z: Float): Float {
+    private fun alturaPlataforma(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (Arena.somentePlataformaCasa) {
             return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else VAZIO
         }
         val p = plataformas
-        var h = VAZIO; var i = 0
+        var h = VAZIO; var alcance = VAZIO; var i = 0
         while (i < p.size) {
-            if (x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
+            if (x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) {
+                h = max(h, p[i + 4])
+                // pisos empilhados (escada em caracol e mirante sobre a praça): vale o mais alto ao alcance dos pés
+                if (!y.isNaN() && p[i + 4] <= y + 1.0f) alcance = max(alcance, p[i + 4])
+            }
             i += 5
         }
-        return h
+        return if (alcance > VAZIO) alcance else h
     }
 
     private fun chaoFora(x: Float, z: Float, y: Float): Float {
@@ -158,7 +162,7 @@ object Casa {
         var h = VAZIO
         // plataforma só conta se estiver ao alcance dos pés (senão o topo viraria chão de quem passa embaixo);
         // degrau de até 1 m: os degraus da escadaria espiral do modelo são altos
-        val pl = alturaPlataforma(x, z)
+        val pl = alturaPlataforma(x, z, y)
         if (pl > VAZIO && (y.isNaN() || pl <= y + 1.0f)) h = max(h, pl)
         if (naAgua(x, z) && (pl <= VAZIO || (!y.isNaN() && y < pl - 0.8f))) h = max(h, leito(x, z))   // fundo da cratera (nado)
         return h
@@ -412,7 +416,7 @@ object Casa {
         }
         if (!cima) {
             // v116: livre onde há plataforma ao alcance dos pés (ou na cratera); fora disso, volta pra plataforma mais perto
-            val pl = alturaPlataforma(f.x, f.z)
+            val pl = alturaPlataforma(f.x, f.z, f.y)
             val livre = pisoBib(f.x, f.z, f.y) > VAZIO || (pl > VAZIO && pl <= f.y + 1.0f) || (naAgua(f.x, f.z) && (pl <= VAZIO || f.y < pl - 0.8f))
             if (Arena.somentePlataformaCasa) return   // ilha: o contorno redondo acima já segura; o fundo do lago é livre
             if (!livre && noAr) return

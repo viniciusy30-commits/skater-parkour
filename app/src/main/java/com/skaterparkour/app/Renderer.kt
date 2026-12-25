@@ -71,24 +71,80 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     private var w = 1; private var h = 1
     private var last = 0L
     @Volatile private var loaded = false
-    /** skins do personagem: todas usam o mesmo esqueleto, então as animações servem para qualquer uma */
-    private class Skin(val name: String, val md: ModelData)
-    @Volatile private var skins: List<Skin> = emptyList()
-    private var skinIdx = -1
-    private fun applySkin(i: Int) {
-        val l = skins; if (l.isEmpty()) return
-        val k = ((i % l.size) + l.size) % l.size
-        if (k == skinIdx && gP != null) return
-        gP?.release(); gP = GpuModel(l[k].md); skinIdx = k
-        hud.skinName = l[k].name
-        ctx.getSharedPreferences("skin", 0).edit().putInt("idx", k).putBoolean("idx_v2", true).apply()
+    /** os dois modelos usam o mesmo esqueleto: dá para trocar o corpo inteiro ou misturar as peças */
+    @Volatile private var modelos: List<ModelData> = emptyList()
+    @Volatile private var pecas: Pecas? = null
+    /** peça escolhida em cada parte (0 = clássica, 1 = rebel); a lista nunca é alterada, só trocada */
+    @Volatile var look: IntArray = lookSalvo(); private set
+    @Volatile private var lookMudou = false
+    /** tela de personalização: desenha só o personagem */
+    @Volatile var provador = false
+    @Volatile var provaGiro = 0f
+    @Volatile var provaZoom = false
+    private var provaSkel: Skel? = null; private var provaPose: Pose? = null; private var provaT = 0f
+    private val provaM = FloatArray(16)
+
+    fun vestir(novo: IntArray) {
+        look = novo.clone(); lookMudou = true
+        ctx.getSharedPreferences("skin", 0).edit().putString("pecas", look.joinToString("")).apply()
     }
-    private fun savedSkinIndex(): Int {
+
+    private fun lookSalvo(): IntArray {
         val prefs = ctx.getSharedPreferences("skin", 0)
-        if (prefs.getBoolean("idx_v2", false)) return prefs.getInt("idx", 0).coerceIn(0, 1)
-        val migrated = when (prefs.getInt("idx", 0)) { 1 -> 0; 2 -> 1; else -> 0 }
-        prefs.edit().putInt("idx", migrated).putBoolean("idx_v2", true).apply()
-        return migrated
+        val s = prefs.getString("pecas", null)
+        if (s != null && s.length == Pecas.TOTAL && s.all { it == '0' || it == '1' }) return IntArray(Pecas.TOTAL) { s[it] - '0' }
+        // quem ainda não personalizou continua com a skin que já usava
+        val antes = if (prefs.getBoolean("idx_v2", false)) prefs.getInt("idx", 0).coerceIn(0, 1)
+            else if (prefs.getInt("idx", 0) == 2) 1 else 0
+        return IntArray(Pecas.TOTAL) { antes }
+    }
+
+    private fun aplicarLook() {
+        val m = modelos; if (m.isEmpty()) return
+        lookMudou = false
+        val l = look
+        val p = pecas
+        gP?.release()
+        // tudo do mesmo modelo: usa a malha original, sem nenhum corte
+        gP = if (p == null || l.all { it == l[0] }) GpuModel(m[l[0]]) else p.montar(l, m)
+    }
+
+    private fun desenharProvador(d: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>, dt: Float) {
+        val gm = gP ?: return
+        val sk = provaSkel ?: Skel(d.first, d.second).also { provaSkel = it; provaPose = Pose(it.n) }
+        val pose = provaPose!!
+        provaT += dt
+        sk.anims["MAP_Idle"]?.let { sk.sample(it, provaT, true, pose) }
+        sk.fk(pose); sk.skin()
+        val quadril = FloatArray(3); sk.local(sk.hips, quadril)
+        val a = provaGiro - sk.heading()
+        val co = cos(a); val se = sin(a)
+        provaM.fill(0f)
+        provaM[0] = co; provaM[2] = -se; provaM[5] = 1f; provaM[8] = se; provaM[10] = co; provaM[15] = 1f
+        provaM[12] = -(co * quadril[0] + se * quadril[2]); provaM[14] = -(-se * quadril[0] + co * quadril[2])
+        val asp = w / h.toFloat()
+        val fov = 30f * PI.toFloat() / 180f
+        val alto = if (provaZoom) 0.62f else 2.05f
+        val alvoY = if (provaZoom) quadril[1] + 0.58f else 0.88f
+        val dist = alto / 2f / tan(fov / 2f)
+        // a câmera anda para a direita, para o personagem ficar no espaço livre à esquerda do painel
+        val k = min(w / 844f, h / 390f)
+        val meioLivre = ((w / k - 396f) / 2f) / (w / k) * 2f - 1f
+        val lado = -meioLivre * alto / 2f * asp
+        M.perspective(fov, asp, 0.1f, 30f, PM)
+        M.lookAt(lado, alvoY, dist, lado, alvoY, 0f, VM); M.mul(PM, VM, VP)
+        glClearColor(0.20f, 0.13f, 0.22f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
+        glUseProgram(skinP.id)
+        glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0); glUniformMatrix4fv(skinP.u("uM"), 1, false, provaM, 0)
+        glUniform3f(skinP.u("uEye"), lado, alvoY, dist)
+        glUniform1i(skinP.u("uT"), 0); glUniform1i(skinP.u("uJ"), 1); glUniform1f(skinP.u("uBeat"), 0f)
+        glUniform1f(skinP.u("uRobot"), 0f); glUniform1f(skinP.u("uFlash"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f)
+        glUniform1f(skinP.u("uHoloD"), 0f); glUniform1f(skinP.u("uPower"), 1f); glUniform3f(skinP.u("uGlow"), 0f, 0f, 0f)
+        glActiveTexture(GL_TEXTURE1); gm.uploadJoints(sk.jointMats)
+        glActiveTexture(GL_TEXTURE0)
+        for (p in gm.prims) { glBindTexture(GL_TEXTURE_2D, p.tex); glBindVertexArray(p.vao); glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0) }
+        glBindVertexArray(0)
     }
     @Volatile private var data: Triple<ModelData, AnimSet, Pair<ModelData, AnimSet>>? = null
     private var gameJson = ""
@@ -230,7 +286,9 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
                 val me = ModelData(am.readAll("g/enemy.mdl")); val ae = AnimSet(am.readAll("g/enemy.anm"))
                 gameJson = String(am.readAll("g/gamedata.json"), Charsets.UTF_8)
                 val classic = ModelData(am.readAll("g/player_classic.mdl"))
-                skins = listOf(Skin("Clássica", classic), Skin("Midnight Rebel", mp))
+                modelos = listOf(classic, mp)
+                // se o arquivo das peças faltar ou estiver ruim, o jogo abre igual e troca só o corpo inteiro
+                pecas = try { Pecas(am.readAll("g/pecas.bin")) } catch (_: Throwable) { null }
                 data = Triple(mp, ap, me to ae)
                 hud.loadMsg = "Preparando a arena…"
             } catch (e: Throwable) { error = e.toString(); hud.loadMsg = "Erro ao carregar: " + e.message }
@@ -249,7 +307,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val dt = rawDt.coerceIn(0.001f, 0.05f)
         val d = data
         if (d != null && (gP == null || game == null)) {
-            gP = null; skinIdx = -1; applySkin(savedSkinIndex()); gE = GpuModel(d.third.first)
+            gP = null; aplicarLook(); gE = GpuModel(d.third.first)
             if (game == null) {
                 val g = Game(audio, input, hud); g.load(gameJson); g.loadGasp(gaspJson); motion?.let { g.loadMotion(it) }; motion = null
                 barTrack?.let { g.loadBar(it) }; barTrack = null
@@ -275,11 +333,12 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         val g = game
         glClearColor(0.028f, 0.018f, 0.062f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         if (g == null) return
+        if (lookMudou) aplicarLook()
+        if (provador && d != null) { desenharProvador(d, dt); return }
         pendingAction?.let { a ->
             pendingAction = null
             if (a != "editor") g.stopEditor()
             when (a) {
-                "skin" -> applySkin(skinIdx + 1)
                 "sala" -> try { g.openSala() } catch (t: Throwable) { CrashCasa.registrar(ctx, "openSala", t) }
                 "ilha_casa" -> try { g.openSala(circular = true) } catch (t: Throwable) { CrashCasa.registrar(ctx, "ilhaCasa", t) }
                 "restart" -> g.reset()
