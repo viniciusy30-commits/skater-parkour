@@ -429,7 +429,12 @@ def montagem(m, col, h):
         cil(m, P(1.5, a, h + .3), P(.58, a, h + 1.35), .11, .08, OURO, 0, 8)
         m.bola(*P(1.5, a, h + .36), .17, OURO_C, 0, 8, 5)
     engrenagem(m, (CX, h + 1.98, CZ), (1, 0, 0), (0, 0, 1), 1.1, 36, OURO_C, .08, 8)
-    g = math.radians(AZ)
+    col(CX - 1.3, CX + 1.3, CZ - 1.3, CZ + 1.3, h, h + 2.2)
+
+
+def garfo(m, h, az):
+    """garfo, eixo e rodas laterais: giram junto com o azimute (desenhados pelo jogo, ver Telescopio.kt)"""
+    g = math.radians(az)
     d, lado = (math.cos(g), 0, math.sin(g)), (-math.sin(g), 0, math.cos(g))
     def Q(s, o, v):
         return (CX + d[0] * s + lado[0] * o, h + v, CZ + d[2] * s + lado[2] * o)
@@ -446,7 +451,32 @@ def montagem(m, col, h):
     volante = Q(-.2, -1.45, 2.7)
     cil(m, Q(-.2, -.9, 2.7), volante, .06, .06, OURO, 0, 8)
     engrenagem(m, volante, d, (0, 1, 0), .46, 0, MADEIRA, .055)
-    col(CX - 1.3, CX + 1.3, CZ - 1.3, CZ + 1.3, h, h + 2.2)
+
+
+def salvar(pasta, Malha):
+    """assets/g/telescopio.bin: o garfo (só azimute) e o tubo (azimute e elevação), montados a 0 graus e relativos
+    ao centro de giro. Formato: 3 floats (pivô), 2 int32 (vértices de cada parte) e vértices float32 x 10."""
+    import os, struct
+    import numpy as np
+    import pedra_bege
+    h = Y + ALT
+    pivo = (CX, h + 3.4, CZ)
+    a, b = Malha(), Malha()
+    garfo(a, h, 0.0)
+    tubo_telescopio(b, h, 0.0, 0.0)
+    partes = []
+    for m in (a, b):
+        v = np.array(m.v, '<f4').reshape(-1, 10)
+        v[:, :3] -= np.array(pivo, '<f4')
+        cor = np.clip(np.round(v[:, 6:10] * 255), 0, 255).astype(np.uint8)
+        pedra_bege.aplicar(cor)                    # mesmo tom do resto do mapa
+        v[:, 6:10] = cor.astype('<f4') / 255
+        partes.append(v)
+    with open(os.path.join(pasta, 'telescopio.bin'), 'wb') as f:
+        f.write(struct.pack('<3f2i', *pivo, len(partes[0]), len(partes[1])))
+        for v in partes:
+            f.write(v.tobytes())
+    print('telescópio: triângulos', [len(v) // 3 for v in partes])
 
 
 CANTOS = [E0 + 45 + 90 * k for k in range(4)]
@@ -490,7 +520,9 @@ def construir(m, viga, luz, col, plats):
     mosaico(m, borda)
     torre(m, col, plats)
     montagem(m, col, h)
-    tubo_telescopio(m, h, AZ, EL)
+    fora = type(m)()                  # o que gira não entra no mapa fixo; montado à parte só para o sorteio não mudar
+    garfo(fora, h, AZ)
+    tubo_telescopio(fora, h, AZ, EL)
     canteiros_e_bancos(m, col)
     for a in (E0 - 9, E0 + 9, E0 + 90, E0 + 180, E0 + 270):      # o par marca a chegada
         poste(m, col, 18.0, a)

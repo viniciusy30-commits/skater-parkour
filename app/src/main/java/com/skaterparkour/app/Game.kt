@@ -479,7 +479,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.AIR) { Casa.saida = false; Casa.lunar = false }
         val tp = portalTick(dt) || resgateTick(dt)
         if (tp) input.events.clear()
-        if (sl != null && sl.sentado) { input.events.clear(); input.camDX = 0f; input.camDY = 0f } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
+        if (sl != null && (sl.sentado || sl.noTelescopio)) { input.events.clear(); input.camDX = 0f; input.camDY = 0f; if (sl.noTelescopio) { input.stickX = 0f; input.stickY = 0f } } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
         if (!party && sl?.sentado != true && !tp) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
         actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)

@@ -121,6 +121,11 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
     enum class Fase { ANDANDO, INDO, SENTANDO, SENTADO, LEVANTANDO }
     @Volatile var fase = Fase.ANDANDO
     @Volatile var perto = false
+    /** ao lado do telescópio do observatório (botão "Usar telescópio") e olhando por ele */
+    @Volatile var pertoTel = false
+    @Volatile var noTelescopio = false
+    fun entrarTelescopio() { if (fase == Fase.ANDANDO && pertoTel) { Telescopio.entrar(); noTelescopio = true } }
+    fun sairTelescopio() { noTelescopio = false; Telescopio.segurando = 0 }
     /** porta da biblioteca ao alcance do botão (índice) ou -1 */
     @Volatile var pertoPorta = -1
     fun alternarPorta() { val k = pertoPorta; if (k >= 0) Portas.alternar(k) }
@@ -323,6 +328,10 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
                 pertoVelha = !velha && velhaK <= 0f && hypot(px - VX, pz - VZ) < 3.6f
                 pertoPorta = if (velha) -1 else Portas.perto(f.x, f.y, f.z)
                 status = ""
+                // o deque do observatório fica a 33 de altura, em volta de (44, 17)
+                pertoTel = !velha && !ilhaCasaRedonda && f.y > 32.4f && f.y < 34.5f && hypot(f.x - 44f, f.z - 17f) < 5.5f &&
+                    (g.P.st == St.LOCO || g.P.st == St.CROUCH)
+                if (noTelescopio) Telescopio.tick(dt)
             }
             Fase.INDO -> {   // anda até a frente da cadeira, contornando a mesa
                 pertoPorta = -1
@@ -445,6 +454,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
 
     /** câmera: a do jogo enquanto anda; sentado, sobe para ver o tabuleiro de cima */
     fun camera(cam: FloatArray) {
+        if (noTelescopio) { Telescopio.camera(cam); g.fov = Telescopio.fov; return }
         if (fase == Fase.ANDANDO) {
             if (velhaK > 0f) {   // jogo da velha: a câmera afasta e sobe, olhando o tabuleiro de cima
                 if (velhaK >= 1f) g.camYaw = 0f else g.camYaw += M.angDiff(0f, g.camYaw) * 0.15f
@@ -572,7 +582,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(private val ctx: Context) {
     private val casa = CasaMalhas(ctx)
-    init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx) }
+    init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx); Telescopio.carregar(ctx) }
     private val agua = AguaGfx()
     private val mar = MarGfx()
     private var tempo = 0f
@@ -905,7 +915,7 @@ class SalaGfx(private val ctx: Context) {
     private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
     /** nível de detalhe pela distância; k < 1 quando os quadros estão lentos (os níveis leves entram um pouco antes) */
     private fun nivelPor(d2: Float, perto: Float, longe: Float): Int {
-        val k = 0.6f + 0.4f * folego
+        val k = (0.6f + 0.4f * folego) * zoomLod
         return if (d2 > longe * longe * k * k) 2 else if (d2 > perto * perto * k * k) 1 else 0
     }
 
@@ -1009,7 +1019,7 @@ class SalaGfx(private val ctx: Context) {
         arvoresVisiveis.clear()
         for (a in Floresta.arvores) if (mundoVisivel(a.caixa) && !atrasDoPiso(a.caixa)) {
             // distância até o meio da copa, contando a altura: vista do alto da plataforma, a árvore está mais longe
-            val dx = a.x - cam[0]; val dy = a.caixa[4] * 0.6f - cam[1]; val dz = a.z - cam[2]; a.d = dx * dx + dy * dy + dz * dz; arvoresVisiveis.add(a)
+            val dx = a.x - cam[0]; val dy = a.caixa[4] * 0.6f - cam[1]; val dz = a.z - cam[2]; a.d = (dx * dx + dy * dy + dz * dz) / (zoomLod * zoomLod); arvoresVisiveis.add(a)
         }
         arvoresVisiveis.sortBy { it.d }
         // fôlego do celular: menos árvores detalhadas se os quadros ficarem lentos (abaixo de ~42 fps)
@@ -1031,7 +1041,7 @@ class SalaGfx(private val ctx: Context) {
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         for (pd in Floresta.pedacos) {
             if (pd.nivel != 0) {
-                if ((dist2(cam, pd.caixa) > 30f * 30f) == (pd.nivel == 1)) continue
+                if ((dist2(cam, pd.caixa) > 900f * zoomLod * zoomLod) == (pd.nivel == 1)) continue
             }
             if (mundoVisivel(pd.caixa) && !atrasDoPiso(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
         }
@@ -1057,6 +1067,30 @@ class SalaGfx(private val ctx: Context) {
         glVertexAttribPointer(nrm, 3, GL_FLOAT, false, 40, 12)
         glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
         glDrawArrays(GL_TRIANGLES, 0, Balanco.vertices)
+        glDisableVertexAttribArray(p); glDisableVertexAttribArray(nrm); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+    }
+
+    private val vboTel = IntArray(1); private var telNaGpu = -1
+    /** com o zoom, o que está longe precisa dos mesmos detalhes do que está perto */
+    private var zoomLod = 1f
+
+    /** garfo e tubo do telescópio: num VBO, reenviado só quando a mira muda */
+    private fun desenharTelescopio() {
+        val b = Telescopio.malha()
+        if (vboTel[0] == 0) glGenBuffers(1, vboTel, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, vboTel[0])
+        if (telNaGpu != Telescopio.versao) {
+            telNaGpu = Telescopio.versao
+            b.position(0); glBufferData(GL_ARRAY_BUFFER, Telescopio.vertices * 40, b, GL_DYNAMIC_DRAW)
+        }
+        glUniform3f(uni("desl"), 0f, 0f, 0f)
+        val p = attr("p"); val nrm = attr("n"); val c = attr("c")
+        glEnableVertexAttribArray(p); glEnableVertexAttribArray(nrm); glEnableVertexAttribArray(c)
+        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
+        glVertexAttribPointer(nrm, 3, GL_FLOAT, false, 40, 12)
+        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+        glDrawArrays(GL_TRIANGLES, 0, Telescopio.vertices)
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(nrm); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
@@ -1331,6 +1365,7 @@ class SalaGfx(private val ctx: Context) {
     }
 
     fun draw(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
+        zoomLod = if (j.noTelescopio) max(1f, Telescopio.zoom) else 1f
         Matrix.invertM(j.invVP, 0, vp, 0)
         val l = j.lanceAtual
         if (versao != j.versao || movendo !== l) {
@@ -1370,6 +1405,8 @@ class SalaGfx(private val ctx: Context) {
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         desenharBalanco()
+        // olhando pela lente, o próprio telescópio não aparece
+        if (!j.ilhaCasaRedonda && !j.noTelescopio) desenharTelescopio()
         if (!j.ilhaCasaRedonda) {
             desenharJardins(vp, cam, seg)
             programaFloresta(vp, cam, seg)
@@ -1464,12 +1501,13 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val j = jogo() ?: return false
+        if (j.noTelescopio) return toqueTelescopio(j, e)
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return j.sentado || botoes.isNotEmpty()
         for (i in botoes.indices) {
             val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Usar telescópio" -> j.entrarTelescopio(); "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
                 return true
             }
         }
@@ -1477,6 +1515,111 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
         val nx = e.x / width * 2 - 1; val ny = 1 - e.y / height * 2
         j.cmds.add { j.tocar(nx, ny) }
         return true
+    }
+
+    // ---------- olhando pelo telescópio: arrastar mira, pinça ou + e − dão zoom ----------
+    private var dedoA = -1; private var dedoB = -1
+    private var ultX = 0f; private var ultY = 0f; private var pinca = 0f
+    private var dedoZoom = -1
+    private val escuro = android.graphics.Path()
+
+    private fun botoesLente(): List<Pair<String, FloatArray>> {
+        val w = width.toFloat(); val h = height.toFloat(); val t = h * 0.15f
+        return listOf(
+            "Sair" to floatArrayOf(w - t * 1.9f, h * 0.04f, w - t * 0.3f, h * 0.04f + t * 0.8f),
+            "+" to floatArrayOf(w - t * 1.5f, h * 0.36f, w - t * 0.3f, h * 0.36f + t * 1.2f),
+            "−" to floatArrayOf(w - t * 1.5f, h * 0.60f, w - t * 0.3f, h * 0.60f + t * 1.2f),
+            "◀ Astro" to floatArrayOf(t * 0.3f, h * 0.80f, t * 2.1f, h * 0.95f),
+            "Astro ▶" to floatArrayOf(w - t * 2.1f, h * 0.80f, w - t * 0.3f, h * 0.95f))
+    }
+
+    private fun toqueTelescopio(j: SalaJogo, e: MotionEvent): Boolean {
+        val i = e.actionIndex; val id = e.getPointerId(i)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { dedoA = -1; dedoB = -1; dedoZoom = -1; Telescopio.segurando = 0 }
+                val x = e.getX(i); val y = e.getY(i)
+                val b = botoesLente().firstOrNull { x >= it.second[0] && x <= it.second[2] && y >= it.second[1] && y <= it.second[3] }?.first
+                when (b) {
+                    "Sair" -> j.cmds.add { j.sairTelescopio() }
+                    "+" -> { dedoZoom = id; Telescopio.segurando = 1 }
+                    "−" -> { dedoZoom = id; Telescopio.segurando = -1 }
+                    "◀ Astro" -> Telescopio.procurar(-1)
+                    "Astro ▶" -> Telescopio.procurar(1)
+                    else -> if (dedoA < 0) { dedoA = id; ultX = x; ultY = y }
+                        else if (dedoB < 0) { dedoB = id; pinca = distDedos(e) }
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val a = e.findPointerIndex(dedoA)
+                if (dedoB >= 0) {
+                    val d = distDedos(e)
+                    if (d > 20f && pinca > 20f) Telescopio.aproximar(d / pinca)
+                    pinca = d
+                } else if (a >= 0) {
+                    // um dedo atravessando a tela na vertical gira mais ou menos o que se vê (menos quanto mais zoom)
+                    val grau = Telescopio.fov / max(1, height) * 1.4f
+                    Telescopio.arrastar((e.getX(a) - ultX) * grau, -(e.getY(a) - ultY) * grau)
+                    ultX = e.getX(a); ultY = e.getY(a)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                val tudo = e.actionMasked != MotionEvent.ACTION_POINTER_UP
+                if (tudo || id == dedoZoom) { dedoZoom = -1; Telescopio.segurando = 0 }
+                if (tudo) { dedoA = -1; dedoB = -1 }
+                else if (id == dedoA || id == dedoB) {
+                    // sobrou um dedo: ele continua mirando, sem salto
+                    val resta = if (id == dedoA) dedoB else dedoA
+                    dedoB = -1; dedoA = resta
+                    val k = e.findPointerIndex(resta)
+                    if (k >= 0) { ultX = e.getX(k); ultY = e.getY(k) }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun distDedos(e: MotionEvent): Float {
+        val a = e.findPointerIndex(dedoA); val b = e.findPointerIndex(dedoB)
+        return if (a >= 0 && b >= 0) hypot(e.getX(a) - e.getX(b), e.getY(a) - e.getY(b)) else 0f
+    }
+
+    private fun desenharLente(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val cx = w / 2; val cy = h / 2; val r = min(h * 0.485f, w * 0.34f)
+        escuro.reset(); escuro.fillType = android.graphics.Path.FillType.EVEN_ODD
+        escuro.addRect(0f, 0f, w, h, android.graphics.Path.Direction.CW)
+        escuro.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+        p.style = Paint.Style.FILL; p.color = 0xF205030E.toInt(); c.drawPath(escuro, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = h * 0.022f; p.color = 0xFFB98F45.toInt(); c.drawCircle(cx, cy, r, p)
+        p.strokeWidth = h * 0.005f; p.color = 0xFFF2D58C.toInt(); c.drawCircle(cx, cy, r - h * 0.014f, p)
+        // retículo, aberto no meio para não tapar o astro
+        p.strokeWidth = h * 0.0025f; p.color = 0x80F2D58C.toInt()
+        val a = r * 0.13f; val b = r * 0.3f
+        c.drawLine(cx - b, cy, cx - a, cy, p); c.drawLine(cx + a, cy, cx + b, cy, p)
+        c.drawLine(cx, cy - b, cx, cy - a, p); c.drawLine(cx, cy + a, cx, cy + b, p)
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
+        for ((nome, q) in botoesLente()) {
+            p.color = 0xDD3B2D6B.toInt(); c.drawRoundRect(q[0], q[1], q[2], q[3], 30f, 30f, p)
+            p.color = -1; p.textSize = if (nome.length == 1) h * 0.09f else h * 0.042f
+            c.drawText(nome, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2 + p.textSize / 3, p)
+        }
+        val alvo = Telescopio.vendo()
+        if (alvo != null) {
+            p.setShadowLayer(8f, 0f, 2f, 0xFF000000.toInt())
+            p.color = 0xFFFFE6A8.toInt(); p.textSize = h * 0.062f; c.drawText(alvo.nome, cx, cy + r * 0.68f, p)
+            p.color = -1; p.textSize = h * 0.036f; c.drawText(alvo.detalhe, cx, cy + r * 0.68f + h * 0.055f, p)
+            p.clearShadowLayer()
+        }
+        p.textAlign = Paint.Align.LEFT; p.color = 0xFFD8D0F0.toInt(); p.textSize = h * 0.042f
+        val rumo = ((Telescopio.az % 360f) + 360f) % 360f
+        c.drawText("Zoom ${String.format(java.util.Locale.US, "%.1f", Telescopio.zoom)}×", h * 0.04f, h * 0.09f, p)
+        c.drawText("Giro ${rumo.roundToInt()}°", h * 0.04f, h * 0.15f, p)
+        c.drawText("Altura ${Telescopio.el.roundToInt()}°", h * 0.04f, h * 0.21f, p)
+        p.textAlign = Paint.Align.CENTER
+        p.textSize = h * 0.032f; p.color = 0x99FFFFFF.toInt()
+        c.drawText("arraste para mirar · pinça para zoom", cx, h * 0.075f, p)
     }
 
     override fun onDraw(c: Canvas) {
@@ -1487,11 +1630,13 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             postInvalidateDelayed(500); return
         }
         val j = jogo()
-        jogoHud.visibility = if (j != null && j.sentado) INVISIBLE else VISIBLE
+        jogoHud.visibility = if (j != null && (j.sentado || j.noTelescopio)) INVISIBLE else VISIBLE
+        if (j != null && j.noTelescopio) { desenharLente(c); postInvalidateOnAnimation(); return }
         botoes = when {
             j == null -> emptyList()
             j.fase == SalaJogo.Fase.SENTADO -> listOf("Novo jogo", "Desfazer", if (Partida.contraPc) "Contra: PC" else "2 jogadores", "Levantar")
             j.velha -> listOf("Marcar", "Reiniciar", "Sair")
+            j.fase == SalaJogo.Fase.ANDANDO && j.pertoTel -> listOf("Usar telescópio")
             j.fase == SalaJogo.Fase.ANDANDO && j.perto -> listOf("Jogar xadrez")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoVelha -> listOf("Jogo da velha")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoPorta >= 0 -> listOf(if (Portas.alvo[j.pertoPorta] > 0.5f) "Fechar porta" else "Abrir porta")

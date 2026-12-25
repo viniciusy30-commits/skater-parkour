@@ -114,21 +114,83 @@ def esfera(m, centro, r, cores, luz=(.6,.5,.62), seg=40, stk=26):
         for i in range(seg):
             q=[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)]
             c = cores[int((j+.8*math.sin(i*2*PI/seg*2))*len(cores)*2/stk) % len(cores)]
+            meio = sum(q)/4
+            if float(meio@(np.array(centro)+meio*r)) > 0: continue      # o céu não testa profundidade: o lado de trás não entra
             for tri in ((0,1,2),(0,2,3)):
                 for k in tri:
                     f = .14+.95*max(0,float(q[k]@luz))
                     m.vert(tuple(np.array(centro)+q[k]*r), mul(c,f), 1)
 pc = np.array((-27.,5.,-50.))
-esfera(ceu, pc, 8.5, [0xe8b878,0xc98a5a,0xf0d0a0,0xa86a58,0xdca070])
 eixo_u = np.array((1,.28,0.)); eixo_u/=np.linalg.norm(eixo_u); eixo_w = np.array((0,.34,1.)); eixo_w-=eixo_u*(eixo_w@eixo_u); eixo_w/=np.linalg.norm(eixo_w)
-for r0,r1,c in ((11,12.4,0xb89878),(12.7,14.6,0xe8d0b0),(15,15.8,0x8a7090)):
-    for i in range(90):
-        t,v=i*2*PI/90,(i+1)*2*PI/90
-        P=lambda r,a: tuple(pc+(eixo_u*math.cos(a)+eixo_w*math.sin(a))*r)
-        ceu.quad(P(r0,t),P(r1,t),P(r1,v),P(r0,v), mul(c, .65+.35*max(0,math.cos(t-2.4))), 1)
+def _aneis(atras):
+    for r0,r1,c in ((11,12.4,0xb89878),(12.7,14.6,0xe8d0b0),(15,15.8,0x8a7090)):
+        for i in range(90):
+            t,v=i*2*PI/90,(i+1)*2*PI/90
+            if (float((eixo_u*math.cos((t+v)/2)+eixo_w*math.sin((t+v)/2))@pc) > 0) != atras: continue
+            P=lambda r,a: tuple(pc+(eixo_u*math.cos(a)+eixo_w*math.sin(a))*r)
+            ceu.quad(P(r0,t),P(r1,t),P(r1,v),P(r0,v), mul(c, .65+.35*max(0,math.cos(t-2.4))), 1)
+_aneis(True)
+esfera(ceu, pc, 8.5, [0xe8b878,0xc98a5a,0xf0d0a0,0xa86a58,0xdca070], luz=(.75,.45,.35))
+_aneis(False)
 cbri.leque(tuple(pc*1.06), *base(pc/np.linalg.norm(pc)), 14, 0x3a2038, 0, 36)
 esfera(ceu, (-13.,12.,-48.), 1.6, [0xc8c8d8,0x9a9ab0,0xb8b8c8], seg=18, stk=12)
 esfera(ceu, (48.,-14.,22.), 4.5, [0x3a90c0,0x60c0c0,0x2a60a0], luz=(-.6,.5,-.3), seg=28, stk=18)
+# ---- astros para o telescópio do observatório: discos bem redondos; de olho nu são pontinhos, com zoom mostram detalhes
+def _astro(az, el):
+    a, e = math.radians(az), math.radians(el)
+    d = np.array((math.cos(e)*math.cos(a), math.sin(e), math.cos(e)*math.sin(a)))
+    u = np.cross(d, (0,1,0)); u /= np.linalg.norm(u)
+    return d, u, np.cross(u, d)
+def _disco(az, el, raio, cor_em, dist=66.0, aneis=14, lados=72):
+    """disco de frente para o observador; cor_em(x, y) dá a cor em coordenadas -1..1 do disco"""
+    d, u, w = _astro(az, el); r = dist*math.tan(math.radians(raio))
+    def P(x, y): return tuple(d*dist + u*x*r + w*y*r)
+    for j in range(aneis):
+        r0, r1 = j/aneis, (j+1)/aneis
+        for i in range(lados):
+            t, v = i*2*PI/lados, (i+1)*2*PI/lados
+            q = [(r0*math.cos(t), r0*math.sin(t)), (r1*math.cos(t), r1*math.sin(t)), (r1*math.cos(v), r1*math.sin(v)), (r0*math.cos(v), r0*math.sin(v))]
+            c = cor_em(sum(p[0] for p in q)/4, sum(p[1] for p in q)/4)
+            ceu.quad(*[P(*p) for p in q], c, 1)
+def _claro(c, x, y):   # escurece a borda e o lado da sombra
+    f = (.62 + .38*math.sqrt(max(0.0, 1-x*x-y*y))) * (1.0 + .10*(x*-.6 + y*.5))
+    return mul(c, min(1.12, f))
+_CRAT = ((-.30,.35,.17),(.22,-.45,.21),(.48,.20,.11),(-.55,-.18,.10),(.05,.05,.08),(.30,.58,.09),(-.12,-.68,.07),(.62,-.28,.07),(-.42,.66,.06),(.0,.38,.05))
+def _lua(x, y):
+    c = 0xd9d6cc
+    for mx, my, mr in ((-.34,.12,.33),(.12,.34,.27),(.30,-.02,.24),(-.05,-.30,.20)):      # mares
+        if math.hypot(x-mx, (y-my)*1.2) < mr*(1+.18*math.sin(9*math.atan2(y-my, x-mx))): c = 0xaaa9ad
+    for cx, cy, cr in _CRAT:
+        q = math.hypot(x-cx, y-cy)/cr
+        if q < 1.0: c = 0x96939a if (x-cx)*-.6+(y-cy)*.5 > -.2*cr else 0xc4c1bb
+        elif q < 1.45: c = 0xf4f1e6
+    return _claro(c, x, y)
+def _jupiter(x, y):
+    faixas = (0x9a7a68,0xc9a183,0xf0dcc0,0xb8795a,0xf4e4c8,0xd8b090,0xf6e8d0,0xa86a50,0xecd4b4,0xc49878,0x8c7062)
+    c = faixas[int(max(0.0, min(.999, (y + .035*math.sin(x*11) + 1)/2))*len(faixas))]
+    if math.hypot((x-.34)/.20, (y+.30)/.11) < 1: c = 0xb4503c                                  # a grande mancha
+    return _claro(c, x, y)
+def _marte(x, y):
+    c = 0xc96a44
+    if math.sin(5*x+2*math.sin(4*y))*math.cos(6*y-x*3) > .42: c = 0x8e4a38
+    if y > .80 or y < -.88: c = 0xf4ece4                                                        # calotas
+    return _claro(c, x, y)
+_disco(55, 38, 2.4, _lua, aneis=70, lados=220)
+_disco(150, 30, 1.25, _jupiter, aneis=48, lados=140)
+for _r, _a in ((.34, 2.6), (.30, 3.4), (.40, -.4), (.52, -.5)):                                  # quatro luas em volta
+    _disco(150 - _r*9*math.cos(_a + 3.14), 30 + _r*2.2*math.cos(_a + 3.14), .07, lambda x, y: 0xf0ead8, 65.6, 2, 10)
+_disco(100, 22, .7, _marte, aneis=40, lados=120)
+# nebulosa: nuvens de pontinhos em três cores, com estrelas novas no meio
+_nd, _nu, _nw = _astro(200, 52)
+def _ponto(a, b, r, c, dist=68.0):
+    p = _nd*dist + _nu*a + _nw*b
+    ceu.quad(tuple(p+_nu*r), tuple(p+_nw*r), tuple(p-_nu*r), tuple(p-_nw*r), c, 1)
+_rn = __import__('random').Random(77)
+for _cx, _cy, _sx, _sy, _cor, _n in ((-.9,.3,1.5,.8,0xa04a9a,520), (.9,-.2,1.3,1.0,0x3a6ab8,520), (.1,-.8,.9,.6,0xc86a80,320), (0,.1,.6,.5,0xf0b8d8,260)):
+    for _k in range(_n):
+        _ponto(_rn.gauss(_cx, _sx*.55), _rn.gauss(_cy, _sy*.55), _rn.uniform(.03,.085), mul(_cor, _rn.uniform(.7,1.15)))
+for _a, _b, _r in ((-.25,.15,.11),(.2,.28,.09),(.05,-.18,.13),(.42,.02,.07)):
+    _ponto(_a, _b, _r, 0xffffff, 67.5); _ponto(_a, _b, _r*.45, 0xbfe4ff, 67.3)
 # cometa (cabeça em 0, cauda para -x e um pouco para cima); o jogo move e repete
 d = np.array((1,-.28,0.)); d/=np.linalg.norm(d); lado = np.array((-d[1],d[0],0))
 for comp,larg,c in ((11,.55,0x3858b0),(6,.28,0x80c0ff),(2.2,.13,0xffffff)):
@@ -420,5 +482,6 @@ if __name__=="__main__":
         for p in reino.PLATAFORMAS: f.write(struct.pack('<5f',*p))
     import balanco; balanco.salvar(raiz)
     import jardins; jardins.salvar(raiz)
+    import praca; praca.salvar(raiz, M)             # peças móveis do telescópio do observatório
     exportar_kotlin()
     print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.binz')))
