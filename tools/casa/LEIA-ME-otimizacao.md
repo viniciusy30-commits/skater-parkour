@@ -36,3 +36,9 @@
   no fim do buffer fazem um pedaço distante varrer dezenas de MB.
 - O app usa `glDrawRangeElements` com as faixas gravadas nos arquivos (trailer MCH4 e JLD2).
 - `SalaGfx.aquecer` desenha o mapa inteiro uma vez, em 1 pixel, antes do primeiro quadro. Malha nova: inclua lá.
+
+## Voo, floresta e flores (FPS)
+- `floresta_lod.py` (roda no build): floresta indexada com 3 níveis. Chão 12 m / 27 m, árvores 18 m / 40 m, com histerese.
+  O miúdo não some mais ao longe. Quem muda o formato do floresta.bin muda também `Floresta.kt`.
+- Detalhe fixo (sem "fôlego" automático). Bichos fora da tela não são montados; longe usam esferas simples.
+- 3D com no máximo 900 linhas no lado menor (`MainActivity`).

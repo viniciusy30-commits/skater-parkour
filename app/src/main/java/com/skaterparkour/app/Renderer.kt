@@ -12,6 +12,8 @@ import kotlin.math.*
 class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio: Audio) : GLSurfaceView.Renderer {
     var game: Game? = null; private set
     @Volatile var paused = false
+    /** resolução do 3D em relação à tela (%), definida pela MainActivity */
+    @Volatile var escalaImagem = 100
     @Volatile private var pendingAction: String? = "sala"
     private var gP: GpuModel? = null; private var gE: GpuModel? = null
     private lateinit var boxP: Gl.Prog; private var boxVao = 0
@@ -301,7 +303,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h) }
-    // a imagem é sempre desenhada na resolução cheia da tela (100%): não há redução automática de qualidade
+    // a resolução é fixa (ver MainActivity): não há redução automática de qualidade durante o jogo
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
@@ -374,7 +376,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
             if (pfAcc >= 0.5f) {
                 val n = pfN.coerceAtLeast(1)
                 hud.perf = String.format("%.0f fps · quadro %.1f ms · pico %.0f ms · lógica %.1f · desenho CPU %.1f ms", n / pfAcc, pfAcc / n * 1000f, pfWorst * 1000f, pfStep / n / 1e6f, pfDraw / n / 1e6f)
-                val imageScale = 100
+                val imageScale = escalaImagem
                 hud.perf2 = if (g.sala != null) {
                     String.format("imagem %d%% · MSAA %dx · MUNDO %dk [pedaços %d/%d · níveis %d · por nível %d/%d/%d/%dk] · vidro alpha %s %d tri", imageScale, msaaSamples, (salaGfx?.mundoTrianglesDrawn ?: 0) / 1000, salaGfx?.mundoChunksVisiveis ?: 0, salaGfx?.mundoChunksTotal ?: 0, salaGfx?.mundoNiveis ?: 0, (salaGfx?.mundoTrisNivel?.get(0) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(1) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(2) ?: 0) / 1000, (salaGfx?.mundoTrisNivel?.get(3) ?: 0) / 1000, if (hud.skipGlassAlphaForTest) "OFF" else "ON", salaGfx?.glassAlphaTrianglesSubmitted ?: 0)
                 } else {

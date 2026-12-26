@@ -69,6 +69,8 @@ val gerarMapa = tasks.register<Exec>("gerarMapa") {
         "mv -f app/src/main/assets/g/casa.opt.tmp app/src/main/assets/g/casa.binz; " +
         // v-lag: os jardins viram malha indexada com níveis de detalhe
         "python3 tools/casa/jardins_lod.py app/src/main/assets/g/jardins.bin; " +
+        // floresta: níveis de detalhe (o miúdo não some mais ao longe)
+        "python3 tools/casa/floresta_lod.py app/src/main/assets/g/floresta.bin; " +
         "rm -f app/src/main/assets/g/casa.bin app/src/main/assets/g/casa.bin.gz")
 }
 tasks.named("preBuild") { dependsOn(gerarMapa) }

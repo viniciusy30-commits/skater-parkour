@@ -937,9 +937,9 @@ class SalaGfx(private val ctx: Context) {
         return dx * dx + dy * dy + dz * dz
     }
     private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
-    /** nível de detalhe pela distância; k < 1 quando os quadros estão lentos (os níveis leves entram um pouco antes) */
+    /** nível de detalhe pela distância */
     private fun nivelPor(d2: Float, perto: Float, longe: Float): Int {
-        val k = (0.6f + 0.4f * folego) * zoomLod
+        val k = 0.9f * zoomLod   // fixo: a qualidade não fica mudando sozinha no meio do jogo
         return if (d2 > longe * longe * k * k) 2 else if (d2 > perto * perto * k * k) 1 else 0
     }
 
@@ -1005,11 +1005,9 @@ class SalaGfx(private val ctx: Context) {
         glUniform3f(uni("desl"), 0f, 0f, 0f)
     }
 
-    private val vboFloresta = IntArray(1)
+    private val vboFloresta = IntArray(2)
     private val arvoresVisiveis = ArrayList<Floresta.Arvore>(320)
-    private var ultimoQuadroFloresta = 0L
-    private var quadroMedio = 0.02f
-    private var folego = 1f
+    private val chaoVisivel = ArrayList<Floresta.Pedaco>(128)
 
     /** as únicas luzes da casa que chegam ao térreo (as outras ficam altas demais) */
     private val luzesFloresta = floatArrayOf(22f, 2f, 40f, 36f, 6.5f, 22f, 50f, 6.5f, 22f, 100000f, 100000f, 100000f)
@@ -1020,18 +1018,28 @@ class SalaGfx(private val ctx: Context) {
         glUniform3fv(uni("uL"), 4, luzesFloresta, 0)
     }
 
-    /** deixa o buffer da floresta ligado (envia na primeira vez) */
-    private fun subirFloresta(malha: ByteBuffer) {
-        if (vboFloresta[0] == 0) {
-            glGenBuffers(1, vboFloresta, 0); glBindBuffer(GL_ARRAY_BUFFER, vboFloresta[0])
-            malha.position(0); glBufferData(GL_ARRAY_BUFFER, Floresta.total * 20, malha, GL_STATIC_DRAW)
-        } else glBindBuffer(GL_ARRAY_BUFFER, vboFloresta[0])
+    /** deixa os buffers da floresta ligados (envia na primeira vez) */
+    private fun ligarFloresta() {
+        if (vboFloresta[0] == 0) { glGenBuffers(2, vboFloresta, 0); Floresta.subir(ctx, vboFloresta[0], vboFloresta[1]) }
+        glBindBuffer(GL_ARRAY_BUFFER, vboFloresta[0]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboFloresta[1])
     }
 
-    /** floresta: parada na GPU; o miúdo (flores, capim) só é desenhado perto da câmera */
+    private fun faixa(f: Floresta.Faixas, nivel: Int) {
+        val o = nivel * 4
+        if (f.v[o + 1] > 0) glDrawRangeElements(GL_TRIANGLES, f.v[o + 2], f.v[o + 3], f.v[o + 1], GL_UNSIGNED_INT, f.v[o] * 4)
+    }
+
+    /** nível com folga (histerese): só piora depois de passar 12% do limite, para não ficar piscando na fronteira */
+    private fun nivelFirme(atual: Int, d2: Float, perto: Float, longe: Float): Int {
+        val p = if (atual == 0) perto * 1.12f else perto
+        val l = if (atual <= 1) longe * 1.12f else longe
+        return if (d2 < p * p) 0 else if (d2 < l * l) 1 else 2
+    }
+
+    /** floresta: parada na GPU; de perto para longe, com menos detalhe conforme a distância. Nada some. */
     private fun desenharFloresta(vp: FloatArray, cam: FloatArray) {
-        val malha = Floresta.malha ?: return
-        subirFloresta(malha)
+        if (Floresta.pedacos.isEmpty()) return
+        ligarFloresta()
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         val p = attr("p"); val n = attr("n"); val c = attr("c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
@@ -1039,37 +1047,37 @@ class SalaGfx(private val ctx: Context) {
         glVertexAttribPointer(n, 3, GL_BYTE, true, 20, 12)
         glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
         extrairPlanosMundo(vp)
+        val z2 = zoomLod * zoomLod
         // árvores: um modelo repetido em vários lugares; as mais próximas com todos os detalhes
         arvoresVisiveis.clear()
         for (a in Floresta.arvores) if (mundoVisivel(a.caixa) && !atrasDoPiso(a.caixa)) {
             // distância até o meio da copa, contando a altura: vista do alto da plataforma, a árvore está mais longe
-            val dx = a.x - cam[0]; val dy = a.caixa[4] * 0.6f - cam[1]; val dz = a.z - cam[2]; a.d = (dx * dx + dy * dy + dz * dz) / (zoomLod * zoomLod); arvoresVisiveis.add(a)
+            val dx = a.x - cam[0]; val dy = a.caixa[4] * 0.6f - cam[1]; val dz = a.z - cam[2]; a.d = (dx * dx + dy * dy + dz * dz) / z2; arvoresVisiveis.add(a)
         }
         arvoresVisiveis.sortBy { it.d }
-        // fôlego do celular: menos árvores detalhadas se os quadros ficarem lentos (abaixo de ~42 fps)
-        val agora = System.nanoTime()
-        val passou = (agora - ultimoQuadroFloresta) / 1e9f
-        ultimoQuadroFloresta = agora
-        if (passou < 0.2f) {
-            quadroMedio += (passou - quadroMedio) * 0.05f
-            if (quadroMedio > 0.024f) folego = (folego - 0.004f).coerceAtLeast(0.5f)
-            else if (quadroMedio < 0.019f) folego = (folego + 0.002f).coerceAtMost(1f)
-        }
-        val maxPerto = (10 * folego).toInt(); val maxMeio = (36 * folego).toInt()
-        for ((i, a) in arvoresVisiveis.withIndex()) {
-            val nivel = if (i < maxPerto && a.d < 24f * 24f) 0 else if (i < maxMeio && a.d < 48f * 48f) 1 else 2
-            val f = Floresta.modelos[a.modelo]
+        var cheias = 0; var medias = 0
+        for (a in arvoresVisiveis) {
+            var nivel = nivelFirme(a.nivel, a.d, 18f, 40f)
+            if (nivel == 0 && cheias >= 6) nivel = 1
+            if (nivel == 1 && medias >= 26) nivel = 2
+            if (nivel == 0) cheias++ else if (nivel == 1) medias++
+            a.nivel = nivel
             glUniform3f(uni("desl"), a.x, 0f, a.z)
-            glDrawArrays(GL_TRIANGLES, f[nivel * 2], f[nivel * 2 + 1])
+            faixa(Floresta.modelos[a.modelo], nivel)
         }
         glUniform3f(uni("desl"), 0f, 0f, 0f)
-        for (pd in Floresta.pedacos) {
-            if (pd.nivel != 0) {
-                if ((dist2(cam, pd.caixa) > 900f * zoomLod * zoomLod) == (pd.nivel == 1)) continue
-            }
-            if (mundoVisivel(pd.caixa) && !atrasDoPiso(pd.caixa)) glDrawArrays(GL_TRIANGLES, pd.primeiro, pd.quantos)
+        // chão: de perto para longe (a GPU pula os pixels escondidos)
+        chaoVisivel.clear()
+        for (pd in Floresta.pedacos) if (mundoVisivel(pd.caixa) && !atrasDoPiso(pd.caixa)) {
+            pd.d = dist2(cam, pd.caixa) / z2; chaoVisivel.add(pd)
+        }
+        chaoVisivel.sortBy { it.d }
+        for (pd in chaoVisivel) {
+            pd.nivel = nivelFirme(pd.nivel, pd.d, 12f, 27f)
+            faixa(pd.faixas, pd.nivel)
         }
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
     }
 
@@ -1176,6 +1184,7 @@ class SalaGfx(private val ctx: Context) {
         return true
     }
 
+    private val caixaBicho = FloatArray(6)
     private var mundoDist = FloatArray(0)
     private var grupoIdx = Array(30) { IntArray(0) }
     private val grupoN = IntArray(30)
@@ -1404,11 +1413,11 @@ class SalaGfx(private val ctx: Context) {
                 desligar()
                 glFlush()
             }
-            val malha = Floresta.malha
-            if (malha != null) {
+            if (Floresta.pedacos.isNotEmpty()) {
                 programaFloresta(vp, cam, 0f)
-                subirFloresta(malha); ligar(vboFloresta[0])
-                glDrawArrays(GL_TRIANGLES, 0, Floresta.total)
+                ligarFloresta(); ligar(vboFloresta[0]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboFloresta[1])
+                for (pd in Floresta.pedacos) for (l in 0..2) faixa(pd.faixas, l)
+                for (m in Floresta.modelos) for (l in 0..2) faixa(m, l)
                 desligar()
             }
         }
@@ -1465,7 +1474,10 @@ class SalaGfx(private val ctx: Context) {
             desenharJardins(vp, cam, seg)
             programaFloresta(vp, cam, seg)
             desenharFloresta(vp, cam)
-            val nb = FlorestaBichos.montar(cam[0], cam[2], seg, j.unicornios) { x, y, z -> atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f) }
+            val nb = FlorestaBichos.montar(cam[0], cam[2], seg, j.unicornios) { x, y, z, r ->
+                !mundoVisivel(caixaBicho.also { it[0] = x - r; it[1] = y - 1.5f; it[2] = z - r; it[3] = x + r; it[4] = y + 3f; it[5] = z + r }) ||
+                    atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f)
+            }
             if (nb > 0) desenhar(FlorestaBichos.malha, nb, 0f, 0f, 0f)
             usar(progH)
         }

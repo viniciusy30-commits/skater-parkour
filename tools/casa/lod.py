@@ -54,7 +54,7 @@ class Malha:
             if np.array_equal(novo, r): return r
             r = novo
 
-    def simplificar(self, erro, miudo, fica, copa=0.0, fica_copa=1.0, erro_copa=None, celula=0.45, semente=1):
+    def simplificar(self, erro, miudo, fica, copa=0.0, fica_copa=1.0, erro_copa=None, celula=0.45, semente=1, por_cor=False):
         """copa/fica_copa: o mesmo das miudezas, mas para os tufos de folhas das árvores (material 10)"""
         P = self.P; W = self.W; n = len(P)
         comp = self.componentes()
@@ -74,7 +74,9 @@ class Malha:
         if len(cs):
             ac = np.bincount(tc[fino], weights=area[fino], minlength=n)
             centro[cs] = (lo[cs] + hi[cs]) / 2
-            grupo, _ = _ids(np.column_stack([np.floor(centro[cs] / celula).astype(np.int64), self.code[cs]]))
+            chaves = [np.floor(centro[cs] / celula).astype(np.int64), self.code[cs]]
+            if por_cor: chaves.append(self.C0[self.rep[cs], :3].astype(np.int64) >> 6)   # pétala não some no lugar do caule
+            grupo, _ = _ids(np.column_stack(chaves))
             sorte = np.random.RandomState(semente).rand(len(cs))
             o = np.lexsort((sorte, grupo)); g = grupo[o]
             qtd = np.bincount(g); ini = np.r_[0, np.cumsum(qtd)[:-1]]

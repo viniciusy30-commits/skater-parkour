@@ -1,49 +1,84 @@
 package com.skaterparkour.app
 
 import android.content.Context
+import android.opengl.GLES30.*
+import java.io.DataInputStream
+import java.util.zip.GZIPInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.*
 
-/** Floresta mágica dos gramados do térreo (tools/casa/floresta.py -> assets/g/floresta.bin). Só no mapa MINHA CASA. */
+/** Floresta mágica dos gramados do térreo (tools/casa/floresta.py -> assets/g/floresta.bin; no build,
+ *  tools/casa/floresta_lod.py o converte para malha indexada com 3 níveis de detalhe). Só no mapa MINHA CASA. */
 object Floresta {
     @Volatile var colisao = FloatArray(0); private set
-    /** modelos de árvore: (primeiro, quantos) para perto, meio e longe */
-    var modelos: List<IntArray> = emptyList(); private set
-    class Arvore(val x: Float, val z: Float, val modelo: Int, val caixa: FloatArray) { var d = 0f }
+    /** 3 níveis (perto, meio, longe) x (primeiro índice, quantos, menor vértice, maior vértice) */
+    class Faixas(val v: IntArray)
+    var modelos: List<Faixas> = emptyList(); private set
+    class Arvore(val x: Float, val z: Float, val modelo: Int, val caixa: FloatArray) { var d = 0f; var nivel = 2 }
     var arvores: List<Arvore> = emptyList(); private set
-    var malha: ByteBuffer? = null; private set
-    var total = 0; private set
-    class Pedaco(val caixa: FloatArray, val primeiro: Int, val quantos: Int, val nivel: Int)   // 0 = sempre, 1 = só perto, 2 = só longe
+    class Pedaco(val caixa: FloatArray, val faixas: Faixas) { var d = 0f; var nivel = 2 }
     var pedacos: List<Pedaco> = emptyList(); private set
     /** 6 por bicho: tipo, x, y, z, ângulo, parâmetro */
     var spots = FloatArray(0); private set
 
-    fun carregar(c: Context) {
-        if (malha != null) return
-        val bytes = c.assets.open("g/floresta.bin").use { it.readBytes() }
-        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        colisao = FloatArray(b.int * 5) { b.float }
-        pedacos = List(b.int) {
-            val x0 = b.float; val y0 = b.float; val z0 = b.float
-            val x1 = b.float; val y1 = b.float; val z1 = b.float
-            val ini = b.int; val n = b.int; val det = b.int
-            Pedaco(floatArrayOf(x0 - .3f, y0 - .3f, z0 - .3f, x1 + .3f, y1 + .3f, z1 + .3f), ini, n, det)
+    private fun abrirAsset(c: Context) = DataInputStream(GZIPInputStream(c.assets.open("g/floresta.bin"), 1 shl 16).buffered(1 shl 16))
+    private fun DataInputStream.i32() = Integer.reverseBytes(readInt())
+    private fun DataInputStream.f32() = java.lang.Float.intBitsToFloat(i32())
+    private fun DataInputStream.faixas() = Faixas(IntArray(12) { i32() })
+
+    /** lê tudo menos a malha, deixando o fluxo no começo dos vértices */
+    private fun cabecalho(s: DataInputStream) {
+        val tag = ByteArray(4); s.readFully(tag)
+        require(String(tag) == "FLD2") { "floresta.bin sem níveis de detalhe (rode tools/casa/floresta_lod.py)" }
+        val col = FloatArray(s.i32() * 5) { s.f32() }
+        val lista = List(s.i32()) {
+            val b = FloatArray(6) { s.f32() }
+            // folga para o vento e o sobe-e-desce da ilha
+            Pedaco(floatArrayOf(b[0] - .5f, b[1] - .5f, b[2] - .5f, b[3] + .5f, b[4] + .5f, b[5] + .5f), s.faixas())
         }
-        total = b.int
-        val inicio = b.position()
-        val m = ByteBuffer.allocateDirect(total * 20).order(ByteOrder.nativeOrder())
-        m.put(bytes, inicio, total * 20); m.position(0)
-        b.position(inicio + total * 20)
-        spots = FloatArray(b.int * 6) { b.float }
-        val luzes = b.int; b.position(b.position() + luzes * 12)
-        modelos = List(b.int) { IntArray(6) { b.int } }
-        arvores = List(b.int) {
-            val x = b.float; val z = b.float; val mod = b.int; val r = b.float; val h = b.float
+        val bichos = FloatArray(s.i32() * 6) { s.f32() }
+        repeat(s.i32() * 3) { s.f32() }   // luzes
+        val mods = List(s.i32()) { s.faixas() }
+        val arvs = List(s.i32()) {
+            val x = s.f32(); val z = s.f32(); val mod = s.i32(); val r = s.f32(); val h = s.f32()
             Arvore(x, z, mod, floatArrayOf(x - r, 0f, z - r, x + r, h, z + r))
         }
-        malha = m
+        colisao = col; spots = bichos; modelos = mods; arvores = arvs; pedacos = lista
+    }
+
+    fun carregar(c: Context) {
+        if (pedacos.isNotEmpty()) return
+        abrirAsset(c).use { cabecalho(it) }
+    }
+
+    /** envia a malha para os buffers da GPU em pedaços de 1 MB (nada gigante fica no heap) */
+    fun subir(c: Context, vbo: Int, ibo: Int) {
+        abrirAsset(c).use { s ->
+            val velhasArvores = arvores; val velhos = pedacos
+            cabecalho(s)
+            arvores = velhasArvores; pedacos = velhos
+            val pedaco = ByteArray(1 shl 20)
+            val direto = ByteBuffer.allocateDirect(pedaco.size).order(ByteOrder.nativeOrder())
+            fun copiar(alvo: Int, bytes: Int) {
+                glBufferData(alvo, bytes, null, GL_STATIC_DRAW)
+                var pos = 0
+                while (pos < bytes) {
+                    val k = minOf(bytes - pos, pedaco.size)
+                    s.readFully(pedaco, 0, k)
+                    direto.clear(); direto.put(pedaco, 0, k); direto.flip()
+                    glBufferSubData(alvo, pos, k, direto)
+                    pos += k
+                }
+            }
+            glBindBuffer(GL_ARRAY_BUFFER, vbo)
+            copiar(GL_ARRAY_BUFFER, s.i32() * 20)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo)
+            copiar(GL_ELEMENT_ARRAY_BUFFER, s.i32() * 4)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0)
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+        }
     }
 }
 
@@ -70,6 +105,7 @@ object FlorestaBichos {
     private val bola = esfera(8, 5)
     private val ponto = esfera(4, 2)
 
+    private var longe = false
     // origem e direção do bicho que está sendo montado
     private var ox = 0f; private var oy = 0f; private var oz = 0f
     private var ca = 1f; private var sa = 0f; private var k = 1f
@@ -87,7 +123,7 @@ object FlorestaBichos {
         n++
     }
 
-    private fun elip(f: Float, l: Float, h: Float, rf: Float, rl: Float, rh: Float, cor: Int, e: Float = 0f, m: FloatArray = bola) {
+    private fun elip(f: Float, l: Float, h: Float, rf: Float, rl: Float, rh: Float, cor: Int, e: Float = 0f, m: FloatArray = if (longe) ponto else bola) {
         var i = 0
         while (i < m.size) {
             val x = m[i]; val y = m[i + 1]; val z = m[i + 2]
@@ -265,7 +301,7 @@ object FlorestaBichos {
     }
 
     /** monta os bichos perto da câmera; devolve o número de vértices */
-    fun montar(cx: Float, cz: Float, t: Float, unicornios: Unicornios, escondido: (Float, Float, Float) -> Boolean): Int {
+    fun montar(cx: Float, cz: Float, t: Float, unicornios: Unicornios, escondido: (Float, Float, Float, Float) -> Boolean): Int {
         n = 0
         val s = Floresta.spots
         var i = 0; var id = 0
@@ -274,7 +310,10 @@ object FlorestaBichos {
             val dx = x - cx; val dz = z - cz
             val tipo = s[i].toInt()
             val chao = tipo == 0 || tipo == 5 || tipo == 6   // coelho, veado e raposa andam no chão
-            if (dx * dx + dz * dz < 26f * 26f && !escondido(x, if (chao) 0f else y, z)) when (tipo) {
+            // até onde o bicho anda em volta do ponto dele
+            val alcance = when (tipo) { 0, 3, 6, 7 -> par * 1.3f + 1.5f; 2 -> par * 1.5f + 1f; 4 -> 4.5f; else -> 2f }
+            longe = dx * dx + dz * dz > 13f * 13f
+            if (dx * dx + dz * dz < 26f * 26f && !escondido(x, if (chao) 0f else y, z, alcance)) when (tipo) {
                 0 -> coelho(x, z, par, ang, id, t)
                 1 -> coruja(x, y, z, ang, par, t)
                 2 -> passaros(x, y, z, ang, par, id, t)
@@ -287,7 +326,7 @@ object FlorestaBichos {
             i += 6; id++
         }
         // brilhos dos unicórnios (rastro nos cascos, capim mágico, ponta do chifre)
-        base(0f, 0f, 0f, 0f)
+        base(0f, 0f, 0f, 0f); longe = false
         unicornios.brilhos { x, y, z, tam, cor -> elip(x, z, y, tam, tam, tam, cor, .95f, ponto) }
         malha.position(0); malha.put(v, 0, n * 10); malha.position(0)
         return n

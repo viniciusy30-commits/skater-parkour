@@ -46,6 +46,16 @@ class MainActivity : AppCompatActivity() {
             }
         })
         glView.setRenderer(renderer)
+        // a imagem 3D é desenhada com no máximo 900 linhas no lado menor e ampliada pela própria tela (sem custo):
+        // em telas 1080p são 30% menos pixels para pintar. Botões e textos continuam na resolução cheia.
+        glView.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val lw = r - l; val lh = b - t; val menor = minOf(lw, lh)
+            if (menor > 0) {
+                val e = minOf(1f, 900f / menor)
+                renderer.escalaImagem = (e * 100f + .5f).toInt()
+                if (e < 1f) glView.holder.setFixedSize((lw * e + .5f).toInt(), (lh * e + .5f).toInt())
+            }
+        }
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         hudView = HudView(this, input, hud) { a -> menu(a) }
         val root = FrameLayout(this)
