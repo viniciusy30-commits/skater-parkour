@@ -5417,15 +5417,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // ---------- escadas de degraus ----------
     // O quadro da animação vem da distância percorrida na escada, então cada pé cai sempre no seu degrau.
     private val E_IDLE = 0; private val E_START = 1; private val E_LOOP = 2; private val E_SETTLE = 3; private val E_STOP = 4; private val E_TURN = 5
-    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escJog = false
+    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
     private val CYCLE = 0.6f   // um ciclo = 2 degraus
+    private val ESC_FAST = 1.8f   // analógico no máximo: o mesmo passo, mais rápido (sem trocar de ciclo no meio)
 
-    private fun escName(kind: String) = "ST_" + (if (escJog) "J" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
+    private fun escName(kind: String) = "ST_W" + (if (escDir > 0) "U" else "D") + "_" + kind
     /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
-    private fun escOff() = if (escDir > 0) (if (escJog) 0.134f else 0.16f) else (if (escJog) 0.104f else 0.064f)
-    private fun escBase() = if (escDir > 0) (if (escJog) 0.115f else 0.06f) else (if (escJog) 0.078f else 0.11f)
+    private fun escOff() = if (escDir > 0) 0.16f else 0.064f
+    private fun escBase() = if (escDir > 0) 0.06f else 0.11f
 
     private fun escPlay(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
         used.add(n); P.f.playInPlace(n, ledgeTracks[n], fade, loop, speed, at); P.locoClip = n
@@ -5441,10 +5442,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (s < -0.15f || s > e.len + 0.05f || abs(escQ[1]) > e.halfW + 0.05f) continue
             if (abs(f.y - e.degrau(s)) > 0.45f) continue
             val c = cos(M.angDiff(moveYaw, e.yawUp(s)))
-            if (abs(c) < 0.5f) continue
+            if (abs(c) < 0.7f) continue
             val dir = if (c > 0f) 1 else -1
             if ((dir > 0 && s > e.len - 0.2f) || (dir < 0 && s < 0.15f)) continue
-            esc = e; escDir = dir; escPhase = E_LOOP; escJog = stickMag() >= 0.5f
+            esc = e; escDir = dir; escPhase = E_LOOP
             escDy = f.y - e.linha(s, escBase())
             return true
         }
@@ -5460,7 +5461,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** true = o personagem está numa escada e este quadro já foi resolvido */
-    private fun stairDrive(dt: Float, moving: Boolean, moveYaw: Float, m: Float, crouch: Boolean): Boolean {
+    private fun stairDrive(dt: Float, stick: Boolean, moveYaw: Float, m: Float, crouch: Boolean): Boolean {
         if (mode != 3 || !P.f.has("ST_WU_loop")) return false
         val f = P.f; val a = P
         if (crouch || lockTarget() != null || nearest(5f) != null) return if (esc != null) leaveStair() else false
@@ -5470,7 +5471,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if (t - escT0 > 0.2f || escQ[0] < -0.3f || escQ[0] > old.len + 0.3f || abs(escQ[1]) > old.halfW + 0.2f || abs(f.y - old.degrau(escQ[0])) > 0.7f) esc = null
         }
         escT0 = t
-        if (esc == null && (!moving || !findStair(moveYaw))) return false
+        if (esc == null && (!stick || !findStair(moveYaw))) return false
         val e = esc ?: return false
         a.st = St.LOCO; idleFor = 0f; breakName = ""; f.vx = 0f; f.vz = 0f
         e.local(f.x, f.z, escQ)
@@ -5479,7 +5480,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         // distância ao longo do sentido em que se anda
         fun travel(v: Float) = if (escDir > 0) v else e.len - v
         var p = travel(s)
-        val diff = if (moving) M.angDiff(moveYaw, yaw) else 0f
+
+
+        val diff = if (stick) M.angDiff(moveYaw, yaw) else 0f
+        // analógico para o lado: para no degrau em vez de deslizar de lado
+        val moving = stick && (abs(diff) < 1.4f || abs(diff) > 2.2f)
 
         if (escPhase == E_TURN) {
             f.yaw += f.rootTurn
@@ -5494,23 +5499,25 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val n = escName(if (diff > 0f) "turnL" else "turnR")
                 escDy = f.y - e.degrau(s); f.y = e.degrau(s) + escDy
                 escPhase = E_TURN; a.spd = 0f; svx = 0f; svz = 0f
-                escPlay(n, 0.15f, speed = 1.7f)
+                escPlay(n, 0.15f, speed = 1.25f)
             } else { escDir = -escDir; escPhase = E_IDLE }
             return true
         }
-        if (moving && abs(diff) > 1.2f) return leaveStair()   // saindo pelo lado
 
         val idle = "GS_Stand_Idle_Loop"
+        // velocidade natural do ciclo (0,6 m por ciclo na duração original); com mais analógico acelera aos poucos
+        val natural = CYCLE / (f.skel.anims[escName("loop")]?.dur ?: 1.17f)
         if (moving) {
-            val target = if (m < 0.5f) 0.9f else if (m < 0.93f) 1.6f else 2.0f
-            a.spd += (target - a.spd) * min(1f, dt * 7f)
-            escJog = if (escJog) a.spd > 1.05f else a.spd > 1.25f
+            // vindo de uma corrida a velocidade corta na hora, senão a passada dispara nos primeiros quadros
+            val target = natural * (1f + (ESC_FAST - 1f) * M.smooth(M.clamp((m - 0.55f) / 0.4f, 0f, 1f)))
+            a.spd = min(a.spd, natural * ESC_FAST)
+            a.spd += (target - a.spd) * min(1f, dt * 5f)
             if (escPhase == E_IDLE || escPhase == E_STOP) {
                 // parado no ponto em que o clipe de início começa: usa o início; senão, entra direto no ciclo
                 val k = (p - (escOff() - 0.3f)) / CYCLE
-                if (abs(k - kotlin.math.round(k)) * CYCLE < 0.08f && a.spd < 0.6f) {
+                if (abs(k - kotlin.math.round(k)) * CYCLE < 0.05f && a.spd < 0.6f && m < 0.6f) {
                     escPhase = E_START; escFrom = p; escDy = f.y - e.linha(s, escBase())
-                    escPlay(escName("start"), 0.15f, speed = 1.5f)
+                    escPlay(escName("start"), 0.15f)
                 } else { escPhase = E_LOOP; escDy = f.y - e.linha(s, escBase()) }
             } else if (escPhase == E_SETTLE) escPhase = E_LOOP
         } else if (escPhase == E_LOOP || escPhase == E_START) {
@@ -5526,22 +5533,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 val tr = ledgeTracks[f.name]
                 if (tr != null) { tr.at(f.time, escT); p = max(p, escFrom + escT[2]) }
                 height = e.linha(if (escDir > 0) p else e.len - p, escBase())
+                a.spd = natural   // sai do início no passo normal e só então acelera
                 if (f.remaining < 0.06f) escPhase = E_LOOP
             }
             E_LOOP, E_SETTLE -> {
-                if (escPhase == E_SETTLE) a.spd = max(a.spd * exp(-2f * dt), 0.7f)
-                val along = if (moving) max(0.2f, cos(diff)) else 1f
-                p += a.spd * along * dt
-                if (moving) {
-                    // desvio para o lado, sem sair da escada
-                    val wx = f.x + sin(moveYaw) * a.spd * dt; val wz = f.z + cos(moveYaw) * a.spd * dt
-                    e.local(wx, wz, escQ)
-                    u = M.clamp(escQ[1], -max(0f, e.halfW - 0.25f), max(0f, e.halfW - 0.25f))
-                }
+                if (escPhase == E_SETTLE) a.spd = max(natural, a.spd - dt * 1.5f)
+                p += a.spd * dt   // sempre reto: não há animação de andar de lado na escada
                 if (escPhase == E_SETTLE && p >= escTarget) {
                     p = escTarget; escPhase = E_STOP; escFrom = p; a.spd = 0f
                     escDy = f.y - e.degrau(if (escDir > 0) p else e.len - p)
-                    escPlay(escName("stop"), 0.12f, speed = 1.3f)
+                    escPlay(escName("stop"), 0.12f)
                 } else {
                     height = e.linha(if (escDir > 0) p else e.len - p, escBase())
                     val n = escName("loop")
@@ -5556,7 +5557,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (tr != null && f.name.endsWith("_stop")) { tr.at(f.time, escT); p = max(p, escFrom + escT[2]) }
                 if (f.done || !f.name.endsWith("_stop")) escPhase = E_IDLE
             }
-            else -> if (f.name != idle) playGs(idle, 0.3f, loop = true)
+            else -> if (f.name != idle && !f.name.endsWith("_stop")) playGs(idle, 0.3f, loop = true)
         }
         s = if (escDir > 0) p else e.len - p
         // chegou na ponta: volta para a locomoção normal
@@ -5600,7 +5601,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var lookX = 0f; private var lookY = 0f
     private fun lookAtCamera(dt: Float) {
         val f = P.f
-        val free = P.st == St.LOCO || P.st == St.CROUCH || P.st == St.AIR
+        val free = esc == null && (P.st == St.LOCO || P.st == St.CROUCH || P.st == St.AIR)
         val rel = M.angDiff(camFwd(), f.yaw) * 180f / PI.toFloat()
         // de frente para a câmera não dá pra virar tanto: volta a olhar para a frente
         val back = M.clamp((165f - abs(rel)) / 30f, 0f, 1f)
@@ -5768,7 +5769,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun actorTick(a: Actor, dt: Float) {
         a.f.x += a.f.vx * dt; a.f.z += a.f.vz * dt; val k = exp(-dt * 6f); a.f.vx *= k; a.f.vz *= k
         if (a.st != St.PAIR && a.st != St.TRAV && a.st != St.SWING && a.st != St.HANG && a.st != St.WALLRUN) {
-            val wall = Arena.push(a.f.x, a.f.y, a.f.z, pushed, if (a.isPlayer && a.st == St.SLIDE && slPk && !(slPhase == 3 || (slPhase == 2 && a.f.time * 30f >= 9f))) SL_TALL else 1.5f)
+            var py = a.f.y
+            val es = esc
+            if (a.isPlayer && es != null && a.st == St.LOCO) { es.local(a.f.x, a.f.z, escQ); py = max(py, es.degrau(escQ[0])) + 0.2f }
+            val wall = Arena.push(a.f.x, py, a.f.z, pushed, if (a.isPlayer && a.st == St.SLIDE && slPk && !(slPhase == 3 || (slPhase == 2 && a.f.time * 30f >= 9f))) SL_TALL else 1.5f)
             // inimigo barrado por uma caixa: contorna pela ponta mais próxima (quina deste lado, depois a do outro)
             if (!a.isPlayer && a.st == St.LOCO) {
                 if (wall != null && t >= a.detourUntil) {
