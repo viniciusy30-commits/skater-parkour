@@ -5420,13 +5420,13 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
-    private val ESC_RUN_UP = 2.0f; private val ESC_RUN_DOWN = 1.7f   // quanto a corrida é acelerada
-    private fun escCycle() = 0.6f   // um ciclo = 2 degraus
+    private val ESC_RUN_UP = 1.0f; private val ESC_RUN_DOWN = 1.7f   // quanto a corrida é acelerada
+    private fun escCycle() = if (escGear == 2 && escDir > 0) 1.2f else 0.6f   // correndo para cima: 4 degraus por ciclo; no resto: 2
 
     // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
     private fun escName(kind: String) = "ST_" + (if (kind == "loop" && escGear == 2) "R" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
     /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
-    private fun escOff() = if (escDir > 0) (if (escGear == 2) 0.358f else 0.328f) else (if (escGear == 2) 0.4f else 0.511f)
+    private fun escOff() = if (escDir > 0) (if (escGear == 2) 1.118f else 0.328f) else (if (escGear == 2) 0.4f else 0.511f)
     private fun escBase() = if (escDir > 0) 0.06f else 0.11f
     /** marcha pedida pelo analógico, com folga para não ficar trocando na beirada */
     private fun escWant(m: Float) = if (m > (if (escGear == 2) 0.5f else 0.65f)) 2 else 0
@@ -5517,8 +5517,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 escGear = quer; escDy = f.y - e.linha(s, escBase())
             } else if (escPhase == E_LOOP) {
                 // no meio do ciclo, só troca no ponto do passo em que as duas poses mais se parecem
-                val cyc = 0.6f
-                val ponto = if (escDir > 0) 0.56f else 0.31f
+                val cyc = if (escDir > 0) 1.2f else 0.6f
+                val ponto = if (escDir > 0) 1.12f else 0.31f
                 var fase = (p - ponto) % cyc
                 if (fase < 0f) fase += cyc
                 val folga = max(if (moving) 0.05f else 0.15f, a.spd * dt * 0.6f)
