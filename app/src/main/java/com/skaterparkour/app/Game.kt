@@ -4772,7 +4772,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** nomes dos clipes que a busca já usou (para diagnóstico) */
     val used = HashSet<String>()
 
-    private fun resetLoco() { stPhase = 0; stDir = 0; stUntil = 0f; svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; P.f.railW = 0f; ldOn = 0; ldBuf = 0f; ldWant = 0f; ldSlide = 0f; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripFace = false; P.f.handW = 0f; lcClip = null; downT = -1f; settleT = -9f; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
+    private fun resetLoco() { esc = null; svx = 0f; svz = 0f; mmT = 0f; hold = 0f; idleFor = 0f; breakName = ""; if (::P.isInitialized) { P.f.aimW = 0f; P.f.gripW = 0f; P.f.footW = 0f; P.f.anchorW = 0f; P.f.bodyW = 0f; P.f.tilt = 0f; P.f.tiltHeld = false; P.f.flip = 0f; P.f.pinW = 0f; ledgeWant = 0f; wrWant = 0f; fx = null; fxWant = 0f; pl = ""; plWant = 0f; wn = ""; wnWant = 0f; holeOn = 0; holeWant = 0f; skOn = 0; skBuf = 0f; skWant = false; P.f.railW = 0f; ldOn = 0; ldBuf = 0f; ldWant = 0f; ldSlide = 0f; course.pits.forEach { p -> p.parts.forEach { it.ghost = false } }; course.windows.forEach { it.reset() }; glOn = false; glSitWant = 0f; slPk = false; P.f.gripFlat = false; P.f.gripFace = false; P.f.handW = 0f; lcClip = null; downT = -1f; settleT = -9f; P.f.gripOne = null; bar = null; barWant = 0f; barFree = 0f; barFreeT = 0f; P.f.mix = null; wall = null; hang = null; P.f.leanW.fill(0f) } }
 
     private var pivot = false
     /** velocidade de reprodução acompanha a velocidade real (menos pé escorregando) */
@@ -5262,7 +5262,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun playerLoco(dt: Float) {
         val a = P; val f = a.f
         if (a.st != St.HANG) f.legW = 0f
-        if (a.st != St.LOCO) { stPhase = 0; stDir = 0; stUntil = 0f }
+        if (a.st != St.LOCO) esc = null
         val m = stickMag()
         var moving = m > 0.15f
         if (!moving) wasStill = a.spd < 0.5f else if (wasStill) { wasStill = false; moveSince = t }
@@ -5289,21 +5289,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (a.st == St.SLIDE) { slideTick(dt); svx = sin(slideYaw) * a.spd; svz = cos(slideYaw) * a.spd; return }
         if (a.st != St.LOCO && a.st != St.CROUCH) { a.spd = M.lerp(a.spd, 0f, min(1f, dt * 8f)); svx = sin(f.yaw) * a.spd; svz = cos(f.yaw) * a.spd; idleFor = 0f; return }
         if (tryGlide(moving, moveYaw)) return
+        if (stairDrive(dt, moving, moveYaw, m, crouch)) return
         val g = Arena.ground(f.x, f.z, f.y)
-        // na escada a altura é suavizada (o corpo sobe em linha, sem pular de degrau em degrau)
-        val onStairs = stDir != 0
-        if (f.y > g + (if (onStairs) 0.45f else 0.25f)) { startFall(); return }
-        f.y = if (onStairs) M.clamp(f.y + (g - f.y) * min(1f, dt * 10f), g - 0.08f, g + 0.12f) else g
+        if (f.y > g + 0.25f) { startFall(); return }
+        f.y = g
         a.st = if (crouch) St.CROUCH else St.LOCO
         val lockT = lockTarget()
         val lock = lockT != null && m < 0.93f
         val near = nearest(5f) != null
-        val stairsOk = !crouch && !lock && !near
-        // virada de 180° no meio da escada: o clipe comanda o corpo até terminar
-        if (stPhase == ST_TURN) { if (stairsOk && stairTurnTick()) return else stPhase = 0 }
-        if (stairsOk && moving && stDir != 0 && a.spd > 0.3f && abs(M.angDiff(moveYaw, f.yaw)) > 2.4f && startStairTurn(moveYaw)) return
-        if (stairsOk) senseStairs(if (moving) moveYaw else f.yaw) else { stDir = 0; stPhase = 0 }
-        val target = if (!moving) 0f else if (stDir != 0) (if (m < 0.5f) ST_WALK else if (m < 0.93f) ST_JOG else ST_FAST) else if (crouch) 1.9f else if (lock) 1.5f + 1.5f * m else if (m < 0.5f) 1.7f else if (m < 0.93f) 4.2f else 5.9f
+        val target = if (!moving) 0f else if (crouch) 1.9f else if (lock) 1.5f + 1.5f * m else if (m < 0.5f) 1.7f else if (m < 0.93f) 4.2f else 5.9f
         var wx = if (moving) sin(moveYaw) * target else 0f
         var wz = if (moving) cos(moveYaw) * target else 0f
         // encostado numa parede não corre no lugar: some a parte do pedido que aponta para dentro dela
@@ -5335,7 +5329,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (still && !crouch && (near || lock) && !turnInPlace && hold <= 0f) {
             idleFor = 0f; breakName = ""; swapLoco(a, idleName(a), 1f); if (lock) f.yaw += M.angDiff(face, f.yaw) * min(1f, dt * 10f); return
         }
-        if (stairTick(moving, dt)) return
         val inDb = f.track != null && base.entry(f.name, f.time) >= 0
         val ending = f.track != null && !f.loop && f.remaining < 0.2f
         if (still && !turnInPlace) {
@@ -5421,109 +5414,162 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         P.locoClip = b.name; used.add(b.name); base.played(b.name, t); mmSince = 0f
     }
 
-    // ---------- escadas de degraus (andar e trote, subindo e descendo) ----------
-    private val ST_WALK = 0.9f; private val ST_JOG = 1.6f; private val ST_FAST = 2.2f   // velocidade no plano (m/s)
-    private val ST_START = 1; private val ST_LOOP = 2; private val ST_STOP = 3; private val ST_TURN = 4
-    private var stPhase = 0; private var stDir = 0; private var stUntil = 0f; private var stJog = false
-    private var stX0 = 0f; private var stZ0 = 0f; private var stYaw0 = 0f; private var stSide = 1f
-    private val stTrk = FloatArray(4)
+    // ---------- escadas de degraus ----------
+    // O quadro da animação vem da distância percorrida na escada, então cada pé cai sempre no seu degrau.
+    private val E_IDLE = 0; private val E_START = 1; private val E_LOOP = 2; private val E_SETTLE = 3; private val E_STOP = 4; private val E_TURN = 5
+    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escJog = false
+    private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
+    private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
+    private val CYCLE = 0.6f   // um ciclo = 2 degraus
 
-    private fun stName(kind: String) = "ST_" + (if (stJog) "J" else "W") + (if (stDir > 0) "U" else "D") + "_" + kind
+    private fun escName(kind: String) = "ST_" + (if (escJog) "J" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
+    /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
+    private fun escOff() = if (escDir > 0) (if (escJog) 0.134f else 0.16f) else (if (escJog) 0.104f else 0.064f)
+    private fun escBase() = if (escDir > 0) (if (escJog) 0.115f else 0.06f) else (if (escJog) 0.078f else 0.11f)
 
-    /** há degraus no rumo [yaw]? +1 sobe, -1 desce, 0 não (rampa lisa e degrau isolado não contam) */
-    private fun stairsAt(yaw: Float): Int {
-        val f = P.f; val dx = sin(yaw); val dz = cos(yaw)
-        if (Arena.naCasa && Casa.naEscada(f.x, f.z) && f.y < Casa.UP + 0.1f) {
-            val rise = Arena.ground(f.x + dx * 0.4f, f.z + dz * 0.4f, f.y + 0.1f) - Arena.ground(f.x - dx * 0.4f, f.z - dz * 0.4f, f.y)
-            if (abs(rise) > 0.14f) return if (rise > 0f) 1 else -1
-        }
-        var up = 0; var down = 0; var flat = 0
-        val g0 = Arena.ground(f.x, f.z, f.y)
-        // sonda para a frente e depois para trás, passo a passo
-        for (side in intArrayOf(1, -1)) {
-            var prev = g0
-            for (i in 1..(if (side > 0) 7 else 5)) {
-                val d = side * i * 0.15f
-                val h = Arena.ground(f.x + dx * d, f.z + dz * d, prev)
-                val step = (h - prev) * side
-                if (abs(step) > 0.32f) break
-                if (step > 0.07f) up++ else if (step < -0.07f) down++ else if (abs(step) < 0.02f) flat++
-                prev = h
-            }
-        }
-        if (flat < 4) return 0
-        return if (up >= 2 && down == 0) 1 else if (down >= 2 && up == 0) -1 else 0
-    }
-
-    private fun senseStairs(yaw: Float) {
-        val d = stairsAt(yaw)
-        if (d != 0) { stDir = d; stUntil = t + 0.25f } else if (t > stUntil) stDir = 0
-    }
-
-    private fun playStair(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
+    private fun escPlay(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
         used.add(n); P.f.playInPlace(n, ledgeTracks[n], fade, loop, speed, at); P.locoClip = n
     }
 
-    /** escolhe a animação de escada; true = a locomoção normal não deve mexer neste quadro */
-    private fun stairTick(moving: Boolean, dt: Float): Boolean {
+    private fun findStair(moveYaw: Float): Boolean {
         val f = P.f
-        if (stDir == 0 || !f.has("ST_WU_loop")) { stPhase = 0; return false }
-        if (moving) {
-            val yaw = atan2(svx, svz)
-            if (P.spd > 0.1f) f.yaw += M.angDiff(yaw, f.yaw) * min(1f, dt * 10f)
-            stJog = if (stJog) P.spd > 1.1f else P.spd > 1.25f
-            if (stPhase == 0 || stPhase == ST_STOP) {
-                stJog = stickMag() >= 0.5f
-                if (P.spd < 0.8f) { stPhase = ST_START; playStair(stName("start"), 0.2f, speed = 1.3f); return true }
-                stPhase = ST_LOOP
-            }
-            if (stPhase == ST_START) {
-                if (f.name.startsWith("ST_") && f.name.endsWith("_start") && f.remaining > 0.2f) return true
-                stPhase = ST_LOOP
-            }
-            val n = stName("loop")
-            val rate = M.clamp(P.spd / (if (stJog) 0.91f else 0.51f), 0.7f, 2.4f)
-            if (f.name != n) {
-                // trocando de ciclo (sobe/desce, anda/trota), mantém a passada no mesmo ponto
-                val old = f.skel.anims[f.name]; val new = f.skel.anims[n]
-                val at = if (old != null && new != null && old.dur > 0f && f.name.endsWith("_loop")) (f.time % old.dur) / old.dur * new.dur else 0f
-                playStair(n, 0.22f, loop = true, speed = rate, at = at)
-            } else f.speed = rate
+        val list = if (Arena.naCasa) Casa.escadas else course.stairs
+        for (e in list) {
+            if (e.rise <= 0f) continue   // patamar: anda normal
+            e.local(f.x, f.z, escQ)
+            val s = escQ[0]
+            if (s < -0.15f || s > e.len + 0.05f || abs(escQ[1]) > e.halfW + 0.05f) continue
+            if (abs(f.y - e.degrau(s)) > 0.45f) continue
+            val c = cos(M.angDiff(moveYaw, e.yawUp(s)))
+            if (abs(c) < 0.5f) continue
+            val dir = if (c > 0f) 1 else -1
+            if ((dir > 0 && s > e.len - 0.2f) || (dir < 0 && s < 0.15f)) continue
+            esc = e; escDir = dir; escPhase = E_LOOP; escJog = stickMag() >= 0.5f
+            escDy = f.y - e.linha(s, escBase())
             return true
         }
-        if (stPhase == ST_START || stPhase == ST_LOOP) { stPhase = ST_STOP; playStair(stName("stop"), 0.18f, speed = 1.2f); return true }
-        if (stPhase == ST_STOP && f.name.endsWith("_stop") && !f.done) return true
-        stPhase = 0
         return false
     }
 
-    private fun startStairTurn(moveYaw: Float): Boolean {
+    private fun leaveStair(): Boolean {
         val f = P.f
-        stSide = if (M.angDiff(moveYaw, f.yaw) > 0f) 1f else -1f
-        stJog = P.spd > 1.2f
-        val n = stName(if (stSide > 0f) "turnL" else "turnR")
-        if (!f.has(n) || ledgeTracks[n] == null) return false
-        stPhase = ST_TURN; stX0 = f.x; stZ0 = f.z; stYaw0 = f.yaw
-        svx = 0f; svz = 0f; P.spd = 0f; idleFor = 0f; breakName = ""
-        playStair(n, 0.15f, speed = 1.7f)
-        return true
+        esc = null
+        f.y = Arena.ground(f.x, f.z, f.y + 0.15f)
+        svx = sin(f.yaw) * P.spd; svz = cos(f.yaw) * P.spd
+        return false
     }
 
-    private fun stairTurnTick(): Boolean {
-        val f = P.f; val tr = ledgeTracks[f.name] ?: return false
-        if (!f.name.startsWith("ST_")) return false
-        tr.at(f.time, stTrk)
-        val c = cos(stYaw0); val s = sin(stYaw0)
-        val x = stX0 + c * stTrk[0] + s * stTrk[2]; val z = stZ0 - s * stTrk[0] + c * stTrk[2]
-        Arena.push(x, f.y, z, pushed); f.x = pushed[0]; f.z = pushed[1]
-        f.yaw += f.rootTurn
-        val g = Arena.ground(f.x, f.z, f.y)
-        if (f.y > g + 0.45f) return false
-        f.y = M.clamp(f.y + (g - f.y) * 0.2f, g - 0.08f, g + 0.12f)
-        if (f.remaining > 0.12f) return true
-        // terminou virado: a escada agora vai no sentido contrário
-        f.yaw = stYaw0 + stSide * PI.toFloat()
-        stDir = -stDir; stUntil = t + 0.4f; stPhase = ST_LOOP
+    /** true = o personagem está numa escada e este quadro já foi resolvido */
+    private fun stairDrive(dt: Float, moving: Boolean, moveYaw: Float, m: Float, crouch: Boolean): Boolean {
+        if (mode != 3 || !P.f.has("ST_WU_loop")) return false
+        val f = P.f; val a = P
+        if (crouch || lockTarget() != null || nearest(5f) != null) return if (esc != null) leaveStair() else false
+        // saiu da escada por outro caminho (pulo, queda, teleporte): esquece a escada antiga
+        esc?.let { old ->
+            old.local(f.x, f.z, escQ)
+            if (t - escT0 > 0.2f || escQ[0] < -0.3f || escQ[0] > old.len + 0.3f || abs(escQ[1]) > old.halfW + 0.2f || abs(f.y - old.degrau(escQ[0])) > 0.7f) esc = null
+        }
+        escT0 = t
+        if (esc == null && (!moving || !findStair(moveYaw))) return false
+        val e = esc ?: return false
+        a.st = St.LOCO; idleFor = 0f; breakName = ""; f.vx = 0f; f.vz = 0f
+        e.local(f.x, f.z, escQ)
+        var s = escQ[0]; var u = escQ[1]
+        var yaw = e.yawUp(s) + (if (escDir < 0) PI.toFloat() else 0f)
+        // distância ao longo do sentido em que se anda
+        fun travel(v: Float) = if (escDir > 0) v else e.len - v
+        var p = travel(s)
+        val diff = if (moving) M.angDiff(moveYaw, yaw) else 0f
+
+        if (escPhase == E_TURN) {
+            f.yaw += f.rootTurn
+            if (f.remaining > 0.1f && f.name.startsWith("ST_")) return true
+            escDir = -escDir; escPhase = E_IDLE
+            f.yaw = e.yawUp(s) + (if (escDir < 0) PI.toFloat() else 0f)
+            return true
+        }
+        if (moving && abs(diff) > 2.2f) {
+            if (a.spd > 0.3f) {
+                // meia-volta no degrau
+                val n = escName(if (diff > 0f) "turnL" else "turnR")
+                escDy = f.y - e.degrau(s); f.y = e.degrau(s) + escDy
+                escPhase = E_TURN; a.spd = 0f; svx = 0f; svz = 0f
+                escPlay(n, 0.15f, speed = 1.7f)
+            } else { escDir = -escDir; escPhase = E_IDLE }
+            return true
+        }
+        if (moving && abs(diff) > 1.2f) return leaveStair()   // saindo pelo lado
+
+        val idle = "GS_Stand_Idle_Loop"
+        if (moving) {
+            val target = if (m < 0.5f) 0.9f else if (m < 0.93f) 1.6f else 2.0f
+            a.spd += (target - a.spd) * min(1f, dt * 7f)
+            escJog = if (escJog) a.spd > 1.05f else a.spd > 1.25f
+            if (escPhase == E_IDLE || escPhase == E_STOP) {
+                // parado no ponto em que o clipe de início começa: usa o início; senão, entra direto no ciclo
+                val k = (p - (escOff() - 0.3f)) / CYCLE
+                if (abs(k - kotlin.math.round(k)) * CYCLE < 0.08f && a.spd < 0.6f) {
+                    escPhase = E_START; escFrom = p; escDy = f.y - e.linha(s, escBase())
+                    escPlay(escName("start"), 0.15f, speed = 1.5f)
+                } else { escPhase = E_LOOP; escDy = f.y - e.linha(s, escBase()) }
+            } else if (escPhase == E_SETTLE) escPhase = E_LOOP
+        } else if (escPhase == E_LOOP || escPhase == E_START) {
+            // termina o ciclo antes de parar, para o clipe de parada emendar no degrau certo
+            val off = escOff()
+            escTarget = off + CYCLE * kotlin.math.ceil((p - off) / CYCLE - 0.05f)
+            escPhase = E_SETTLE
+        }
+
+        var height = e.degrau(s)
+        when (escPhase) {
+            E_START -> {
+                val tr = ledgeTracks[f.name]
+                if (tr != null) { tr.at(f.time, escT); p = max(p, escFrom + escT[2]) }
+                height = e.linha(if (escDir > 0) p else e.len - p, escBase())
+                if (f.remaining < 0.06f) escPhase = E_LOOP
+            }
+            E_LOOP, E_SETTLE -> {
+                if (escPhase == E_SETTLE) a.spd = max(a.spd * exp(-2f * dt), 0.7f)
+                val along = if (moving) max(0.2f, cos(diff)) else 1f
+                p += a.spd * along * dt
+                if (moving) {
+                    // desvio para o lado, sem sair da escada
+                    val wx = f.x + sin(moveYaw) * a.spd * dt; val wz = f.z + cos(moveYaw) * a.spd * dt
+                    e.local(wx, wz, escQ)
+                    u = M.clamp(escQ[1], -max(0f, e.halfW - 0.25f), max(0f, e.halfW - 0.25f))
+                }
+                if (escPhase == E_SETTLE && p >= escTarget) {
+                    p = escTarget; escPhase = E_STOP; escFrom = p; a.spd = 0f
+                    escDy = f.y - e.degrau(if (escDir > 0) p else e.len - p)
+                    escPlay(escName("stop"), 0.12f, speed = 1.3f)
+                } else {
+                    height = e.linha(if (escDir > 0) p else e.len - p, escBase())
+                    val n = escName("loop")
+                    val dur = f.skel.anims[n]?.dur ?: return leaveStair()
+                    var k = ((p - escOff()) / CYCLE) % 1f
+                    if (k < 0f) k += 1f
+                    if (f.name != n) escPlay(n, 0.2f, loop = true, speed = 0f, at = k * dur) else { f.speed = 0f; f.time = k * dur }
+                }
+            }
+            E_STOP -> {
+                val tr = ledgeTracks[f.name]
+                if (tr != null && f.name.endsWith("_stop")) { tr.at(f.time, escT); p = max(p, escFrom + escT[2]) }
+                if (f.done || !f.name.endsWith("_stop")) escPhase = E_IDLE
+            }
+            else -> if (f.name != idle) playGs(idle, 0.3f, loop = true)
+        }
+        s = if (escDir > 0) p else e.len - p
+        // chegou na ponta: volta para a locomoção normal
+        if ((escDir > 0 && s >= e.len) || (escDir < 0 && s <= 0f)) {
+            e.world(s, u, escW); f.x = escW[0]; f.z = escW[1]
+            return leaveStair()
+        }
+        e.world(s, u, escW); f.x = escW[0]; f.z = escW[1]
+        escDy *= exp(-10f * dt)
+        f.y = height + escDy
+        yaw = e.yawUp(s) + (if (escDir < 0) PI.toFloat() else 0f)
+        f.yaw += M.angDiff(yaw, f.yaw) * min(1f, dt * 10f)
+        svx = sin(f.yaw) * a.spd; svz = cos(f.yaw) * a.spd
         return true
     }
 

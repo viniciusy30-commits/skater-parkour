@@ -304,11 +304,19 @@ def _pisos(m):
 
 
 # ---------------------------------------------------------------- escada curva encostada na parede leste
-ESC_TH0, ESC_N, ESC_W = math.radians(66), 29, 2.7
+ESC_N, ESC_W = 45, 2.7     # 45 degraus de 20 cm; 30 cm de fundo no meio da largura
 
 
 def _th_topo():
     return math.asin(-1.0 / (R(0.0) - 1.4))
+
+
+def _esc_rm():
+    return R(_th_topo() + 0.4) - 1.4
+
+
+def _esc_th0():
+    return _th_topo() + ESC_N * 0.3 / _esc_rm()
 
 
 def _viga(m, p, q, w, h, c, e=0.0):
@@ -324,12 +332,12 @@ def _viga(m, p, q, w, h, c, e=0.0):
 
 
 def _escada(m):
-    top = _th_topo(); dth = (ESC_TH0 - top) / ESC_N; sub = F1 / ESC_N
+    top = _th_topo(); dth = (_esc_th0() - top) / ESC_N; sub = F1 / ESC_N
     def P(th, dr, y):                                   # dr: quanto para dentro a partir da parede
         return pol(th, R(th) - dr, y)
     ant = None
     for i in range(ESC_N):
-        a, b = ESC_TH0 - i * dth, ESC_TH0 - (i + 1) * dth
+        a, b = _esc_th0() - i * dth, _esc_th0() - (i + 1) * dth
         h = sub * (i + 1); o, n = 0.05, 0.05 + ESC_W
         # Madeira detalhada e fechamento completo até o chão.
         th = (a + b) / 2; ang = th + math.pi / 2
@@ -369,7 +377,7 @@ def _escada(m):
             c = P(th, 0.16, 0); obox(m, c[0], h + 2.3, c[2], 0.82, 1.07, 0.05, (0x2f5d7a, 0x4a6b3a, 0x5b3f6e)[i % 3], ang)
             c = P(th, 0.2, 0); obox(m, c[0], h + 2.05, c[2], 0.82, 0.45, 0.03, 0x39503a, ang)
             _IN._orbe(m, c[0], h + 2.55, c[2], 0.09, 0xfff0c0, 0.6)
-    for th, y in ((ESC_TH0, sub), (top, F1)):                                   # pilares de início e de chegada
+    for th, y in ((_esc_th0(), sub), (top, F1)):                                   # pilares de início e de chegada
         c = P(th, ESC_W, 0)
         m.torno(c[0], y - sub, c[2], [(0.22, 0), (0.16, 0.2), (0.14, 1.15), (0.22, 1.25), (0.0, 1.35)], 0x6a4529, 0.0, 10)
         _IN._orbe(m, c[0], y - sub + 1.6, c[2], 0.2, 0xffe2a8, 0.95)
@@ -638,7 +646,7 @@ def _estantes_parede(m, y0, alt, filtro, janelas=None):
         r = math.hypot(x - CX, z - CZ)
         # Libera o módulo isolado junto ao pé da escada; os nichos sob os degraus
         # são gerados separadamente em _escada() e permanecem intactos.
-        inicio = pol(ESC_TH0, R(ESC_TH0) - 0.1, 0.0)
+        inicio = pol(_esc_th0(), R(_esc_th0()) - 0.1, 0.0)
         estante_no_pe = y0 < 1.0 and math.hypot(x - inicio[0], z - inicio[2]) < 2.5
         janela_na_frente = False
         for q in janelas or ():
@@ -1282,6 +1290,11 @@ def kotlin_consts():
     s = _arr('BIB_R', 'biblioteca: raio da parede de dentro, de 2 em 2 graus em volta de (44, 17)', _R, 10)
     s += _arr('BIB_PORTAS', 'biblioteca: portas x, z, ux, uz, meia-largura, piso, altura', ps, 7)
     s += _arr('BIB_MEDIDAS', 'biblioteca: espessura da parede, piso de cima, forro, borda do mezanino (z), laje', [ESP, F1, TETO, MEZ_Z, LAJE], 5)
+    s += _arr('BIB_ESC', 'biblioteca: escada curva: angulo do pe, angulo do topo, raio do meio', [_esc_th0(), _th_topo(), _esc_rm()], 3)
+    import ilha_nova as IN, praca as PR
+    (l1, p1), (l2, p2) = IN.escadas_jogo(), PR.escadas_jogo()
+    s += _arr('ILHA_ESC', 'escadas da ilha (lances primeiro): tipo, a, b, c, d, pé, degraus, altura do degrau, meia largura',
+              [v for e in l1 + l2 + p1 + p2 for v in e], 9)
     s += _arr('BIB_PLAT', 'biblioteca: degraus da escada x0, x1, z0, z1, y', [a for p in D.plat for a in p], 5)
     s += _arr('BIB', 'biblioteca: caixas de colisão x0, x1, z0, z1, y0, y1', [a for p in D.bib for a in p], 6)
     s += _arr('BIB_FOGO', 'lareira estática: x, y-base, z, largura, altura, profundidade, frente-x, frente-z', fogo_lareira(), 8)

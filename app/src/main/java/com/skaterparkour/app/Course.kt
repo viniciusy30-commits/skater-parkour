@@ -102,6 +102,8 @@ class Cp(val x: Float, val y: Float, val z: Float, val idx: Int, val off: Box, v
 
 class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = null) {
     val boxes = ArrayList<Box>()
+    /** escadas de degraus (usam as animações de escada) */
+    val stairs = ArrayList<Escada>()
     val spots = ArrayList<Spot>()
     var spot = 0
     val bars = ArrayList<Bar>()
@@ -130,6 +132,16 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
     private var ox = 0f; private var oz = 0f
     private fun block(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) = blockAbs(x + ox, z + oz, w, d, h, style)
     private fun blockAbs(x: Float, z: Float, w: Float, d: Float, h: Float, style: Int = 0) { boxes.add(Box(x - w / 2, x + w / 2, z, z + d, h, style = style)) }
+    /** escada de degraus: pé em (x, z) já no mundo, sobe [top] metros no rumo (dx, dz) */
+    private fun escada(x: Float, z: Float, dx: Float, dz: Float, width: Float, top: Float) {
+        val n = kotlin.math.round(top / 0.2f).toInt(); val rise = top / n
+        for (i in 0 until n) {
+            val a = i * Escada.PISADA; val b = a + Escada.PISADA; val h = (i + 1) * rise
+            if (dx == 0f) boxes.add(Box(x - width / 2, x + width / 2, z + kotlin.math.min(a * dz, b * dz), z + kotlin.math.max(a * dz, b * dz), h, auto = false))
+            else boxes.add(Box(x + kotlin.math.min(a * dx, b * dx), x + kotlin.math.max(a * dx, b * dx), z - width / 2, z + width / 2, h, auto = false))
+        }
+        stairs.add(EscadaReta(x, z, dx, dz, 0f, n, rise, width / 2))
+    }
     /** mureta fina */
     private fun rail(x: Float, z: Float, w: Float = 4f, h: Float = L) = block(x, z, w, 0.3f, h, 3)
     /** barra na altura da pegada, com um poste de cada lado */
@@ -208,7 +220,7 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
             val cz = z + sz * (r - 0.16f)
             boxes.add(Box(cx - 0.14f, cx + 0.14f, cz - 0.14f, cz + 0.14f, under, style = 1, auto = false).also { it.see = true })
         }
-        for (i in 1..3) blockAbs(x + rx + 1.5f + (3 - i) * 3f, z - r, 3f, r * 2, L * i)
+        escada(x + rx + kotlin.math.round(top / 0.2f) * Escada.PISADA, z, -1f, 0f, r * 2, top)
         parts.forEach { it.see = true; it.win = true }
         pits.add(Pit(x, z, h, top, parts))
     }
@@ -548,10 +560,10 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
                     val dep = max(1.5f, b.h)
                     pools.add(Pool("piscina", px0, px1, pz0, pz1, floatArrayOf(pz0, dep - b.y0, pz1, dep - b.y0), wl = b.y0 - 0.2f, respawnX = b.x, respawnZ = pz0 - 3f, top = b.y0, glass = b.y0 > 8f))
                 }
-                else -> for (p in b.parts()) {
+                else -> for (p in b.also { it.escada()?.let { e -> stairs.add(e) } }.parts()) {
                     if (p[1] - p[0] < 0.05f || p[3] - p[2] < 0.05f || p[4] - p[5] < 0.05f) continue
                     val st = if (b.kind == K.MURETA) 3 else 0
-                    boxes.add(Box(p[0], p[1], p[2], p[3], p[4], p[5], st, auto = b.kind != K.PILAR).also { it.tint = tn; it.tex = b.tex })
+                    boxes.add(Box(p[0], p[1], p[2], p[3], p[4], p[5], st, auto = b.kind != K.PILAR && b.escada() == null).also { it.tint = tn; it.tex = b.tex })
                 }
             }
         }
@@ -757,7 +769,7 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         spot("QUEDA", "suba a escada e corra até a mureta  •  PULAR: salta, cai e fica pendurado", 154f, 4f)
         fun bx(x0: Float, x1: Float, z0: Float, z1: Float, h: Float, st: Int = 3): Box { val b = Box(x0 + ox, x1 + ox, z0 + oz, z1 + oz, h, 0f, st, auto = true); boxes.add(b); b.see = true; return b }
         val top = 3f * L
-        bx(151.5f, 156.5f, 7f, 9f, L); bx(151.5f, 156.5f, 9f, 11f, 2f * L); bx(151.5f, 156.5f, 11f, 25.0f, top)
+        escada(154f + ox, 11f - kotlin.math.round(top / 0.2f) * Escada.PISADA + oz, 0f, 1f, 5f, top); bx(151.5f, 156.5f, 11f, 25.0f, top)
         val par = Box(151.5f + ox, 156.5f + ox, 24.8f + oz, 25.0f + oz, top + 0.91f, top, 3, auto = false); boxes.add(par); par.see = true
         for (sx in floatArrayOf(151.5f, 156.5f)) bx(sx - 0.07f, sx + 0.07f, 24.75f, 25.05f, top + 1.01f, 1).let { it.solid = true }
         fences.add(Fence(154f + ox, 24.9f + oz, 2.5f, 0.91f, drop = true, y0 = top, box = par))
@@ -831,9 +843,7 @@ class Course(val city: Boolean = false, val map: Int = 0, val level: LLevel? = n
         spot("TORRE DE SALTO", "suba a escada, corra e PULAR da ponta: salta de cabeça ou de pé na água  •  segure AGACHAR para afundar", 180f, 74f)
         block(180f, 52f, 6f, 4f, STEP * 2.09f)          // torre: 3,44 m
         block(172f, 52f, 4f, 4f, STEP * 1.04f)          // trampolim: 1,72 m
-        block(180f, 56f, 6f, 4f, L * 3)
-        block(180f, 60f, 6f, 4f, L * 2)
-        block(180f, 64f, 6f, 4f, L)
+        escada(180f + ox, 56f + kotlin.math.round(STEP * 2.09f / 0.2f) * Escada.PISADA + oz, 0f, -1f, 6f, STEP * 2.09f)
     }
     private fun g_raias() {
         // raias: cinco estilos de nado, um por raia; o fundo desce na entrada e sobe na saída

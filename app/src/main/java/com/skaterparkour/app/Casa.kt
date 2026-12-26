@@ -28,7 +28,7 @@ object Casa {
     /** piso do andar de cima */
     const val UP = BASE + 3.4f
     // escada de dentro: sobe no sentido +z, de SZ0 (pé) até SZ1 (topo), encostada na parede leste
-    private const val SX0 = 4.0f; private const val SX1 = 6.0f; private const val SZ0 = -3.9f; private const val SZ1 = 2.0f
+    private const val SX0 = 4.0f; private const val SX1 = 6.0f; private const val SZ0 = -3.1f; private const val SZ1 = 2.0f
     /** raio do corpo contra paredes e móveis */
     private const val RAIO = 0.17f
     // v130: a casa foi girada 90 graus e levada para o canto oeste (frente para leste). A lógica de dentro da casa segue no
@@ -55,10 +55,37 @@ object Casa {
         plataformas = arr
     }
 
-    /** (x, z) do mundo está sobre a escada de dentro da casa? */
-    fun naEscada(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a >= SX0 - 0.05f && a <= SX1 && b >= SZ0 && b <= SZ1 }
+    private fun degrau(z: Float): Float = if (z < SZ0) BASE else BASE + min(17, floor((z - SZ0) / Escada.PISADA).toInt() + 1) * 0.2f
 
-    private fun degrau(z: Float): Float = BASE + 3.4f * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
+    /** escadas da casa e da biblioteca, para as animações */
+    val escadas: List<Escada> by lazy {
+        val e = CasaDados.BIB_ESC
+        listOf(
+            EscadaReta(1f + CAX - SZ0, 5f + CAZ + 2f, -1f, 0f, BASE, 17, 0.2f, 1f),
+            EscadaCurva(BCX, BCZ, e[0], e[2], { x, z -> raioBib(x, z) - 1.4f }, 0f, 45, 0.2f, 1.35f)) + escadasIlha
+    }
+
+    /** escadas da ilha (platô e caracol do observatório), vindas do gerador */
+    private val escadasIlha: List<Escada> by lazy {
+        val t = CasaDados.ILHA_ESC
+        (t.indices step 9).map { i ->
+            val n = t[i + 6].toInt()
+            if (t[i] == 0f) EscadaReta(t[i + 1], t[i + 2], t[i + 3], t[i + 4], t[i + 5], n, t[i + 7], t[i + 8])
+            else { val rm = t[i + 4]; EscadaCurva(t[i + 1], t[i + 2], t[i + 3], rm, { _, _ -> rm }, t[i + 5], n, t[i + 7], t[i + 8], 1f) }
+        }
+    }
+    private val escIlhaQ = FloatArray(2)
+
+    /** altura exata do degrau (ou patamar) da ilha sob os pés; NaN fora das escadas */
+    private fun degrauIlha(x: Float, z: Float, y: Float): Float {
+        for (e in escadasIlha) {
+            e.local(x, z, escIlhaQ)
+            if (escIlhaQ[0] < 0f || escIlhaQ[0] > e.len || abs(escIlhaQ[1]) > e.halfW) continue
+            val d = e.degrau(escIlhaQ[0])
+            if (abs(d - y) <= 1f) return d
+        }
+        return Float.NaN
+    }
 
     /** existe piso do andar de cima em (x, z)? quartos, corredor e sacada; o vão da escada é vazado */
     private fun pisoCima(wx: Float, wz: Float): Boolean {
@@ -147,6 +174,7 @@ object Casa {
         if (Arena.somentePlataformaCasa) {
             return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else VAZIO
         }
+        if (!y.isNaN()) { val d = degrauIlha(x, z, y); if (!d.isNaN()) return d }
         val p = plataformas
         var h = VAZIO; var alcance = VAZIO; var i = 0
         while (i < p.size) {
@@ -213,12 +241,10 @@ object Casa {
         var h = 0f
         val m = CasaDados.BIB_MEDIDAS
         if (m[1] <= y + 0.45f && z < m[3] && (hypot(x - BCX, z - BCZ) <= raioBib(x, z) || portaBib(x, y, z, 0f) >= 0)) h = m[1]
-        val p = CasaDados.BIB_PLAT
-        var i = 0
-        while (i < p.size) {
-            if (p[i + 4] <= y + 0.45f && x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) h = max(h, p[i + 4])
-            i += 5
-        }
+        // escada curva: degraus calculados (as caixas de BIB_PLAT se sobrepõem e adiantariam o degrau)
+        val esc = escadas[1]
+        val q = FloatArray(2); esc.local(x, z, q)
+        if (q[0] >= 0f && q[0] <= esc.len && abs(q[1]) <= esc.halfW) { val d = esc.degrau(q[0]); if (d <= y + 0.45f) h = max(h, d) }
         return h
     }
 

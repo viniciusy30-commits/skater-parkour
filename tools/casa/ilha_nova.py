@@ -10,6 +10,7 @@ Substitui a malha do Meshy (600 mil triângulos, chão cheio de relevo). Aqui tu
   * por baixo, um cone de rocha facetada com cristais azuis brilhando, cipós pendurados e o cristal grande na ponta.
 A colisão (plataformas e obstáculos) sai da MESMA função de nível que gera a malha, então o que se vê é o que se pisa.
 """
+import functools
 import math, random, sys
 import numpy as np
 import biblioteca as BIB
@@ -906,19 +907,60 @@ def _borda2(th):
     return lo
 
 
+@functools.lru_cache(None)
+def _lances_curva():
+    """escada do platô: 9 lances retos de 10 degraus (0,3 x 0,2) com patamares, no mesmo traçado de antes.
+    Devolve (cx, cz, dx, dz, comprimento, altura, lance) por peça; lance = (pé x, pé z) nos degraus 0 de cada peça"""
+    pts = []
+    for t in np.linspace(math.radians(88), math.radians(-8), 241):
+        r = _borda2(t) + 1.7
+        pts.append((44 + r * math.cos(t), 17 + r * math.sin(t)))
+    px = np.array([p[0] for p in pts]); pz = np.array([p[1] for p in pts])
+    arco = np.r_[0.0, np.cumsum(np.hypot(np.diff(px), np.diff(pz)))]
+    folga = (arco[-1] - 27.0) / 8
+    ponto = lambda a: (float(np.interp(a, arco, px)), float(np.interp(a, arco, pz)))
+    out = []
+    for k in range(9):
+        a0 = k * (3.0 + folga)
+        p0, p1 = ponto(a0), ponto(a0 + 3.0)
+        l = math.dist(p0, p1); dx, dz = (p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l
+        for j in range(10):
+            out.append((p0[0] + dx * (j + 0.5) * 0.3, p0[1] + dz * (j + 0.5) * 0.3, dx, dz, 0.3, (k * 10 + j + 1) * 0.2,
+                        (p0[0], p0[1]) if j == 0 else None))
+        if k < 8:
+            a = (p0[0] + dx * 3.0, p0[1] + dz * 3.0); b = ponto(a0 + 3.0 + folga)
+            g = math.dist(a, b); ex, ez = (b[0] - a[0]) / g, (b[1] - a[1]) / g
+            out.append(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ex, ez, g + 0.1, (k + 1) * 2.0, a))
+    return out
+
+
 def escadas():
+    reta, curva = _escadas()
+    return list(reta), list(curva)
+
+
+def escadas_jogo():
+    """escadas da ilha para o jogo: tipo, a, b, c, d, altura do pé, degraus, altura do degrau, meia largura"""
+    reta, _c = escadas()
+    cx, cz = reta[0][0], reta[0][1]
+    lances = [(0, XR, cz + 0.15, 0.0, -1.0, 0.0, 45, 0.2, 1.5)]
+    patamares = []
+    pecas = _lances_curva()
+    for i, (x, z, dx, dz, comp, h, p) in enumerate(pecas):
+        if p is None: continue
+        if comp == 0.3: lances.append((0, p[0], p[1], dx, dz, h - 0.2, 10, 0.2, 1.4))
+        else: patamares.append((0, p[0], p[1], dx, dz, h, math.ceil((comp - 0.1) / 0.3), 0.0, 1.4))
+    return lances, patamares
+
+
+@functools.lru_cache(None)
+def _escadas():
     """lista de degraus (cx, cz, dirx, dirz, comprimento, largura, altura). Direção = sentido da subida"""
     z = 0.0
     while nivel(XR, z) >= 1: z += 0.1
-    reta = [(XR, z - 0.2 + (19 - i + 0.5) * 0.7, 0.0, -1.0, 0.8, 3.0, (i + 1) * 0.45) for i in range(20)]
-    pts = []
-    for t in np.linspace(math.radians(88), math.radians(-8), 41):
-        r = _borda2(t) + 1.7
-        pts.append((44 + r * math.cos(t), 17 + r * math.sin(t)))
-    curva = []
-    for i, (a, b) in enumerate(zip(pts, pts[1:])):
-        dx, dz = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dz)
-        curva.append(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dx / l, dz / l, l + 0.25, 2.8, (i + 1) * 0.45))
+    # degraus na medida das animações: 20 cm de altura e 30 cm de fundo
+    reta = [(XR, z - 0.2 + (44 - i + 0.5) * 0.3, 0.0, -1.0, 0.3, 3.0, (i + 1) * 0.2) for i in range(45)]
+    curva = [(cx, cz, dx, dz, comp, 2.8, h) for cx, cz, dx, dz, comp, h, _p in _lances_curva()]
     # patamar do topo, entrando no platô
     x, z2 = curva[-1][0], curva[-1][1]
     d = math.hypot(44 - x, 17 - z2)
@@ -1013,7 +1055,7 @@ def _degraus(mundo, lista, curva=False):
         dx, dz = a[2] + b[2], a[3] + b[3]; l = math.hypot(dx, dz) or 1; dx /= l; dz /= l
         if i == 0: x, z = b[0] - b[2] * b[4] / 2, b[1] - b[3] * b[4] / 2
         else: x, z = a[0] + a[2] * a[4] / 2, a[1] + a[3] * a[4] / 2
-        nos.append((x, z, -dz, dx, (0.45 if i == 0 else a[6]) + 0.55, a[5] / 2))
+        nos.append((x, z, -dz, dx, (0.2 if i == 0 else a[6]) + 0.55, a[5] / 2))
     for i, (cx, cz, dx, dz, l, w, h) in enumerate(lista[:-1] if curva else lista):
         ang = math.atan2(dz, dx); lx, lz = -dz, dx
         mundo.caixa(cx, (h - 0.14) / 2, cz, l - 0.04, h - 0.14, w, PEDRA_ESC, PEDRA, ang)
@@ -1022,7 +1064,7 @@ def _degraus(mundo, lista, curva=False):
         pesos = [0.7 + _h(i, j, 11) for j in range(q)]; soma = sum(pesos); v = -w / 2
         for j, pe in enumerate(pesos):
             lw = w * pe / soma; vm = v + lw / 2; v += lw
-            av = 0.05 + 0.03 * _h(i, j, 12)        # beirada irregular
+            av = 0.008 * _h(i, j, 12)               # beirada quase reta: o pé cai na medida do degrau
             x, z = cx + lx * vm - dx * av, cz + lz * vm - dz * av
             mundo.caixa(x, h - 0.07, z, l + 0.04, 0.14, lw - 0.004, _cor(i, j, 13), PEDRA, ang)
             mundo.caixa(x - dx * (l / 2 + 0.02), h - 0.035, z - dz * (l / 2 + 0.02), 0.07, 0.07, lw - 0.07, 0x929796, PEDRA, ang)

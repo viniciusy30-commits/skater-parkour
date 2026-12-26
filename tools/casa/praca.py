@@ -4,7 +4,7 @@ as árvores e as flores do resto do mapa (o cinza com textura de pedra sai creme
 import math
 
 CX, CZ, Y = 44.0, 17.0, 18.0          # centro da plataforma: a torre fica exatamente no meio
-ALT, N, ARCO = 15.0, 45, 330          # altura do observatório, degraus, volta da escada
+ALT, N, ARCO = 15.0, 75, 330          # altura do observatório, degraus de 20 cm, volta da escada
 VAO0 = 200                            # o piso do observatório abre de VAO0 até ARCO para a escada chegar
 R = 3.4                               # raio (nos cantos) do fuste octogonal
 C = math.cos(math.radians(22.5))
@@ -209,6 +209,30 @@ def porta_torre(m, rf):
         cil(m, Q(v * 1.55, 2.1, .25), Q(v * 1.55, 2.3, .25), .2, 0, OURO, 0, 8)
         cil(m, Q(v * 1.55, 1.9, 0), Q(v * 1.55, 1.75, .25), .03, .03, OURO, 0, 5)
     astro(m, E0, rf, Y + 4.25, .42, 1)
+
+
+def pecas_caracol():
+    """5 lances de 15 degraus (30 cm de fundo no meio da largura, 20 cm de altura) com 4 patamares: (a0, a1, altura, é patamar)"""
+    grau = math.degrees(0.3 / ((RI + RE) / 2))
+    patamar = (ARCO - N * grau) / 4
+    out, a = [], B
+    for k in range(5):
+        for j in range(15):
+            out.append((a, a + grau, Y + (k * 15 + j + 1) * 0.2, False)); a += grau
+        if k < 4:
+            out.append((a, a + patamar, Y + (k + 1) * 3.0, True)); a += patamar
+    return out
+
+
+def escadas_jogo():
+    """mesmo formato de ilha_nova.escadas_jogo (tipo 1 = em curva: centro x, z, ângulo do pé, raio do meio)"""
+    rm, meia = (RI + RE) / 2, (RE - RI) / 2
+    pecas = pecas_caracol()
+    lances = [(1, CX, CZ, math.radians(pecas[i][0]), rm, pecas[i][2] - 0.2, 15, 0.2, meia)
+              for i in range(0, len(pecas), 16)]
+    patamares = [(1, CX, CZ, math.radians(a0), rm, h, math.ceil(math.radians(a1 - a0) * rm / 0.3), 0.0, meia)
+                 for a0, a1, h, p in pecas if p]
+    return lances, patamares
 
 
 def trepadeira(m, ang, k):
@@ -440,8 +464,7 @@ def torre(m, col, plats):
         col(CX - dx * s, CX + dx * s, CZ - dz * s, CZ + dz * s, Y, Y + ALT - .5)
     # escada em caracol
     ant = None
-    for i in range(N):
-        a0, a1, h = B + i * ARCO / N, B + (i + 1) * ARCO / N, Y + ALT * (i + 1) / N
+    for i, (a0, a1, h, _patamar) in enumerate(pecas_caracol()):
         anel(m, RI, RE, h, C2, a0, a1, PISO, 2)
         anel(m, RI, RE, h - .4, ESC, a0, a1, PEDRA, 2)
         parede(m, RE, a0, a1, h - .4, h, P1, n=2)
@@ -449,13 +472,13 @@ def torre(m, col, plats):
             m.quad(P(RI, a, h - .4), P(RE, a, h - .4), P(RE, a, h), P(RI, a, h), P0, PEDRA)
         parede(m, RE + .03, a0, a1, h - .09, h - .02, OURO, 0, 2)
         x, z = xz((RI + RE) / 2, (a0 + a1) / 2)
-        plats.append((x - 1.0, x + 1.0, z - 1.0, z + 1.0, round(h, 3)))
+        plats.append((x - 0.6, x + 0.6, z - 0.6, z + 0.6, round(h, 3)))
         topo = P(RE - .15, a1, h + 1.05)
         cil(m, P(RE - .15, a1, h), topo, .07, .05, C2, PEDRA, 6)
         if ant:
             cil(m, ant, topo, .085, .085, OURO_C, 0, 6)
         ant = topo
-        if i % 9 == 4:
+        if i % 15 == 7:
             m.bola(topo[0], topo[1] + .2, topo[2], .15, LUZ, .93, 10, 6)
     # mirante a céu aberto, sobre mísulas curvas
     h = Y + ALT

@@ -29,6 +29,16 @@ class LBlock(
     /** a forma só vale para blocos e paredes */
     fun hasShape() = kind == K.BLOCO || kind == K.PAREDE
 
+    private fun degraus(): Int = kotlin.math.max(1, kotlin.math.round((h - y0) / 0.2f).toInt())
+    /** a peça em forma de ESCADA como escada animada; null se a peça for outra coisa */
+    fun escada(): Escada? {
+        if (kind == K.RAMPA || kind == K.BARRA || !hasShape() || shape != 1 || h - y0 < 0.3f) return null
+        val dx = when (rot and 3) { 1 -> 1f; 3 -> -1f; else -> 0f }
+        val dz = when (rot and 3) { 0 -> 1f; 2 -> -1f; else -> 0f }
+        val n = degraus(); val meio = n * Escada.PISADA / 2f
+        return EscadaReta(x - dx * meio, z - dz * meio, dx, dz, y0, n, (h - y0) / n, w / 2f)
+    }
+
     /** caixas que formam a peça: x0, x1, z0, z1, topo, base */
     fun parts(): List<FloatArray> {
         val out = ArrayList<FloatArray>()
@@ -50,7 +60,11 @@ class LBlock(
             out.add(floatArrayOf(x + a0, x + a1, z + b0, z + b1, top, base))
         }
         when (shape) {
-            1 -> for (i in 0 until 5) add(-hw, hw, -hd + d * i / 5f, -hd + d * (i + 1) / 5f, y0 + (h - y0) * (i + 1) / 5f, y0)
+            1 -> {
+                // degraus na medida das animações: o comprimento da escada sai da altura
+                val n = degraus(); val meio = n * Escada.PISADA / 2f
+                for (i in 0 until n) add(-hw, hw, -meio + i * Escada.PISADA, -meio + (i + 1) * Escada.PISADA, y0 + (h - y0) * (i + 1) / n, y0)
+            }
             2 -> {
                 val t = min(0.5f, min(hw, hd)); val g = min(1.5f, hw * 0.5f)
                 add(-hw, hw, hd - t, hd, h, y0)

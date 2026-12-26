@@ -341,7 +341,16 @@ SOCO = 0.9          # quanto o soco sobe acima da linha dos degraus
 
 def _rampa(t):
     """altura da linha inclinada dos degraus no ângulo t (graus, 88 = pé da escada, -8 = chegada)"""
-    return max(0.45, min(TOPO, (88.0 - t) / 2.4 * 0.45 + 0.45))
+    global _PERFIL
+    if _PERFIL is None:
+        import ilha_nova as IN
+        pts = [(math.degrees(math.atan2(z - CZ, x - CX)), h) for x, z, _dx, _dz, _c, _l, h in IN.escadas()[1][:-1]]
+        pts.sort()
+        _PERFIL = ([a for a, h in pts], [h for a, h in pts])
+    return max(0.2, min(TOPO, float(np.interp(t, *_PERFIL))))
+
+
+_PERFIL = None
 
 
 def _fita(F, t0, t1, ya, yb, d0, d1, cor, e=PEDRA):

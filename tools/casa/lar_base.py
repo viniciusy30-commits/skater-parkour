@@ -11,8 +11,8 @@ TETO0 = 3.1                                  # forro do térreo (embaixo da laje
 TETO1 = UP + 3.0                             # forro do andar de cima
 PLACA = 6.5                                  # topo das paredes (onde assenta o telhado)
 # escada: sobe de z=SZ0 (pé) até z=SZ1 (topo), encostada na parede leste
-SX0, SX1, SZ0, SZ1 = 4.0, 6.0, -3.9, 2.0
-SN = 21
+SX0, SX1, SZ0, SZ1 = 4.0, 6.0, -3.1, 2.0     # 17 degraus de 20 x 30 cm (medida das animações)
+SN = 17
 def escada_h(z): return UP * min(1.0, max(0.0, (z - SZ0) / (SZ1 - SZ0)))
 
 BRANCO = 0xf3efe6; MARFIM = 0xe6dccb; CREME = 0xeadfcc
