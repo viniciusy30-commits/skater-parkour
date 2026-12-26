@@ -180,27 +180,8 @@ def salgueiro(F, x, z):
     F.spot(F.VAGALUMES, x, 2.0, z, 0, 18); F.spot(F.RAPOSA, x, 0, z, 1.4, 2.6)
 
 
-def cipreste(F, x, z, h):
-    F.vara((x, 0, z), (x, .5, z), .11, TRONCO, 6)
-    F.torno(x, .35, z, [(.18, 0), (.52, h * .14), (.55, h * .3), (.45, h * .52), (.3, h * .74), (.12, h * .92), (0, h)], 0x3f7d5e, 9, F.VENTO)
-    for i in range(150):                                   # folhinhas em pé: textura de cipreste
-        t = (i + .5) / 150
-        a = i * 2.39996
-        r = .6 * math.sin(PI * (.18 + .8 * t))
-        ux, uz = math.cos(a), math.sin(a)
-        y = .45 + (h - .45) * t
-        F.tri((x + r * ux - uz * .11, y, z + r * uz + ux * .11), (x + r * ux + uz * .11, y, z + r * uz - ux * .11),
-              (x + (r + .04) * ux, y + .36, z + (r + .04) * uz), (0x4f9470, 0x356e53, 0x62a57c)[i % 3], F.VENTO)
-    for i in range(16):                                    # espiral de luzinhas
-        t = i / 16
-        a, r = t * TAU * 2.5, .57 * (1 - t * .8)
-        F.elip((x + r * math.cos(a), .9 + h * .8 * t, z + r * math.sin(a)), .035, .035, .035, 0xfff0b0, 0, 4, 2, ACESO)
-    F.col(x, z, .3, h * .7)
-
-
 MEIA = RM.MEIA                               # meia largura: a mesma do caminho principal
 CAMINHO = []                                 # pontos (x, z) do eixo no gramado
-CARVALHO = (0x3f8f4a, 0x52a553, 0x69b85c, 0x86c964, 0x2f7a47)
 FLOR = (0xff8fb8, 0xfff6ee, 0xc4a0f5, 0xffd45e, 0x8fb4ff)
 
 
@@ -246,42 +227,6 @@ def girado(F, x, z, ux, uz, desenho):
         c, d = g(a, b); F.SPOTS.append((t, c, y, d, an, par))
     for a, y, b in lz:
         c, d = g(a, b); F.LUZES.append((c, y, d))
-
-
-def carvalho(F, x, z, h, escuro=False):
-    """árvore de copa cheia feita de folhas soltas (leve: 2 triângulos por folha)"""
-    F.em(F.NORMAL); F.MAT[0] = 0.0
-    topo = (x + F.R.uniform(-.2, .2), h * .55, z + F.R.uniform(-.2, .2))
-    F.vara((x, 0, z), topo, .09 + h * .022, TRONCO, 7)
-    bolas = [((topo[0], h * .76, topo[2]), h * .3)]
-    for k in range(3):
-        a = k * TAU / 3 + F.R.random()
-        c = (topo[0] + h * .24 * math.cos(a), h * F.R.uniform(.58, .68), topo[2] + h * .24 * math.sin(a))
-        F.vara((x, h * .36, z), c, .06, TRONCO, 5)
-        bolas.append((c, h * .21))
-    for c, r in bolas:
-        F.elip(c, r * .68, r * .55, r * .68, 0x2c6a40 if escuro else 0x3c8448, F.R.random(), 8, 5, F.VENTO)
-        for i in range(int(34 * r * r) + 30):
-            a, v = F.R.uniform(0, TAU), F.R.uniform(-1, 1)
-            k = math.sqrt(1 - v * v) * F.R.uniform(.82, 1.12)
-            px, py, pz = c[0] + r * k * math.cos(a), c[1] + r * .8 * v, c[2] + r * k * math.sin(a)
-            cor = CARVALHO[4 if v < -.45 else (i % 2 if v < .25 else 2 + i % 2)]
-            if escuro: cor = F.mul(cor, .84)
-            g = F.R.uniform(0, TAU); ux, uz, s = math.cos(g) * .24, math.sin(g) * .24, F.R.uniform(-.08, .08)
-            F.tri((px - ux, py, pz - uz), (px, py + .11 + s, pz), (px + ux, py, pz + uz), cor, F.VENTO)
-            F.tri((px - ux, py, pz - uz), (px + ux, py, pz + uz), (px, py - .11 + s, pz), cor, F.VENTO)
-    F.col(x, z, .28, h * .6)
-
-
-def samambaia(F, x, z, r):
-    for k in range(7):
-        a = k * TAU / 7 + F.R.random()
-        ux, uz = math.cos(a), math.sin(a)
-        m = (x + ux * r * .55, r * .75, z + uz * r * .55)
-        f = (x + ux * r * 1.1, r * .3, z + uz * r * 1.1)
-        cor = (0x3f9452, 0x57ab5a, 0x2f7d4c)[k % 3]
-        for s in (-.16, .16):
-            F.tri((x, .03, z), (m[0] - uz * s * r, m[1], m[2] + ux * s * r), f, cor, F.VENTO)
 
 
 def poste(F, x, z):
@@ -379,14 +324,14 @@ def construir(F, ocup):
         return F.D(x, z) > r and dist_caminho(x, z) > folga and all(math.hypot(x - a, z - b) > c + r * .5 for a, b, c in cheio)
 
     # ---- lanternas e cordões sobre o caminho, bancos
-    ant = None
+    ant, postes = None, []
     for k, i in enumerate(range(8, n - 6, 9)):
         x, z, ux, uz, nx, nz = quadro(i)
         if any(math.hypot(x - a, z - b) < c + .4 for a, b, c in cheio): ant = None; continue
         s = 1 if k % 2 else -1
         p = (x + nx * s * 2.12, z + nz * s * 2.12)
         if F.D(*p) < .25 or dist_caminho(*p) < 1.95: ant = None; continue
-        poste(F, *p)
+        poste(F, *p); postes.append((p[0], p[1], .5))
         if ant and math.hypot(p[0] - ant[0], p[1] - ant[1]) < 6.5: cordao(F, ant, p)
         ant = p
         if k % 5 == 2:
@@ -401,32 +346,9 @@ def construir(F, ocup):
             px, pz = x + nx * s * d, z + nz * s * d
             if F.D(px, pz) > .2 and dist_caminho(px, pz) > 1.9 and all(math.hypot(px - a, pz - b) > c for a, b, c in cheio):
                 F.flores(px, pz, FLOR[(i // 7 + (s > 0) * 2) % 5], 3, .26)
-    # ---- a mata: árvores grandes primeiro, depois samambaias e arbustos
-    cand = [(F.R.uniform(12, 88), F.R.uniform(-28, 62)) for _ in range(9000)]
-    cand = [(x, z) for x, z in cand if x > 20]
-    arv = []
-    for x, z in cand:
-        if vago(x, z, .8, 3.4) and all(math.hypot(x - a, z - b) > 3.5 for a, b in arv):
-            k = len(arv); arv.append((x, z))
-            if k % 9 == 4:
-                F.em(F.NORMAL); F.INST.append((x, z, F.modelo(1.0, k % 2), 2.6, 5.6)); F.MAT[0] = 0.0
-                F.petalas(x, z, 1.9, F.P.TONS[k % 2], 18); F.col(x, z, .34, 2.5); F.conta('árvores')
-            elif k % 6 == 1:
-                F.em(F.NORMAL); cipreste(F, x, z, F.R.uniform(3.6, 5.0))
-            else:
-                carvalho(F, x, z, F.R.uniform(3.6, 5.4), F.D(x, z) < 1.6)
-                if k % 17 == 0: F.spot(F.VAGALUMES, x, 1.5, z, 0, 10)
-    moitas = []
-    for x, z in cand:
-        if vago(x, z, .45, 2.5) and all(math.hypot(x - a, z - b) > 1.1 for a, b in arv) \
-                and all(math.hypot(x - a, z - b) > 2.0 for a, b in moitas):
-            k = len(moitas); moitas.append((x, z))
-            F.em(F.NORMAL)
-            if k % 4 == 0: F.arbusto(x, z, .5, (0xffb0cc, 0xfffaf2, 0xc4a6f5)[k % 3]); F.MAT[0] = 0.0
-            else: F.em(F.DETALHE); samambaia(F, x, z, F.R.uniform(.45, .75))
+    ocup.extend(cheio + postes)                               # floresta.py planta em volta, igual ao outro lado
     for t, tipo in ((-68, F.VEADO), (25, F.COELHO), (-18, F.COELHO), (55, F.RAPOSA), (-45, F.BORBOLETA), (12, F.BORBOLETA)):
         x, z = CAMINHO[perto(math.radians(t))]
         F.spot(tipo, x, 1.0 if tipo == F.BORBOLETA else 0, z, 0, 2.0 if tipo != F.VEADO else 1.0)
     F.R.setstate(estado)
     F.em(F.NORMAL); F.MAT[0] = 0.0
-    return arv

@@ -821,7 +821,7 @@ def construir():
         return all(math.hypot(x - a, z - b) > r + folga for a, b, r in ocup)
 
     # 3b) atrás e dos lados da biblioteca: tudo espelhado (magia_leste.py)
-    do_leste = L.construir(sys.modules[__name__], ocup)
+    L.construir(sys.modules[__name__], ocup)
 
     # 4) lanternas soltas entre as árvores
     em(NORMAL)
@@ -832,74 +832,79 @@ def construir():
 
     def longe_poste(x, z, d): return all(math.hypot(x - a, z - b) > d for a, b in postes)
 
-    # 5) árvores: bosques por região, para ficar organizado
-    def bosque(x, z):
-        return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
+    # 5 a 7) o mesmo plantio nos dois lados: cerejeiras, arbustos floridos, pedras e tapete de flores
+    def plantar(lado):
+        # 5) árvores: bosques por região, para ficar organizado
+        def bosque(x, z):
+            return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
 
-    arvores = poisson(4.8, lambda x, z: x <= 20 and D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
-    donas = []
-    for x, z in arvores:
-        em(NORMAL)
-        coruja = len(donas) < 9 and all(math.hypot(x - a, z - c) > 13 for a, c in donas) and D(x, z) > 1.6
-        if coruja: donas.append((x, z))
-        cerejeira(x, z, None, None, coruja)
-    # cerejeirinhas e arbustos floridos na beirada, fechando o contorno
-    for x, z in poisson(3.5, lambda x, z: x <= 20 and .45 < D(x, z) < 1.0 and livre(x, z, .5)
-                        and all(math.hypot(x - a, z - c) > 2.4 for a, c in arvores) and longe_poste(x, z, 1.0)):
-        em(NORMAL)
-        if R.random() < .35: cerejeira(x, z, R.uniform(.4, .52))
-        else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)))
+        arvores = poisson(4.8, lambda x, z: lado(x) and D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2) and dt(x, z) > 1.9)
+        donas = []
+        for x, z in arvores:
+            em(NORMAL)
+            coruja = len(donas) < 9 and all(math.hypot(x - a, z - c) > 13 for a, c in donas) and D(x, z) > 1.6
+            if coruja: donas.append((x, z))
+            cerejeira(x, z, None, None, coruja)
+        # cerejeirinhas e arbustos floridos na beirada, fechando o contorno
+        for x, z in poisson(3.5, lambda x, z: lado(x) and .45 < D(x, z) < 1.0 and livre(x, z, .5) and dt(x, z) > 1.3
+                            and all(math.hypot(x - a, z - c) > 2.4 for a, c in arvores) and longe_poste(x, z, 1.0)):
+            em(NORMAL)
+            if R.random() < .35: cerejeira(x, z, R.uniform(.4, .52))
+            else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)))
 
-    arvores = arvores + do_leste
-    troncos_em = []
-    def sem_tronco(x, z, d): return all(math.hypot(x - a, z - c) > d for a, c in arvores)
+        troncos_em = []
+        def sem_tronco(x, z, d): return all(math.hypot(x - a, z - c) > d for a, c in arvores)
 
-    # 6) troncos, tocos, pedras e arbustos
-    meio = poisson(2.5, lambda x, z: x <= 20 and D(x, z) > .6 and dt(x, z) > 1.35 and livre(x, z, .2) and sem_tronco(x, z, 1.25) and longe_poste(x, z, .8))
-    for i, (x, z) in enumerate(meio):
-        em(NORMAL)
-        k = R.random()
-        if k < .09 and D(x, z) > 1.3 and sem_tronco(x, z, 1.7) and len(troncos_em) < 26 and tronco(x, z, R.uniform(0, PI)):
-            troncos_em.append((x, z))
-        elif k < .16: toco(x, z)
-        elif k < .30: rocha(x, z, R.uniform(.28, .55))
-        elif k < .68: arbusto(x, z, R.uniform(.34, .55), R.choice((None, None, 0xffb0cc, 0xfffaf2, 0x9fb8ff, 0xffd86b)))
-        else:
-            em(DETALHE); samambaia(x, z, R.uniform(.9, 1.3))
+        # 6) troncos, tocos, pedras e arbustos
+        meio = poisson(2.5, lambda x, z: lado(x) and D(x, z) > .6 and dt(x, z) > 1.35 and livre(x, z, .2) and sem_tronco(x, z, 1.25) and longe_poste(x, z, .8))
+        for i, (x, z) in enumerate(meio):
+            em(NORMAL)
+            k = R.random()
+            if k < .09 and D(x, z) > 1.3 and sem_tronco(x, z, 1.7) and len(troncos_em) < 26 and tronco(x, z, R.uniform(0, PI)):
+                troncos_em.append((x, z))
+            elif k < .16: toco(x, z)
+            elif k < .30: rocha(x, z, R.uniform(.28, .55))
+            elif k < .68: arbusto(x, z, R.uniform(.34, .55), R.choice((None, None, 0xffb0cc, 0xfffaf2, 0x9fb8ff, 0xffd86b)))
+            else:
+                em(DETALHE); samambaia(x, z, R.uniform(.9, 1.3))
 
-    # 7) tapete: flores em manchas de cor, samambaias, capim, cogumelos
-    def longe(x, z):
-        return all(math.hypot(x - a, z - c) > .7 for a, c in meio) and all(math.hypot(x - a, z - c) > .45 for a, c in arvores)
+        # 7) tapete: flores em manchas de cor, samambaias, capim, cogumelos
+        def longe(x, z):
+            return all(math.hypot(x - a, z - c) > .7 for a, c in meio) and all(math.hypot(x - a, z - c) > .45 for a, c in arvores)
 
-    cores = (0xf792b4, 0xfffaf2, 0x9d7ade, 0xffd86b, 0x8fb4ff, 0xff8f7a)
-    tapete = poisson(1.05, lambda x, z: D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
-    for x, z in tapete:
-        em(DETALHE)
-        k = R.random()
-        mancha = int((math.sin(x * .29 + z * .11) + math.sin(z * .23 - x * .17) + 2.2) * 2.1) % len(cores)
-        if k < .52:
-            flores(x, z, cores[mancha], 5, R.uniform(.2, .36))
-            for _ in range(3):                                    # florzinhas rasteiras
-                px, pz = x + R.uniform(-.55, .55), z + R.uniform(-.55, .55)
-                if D(px, pz) > .2: roda((px, .05, pz), 5, .075, .045, .012, R.choice((cores[mancha], 0xfffaf2)), R.uniform(0, TAU))
-        elif k < .62: capim(x, z)
-        elif k < .72: samambaia(x, z, R.uniform(.55, .9))
-        elif k < .77: lavanda(x, z, R.choice((0x9f86e0, 0x7fa8f0)))
-        elif k < .80: cogumelos(x, z, True)
-        elif k < .82: cogumelos(x, z, False)
-        elif k < .85: campanula_luz(x, z, R.choice((0x8fe8ff, 0xd8b4ff, 0xfff0a8)))
-        else: capim(x, z)
-    # chão de floresta: manchas de musgo e folhas secas (visíveis de longe)
-    for x, z in poisson(2.7, lambda x, z: D(x, z) > .5 and dt(x, z) > 1.3 and livre(x, z, 0)):
-        em(NORMAL); MAT[0] = 0.0
-        disco(x, z, min(R.uniform(.9, 1.6), D(x, z)), .012 + R.uniform(0, .006),
-              R.choice((0x6da84e, 0x72ae52, 0x68a250)), GRAMA, 18, .2)
-        for i in range(4):
+        cores = (0xf792b4, 0xfffaf2, 0x9d7ade, 0xffd86b, 0x8fb4ff, 0xff8f7a)
+        tapete = poisson(1.05, lambda x, z: lado(x) and D(x, z) > .18 and dt(x, z) > .92 and livre(x, z, -.2) and longe(x, z) and longe_poste(x, z, .4))
+        for x, z in tapete:
             em(DETALHE)
-            a = R.uniform(0, TAU); d = R.uniform(0, .9)
-            px, pz = x + d * math.cos(a), z + d * math.sin(a)
-            if D(px, pz) > .2:
-                tri((px - .07, .03, pz), (px, .045, pz + .05), (px + .08, .03, pz - .02), R.choice((0xc98a4a, 0xd9a85a, 0xa9784a, 0xe0b46a)), 0.0)
+            k = R.random()
+            mancha = int((math.sin(x * .29 + z * .11) + math.sin(z * .23 - x * .17) + 2.2) * 2.1) % len(cores)
+            if k < .52:
+                flores(x, z, cores[mancha], 5, R.uniform(.2, .36))
+                for _ in range(3):                                    # florzinhas rasteiras
+                    px, pz = x + R.uniform(-.55, .55), z + R.uniform(-.55, .55)
+                    if D(px, pz) > .2: roda((px, .05, pz), 5, .075, .045, .012, R.choice((cores[mancha], 0xfffaf2)), R.uniform(0, TAU))
+            elif k < .62: capim(x, z)
+            elif k < .72: samambaia(x, z, R.uniform(.55, .9))
+            elif k < .77: lavanda(x, z, R.choice((0x9f86e0, 0x7fa8f0)))
+            elif k < .80: cogumelos(x, z, True)
+            elif k < .82: cogumelos(x, z, False)
+            elif k < .85: campanula_luz(x, z, R.choice((0x8fe8ff, 0xd8b4ff, 0xfff0a8)))
+            else: capim(x, z)
+        # chão de floresta: manchas de musgo e folhas secas (visíveis de longe)
+        for x, z in poisson(2.7, lambda x, z: lado(x) and D(x, z) > .5 and dt(x, z) > 1.3 and livre(x, z, 0)):
+            em(NORMAL); MAT[0] = 0.0
+            disco(x, z, min(R.uniform(.9, 1.6), D(x, z)), .012 + R.uniform(0, .006),
+                  R.choice((0x6da84e, 0x72ae52, 0x68a250)), GRAMA, 18, .2)
+            for i in range(4):
+                em(DETALHE)
+                a = R.uniform(0, TAU); d = R.uniform(0, .9)
+                px, pz = x + d * math.cos(a), z + d * math.sin(a)
+                if D(px, pz) > .2:
+                    tri((px - .07, .03, pz), (px, .045, pz + .05), (px + .08, .03, pz - .02), R.choice((0xc98a4a, 0xd9a85a, 0xa9784a, 0xe0b46a)), 0.0)
+
+
+    plantar(lambda x: x <= 20)
+    plantar(lambda x: x > 20)            # atrás e dos lados da biblioteca
 
     # 8) passarinhos, vagalumes e borboletas espalhados por toda a volta
     em(NORMAL)
