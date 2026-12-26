@@ -741,102 +741,208 @@ UNICORNIOS = ((-12.2, 52.0), (-17.5, 40.6))        # onde os dois vão ficar (e 
 LAGO = (-11.6, 42.8, 2.5)
 
 
+# v3: a árvore encantada é o centro. Regras: nenhuma camada de chão empilhada (piscava), nada solto
+# parecendo peça quebrada, e tudo abaixo de 5 m fica fora da copa (que começa a ~5,6 m).
+CRIS = (0x8fe8ff, 0xc9a6ff, 0xff9fd0)
+SWAY, ORBE, CHAMA = 10 / 255, 232 / 255, 251 / 255          # animações do shader: galho ao vento, flutuar, tremular
+
+
+def _cristais(x, z, alto, k, n=6, colide=True):
+    """maciço preso numa base de rocha: um prisma grande e vários inclinados saindo dele"""
+    MAT[0] = 0.0
+    torno(x, 0, z, [(alto * .36, 0), (alto * .27, alto * .09), (0, alto * .14)], 0x7d7690, 8)
+    torno(x, .02, z, [(alto * .1, 0), (alto * .14, alto * .2), (alto * .11, alto * .78), (0, alto)], CRIS[k % 3], 6, BRILHO)
+    for i in range(n):
+        t = i * TAU / n + k
+        r, h = alto * .13, alto * (.3 + .09 * (i % 3))
+        p = (x + r * math.cos(t), .03, z + r * math.sin(t))
+        m = (p[0] + h * .34 * math.cos(t), h * .72, p[2] + h * .34 * math.sin(t))
+        q = (p[0] + h * .48 * math.cos(t), h, p[2] + h * .48 * math.sin(t))
+        cor = CRIS[(k + i % 2) % 3]
+        torno_entre(p, m, alto * .055, alto * .07, cor, 6); torno_entre(m, q, alto * .07, .004, cor, 6)
+        torno(q[0], q[1] - .03, q[2], [(0, 0), (.03, .03), (0, .06)], 0xffffff, 4, LUZ)
+    if colide: col(x, z, alto * .24, alto * .8)
+
+
+def _orbe(x, y, z, r, cor):
+    torno(x, y - r, z, [(0, 0), (r * .8, r * .4), (r, r), (r * .8, r * 1.6), (0, 2 * r)], cor, 7, ORBE)
+
+
+def arvore_encantada(x, z):
+    """tronco de quatro troncos trançados, coração de cristal, cipós floridos que balançam e copa enorme"""
+    em(NORMAL); MAT[0] = 0.0
+    frente = 0.0                                             # +x: o lado do arco
+    H = 6.2
+    def fio(k, f):
+        t = k * TAU / 4 + .8 + f * 3.6
+        r = .95 - .6 * math.sin(f * PI * .62)
+        return (x + r * math.cos(t), f * H, z + r * math.sin(t))
+    torno(x, 0, z, [(.75, 0), (.55, 1.2), (.42, 3.0), (.5, H)], J.CASCA[2], 10)
+    for k in range(4):
+        for i in range(12):
+            f, g = i / 12, (i + 1) / 12
+            torno_entre(fio(k, f), fio(k, g), .5 - .3 * f, .5 - .3 * g, J.CASCA[k % 2], 8)
+        for i in range(1, 30):                               # runas vivas subindo por dois dos fios
+            if k % 2: continue
+            f = i / 31
+            p = fio(k, f); t = math.atan2(p[2] - z, p[0] - x); rr = .5 - .3 * f + .015
+            torno(p[0] + rr * math.cos(t), p[1], p[2] + rr * math.sin(t), [(0, 0), (.045, .06), (0, .12)], CRIS[(i // 5) % 3], 4, LUZ)
+    for i in range(9):                                       # raízes grossas que entram no chão
+        a = i * TAU / 9 + .35
+        p0 = J.rumo((x, 1.0, z), a, .65); p1 = J.rumo((x, .28, z), a + .12, 1.7); p2 = J.rumo((x, -.05, z), a - .05, 2.6 + .4 * (i % 2))
+        torno_entre(p0, p1, .3, .17, J.CASCA[i % 2], 8); torno_entre(p1, p2, .17, .03, J.CASCA[(i + 1) % 2], 7)
+    col(x, z, 1.15, H)
+    # coração de cristal preso na frente do tronco, com aro de ouro
+    hx = x + 1.12
+    torno(hx, 1.25, z, [(0, 0), (.3, .5), (.24, 1.0), (0, 1.45)], 0x9ff4ff, 6, .72)
+    ant = None
+    for i in range(25):
+        t = i * TAU / 24
+        p = (hx - .06, 1.97 + .95 * math.sin(t), z + .55 * math.cos(t))
+        if ant: torno_entre(ant, p, .07, .07, 0xf0c764, 6)
+        ant = p
+    for i in range(5):
+        t = i * TAU / 5
+        _orbe(hx + .35, 2.0 + .8 * math.sin(t), z + .75 * math.cos(t), .06, 0xfff1b8)
+    # galhos e copa
+    vol = [((0, 9.9, 0), 2.7, 1)]
+    for i in range(8):
+        a = i * TAU / 8 + .2; d = 3.7 if i % 2 == 0 else 3.1
+        c = (d * math.cos(a), 7.3 + .9 * (i % 3) / 2 + (.5 if i % 2 else 0), d * math.sin(a))
+        vol.append((c, 1.95 if i % 2 == 0 else 1.7, (0, 1)[i % 2]))
+        meio = (x + 1.6 * math.cos(a), 6.1, z + 1.6 * math.sin(a))
+        torno_entre((x, 4.8, z), meio, .3, .2, J.CASCA[1], 7); torno_entre(meio, (x + c[0], c[1], z + c[2]), .2, .08, J.CASCA[0], 6)
+    antes = J.V
+    vg = [(c[0], c[1], c[2], r * 1.08, k) for c, r, k in vol]
+    estado = R.getstate(); niveis = []
+    for nivel in (0, 1):
+        J.V = []; ico = (P.ICO_V, P.ICO_F); m = _Mp()
+        if nivel: P.ICO_V, P.ICO_F = _ICO20
+        P.copa_grande(m, vg, H - 1, H + 5)
+        P.ICO_V, P.ICO_F = ico
+        niveis.append(J.V)
+    niveis.append(_bolhas([v[:4] for v in vg], P.TONS[1]))
+    R.setstate(estado); J.V = antes
+    MODELOS.append(tuple(niveis)); INST.append((x, z, len(MODELOS) - 1, 6.0, 13.0))
+    # cipós floridos (balançam) com uma gota de luz na ponta
+    for i in range(64):
+        a = i * 2.39996; d = 2.0 + 3.2 * math.sqrt((i + .5) / 64)
+        px, pz = x + d * math.cos(a), z + d * math.sin(a)
+        topo = 6.9; baixo = 3.3 + 1.5 * ((i * .618) % 1)
+        cor = (0xffb6d9, 0xc9a6ff, 0x9fe8ff, 0xfff0fa)[i % 4]
+        MAT[0] = SWAY; vara((px, topo, pz), (px, baixo, pz), .012, 0x6fae78, 3)
+        y = baixo + .12; raio = .06
+        while y < topo - .9:
+            torno(px + .03 * math.sin(y * 9), y, pz, [(0, 0), (raio, raio), (0, raio * 1.8)], cor, 5, SWAY)
+            y += .2; raio = min(.14, raio + .009)
+        torno(px, baixo - .14, pz, [(0, 0), (.065, .07), (0, .17)], 0xfff1b8, 6, CHAMA)
+    MAT[0] = 0.0
+    # maciços e cogumelos entre as raízes
+    for k, (g, d, alt) in enumerate(((55, 2.7, 1.5), (135, 2.9, 2.0), (215, 2.8, 1.7), (305, 2.7, 1.3))):
+        a = math.radians(g); px, pz = x + d * math.cos(a), z + d * math.sin(a)
+        if D(px, pz) > .6: _cristais(px, pz, alt, k)
+    for i in range(14):
+        a = i * TAU / 14 + .15; d = 2.1 + .55 * (i % 3)
+        if abs(math.sin(a)) < .35 and math.cos(a) > 0: continue
+        MAT[0] = 0.0; cogumelo(x + d * math.cos(a), z + d * math.sin(a), .25 + .14 * (i % 3), CRIS[i % 3], True)
+    for i in range(90):                                      # orbes de luz flutuando
+        a = i * 2.39996; d = 1.6 + 5.0 * ((i * .618) % 1)
+        _orbe(x + d * math.cos(a), 1.3 + 3.6 * ((i * .414) % 1), z + d * math.sin(a), .035 + .035 * (i % 3 == 0), (0xfff1b8, 0x9fe8ff, 0xffc4e4)[i % 3])
+    petalas(x, z, 6.0, P.TONS[1], 260); petalas(x, z, 6.0, P.TONS[0], 200)
+    LUZES.append((hx + .6, 2.0, z))
+    spot(VAGALUMES, x, 2.4, z, 0, 60); spot(BORBOLETA, x + 3, 1.3, z, 0, 14); spot(PASSAROS, x, 11.5, z, 0, 6.0)
+    conta('árvores'); conta('árvores gigantes')
+
+
 def clareira_unicornios(ocup):
     cx, cz, cr = CLAREIRA
-    ocup.append((cx, cz, cr))
-    ocup.append((cx + cr + 2.6, cz, 3.4))              # entrada livre, para o arco aparecer
-    for i in range(1, 6):                               # faixa de decolagem até a borda, sem árvores
+    ocup.append((cx, cz, cr + 1.5))
+    ocup.append((cx + cr + 2.6, cz, 3.4))
+    for i in range(1, 6):
         x, z = cx - 2.4 * i - 3.0, cz + 2.4 * i + 3.0
         if D(x, z) > .3: ocup.append((x, z, 2.6))
     em(NORMAL); MAT[0] = 0.0
-    disco(cx, cz, cr * .96, .019, 0x74b857, GRAMA, 40, .07, 0x9ad673)
-    # lago das estrelas
+    disco(cx, cz, cr * .96, .02, 0x3f9a78, GRAMA, 64, .05, 0x8fe0ac)      # um único tapete de relva encantada
     lx, lz, lr = LAGO
-    disco(lx, lz, lr + .28, .024, 0xd8d2c4, 0.0, 30, .09)
-    disco(lx, lz, lr, .030, 0x3a5fb8, .5, 30, .09, 0x63d8ee)
-    for i in range(22):                                  # reflexos e pedras da margem
-        a, d = R.uniform(0, TAU), R.uniform(.2, lr * .85)
-        roda((lx + d * math.cos(a), .040, lz + d * math.sin(a)), 4, .09, .03, .0, 0xfffbe8, R.uniform(0, TAU))
-        a = i * TAU / 22
-        torno(lx + (lr + .15) * math.cos(a), 0, lz + (lr + .15) * math.sin(a), [(.19, 0), (.15, .11), (0, .16)],
-              (0xbfb8ae, 0xd5cfc3)[i % 2], 7)
-    for i in range(5):                                   # vitórias-régias floridas
-        a, d = i * 1.3 + .4, lr * (.3 + .1 * i)
+    disco(lx, lz, lr, .06, 0x4fd6f0, .5, 36, .07, 0x35309a)
+    for i in range(30):                                                   # margem de pedras
+        a = i * TAU / 30
+        torno(lx + (lr + .12) * math.cos(a), 0, lz + (lr + .12) * math.sin(a), [(.3, 0), (.24, .14 + .05 * (i % 3)), (0, .22 + .05 * (i % 3))],
+              (0xbfb8ce, 0xd8d0e2, 0xa9a0bd)[i % 3], 7)
+    for i in range(6):                                                    # lótus acesas
+        a = i * 1.15 + .4; d = lr * (.25 + .11 * i)
         px, pz = lx + d * math.cos(a), lz + d * math.sin(a)
-        roda((px, .048, pz), 9, .26, .12, .0, 0x3f9a62, a)
-        roda((px, .085, pz), 6, .11, .06, .05, (0xffb0d8, 0xfffaf2)[i % 2], a)
-    LUZES.append((lx, .6, lz)); spot(VAGALUMES, lx, 1.0, lz, 0, 22); spot(BORBOLETA, lx, .9, lz, 0, 5)
-    # lugar de cada unicórnio: anel de flores luminosas e uma estrela no chão
+        roda((px, .085, pz), 9, .27, .12, .0, 0x3f9a62, a)
+        for n_, comp, alt in ((8, .2, .12), (5, .12, .18)):
+            roda((px, .11, pz), n_, comp, .07, alt, (0xffb0d8, 0xc9a6ff, 0xfffaf2)[i % 3], a)
+        torno(px, .12, pz, [(0, 0), (.045, .05), (0, .11)], 0xfff1b8, 6, CHAMA)
+    for i in range(16): _orbe(lx + 1.9 * math.cos(i * 2.4) * (.3 + .7 * (i % 4) / 3), .5 + .13 * i, lz + 1.9 * math.sin(i * 2.4) * (.3 + .7 * (i % 4) / 3), .045, CRIS[i % 3])
+    LUZES.append((lx, .6, lz)); spot(VAGALUMES, lx, 1.0, lz, 0, 30); spot(BORBOLETA, lx, .9, lz, 0, 8)
+    # o santuário de cada unicórnio: estrado de pedra com estrela e uma meia-lua de cristais atrás
     for k, (ux, uz) in enumerate(UNICORNIOS):
-        cor = (0xffd9f0, 0x9fe8ff)[k]
-        em(NORMAL); MAT[0] = 0.0
-        disco(ux, uz, 2.0, .025, 0x86c968, GRAMA, 28, .04, 0xbde89a)
+        MAT[0] = 0.0
+        torno(ux, 0, uz, [(1.95, 0), (1.85, .09), (1.6, .11), (0, .11)], (0xe9def2, 0xdcecf6)[k], 28)
+        ant = None
+        for i in range(37):
+            t = i * TAU / 36; p = (ux + 1.72 * math.cos(t), .13, uz + 1.72 * math.sin(t))
+            if ant: torno_entre(ant, p, .04, .04, 0xf0c764, 5)
+            ant = p
         for i in range(8):
-            a = i * TAU / 8; L = 1.15 if i % 2 == 0 else .6
-            tri((ux + L * math.cos(a), .034, uz + L * math.sin(a)), (ux + .24 * math.cos(a - 1.2), .034, uz + .24 * math.sin(a - 1.2)),
-                (ux + .24 * math.cos(a + 1.2), .034, uz + .24 * math.sin(a + 1.2)), 0xffe39a, BRILHO)
-        for i in range(14):
-            a = i * TAU / 14
-            em(DETALHE)
-            if i % 2: campanula_luz(ux + 2.1 * math.cos(a), uz + 2.1 * math.sin(a), cor)
-            else: flores(ux + 2.1 * math.cos(a), uz + 2.1 * math.sin(a), cor, 4, .24)
-        spot(VAGALUMES, ux, 1.3, uz, 0, 14)
-    # contorno florido da clareira (aberto no arco e na decolagem)
-    for i in range(64):
-        a = i * TAU / 64
-        px, pz = cx + cr * math.cos(a), cz + cr * math.sin(a)
-        if abs(math.sin(a)) < .25 and math.cos(a) > 0 or 1.9 < a < 2.8 or D(px, pz) < .3: continue
+            a = i * TAU / 8; L = 1.3 if i % 2 == 0 else .7
+            tri((ux + L * math.cos(a), .135, uz + L * math.sin(a)), (ux + .26 * math.cos(a - 1.2), .135, uz + .26 * math.sin(a - 1.2)),
+                (ux + .26 * math.cos(a + 1.2), .135, uz + .26 * math.sin(a + 1.2)), (0xffc4e4, 0x9fe8ff)[k], BRILHO)
+        fora = math.atan2(uz - cz, ux - cx)
+        for i in range(-2, 3):
+            a = fora + i * .42
+            px, pz = ux + 2.35 * math.cos(a), uz + 2.35 * math.sin(a)
+            if D(px, pz) > .5 and dt(px, pz) > .9: _cristais(px, pz, 2.3 - .5 * abs(i), k + abs(i), 4)
+        for i in range(10): _orbe(ux + 1.7 * math.cos(i * .63), .7 + .22 * i, uz + 1.7 * math.sin(i * .63), .05, (0xffc4e4, 0x9fe8ff)[k])
+        spot(VAGALUMES, ux, 1.3, uz, 0, 20); LUZES.append((ux, 1.0, uz))
+    # tapete de flores, fora do tronco, lago, santuários, caminho do arco e decolagem
+    def vago(x, z, r=.3):
+        a = math.atan2(z - cz, x - cx) % TAU; d = math.hypot(x - cx, z - cz)
+        if D(x, z) < r + .25 or dt(x, z) < .9 or math.hypot(x + 19, z - 47) < 3.2: return False
+        if math.hypot(x - lx, z - lz) < lr + .5 + r or (x > cx - 2 and abs(z - cz) < 1.1): return False
+        if any(math.hypot(x - ux, z - uz) < 2.1 + r for ux, uz in UNICORNIOS): return False
+        return not (d > 5 and 1.9 < a < 2.8)
+    feitos = 0
+    for i in range(900):
+        a = i * 2.39996; r = cr * 1.02 * math.sqrt((i + .5) / 900)
+        x, z = cx + r * math.cos(a), cz + r * math.sin(a)
+        if not vago(x, z): continue
         em(DETALHE)
-        if i % 5 == 0: cogumelos(px, pz, True)
-        elif i % 2: flores(px, pz, R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)), 5, .34)
-        else: lavanda(px, pz, 0x9f86e0)
-    # arco florido na entrada, do lado do caminho
-    em(NORMAL); MAT[0] = 0.0
+        if i % 7 == 0: campanula_luz(x, z, CRIS[i % 3])
+        elif i % 7 == 1: lavanda(x, z, 0xb08cff)
+        elif i % 23 == 2: cogumelos(x, z, True)
+        else: flores(x, z, (0xff9fd0, 0xc9a6ff, 0x8fe8ff, 0xfffaf2)[i % 4], 5, .3)
+        feitos += 1
+        if feitos == 300: break
+    em(NORMAL)
+    for k, g in enumerate((35, 72, 190, 255, 335)):                       # cristais na borda
+        a = math.radians(g); x, z = cx + 7.9 * math.cos(a), cz + 7.9 * math.sin(a)
+        if vago(x, z, .5): _cristais(x, z, 1.5 + .4 * (k % 2), k)
+    # arco florido na entrada
+    MAT[0] = 0.0
     ax = cx + cr - .4
-    arco = []
-    for i in range(15):
-        a = PI * i / 14
-        arco.append((ax + .12 * math.sin(3 * a), 2.0 + 1.6 * math.sin(a), cz - 1.8 * math.cos(a)))
+    arco = [(ax + .12 * math.sin(3 * PI * i / 14), 2.0 + 1.6 * math.sin(PI * i / 14), cz - 1.8 * math.cos(PI * i / 14)) for i in range(15)]
     for lado, p in ((-1, arco[0]), (1, arco[-1])):
         torno_entre((p[0], 0, p[2] + .25 * lado), p, .3, .17, J.CASCA[0], 9)
         col(p[0], p[2] + .15 * lado, .26, 2.4)
+        _cristais(p[0] + .2, p[2] + .75 * lado, .9, 0 if lado < 0 else 1, 4, False)
     for p, q in zip(arco, arco[1:]):
-        MAT[0] = 0.0
-        torno_entre(p, q, .15, .15, J.CASCA[1], 7)
+        MAT[0] = 0.0; torno_entre(p, q, .15, .15, J.CASCA[1], 7)
     for i, p in enumerate(arco):
         tufo_copa(p, .36 + .09 * (i % 3), P.TONS[i % 2][1], P.TONS[i % 2][2], .7)
-    for i in (3, 7, 11):
+    for i in (3, 5, 7, 9, 11):
         x, y, z = arco[i]; MAT[0] = 0.0
-        vara((x, y, z), (x, y - .55, z), .008, 0x4a3526, 3)
-        torno(x, y - .82, z, [(0, 0), (.11, .1), (.11, .17), (0, .27)], 0xffe39a, 8, LUZ)
+        vara((x, y, z), (x, y - .5, z), .008, 0x4a3526, 3)
+        torno(x, y - .76, z, [(0, 0), (.1, .09), (.1, .16), (0, .26)], 0xffe39a, 8, CHAMA)
     LUZES.append((ax, 2.6, cz))
-    # passos de pedra do caminho até o arco
-    x = ax - 2.4
-    i = 0
+    x = ax - 2.4; i = 0
     while x < ax + 6 and D(x, cz) > .35:
-        em(NORMAL); MAT[0] = 0.0
-        disco(x, cz + .25 * math.sin(i * 1.7), .52, .032, (0xe4dbcc, 0xd5cbbc)[i % 2], 0.0, 9, .1)
-        x += 1.05; i += 1
-
-
-def encantar_arvore(x, z):
-    """cordões de luzes pendurados na árvore grande, raízes com cogumelos e pétalas caindo"""
-    em(NORMAL)
-    for i in range(18):
-        a = i * TAU / 18; d = 2.6 + 1.1 * (i % 3) / 2
-        px, pz = x + d * math.cos(a), z + d * math.sin(a)
-        baixo = 2.7 + .35 * (i % 4)
         MAT[0] = 0.0
-        vara((px, 5.0, pz), (px, baixo, pz), .007, 0x8a7358, 3)
-        cor = (0xffe39a, 0xffc4e4, 0x9fe8ff)[i % 3]
-        for y in (baixo, baixo + .55):
-            torno(px, y - .09, pz, [(0, 0), (.075, .07), (0, .16)], cor, 6, LUZ)
-    for i in range(10):
-        a = i * TAU / 10 + .3
-        em(DETALHE); cogumelos(x + 1.6 * math.cos(a), z + 1.6 * math.sin(a), True)
-    em(NORMAL)
-    petalas(x, z, 7.0, P.TONS[0], 260)
-    spot(VAGALUMES, x, 3.0, z, 0, 40); spot(BORBOLETA, x, 1.4, z, 0, 8)
+        torno(x, 0, cz + .25 * math.sin(i * 1.7), [(.52, 0), (.46, .05), (0, .055)], (0xe4dbec, 0xd5cbe0)[i % 2], 9)
+        x += 1.15; i += 1
 
 
 def construir():
@@ -847,6 +953,8 @@ def construir():
     # 1) as duas árvores gigantes
     for (ax, az, cor, flor) in ((-19, 47, 0x4aa86a, 0xffe7a8), (61, 30, 0x8f7ad8, 0xf6e6ff)):
         x, z = lugar(ax, az, 3.6, ocup, 1.6)
+        if ax < 0:
+            arvore_encantada(x, z); ocup.append((x, z, 3.6)); clareira_unicornios(ocup); continue
         arvore_mae(x, z, cor, flor)
         disco(x, z, 3.4, .024, 0x4f9a46, GRAMA, 26, .12)
         for i in range(22):
@@ -858,8 +966,6 @@ def construir():
             else: cogumelos(px, pz, True)
             em(NORMAL)
         ocup.append((x, z, 3.6))
-        if ax < 0:
-            encantar_arvore(x, z); clareira_unicornios(ocup)
 
     # 3) clareiras dos bichos
     for ax, az, r, o_que in ((-23, 63, 3.0, 'coelhos'), (48, 68, 3.0, 'veados'), (-26, 12, 2.6, 'cogumelos'),
