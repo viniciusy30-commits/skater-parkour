@@ -69,6 +69,10 @@ val gerarMapa = tasks.register<Exec>("gerarMapa") {
         "mv -f app/src/main/assets/g/casa.opt.tmp app/src/main/assets/g/casa.binz; " +
         // v-lag: os jardins viram malha indexada com níveis de detalhe
         "python3 tools/casa/jardins_lod.py app/src/main/assets/g/jardins.bin; " +
+        // floresta: gerada do script a cada build (o floresta.bin não precisa mais vir dentro do ZIP)
+        "python3 -c 'import numpy, PIL, scipy' 2>/dev/null || pip3 install --quiet numpy pillow scipy || " +
+        "pip3 install --quiet --break-system-packages numpy pillow scipy; " +
+        "python3 tools/casa/floresta.py app/src/main/assets/g; " +
         // floresta: níveis de detalhe (o miúdo não some mais ao longe)
         "python3 tools/casa/floresta_lod.py app/src/main/assets/g/floresta.bin; " +
         "rm -f app/src/main/assets/g/casa.bin app/src/main/assets/g/casa.bin.gz")

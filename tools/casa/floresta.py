@@ -10,6 +10,7 @@ from scipy import ndimage as nd
 import jardins as J
 import pomar as P
 import santuario as S
+import magia_leste as L
 
 PI, TAU = math.pi, 2 * math.pi
 J.Y = 0.0
@@ -99,8 +100,8 @@ _TP = np.array([p for t in TRILHAS for p in t])
 
 
 def dt(x, z):
-    """não há mais caminhos no chão: nada precisa se afastar deles"""
-    return 99.0
+    """distância até o caminho de pedra de trás da biblioteca (menos a folga da borda)"""
+    return L.dist_caminho(x, z) - .4
 
 
 def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
@@ -774,22 +775,9 @@ def construir():
         x, z = lugar(ax, az, 3.6, ocup, 1.6)
         if ax < 0:
             S.arvore(sys.modules[__name__], x, z); ocup.extend(S.reservas()); S.construir(sys.modules[__name__]); continue
-        arvore_mae(x, z, cor, flor)
-        disco(x, z, 3.4, .024, 0x4f9a46, GRAMA, 26, .12)
-        for i in range(22):
-            a = i * TAU / 22 + R.uniform(-.1, .1); d = R.uniform(1.9, 3.1)
-            px, pz = x + d * math.cos(a), z + d * math.sin(a)
-            if D(px, pz) < .3 or dt(px, pz) < .9: continue
-            em(DETALHE)
-            if i % 2: campanula_luz(px, pz, R.choice((0x8fe8ff, 0xd8b4ff, 0xffd9f0)))
-            else: cogumelos(px, pz, True)
-            em(NORMAL)
-        ocup.append((x, z, 3.6))
 
     # 3) clareiras dos bichos
-    for ax, az, r, o_que in ((-23, 63, 3.0, 'coelhos'), (48, 68, 3.0, 'veados'), (-26, 12, 2.6, 'cogumelos'),
-                             (42, -17, 3.2, 'veados'), (70, 14, 2.8, 'coelhos'), (-6, 60, 2.6, 'raposa'),
-                             (34, 71, 2.6, 'coelhos'), (66, 48, 2.6, 'cristais')):
+    for ax, az, r, o_que in ((-23, 63, 3.0, 'coelhos'), (-26, 12, 2.6, 'cogumelos'), (-6, 60, 2.6, 'raposa')):
         x, z = lugar(ax, az, r, ocup, .8)
         ocup.append((x, z, r))
         em(NORMAL); MAT[0] = 0.0
@@ -832,10 +820,13 @@ def construir():
         if S.dentro(x, z, 3.6 if folga >= .7 else .3): return False
         return all(math.hypot(x - a, z - b) > r + folga for a, b, r in ocup)
 
+    # 3b) atrás e dos lados da biblioteca: tudo espelhado (magia_leste.py)
+    do_leste = L.construir(sys.modules[__name__], ocup)
+
     # 4) lanternas soltas entre as árvores
     em(NORMAL)
     postes = []
-    for x, z in poisson(14.0, lambda x, z: D(x, z) > 1.0 and livre(x, z, .8))[:3]:
+    for x, z in poisson(14.0, lambda x, z: x <= 20 and D(x, z) > 1.0 and livre(x, z, .8))[:3]:
         a = R.uniform(0, TAU); em(NORMAL)
         poste_lanterna(x, z, math.cos(a), math.sin(a)); postes.append((x, z))
 
@@ -845,7 +836,7 @@ def construir():
     def bosque(x, z):
         return math.sin(x * .13 + 1.3) + math.sin(z * .11 - .7) + math.sin((x + z) * .085 + 2.0)
 
-    arvores = poisson(4.8, lambda x, z: D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
+    arvores = poisson(4.8, lambda x, z: x <= 20 and D(x, z) > 1.0 and livre(x, z, .7) and longe_poste(x, z, 1.2))
     donas = []
     for x, z in arvores:
         em(NORMAL)
@@ -853,17 +844,18 @@ def construir():
         if coruja: donas.append((x, z))
         cerejeira(x, z, None, None, coruja)
     # cerejeirinhas e arbustos floridos na beirada, fechando o contorno
-    for x, z in poisson(3.5, lambda x, z: .45 < D(x, z) < 1.0 and livre(x, z, .5)
+    for x, z in poisson(3.5, lambda x, z: x <= 20 and .45 < D(x, z) < 1.0 and livre(x, z, .5)
                         and all(math.hypot(x - a, z - c) > 2.4 for a, c in arvores) and longe_poste(x, z, 1.0)):
         em(NORMAL)
         if R.random() < .35: cerejeira(x, z, R.uniform(.4, .52))
         else: arbusto(x, z, R.uniform(.45, .62), R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)))
 
+    arvores = arvores + do_leste
     troncos_em = []
     def sem_tronco(x, z, d): return all(math.hypot(x - a, z - c) > d for a, c in arvores)
 
     # 6) troncos, tocos, pedras e arbustos
-    meio = poisson(2.5, lambda x, z: D(x, z) > .6 and dt(x, z) > 1.35 and livre(x, z, .2) and sem_tronco(x, z, 1.25) and longe_poste(x, z, .8))
+    meio = poisson(2.5, lambda x, z: x <= 20 and D(x, z) > .6 and dt(x, z) > 1.35 and livre(x, z, .2) and sem_tronco(x, z, 1.25) and longe_poste(x, z, .8))
     for i, (x, z) in enumerate(meio):
         em(NORMAL)
         k = R.random()
