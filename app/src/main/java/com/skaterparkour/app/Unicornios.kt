@@ -120,7 +120,7 @@ class Nav(bytes: ByteArray) {
     }
 }
 
-private enum class Atv { PARADO, INDO, VIRANDO, PASTANDO, BEBENDO, DEITANDO, DESCANSANDO, LEVANTANDO, GESTO, OLHANDO }
+private enum class Atv { PARADO, INDO, VIRANDO, PASTANDO, BEBENDO, DEITANDO, DESCANSANDO, LEVANTANDO, GESTO, OLHANDO, MONTADO }
 private enum class Plano { PASTAR, BEBER, DESCANSAR, PASSEAR, CORRER, BRINCAR }
 
 /** Um unicórnio: onde está, o que está fazendo e a pose do momento. */
@@ -134,6 +134,10 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
     private var clip: Clip = dados.anims["Idle"]!!
     private var t = 0f; private var vel = 1f; private var repete = true
     private var mistura = 1f; private var tempoMistura = .3f
+    /** clipe que está saindo: continua andando durante a troca, para a pose não "congelar" */
+    private var saindo: Clip? = null; private var saindoT = 0f; private var saindoVel = 1f; private var saindoRepete = true
+    // comandos do jogador quando está montado
+    private var cmdForca = 0f; private var cmdRumo = 0f; private var querPular = false; private var querEmpinar = false
 
     var x = 0f; var z = 0f; var yaw = 0f
     var v = 0f; private set
@@ -164,8 +168,9 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
         val c = skel.anims[nome] ?: return
         val fase = if (mesmaFase && clip.dur > 0f) (t / clip.dur) % 1f else 0f
         de.copyFrom(saida)
+        saindo = if (mistura >= 1f) clip else null; saindoT = t; saindoVel = vel; saindoRepete = repete
         clip = c; t = fase * c.dur; vel = velocidade; repete = loop
-        mistura = 0f; tempoMistura = max(.01f, fade)
+        mistura = 0f; tempoMistura = max(.01f, fade * 1.25f)
     }
 
     /** começa direto num estado (usado ao abrir o mapa) */
@@ -337,10 +342,11 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
                 if (atv == Atv.OLHANDO && !recuando && (resta <= 0f || dist > 9f)) parar(1f)
             }
             Atv.INDO -> mover(dt, o, jx, jy, jz)
+            Atv.MONTADO -> montado(dt, o)
         }
 
         // cabeça acompanha o jogador (menos comendo, bebendo ou no meio de um gesto)
-        val olha = visivel && atv != Atv.PASTANDO && atv != Atv.BEBENDO && atv != Atv.GESTO && atv != Atv.VIRANDO && !correndo
+        val olha = visivel && atv != Atv.MONTADO && atv != Atv.PASTANDO && atv != Atv.BEBENDO && atv != Atv.GESTO && atv != Atv.VIRANDO && !correndo
         val alvo = if (olha) M.clamp(M.angDiff(rumoJogador, yaw), -1.15f, 1.15f) else 0f
         olhar += (alvo - olhar) * min(1f, dt * 3f)
         posar(dt)
@@ -392,7 +398,11 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
             descansoSalto = 2.5f + Random.nextFloat() * 4f
             return
         }
-        // marcha conforme a velocidade (com folga para não ficar trocando na fronteira)
+        marcha()
+    }
+
+    /** escolhe andar, galope ou disparada pela velocidade (com folga para não ficar trocando na fronteira) */
+    private fun marcha() {
         val agora = clip.name
         val galope = if (agora == "Canter" || agora == "Sprint") v > 3.0f else v > 3.5f
         val disparada = if (agora == "Sprint") v > 6.0f else v > 6.6f
@@ -404,17 +414,88 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
         }
     }
 
+    // ------------------------------------------------------------ montado
+    val podeSerMontado get() = atv != Atv.DEITANDO && atv != Atv.DESCANSANDO && atv != Atv.LEVANTANDO && atv != Atv.MONTADO
+    val pulando get() = atv == Atv.MONTADO && salto > 0f
+    val empinandoMontado get() = atv == Atv.MONTADO && clip.name == "Empinar" && t < clip.dur
+    var duracaoPulo = .7f; private set
+
+    fun segurar() {
+        atv = Atv.MONTADO; v = 0f; caminho.clear(); depois = null; atraso = 0f; salto = 0f; inclina = 0f
+        cmdForca = 0f; querPular = false; querEmpinar = false
+        tocar("Idle", .6f)
+    }
+
+    fun soltar() { salto = 0f; parar(4f); saudade = 12f }
+
+    fun comandar(forca: Float, rumo: Float) { cmdForca = forca; cmdRumo = rumo }
+    fun pular() { querPular = true }
+    fun empinar() { querEmpinar = true }
+
+    private fun montado(dt: Float, o: Unicornio) {
+        val pulo = querPular; val empina = querEmpinar
+        querPular = false; querEmpinar = false
+        if (empinandoMontado) { v = 0f; return }
+        val anda = cmdForca > .15f
+        var alvo = when {
+            !anda -> 0f
+            cmdForca < .6f -> 1.6f
+            cmdForca < .95f -> 5f
+            else -> 8.5f
+        }
+        var gira = 0f; val taxa = if (v < 2f) 3f else 2.3f
+        if (anda) {
+            val falta = M.angDiff(cmdRumo, yaw)
+            gira = M.clamp(falta, -taxa * dt, taxa * dt)
+            if (salto <= 0f) yaw += gira
+            alvo *= max(.25f, cos(falta))
+            if (v < .3f && abs(falta) > 1.6f) alvo = .6f   // vira andando no lugar
+        }
+        if (aFrente(o.x, o.z, 2.2f)) alvo = 0f
+        if (salto <= 0f) v += M.clamp(alvo - v, -8f * dt, 3.6f * dt)
+
+        if (pulo && salto <= 0f) {
+            val nome = if (v > 6.4f) "Jump_Sprint" else if (v > 3.3f) "Jump_Canter" else "Jump_Walk"
+            val rapidez = if (v > 3.3f) .8f else 1f
+            v = max(v, 1.8f)
+            tocar(nome, .14f, rapidez, false)
+            duracaoPulo = (skel.anims[nome]?.dur ?: .7f) / rapidez
+            salto = duracaoPulo - .05f
+        }
+        // anda deslizando pelas bordas do santuário
+        val nx = x + sin(yaw) * v * dt; val nz = z + cos(yaw) * v * dt
+        when {
+            nav.pode(nx, nz) -> { x = nx; z = nz }
+            nav.pode(nx, z) -> { x = nx; v *= .97f }
+            nav.pode(x, nz) -> { z = nz; v *= .97f }
+            else -> v = 0f
+        }
+        inclina += (M.clamp(gira / max(1e-4f, taxa * dt), -1f, 1f) - inclina) * min(1f, dt * 4f)
+        if (salto > 0f) { salto -= dt; return }
+        if (empina && v < .5f) { v = 0f; tocar("Empinar", .2f, 1f, false); return }
+        marcha()
+    }
+
+    /** onde está a sela (espaço do unicórnio, em metros) e quanto o dorso está empinado */
+    fun sela(out: FloatArray) {
+        val w = skel.world; val s = ossoSela * 16
+        out[0] = w[s + 12] * ESCALA - SELA_X; out[1] = w[s + 13] * ESCALA - SELA_Y; out[2] = w[s + 14] * ESCALA - SELA_Z
+        val a = ossoPeito * 16; val b = ossoAnca * 16
+        out[3] = atan2(w[a + 13] - w[b + 13], w[a + 14] - w[b + 14]) - ARFAGEM
+    }
+
     private fun posar(dt: Float) {
         t += dt * vel
         skel.sample(clip, t, repete, cur)
         // nas curvas, mistura com a variante Left/Right da marcha (Left = yaw crescendo)
         val n = clip.name
-        if (repete && atv == Atv.INDO && abs(inclina) > .05f && (n == "Walk" || n == "Canter" || n == "Sprint")) {
+        if (repete && (atv == Atv.INDO || atv == Atv.MONTADO) && abs(inclina) > .05f && (n == "Walk" || n == "Canter" || n == "Sprint")) {
             val c = skel.anims[n + if (inclina > 0f) "_Left" else "_Right"]
             if (c != null) { skel.sample(c, t, true, lado); skel.blend(cur, lado, abs(inclina) * .5f, cur) }
         }
         if (mistura < 1f) {
             mistura = min(1f, mistura + dt / tempoMistura)
+            saindo?.let { saindoT += dt * saindoVel; skel.sample(it, saindoT, saindoRepete, de) }
             skel.blend(de, cur, M.smooth(mistura), saida)
         } else saida.copyFrom(cur)
         mostrada.copyFrom(saida)
@@ -424,6 +505,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
     }
 
     private val tmp = FloatArray(3)
+    private val ossoSela = dados.md.node("spine_04"); private val ossoPeito = dados.md.node("chest"); private val ossoAnca = dados.md.node("hips")
 
     /** ponto preso a um osso (deslocamento no espaço do modelo), já no mundo, sem a flutuação das ilhas */
     fun ponto(osso: Int, ox: Float, oy: Float, oz: Float, out: FloatArray) {
@@ -611,3 +693,9 @@ void main(){q=P;float s=sin(uC.w),c=cos(uC.w);vec2 l=P*vec2(.72,1.45);
 void main(){float a=1.-smoothstep(.15,1.,length(q));o=vec4(.06,.03,.12,a*.42);}"""
     }
 }
+
+/** medidas da sela (tools/unicornio/montaria.py) */
+private const val SELA_X = .001f
+private const val SELA_Y = 1.316f
+private const val SELA_Z = .023f
+private const val ARFAGEM = -.1578f

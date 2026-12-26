@@ -149,15 +149,30 @@ class Pose:
         p = np.array([s.H[0], pivo_y - s.G.base_y, pivo_z]); m = qmat(qeixo('x', graus))
         s.H = p + m @ (s.H - p); s.gira('hips', 'x', graus)
 
-    def ik(s, juntas, ponta, z, y, voltas=14):
-        """CCD no plano do perfil: gira só em X até a ponta chegar em (z, y)"""
-        for _ in range(voltas):
-            for j in reversed(juntas):
-                W = fk(s.G, s.R, s.H)
-                o = W[s.G.ix[j]][:3, 3]; e = W[s.G.ix[ponta]][:3, 3]
-                a = math.atan2(y - o[1], z - o[2]) - math.atan2(e[1] - o[1], e[2] - o[2])
-                a = math.atan2(math.sin(a), math.cos(a))
-                s.gira(j, 'x', -math.degrees(a) * .85)
+    LADO = {}     # para que lado cada joelho dobra (medido nos clipes originais): nunca troca, então não há "estalos"
+
+    def _plano(s, *nomes):
+        W = fk(s.G, s.R, s.H)
+        return [W[s.G.ix[n]][:3, 3][[2, 1]] for n in nomes]
+
+    def ik(s, juntas, ponta, z, y):
+        """duas juntas no plano do perfil, resolvido por fórmula: mesma entrada, mesma pose"""
+        a, b = juntas
+        ang = lambda v: math.atan2(v[1], v[0])
+        volta = lambda v: math.atan2(math.sin(v), math.cos(v))
+        for _ in range(3):
+            A, B, C = s._plano(a, b, ponta)
+            l1 = np.linalg.norm(B - A); l2 = np.linalg.norm(C - B)
+            T = np.array([z, y]) - A
+            d = np.linalg.norm(T); maximo = (l1 + l2) * .999
+            if d > maximo * .96:      # chega macio no limite da pata esticada
+                d = maximo - maximo * .04 * math.exp(-(d - maximo * .96) / (maximo * .04))
+            d = max(d, abs(l1 - l2) * 1.05 + 1e-4)
+            alfa = math.acos(max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
+            s.gira(a, 'x', -math.degrees(volta(ang(T) + s.LADO[a] * alfa - ang(B - A))))
+            B, C = s._plano(b, ponta)
+            alvo = A + T / np.linalg.norm(T) * d
+            s.gira(b, 'x', -math.degrees(volta(ang(alvo - B) - ang(C - B))))
 
     def pescoco(s, total, cabeca, pesos=(.34, .28, .23, .15)):
         for n, k in zip(PESCOCO, pesos): s.gira(n, 'x', total * k)
@@ -224,9 +239,10 @@ def pastar(G, base, frente, tras, beber=False):
     return np.array(R), np.array(H)
 
 
-def deitado(G, base, frente, tras, u):
+def deitado(G, base, frente, tras, u, uf=None, ut=None):
     """u: 0 em pé .. 1 deitado sobre o peito, com as pernas dobradas por baixo (dobra a frente primeiro)"""
-    uf, ut = suave(u / .7), suave((u - .3) / .7)
+    uf = suave(u / .72) if uf is None else uf
+    ut = suave((u - .28) / .72) if ut is None else ut
     p = Pose(G, *base)
     p.H[1] -= mistura(0, .272, suave(u))
     p.inclina(10 * math.sin(math.pi * min(1, u)), 0.0, p.H[1] + G.base_y)
@@ -244,12 +260,36 @@ def deitado(G, base, frente, tras, u):
 
 
 def deitar(G, base, frente, tras):
-    n = int(2.4 * 30) + 1
+    n = int(3.2 * 30) + 1
     R, H = [], []
     for f in range(n):
-        u = f / (n - 1)
+        t = f / (n - 1)
+        cheira = math.sin(math.pi * min(1.0, t / .55))              # olha o chão antes de se ajeitar
+        u = suave((t - .14) / .80)
+        assenta = math.sin(math.pi * suave((t - .86) / .14))        # o peso assenta no fim
         p = deitado(G, base, frente, tras, u)
-        p.pescoco(14 * math.sin(math.pi * u), -6 * math.sin(math.pi * u))
+        p.H[1] += -.006 * assenta
+        p.pescoco(26 * cheira - 7 * assenta, -10 * cheira + 3 * assenta)
+        p.rabo(t, 5 * math.sin(math.pi * t))
+        R.append(p.R); H.append(p.H)
+    return np.array(R), np.array(H)
+
+
+def levantar(G, base, frente, tras):
+    """cavalo se levanta pelas mãos: estica a frente primeiro e depois empurra com as ancas"""
+    n = int(2.8 * 30) + 1
+    R, H = [], []
+    for f in range(n):
+        t = f / (n - 1)
+        uf = 1 - suave((t - .12) / .42)
+        ut = 1 - suave((t - .38) / .46)
+        u = 1 - suave((t - .2) / .66)
+        p = deitado(G, base, frente, tras, u, uf, ut)
+        p.inclina(-13 * math.sin(math.pi * suave((t - .1) / .75)), -.15, p.H[1] + G.base_y)
+        balanco = math.sin(math.pi * suave((t) / .4))               # joga o pescoço para pegar impulso
+        ajeita = math.sin(math.pi * suave((t - .3) / .45))
+        p.pescoco(20 * balanco - 16 * ajeita, -8 * balanco + 6 * ajeita)
+        p.rabo(t * 2, 7 * math.sin(math.pi * t), -6 * ajeita)
         R.append(p.R); H.append(p.H)
     return np.array(R), np.array(H)
 
@@ -343,20 +383,66 @@ def sacudir(G, base):
     return np.array(R), np.array(H)
 
 
+def acabamento(G, R, H, ciclo=False, sigma=1.6):
+    """tira qualquer tremor e dá atraso natural em cabeça, orelhas e rabo (o que é solto chega depois)"""
+    R = R.copy()
+    for f in range(1, len(R)):
+        troca = (R[f] * R[f - 1]).sum(1) < 0
+        R[f][troca] *= -1
+    for k, nome in enumerate(('head',) + CAUDA + ('ear.L_01', 'ear.R_01')):
+        i = G.ix[nome]
+        d = 2 if nome == 'head' or nome.startswith('ear') else 1 + min(6, CAUDA.index(nome) // 2 + 1)
+        if ciclo:
+            continue
+        R[:, i] = R[np.maximum(np.arange(len(R)) - d, 0), i]
+        fim = np.clip((np.arange(len(R)) - (len(R) - 1 - 2 * d)) / (2 * d), 0, 1)[:, None]
+        R[:, i] = R[:, i] * (1 - fim) + R[-1, i] * fim
+    modo = 'wrap' if ciclo else 'nearest'
+    S = ndimage.gaussian_filter1d(R, sigma, axis=0, mode=modo)
+    J = ndimage.gaussian_filter1d(H, sigma, axis=0, mode=modo)
+    if not ciclo:          # começo e fim continuam exatos
+        w = np.clip(np.minimum(np.arange(len(R)), np.arange(len(R))[::-1]) / 4.0, 0, 1)
+        S = R + (S - R) * w[:, None, None]
+        J = H + (J - H) * w[:, None]
+    S /= np.linalg.norm(S, axis=2, keepdims=True)
+    return S, J
+
+
+def lados(G, clips):
+    """sentido de dobra de cada par de juntas, pela média do andar e do galope originais"""
+    soma = {}
+    pares = [(v[0], v[1], v[2]) for v in FRENTE.values()] + [(v[2], v[3], v[4]) for v in FRENTE.values()] + \
+            [(v[0], v[1], v[2]) for v in TRAS.values()] + [(v[2], v[3], v[4]) for v in TRAS.values()]
+    for nome in ('Walk', 'Canter', 'Idle'):
+        R, H = clips[nome]
+        for f in range(0, len(H), 3):
+            W = fk(G, R[f], H[f])
+            for a, b, c in pares:
+                A, B, C = [W[G.ix[n]][:3, 3][[2, 1]] for n in (a, b, c)]
+                v = math.atan2(*(B - A)[::-1]) - math.atan2(*(C - A)[::-1])
+                soma[a] = soma.get(a, 0) + math.sin(v)
+    return {k: (1 if v >= 0 else -1) for k, v in soma.items()}
+
+
 def animacoes(G):
     clips = originais(G)
     sem_avanco(clips['Sprint'][1])
     curvas = {n: sem_giro(G, *clips[n]) for n in ('Turn_Left', 'Turn_Right')}
+    Pose.LADO = lados(G, clips)
     base = (clips['Idle'][0][0], clips['Idle'][1][0])
     frente, tras = alvos_em_pe(G, base)
     clips['Pastar'] = pastar(G, base, frente, tras)
     clips['Beber'] = pastar(G, base, frente, tras, True)
     clips['Deitar'] = deitar(G, base, frente, tras)
     clips['Descansar'] = descansar(G, base, frente, tras)
-    R, H = clips['Deitar']; clips['Levantar'] = (R[::-1].copy(), H[::-1].copy())
+    clips['Levantar'] = levantar(G, base, frente, tras)
     clips['Empinar'] = empinar(G, base, frente, tras)
     clips['Reverencia'] = reverencia(G, base, frente, tras)
     clips['Sacudir'] = sacudir(G, base)
+    for nome in ('Pastar', 'Beber', 'Descansar'):
+        clips[nome] = acabamento(G, *clips[nome], ciclo=True)
+    for nome in ('Deitar', 'Levantar', 'Empinar', 'Reverencia', 'Sacudir'):
+        clips[nome] = acabamento(G, *clips[nome], sigma=1.0 if nome == 'Sacudir' else 1.8)
     return clips, curvas
 
 

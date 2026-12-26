@@ -454,6 +454,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private fun stickYaw() = camFwd() - atan2(input.stickX, input.stickY)
     /** direção para onde a câmera olha (frente do analógico) */
     fun camFwd() = camYaw + PI.toFloat()
+    /** o dedo mexeu na câmera há pouco: nada de girar sozinha por cima */
+    val arrastandoCamera get() = t - lastDrag < 1.5f
 
     fun neutral(a: Actor, fade: Float = 0.25f) {
         a.st = St.LOCO; a.move = null; a.stT = t; a.locoClip = idleName(a); a.unblock = false
@@ -479,10 +481,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (P.st != St.AIR) { Casa.saida = false; Casa.lunar = false }
         val tp = portalTick(dt) || resgateTick(dt)
         if (tp) input.events.clear()
-        if (sl != null && (sl.sentado || sl.noTelescopio || sl.torre.dentro || sl.torre.abrindo)) { input.events.clear(); input.camDX = 0f; input.camDY = 0f; if (!sl.sentado) { input.stickX = 0f; input.stickY = 0f } } else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
-        if (!party && sl?.sentado != true && !tp) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
+        if (sl != null && (sl.sentado || sl.noTelescopio || sl.torre.dentro || sl.torre.abrindo)) { input.events.clear(); input.camDX = 0f; input.camDY = 0f; if (!sl.sentado) { input.stickX = 0f; input.stickY = 0f } } else if (sl != null && sl.montaria.ativo) montadoInput(sl.montaria) else { if (sl != null && sl.velhaK > 0f) { input.camDX = 0f; input.camDY = 0f }; if (!tp) processInput() }
+        val montado = sl?.montaria?.ativo == true
+        if (!party && sl?.sentado != true && !tp && !montado) { playerLoco(dt); director(); for (e in enemies) if (e.active) enemyAI(e, dt) }
         updatePair()
-        actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
+        if (!montado) actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
         if (Arena.naCasa) Balanco.tick(dt * slow, P.f.x, P.f.y, P.f.z)
@@ -490,7 +493,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)
         try { sl?.tick(dt) } catch (t: Throwable) { CrashCasa.registrar(null, "sala.tick", t) }
-        if (sl?.sentado != true) { if ((sl?.velhaK ?: 0f) <= 0f) lookAtCamera(dt); leanTick(dt * slow) }
+        if (sl?.sentado != true && !montado) { if ((sl?.velhaK ?: 0f) <= 0f) lookAtCamera(dt); leanTick(dt * slow) }
         P.f.pose(); for (e in enemies) if (e.active) e.f.pose()
         pairImpacts()
         waves()
@@ -694,6 +697,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     // =====================================================================
     // ENTRADA
+    /** montado num unicórnio, os controles guiam o bicho */
+    private fun montadoInput(m: Montaria) {
+        while (true) {
+            val ev = input.events.poll() ?: break
+            if (ev.down && ev.b == Btn.PULAR) m.pular()
+            if (ev.down && ev.b == Btn.AGACHAR) m.empinar()
+        }
+        m.comandar(stickMag(), stickYaw())
+    }
+
     private fun processInput() {
         while (true) {
             val ev = input.events.poll() ?: break
