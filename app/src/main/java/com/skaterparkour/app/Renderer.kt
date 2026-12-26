@@ -173,7 +173,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
         // Nomes GL e caches pertencem ao contexto anterior; não podem ser reutilizados.
         vaoBuf.clear()
-        gP = null; gE = null; salaGfx = null
+        gP = null; gE = null; salaGfx = null; uniGfx = null
         city = emptyList(); cityFor = -1; cityBuilt = -1
         cityOrder = ArrayList(); cityOrderSrc = null; sortN = 0
         wallVao = 0; wallN = 0; wallBuilt = false
@@ -380,6 +380,8 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     }
 
     private var salaGfx: SalaGfx? = null
+    private var uniGfx: UnicornioGfx? = null
+    private var uniFalhou = false
     private fun desenharSala(g: Game, s: SalaJogo) {
         if (CrashCasa.erro != null) { glClearColor(0.1f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); return }
         try { desenharSalaOk(g, s) } catch (t: Throwable) { CrashCasa.registrar(ctx, "desenharSala", t) }
@@ -388,6 +390,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(true)
         val gfx = salaGfx ?: SalaGfx(ctx).also { salaGfx = it }
         gfx.draw(s, VP, g.cam)
+        if (!s.ilhaCasaRedonda && !s.torre.dentro && !uniFalhou) try {
+            (uniGfx ?: UnicornioGfx().also { uniGfx = it }).desenhar(s.unicornios, VP, g.cam)
+        } catch (t: Throwable) {   // se o aparelho não aguentar, o mapa segue sem eles
+            uniFalhou = true
+            android.util.Log.e("Unicornios", "desenho", t)
+            try { java.io.File(ctx.getExternalFilesDir(null), "erro-unicornios.txt").writeText(t.stackTraceToString()) } catch (_: Throwable) {}
+            glDisable(GL_BLEND); glDepthMask(true); glBindVertexArray(0); glActiveTexture(GL_TEXTURE0)
+        }
         glUseProgram(skinP.id)
         glUniformMatrix4fv(skinP.u("uVP"), 1, false, VP, 0)
         glUniform3f(skinP.u("uEye"), g.cam[0], g.cam[1], g.cam[2])

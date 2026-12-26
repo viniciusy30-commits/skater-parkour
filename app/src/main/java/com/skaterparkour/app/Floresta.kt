@@ -265,7 +265,7 @@ object FlorestaBichos {
     }
 
     /** monta os bichos perto da câmera; devolve o número de vértices */
-    fun montar(cx: Float, cz: Float, t: Float, escondido: (Float, Float, Float) -> Boolean): Int {
+    fun montar(cx: Float, cz: Float, t: Float, unicornios: Unicornios, escondido: (Float, Float, Float) -> Boolean): Int {
         n = 0
         val s = Floresta.spots
         var i = 0; var id = 0
@@ -286,6 +286,9 @@ object FlorestaBichos {
             }
             i += 6; id++
         }
+        // brilhos dos unicórnios (rastro nos cascos, capim mágico, ponta do chifre)
+        base(0f, 0f, 0f, 0f)
+        unicornios.brilhos { x, y, z, tam, cor -> elip(x, z, y, tam, tam, tam, cor, .95f, ponto) }
         malha.position(0); malha.put(v, 0, n * 10); malha.position(0)
         return n
     }

@@ -127,6 +127,8 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
     fun entrarTelescopio() { if (fase == Fase.ANDANDO && pertoTel) { Telescopio.entrar(); noTelescopio = true } }
     fun sairTelescopio() { noTelescopio = false; Telescopio.segurando = 0 }
     val torre = TorreGalaxia()
+    /** os dois unicórnios do santuário (só no mapa MINHA CASA) */
+    val unicornios = Unicornios()
     private val galaxiaY get() = g.P.f.y - 3.2f
     fun chaoGalaxia() = galaxiaY
     val centroX get() = g.P.f.x
@@ -320,6 +322,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
             it.ajuste = { sk -> posar(it, sk, 1f, m.lado == -1) }
         }
         o.update(dt); o.pose()
+        if (!ilhaCasaRedonda) unicornios.tick(dt, f.x, f.y, f.z)
         when (fase) {
             Fase.ANDANDO -> {
                 // não atravessa a mesa nem as cadeiras, e não some no vazio
@@ -327,6 +330,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
                 val ex = lx / 0.75f; val ez = lz / 1.15f; val d = hypot(ex, ez)
                 if (d < 1f && d > 0.001f && f.y < Casa.BASE + 0.7f) { f.x = mundoX(lx / d, lz / d); f.z = mundoZ(lx / d, lz / d) }
                 Casa.prender(f)
+                if (!ilhaCasaRedonda) unicornios.empurrar(f)
                 canteiro = if (velha) -1 else Horta.perto(f.x, f.z)
                 val px = localX(f.x, f.z); val pz = localZ(f.x, f.z)
                 perto = !velha && hypot(px, pz) < 2.2f
@@ -594,7 +598,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
 /** desenha o vazio branco, a mesa e as peças com a câmera do jogo (GLES 3) */
 class SalaGfx(private val ctx: Context) {
     private val casa = CasaMalhas(ctx)
-    init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx); Telescopio.carregar(ctx) }
+    init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx); Telescopio.carregar(ctx); UniDados.carregar(ctx) }
     private val agua = AguaGfx()
     private val mar = MarGfx()
     private var tempo = 0f
@@ -1453,7 +1457,7 @@ class SalaGfx(private val ctx: Context) {
             desenharJardins(vp, cam, seg)
             programaFloresta(vp, cam, seg)
             desenharFloresta(vp, cam)
-            val nb = FlorestaBichos.montar(cam[0], cam[2], seg) { x, y, z -> atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f) }
+            val nb = FlorestaBichos.montar(cam[0], cam[2], seg, j.unicornios) { x, y, z -> atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f) }
             if (nb > 0) desenhar(FlorestaBichos.malha, nb, 0f, 0f, 0f)
             usar(progH)
         }
