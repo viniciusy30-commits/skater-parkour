@@ -101,7 +101,7 @@ _TP = np.array([p for t in TRILHAS for p in t])
 
 def dt(x, z):
     """distância até o caminho de pedra de trás da biblioteca (menos a folga da borda)"""
-    return L.dist_caminho(x, z) - .4
+    return L.dist_caminho(x, z) - .9
 
 
 def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):

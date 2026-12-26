@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Floresta atrás da biblioteca, com um caminho de pedra que dá a volta (chamado por floresta.py)."""
 import math, random
+import rota_mata as RM
 
 PI, TAU = math.pi, 2 * math.pi
 CX, EIXO = 44.0, 17.0                      # centro da biblioteca
@@ -121,14 +122,14 @@ def pergola(F, x, z):
     for i in range(5):
         px = x - 2.6 + i * 1.3
         for s in (-1, 1):
-            coluna(F, px, z + s * 1.4, 2.3, .11)
-            F.col(px, z + s * 1.4, .18, 2.3)
-        curva(F, [(px, 2.3 + .55 * math.sin(PI * k / 8), z - 1.4 + 2.8 * k / 8) for k in range(9)], .05, 0xf4ead6)
-    for s, y in ((-1.4, 2.33), (1.4, 2.33), (0, 2.86)):
+            coluna(F, px, z + s * 2.05, 2.3, .11)
+            F.col(px, z + s * 2.05, .18, 2.3)
+        curva(F, [(px, 2.3 + .55 * math.sin(PI * k / 8), z - 2.05 + 4.1 * k / 8) for k in range(9)], .05, 0xf4ead6)
+    for s, y in ((-2.05, 2.33), (2.05, 2.33), (0, 2.86)):
         F.vara((x - 2.8, y, z + s), (x + 2.8, y, z + s), .055, TRONCO, 6)
     for i in range(120):
-        px, pz = x + F.R.uniform(-2.75, 2.75), z + F.R.uniform(-1.55, 1.55)
-        topo = 2.36 + .55 * max(0.0, math.cos((pz - z) / 1.55 * PI / 2))
+        px, pz = x + F.R.uniform(-2.75, 2.75), z + F.R.uniform(-2.2, 2.2)
+        topo = 2.36 + .55 * max(0.0, math.cos((pz - z) / 2.2 * PI / 2))
         for k in range(14):
             a, v = F.R.uniform(0, TAU), F.R.uniform(0, TAU)
             q = (px + F.R.uniform(-.25, .25), topo + F.R.uniform(-.04, .16), pz + F.R.uniform(-.25, .25))
@@ -197,43 +198,19 @@ def cipreste(F, x, z, h):
     F.col(x, z, .3, h * .7)
 
 
-MEIA = 1.15                                  # meia largura do caminho
-CAMINHO = []                                 # pontos (x, z) do eixo; usado por floresta.dt()
+MEIA = RM.MEIA                               # meia largura: a mesma do caminho principal
+CAMINHO = []                                 # pontos (x, z) do eixo no gramado
 CARVALHO = (0x3f8f4a, 0x52a553, 0x69b85c, 0x86c964, 0x2f7a47)
 FLOR = (0xff8fb8, 0xfff6ee, 0xc4a0f5, 0xffd45e, 0x8fb4ff)
 
 
 def dist_caminho(x, z):
-    return min((math.hypot(x - a, z - b) for a, b in CAMINHO), default=99.0)
+    """distância até o eixo, contando também as ligações com o caminho principal"""
+    return min(math.hypot(x - a, z - b) for a, b in RM.ROTA)
 
 
 def polar(t, r):
     return CX + r * math.cos(t), EIXO + r * math.sin(t)
-
-
-def tracar(F):
-    """eixo no meio do gramado, dando a volta por trás da biblioteca"""
-    ang, raios = [], []
-    for i in range(0, 206, 2):
-        t = math.radians(-106 + i)
-        iv, ini = [], None
-        for k in range(100, 240):
-            r = k * .2
-            d = F.D(*polar(t, r))
-            if d > .2 and ini is None: ini = r
-            if d <= .2 and ini is not None: iv.append((ini, r)); ini = None
-        if not iv: continue
-        a, b = max(iv, key=lambda v: v[1] - v[0])
-        ang.append(t); raios.append(min((a + b) / 2, a + 8.0))
-    suave = [sum(raios[max(0, i - 7):i + 8]) / len(raios[max(0, i - 7):i + 8]) for i in range(len(raios))]
-    pts = [polar(t, r + .7 * math.sin(t * 7) * min(1.0, abs(t) * 2)) for t, r in zip(ang, suave)]
-    fino = [pts[0]]
-    for (ax, az), (bx, bz) in zip(pts, pts[1:]):
-        n = int(math.hypot(bx - ax, bz - az) / .5) + 1
-        fino += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n) for k in range(1, n + 1)]
-    while F.D(*fino[0]) < 1.1: fino.pop(0)
-    while F.D(*fino[-1]) < 1.1: fino.pop()
-    return fino
 
 
 def quadro(i):
@@ -269,25 +246,6 @@ def girado(F, x, z, ux, uz, desenho):
         c, d = g(a, b); F.SPOTS.append((t, c, y, d, an, par))
     for a, y, b in lz:
         c, d = g(a, b); F.LUZES.append((c, y, d))
-
-
-def pavimento(F):
-    """pedras claras irregulares, com meio-fio dos dois lados"""
-    F.em(F.NORMAL); F.MAT[0] = 0.0
-    def p(i, l, y):
-        x, z, ux, uz, nx, nz = quadro(i)
-        return (x + nx * l, y, z + nz * l)
-    n = len(CAMINHO) - 1
-    for i in range(n):
-        F.quad(p(i, -MEIA, .022), p(i + 1, -MEIA, .022), p(i + 1, MEIA, .022), p(i, MEIA, .022), 0xa8967a, F.PEDRA)
-        for s in (-1, 1):
-            F.vara(p(i, s * (MEIA + .08), .04), p(i + 1, s * (MEIA + .08), .04), .09, (0xf1e6cc, 0xd9caa8)[i % 2], 5, F.PEDRA)
-    for i in range(0, n - 1):
-        desloca = (i % 2) * .2
-        cortes = [-MEIA + .04, -.55 + desloca, .05 + desloca * .5, .62 + desloca, MEIA - .04]
-        for a, b in zip(cortes, cortes[1:]):
-            cor = F.R.choice((0xeadcbc, 0xdfcfab, 0xf3e8cf, 0xd6c6a6, 0xe5d3b3))
-            F.quad(p(i, a + .03, .036), p(i + 1, a + .05, .036), p(i + 1, b - .05, .036), p(i, b - .03, .036), cor, F.PEDRA)
 
 
 def carvalho(F, x, z, h, escuro=False):
@@ -361,10 +319,11 @@ def ponte_lago(F, x, z):
         pt = lambda t, r: (x + r * math.cos(t), .03, z + r * math.sin(t))
         F.tri((x, .03, z), pt(b, 2.3), pt(a, 2.3), 0x2f86c8, AGUA)
         F.quad(pt(a, 2.3), pt(b, 2.3), pt(b, 3.3), pt(a, 3.3), 0x62bfe8, AGUA)
-        if abs(math.sin(a)) > .42 or abs(math.cos(a)) < .9:
+        if abs(math.sin(a)) > .55 or abs(math.cos(a)) < .9:
             F.elip((x + 3.45 * math.cos(a), .08, z + 3.45 * math.sin(a)), .32, .18, .26, (0xb9b0a0, 0xd6ccb8, 0x9d9688)[i % 3], a, 6, 4, F.PEDRA)
-    F.quad((x - 3.6, .09, z - MEIA), (x + 3.6, .09, z - MEIA), (x + 3.6, .09, z + MEIA), (x - 3.6, .09, z + MEIA), PEDRA, F.PEDRA)
-    for s in (-MEIA, MEIA):
+    w = MEIA + .12                                         # fundo de pedra sob as lajes do caminho
+    F.quad((x - 3.6, .033, z - w), (x + 3.6, .033, z - w), (x + 3.6, .033, z + w), (x - 3.6, .033, z + w), 0x8f877a, F.PEDRA)
+    for s in (-MEIA - .42, MEIA + .42):
         F.vara((x - 3.5, .72, z + s), (x + 3.5, .72, z + s), .07, PEDRA, 6, F.PEDRA)
         for i in range(13):
             F.torno(x - 3.5 + i * 7 / 12, .08, z + s, [(.08, 0), (.045, .18), (.085, .36), (.045, .62)], PEDRA, 6, F.PEDRA)
@@ -373,7 +332,7 @@ def ponte_lago(F, x, z):
             F.torno(x + a, .75, z + s, [(.07, 0), (.17, .17), (.09, .34), (0, .4)], 0xffe08a, 8, ACESO)
     for i in range(12):
         a = i * TAU / 12 + .26
-        if abs(math.sin(a)) * 2.6 > 1.5:
+        if abs(math.sin(a)) * 2.6 > 2.15:
             px, pz = x + 2.6 * math.cos(a), z + 2.6 * math.sin(a)
             disco(F, px, pz, .26, .06, 0x4cae6e, 0.0, 9)
             F.roda((px, .08, pz), 8, .17, .06, .1, (0xffb8dc, 0xfff6ee)[i % 2], a); F.miolo((px, .1, pz), .035, 0xffe27a, 4)
@@ -383,7 +342,7 @@ def ponte_lago(F, x, z):
 def arco_flores(F, i):
     x, z, ux, uz, nx, nz = quadro(i)
     for d in (-.35, .35):
-        pts = [(x + ux * d + nx * 1.5 * math.cos(a), 1.7 + 1.45 * math.sin(a), z + uz * d + nz * 1.5 * math.cos(a)) for a in (PI * k / 14 for k in range(15))]
+        pts = [(x + ux * d + nx * 2.05 * math.cos(a), 1.7 + 1.55 * math.sin(a), z + uz * d + nz * 2.05 * math.cos(a)) for a in (PI * k / 14 for k in range(15))]
         for p, s in ((pts[0], 0), (pts[-1], 1)):
             F.vara((p[0], 0, p[2]), p, .08, PEDRA, 6, F.PEDRA); F.col(p[0], p[2], .14, 2.4)
         curva(F, pts, .06, PEDRA, F.PEDRA)
@@ -392,13 +351,12 @@ def arco_flores(F, i):
 
 def construir(F, ocup):
     estado = F.R.getstate(); F.R.seed(2027)
-    CAMINHO[:] = tracar(F)
+    CAMINHO[:] = RM.MATA
     F.em(F.NORMAL); F.MAT[0] = 0.0
-    pavimento(F)
     n = len(CAMINHO)
     cheio = []                                                # (x, z, raio) já ocupado
     # ---- os lugares do passeio, na ordem
-    marcos = {k: perto(math.radians(v)) for k, v in dict(ini=-97, pergola=-80, lago=-58, coreto=0, fonte=40, fim=88).items()}
+    marcos = {k: perto(math.radians(v)) for k, v in dict(ini=-92, pergola=-80, lago=-58, coreto=0, fonte=40, fim=88).items()}
     arco_flores(F, marcos['ini']); arco_flores(F, marcos['fim'])
     x, z, ux, uz, nx, nz = quadro(marcos['pergola'])
     girado(F, x, z, ux, uz, lambda a, b: pergola(F, a, b)); cheio.append((x, z, 3.2))
@@ -409,7 +367,7 @@ def construir(F, ocup):
     def recuado(i, d, v):
         x, z, ux, uz, nx, nz = quadro(i)
         return x + nx * v * d, z + nz * v * d
-    opcoes = [recuado(i, d, v) for i in range(perto(math.radians(15)), perto(math.radians(75))) for d in (4.5, 5.0) for v in (-1, 1)]
+    opcoes = [recuado(i, d, v) for i in range(perto(math.radians(15)), perto(math.radians(75))) for d in (5.4, 5.9) for v in (-1, 1)]
     fx, fz = max(opcoes, key=lambda p: min(F.D(*p), 3.6) - .02 * math.hypot(p[0] - CAMINHO[marcos['fonte']][0], p[1] - CAMINHO[marcos['fonte']][1]))
     F.em(F.NORMAL); fonte(F, fx, fz); anel(F, fx, fz, 2.55, 3.3, .032, 0xe5d6b6, F.PEDRA, 32); cheio.append((fx, fz, 3.5))
     for t, peca, raio in ((66, salgueiro, 3.2), (-35, salgueiro, 3.2)):
@@ -426,29 +384,29 @@ def construir(F, ocup):
         x, z, ux, uz, nx, nz = quadro(i)
         if any(math.hypot(x - a, z - b) < c + .4 for a, b, c in cheio): ant = None; continue
         s = 1 if k % 2 else -1
-        p = (x + nx * s * 1.55, z + nz * s * 1.55)
-        if F.D(*p) < .25: ant = None; continue
+        p = (x + nx * s * 2.12, z + nz * s * 2.12)
+        if F.D(*p) < .25 or dist_caminho(*p) < 1.95: ant = None; continue
         poste(F, *p)
         if ant and math.hypot(p[0] - ant[0], p[1] - ant[1]) < 6.5: cordao(F, ant, p)
         ant = p
         if k % 5 == 2:
-            bx, bz = x - nx * s * 1.9, z - nz * s * 1.9
+            bx, bz = x - nx * s * 2.55, z - nz * s * 2.55
             if F.D(bx, bz) > .6: banco(F, bx, bz, ux, uz, -nx * s, -nz * s); cheio.append((bx, bz, 1.0))
     # ---- canteiros contínuos nas duas margens
     F.em(F.DETALHE)
     for i in range(0, n, 1):
         x, z, ux, uz, nx, nz = quadro(i)
         for s in (-1, 1):
-            d = 1.45 + .2 * math.sin(i * .9)
+            d = 2.08 + .2 * math.sin(i * .9)
             px, pz = x + nx * s * d, z + nz * s * d
-            if F.D(px, pz) > .2 and dist_caminho(px, pz) > 1.3 and all(math.hypot(px - a, pz - b) > c for a, b, c in cheio):
+            if F.D(px, pz) > .2 and dist_caminho(px, pz) > 1.9 and all(math.hypot(px - a, pz - b) > c for a, b, c in cheio):
                 F.flores(px, pz, FLOR[(i // 7 + (s > 0) * 2) % 5], 3, .26)
     # ---- a mata: árvores grandes primeiro, depois samambaias e arbustos
     cand = [(F.R.uniform(12, 88), F.R.uniform(-28, 62)) for _ in range(9000)]
     cand = [(x, z) for x, z in cand if x > 20]
     arv = []
     for x, z in cand:
-        if vago(x, z, .8, 3.0) and all(math.hypot(x - a, z - b) > 3.5 for a, b in arv):
+        if vago(x, z, .8, 3.4) and all(math.hypot(x - a, z - b) > 3.5 for a, b in arv):
             k = len(arv); arv.append((x, z))
             if k % 9 == 4:
                 F.em(F.NORMAL); F.INST.append((x, z, F.modelo(1.0, k % 2), 2.6, 5.6)); F.MAT[0] = 0.0
@@ -460,7 +418,7 @@ def construir(F, ocup):
                 if k % 17 == 0: F.spot(F.VAGALUMES, x, 1.5, z, 0, 10)
     moitas = []
     for x, z in cand:
-        if vago(x, z, .45, 2.1) and all(math.hypot(x - a, z - b) > 1.1 for a, b in arv) \
+        if vago(x, z, .45, 2.5) and all(math.hypot(x - a, z - b) > 1.1 for a, b in arv) \
                 and all(math.hypot(x - a, z - b) > 2.0 for a, b in moitas):
             k = len(moitas); moitas.append((x, z))
             F.em(F.NORMAL)

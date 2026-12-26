@@ -693,7 +693,8 @@ def rotas_baixo(I):
 def polilinhas_baixo(I):
     """para a vegetação e os rochedos desviarem: polilinhas do eixo de cada via"""
     R = rotas_baixo(I)
-    return [R['tronco_sul'], R['ramal'], R['porta'], R['leste']]
+    import rota_mata
+    return [R['tronco_sul'], R['ramal'], R['porta'], R['leste'], rota_mata.ROTA]
 
 
 def _suave(t):
@@ -769,11 +770,18 @@ def construir_baixo(m, I, y=0.006):
             _meio_fio(m, I, ts, y, rng, lado, (ini_u[0], fim_u[0]), (ini_u[1], fim_u[1]))
 
     # ---- meio-fio das outras vias (só as laterais; as pontas encostam nas pontes, no tronco e na parede da porta)
+    mata, bocas_mata, cantos_mata = _juntas_mata(I, leste)
     for via, ini, fim in ((ramal, f_ramal_ini_fio, f_ramal_fim), (porta, f_porta_ini, f_porta_fim), (leste, f_leste_ini, f_leste_fim)):
         for lado in (-1, 1):
             u0 = (_cruzo(via, ini, lado, 0.0, True), _cruzo(via, fim, lado, 0.0, False))
             u1 = (_cruzo(via, ini, lado, MEIO_FIO_L, True), _cruzo(via, fim, lado, MEIO_FIO_L, False))
-            _meio_fio(m, I, via, y, rng, lado, u0, u1)
+            boca = bocas_mata.get((via.linha_ref is R['porta'], via.linha_ref is R['leste'], lado))
+            if boca:                                  # abre o meio-fio onde o caminho da floresta chega
+                (ua_i, ua_f), (ub_i, ub_f) = boca
+                _meio_fio(m, I, via, y, rng, lado, (u0[0], ua_i), (u1[0], ua_f))
+                _meio_fio(m, I, via, y, rng, lado, (ub_i, u0[1]), (ub_f, u1[1]))
+            else:
+                _meio_fio(m, I, via, y, rng, lado, u0, u1)
 
     # ---- canteiros de flores do lado de fora do meio-fio (só em chão firme, longe da água, das pontes e da escada)
     import ilha_rio as RIO
@@ -785,7 +793,7 @@ def construir_baixo(m, I, y=0.006):
         if abs(x - RIO.XT) < RIO.BR_M + 2.5 and abs(z - RIO.BR_Z) < 5: return False
         if x < -6.5 and z < 31.5: return False                  # junto à escada reta
         return True
-    outras = [R['tronco_sul'], R['ramal'], R['porta'], R['leste']]
+    outras = [R['tronco_sul'], R['ramal'], R['porta'], R['leste'], mata.linha_ref]
     for via, ini, fim in vias:
         u0 = via.cruza(ini, 0.0, True) + 1.4
         u1 = via.cruza(fim, 0.0, False) - 1.4
@@ -802,8 +810,74 @@ def construir_baixo(m, I, y=0.006):
                     _canteiro(m, I, x, z, y, rng)
             u += rng.uniform(1.1, 2.1)
 
+    _caminho_mata(m, I, y, mata, leste, cantos_mata)
+
     corredores = []
-    for v in (ts, ramal, porta, leste):
+    for v in (ts, ramal, porta, leste, mata):
         for i in range(0, len(v.P), 4):
             corredores.append((float(v.P[i][0]), float(v.P[i][1]), v.hw(v.comp[i]) + MEIO_FIO_L + .5))
     return corredores
+
+
+# =====================================================================================================================
+# Caminho da floresta (traçado em rota_mata.py): MESMO piso do caminho principal. Sai do leste, dá a volta por trás da
+# biblioteca e termina no norte da mata.
+# =====================================================================================================================
+def _via_mata(I):
+    import rota_mata as M
+    return Via(I, M.ROTA, M.MEIA)
+
+
+def _juntas_mata(I, leste):
+    """cantos da boca no leste (para os meios-fios se emendarem sem falha) e da ponta final"""
+    mata = _via_mata(I)
+    meio = mata.pt(7.0, 0.0)
+    u = float(leste.comp[int(np.argmin(np.hypot(*(leste.P - mata.P[0]).T)))])
+    a, b = leste.pt(u, 0.0), leste.pt(u, 1.0)
+    lado = 1 if (b[0] - a[0]) * (meio[0] - a[0]) + (b[1] - a[1]) * (meio[1] - a[1]) > 0 else -1
+    us, cantos = [], {}
+    for l in (-1, 1):
+        d = _encontro(leste, 0.0, lado, mata, 0.0, l)
+        e = _encontro(leste, MEIO_FIO_L, lado, mata, MEIO_FIO_L, l)
+        us.append((d[0], e[0]))
+        cantos[(l, 0)] = (d[1], e[1])
+        cantos[(l, 1)] = (mata.L, mata.L)
+    return mata, {(False, True, lado): tuple(sorted(us))}, cantos
+
+
+def _caminho_mata(m, I, y, mata, leste, cantos):
+    import rota_mata as M
+    rng = random.Random(2612)
+
+    def dentro_da_via(via, junta):
+        P = via.P
+
+        def f(x, z):
+            if math.dist((x, z), junta) > 6.0: return 1.0
+            i = int(np.argmin((P[:, 0] - x) ** 2 + (P[:, 1] - z) ** 2))
+            return math.hypot(x - P[i, 0], z - P[i, 1]) - via.hw(float(via.comp[i]))
+        return f
+
+    ini = dentro_da_via(leste, M.JUNTA_LESTE)
+    coreto = _fora_circulo(M.CORETO[0], M.CORETO[1], M.RAIO_CORETO)
+    lago = _fora_circulo(M.LAGO[0], M.LAGO[1], M.RAIO_LAGO)
+    _junta(m, I, mata, y, ini=ini)
+    _pavimento(m, I, mata, y, rng, ini=ini, cortes=(coreto,))
+    for lado in (-1, 1):
+        a, b = cantos[(lado, 0)], cantos[(lado, 1)]
+        _meio_fio(m, I, mata, y, rng, lado, (a[0], b[0]), (a[1], b[1]), (coreto, lago))
+    u = 3.0
+    while u < mata.L - 4.5:                                    # losangos de cristal no eixo
+        x, z = mata.pt(u, 0.0)
+        if coreto(x, z) > .4: _cristais(m, I, mata, y, u, u + .1)
+        u += 2.1
+    # arremate da ponta: o meio-fio fecha o caminho de um lado ao outro
+    (tx, tz), w = mata.tang(mata.L), mata.hw(mata.L) + MEIO_FIO_L
+    n = int(round(2 * w / .72))
+
+    def p(v, d):
+        x, z = mata.pt(mata.L, v)
+        return (x + tx * d, z + tz * d)
+    for k in range(n):
+        v0, v1 = -w + 2 * w * k / n + .008, -w + 2 * w * (k + 1) / n - .008
+        _bloco(m, I, [p(v0, 0.0), p(v1, 0.0), p(v1, MEIO_FIO_L), p(v0, MEIO_FIO_L)], y, rng)
