@@ -5417,22 +5417,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // ---------- escadas de degraus ----------
     // O quadro da animação vem da distância percorrida na escada, então cada pé cai sempre no seu degrau.
     private val E_IDLE = 0; private val E_START = 1; private val E_LOOP = 2; private val E_SETTLE = 3; private val E_STOP = 4; private val E_TURN = 5
-    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 1 trota, 2 corre pulando um degrau
+    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre (subindo pula um degrau; descendo pisa em todos)
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
-    private fun escCycle() = if (escGear == 2) 1.2f else 0.6f   // metros por ciclo: 2 degraus andando/trotando, 4 correndo
+    private fun escCycle() = if (escGear == 2 && escDir > 0) 1.2f else 0.6f   // metros por ciclo: 4 degraus correndo para cima, 2 no resto
 
-    // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes do trote
-    private fun escName(kind: String) = "ST_" + "WJR"[if (kind == "loop") escGear else min(escGear, 1)] + (if (escDir > 0) "U" else "D") + "_" + kind
+    // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
+    private fun escName(kind: String) = "ST_" + (if (kind == "loop" && escGear == 2) "R" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
     /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
-    private fun escOff() = if (escDir > 0) floatArrayOf(0.16f, 0.134f, 0.14f)[escGear] else floatArrayOf(0.064f, 0.104f, 0.19f)[escGear]
-    private fun escBase() = if (escDir > 0) floatArrayOf(0.06f, 0.115f, 0.06f)[escGear] else floatArrayOf(0.11f, 0.078f, 0.16f)[escGear]
+    private fun escOff() = if (escDir > 0) (if (escGear == 2) 1.15f else 0.16f) else (if (escGear == 2) 0.05f else 0.064f)
+    private fun escBase() = if (escDir > 0) 0.06f else (if (escGear == 2) 0.20f else 0.11f)
     /** marcha pedida pelo analógico, com folga para não ficar trocando na beirada */
-    private fun escWant(m: Float) = when {
-        m > (if (escGear == 2) 0.75f else 0.85f) -> 2
-        m > (if (escGear >= 1) 0.45f else 0.55f) -> 1
-        else -> 0
-    }
+    private fun escWant(m: Float) = if (m > (if (escGear == 2) 0.5f else 0.65f)) 2 else 0
 
     private fun escPlay(n: String, fade: Float, loop: Boolean = false, speed: Float = 1f, at: Float = 0f) {
         used.add(n); P.f.playInPlace(n, ledgeTracks[n], fade, loop, speed, at); P.locoClip = n
@@ -5453,7 +5449,6 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             if ((dir > 0 && s > e.len - 0.2f) || (dir < 0 && s < 0.15f)) continue
             esc = e; escDir = dir; escPhase = E_LOOP
             escGear = 0; escGear = escWant(stickMag())
-            if (P.spd < 0.5f) escGear = min(escGear, 1)   // parado, arranca no trote e depois corre
             escDy = f.y - e.linha(s, escBase())
             return true
         }
@@ -5504,7 +5499,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (moving && abs(diff) > 2.2f) {
             if (a.spd > 0.3f) {
                 // meia-volta no degrau
-                escGear = min(escGear, 1)
+                escGear = 0
                 val n = escName(if (diff > 0f) "turnL" else "turnR")
                 escDy = f.y - e.degrau(s); f.y = e.degrau(s) + escDy
                 escPhase = E_TURN; a.spd = 0f; svx = 0f; svz = 0f
@@ -5514,22 +5509,20 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         }
 
         val idle = "GS_Stand_Idle_Loop"
-        // cada ciclo toca no seu ritmo natural; a marcha muda um degrau por vez (anda <-> trota <-> corre)
-        val quer = if (moving) escWant(m) else min(escGear, 1)   // para soltar na corrida, volta antes ao trote
+        // cada ciclo toca no seu ritmo natural
+        val quer = if (moving) escWant(m) else 0   // para soltar na corrida, volta antes a andar
         if (quer != escGear) {
             if (escPhase == E_IDLE || escPhase == E_STOP) {
-                escGear = min(quer, 1); escDy = f.y - e.linha(s, escBase())
+                escGear = quer; escDy = f.y - e.linha(s, escBase())
             } else if (escPhase == E_LOOP) {
                 // no meio do ciclo, só troca no ponto do passo em que as duas poses mais se parecem
-                val alvo = if (quer > escGear) escGear + 1 else escGear - 1
-                val corrida = escGear == 2 || alvo == 2
-                val cyc = if (corrida) 1.2f else 0.6f
-                val ponto = if (corrida) (if (escDir > 0) 0f else 0.11f) else (if (escDir > 0) 0.04f else 0.01f)
+                val cyc = if (escDir > 0) 1.2f else 0.6f
+                val ponto = if (escDir > 0) 0.69f else 0.16f
                 var fase = (p - ponto) % cyc
                 if (fase < 0f) fase += cyc
-                val folga = max(if (moving) 0.04f else 0.15f, a.spd * dt * 0.6f)
+                val folga = max(if (moving) 0.05f else 0.15f, a.spd * dt * 0.6f)
                 if (min(fase, cyc - fase) < folga) {
-                    escGear = alvo
+                    escGear = quer
                     escDy = f.y - e.linha(s, escBase())   // cada ciclo tem sua altura: emenda sem salto
                 }
             }
@@ -5538,11 +5531,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (moving) {
             // vindo de uma corrida a velocidade corta na hora, senão a passada dispara nos primeiros quadros
             a.spd = min(a.spd, natural * (if (escGear == 2) 1.2f else 1.8f))   // ao baixar de marcha, freia aos poucos
-            a.spd += (natural - a.spd) * min(1f, dt * 8f)
+            a.spd += (natural - a.spd) * min(1f, dt * 5f)   // acelera e freia sem tranco
             if (escPhase == E_IDLE || escPhase == E_STOP) {
                 // parado no ponto em que o clipe de início começa: usa o início; senão, entra direto no ciclo
                 val k = (p - (escOff() - 0.3f)) / escCycle()
-                if (escGear < 2 && abs(k - kotlin.math.round(k)) * escCycle() < 0.05f && a.spd < (if (escGear == 1) 1f else 0.6f)) {
+                if (escGear < 2 && abs(k - kotlin.math.round(k)) * escCycle() < 0.05f && a.spd < 0.6f) {
                     escPhase = E_START; escFrom = p; escDy = f.y - e.linha(s, escBase())
                     escPlay(escName("start"), 0.15f)
                 } else { escPhase = E_LOOP; escDy = f.y - e.linha(s, escBase()) }
