@@ -5,7 +5,7 @@ import math
 
 CX, CZ, Y = 44.0, 17.0, 18.0
 PEDRA, PISO = 0.11, 0.064
-CLARA, PALIDA, AZUL, OURO, OURO_C = 0xc5beae, 0xe2dccd, 0x2d3a55, 0xc79a48, 0xe6c06a
+CLARA, PALIDA, OURO, OURO_C = 0xc5beae, 0xe2dccd, 0xc79a48, 0xe6c06a
 MADEIRAS = (0x8a5c38, 0x7a5030, 0x96663e)
 ESCURA, LUZ, FOLHA, ROSA, LILAS = 0x4a3020, 0xffd98a, 0x5f9c48, 0xf0a0c0, 0xb890e0
 
@@ -71,22 +71,18 @@ def construir(m, I, luz, col, plats):
     cx_, _, cz_ = P(.5, 2.4, Y)
     constelacao(m, cx_, cz_, 0, H + .02)                              # medalhão de estrelas no meio
 
-    # ---------- borda da laje: friso azul com losangos, como a coroa da torre ----------
+    # ---------- borda da laje: concreto claro, continuando o arremate da cornija ----------
     def parede(s0, d0, s1, d1, y0, y1, cor, e=PEDRA):
         m.quad(P(s0, d0, y0), P(s1, d1, y0), P(s1, d1, y1), P(s0, d0, y1), cor, e)
     for i in range(N):
         s0, s1 = i / N, (i + 1) / N
-        for y0, y1, fora, cor in ((17.42, 17.56, .04, CLARA), (17.56, 17.84, 0.0, AZUL), (17.84, H + .012, .07, PALIDA)):
-            parede(s0, larg(s0) + fora, s1, larg(s1) + fora, y0, y1, cor)
+        for y0, y1, fora in ((17.42, 17.70, .04), (17.70, H + .012, .08)):
+            parede(s0, larg(s0) + fora, s1, larg(s1) + fora, y0, y1, PALIDA)
             for y in (y0, y1):
-                m.quad(P(s0, larg(s0) - .2, y), P(s0, larg(s0) + fora, y), P(s1, larg(s1) + fora, y), P(s1, larg(s1) - .2, y), cor, PEDRA)
+                m.quad(P(s0, larg(s0) - .2, y), P(s0, larg(s0) + fora, y), P(s1, larg(s1) + fora, y), P(s1, larg(s1) - .2, y), PALIDA, PEDRA)
         m.quad(P(s0, -.1, 17.43), P(s0, larg(s0), 17.43), P(s1, larg(s1), 17.43), P(s1, -.1, 17.43), CLARA, PEDRA)
-    for i in range(1, 18):
-        s = i / 18; d = larg(s) + .02; ds = .006
-        m.quad(P(s - ds, larg(s - ds) + .02, 17.70), P(s, d, 17.60), P(s + ds, larg(s + ds) + .02, 17.70), P(s, d, 17.80), OURO_C, .35)
     for s in (0.0, 1.0):
-        for y0, y1, cor in ((17.42, 17.56, CLARA), (17.56, 17.84, AZUL), (17.84, H + .012, PALIDA)):
-            parede(s, -.1, s, larg(s), y0, y1, cor)
+        parede(s, -.1, s, larg(s), 17.42, H + .012, PALIDA)
 
     # ---------- escoras diagonais presas à parede, com mão-francesa em arco ----------
     for s in (.012, .25, .5, .75, .988):
@@ -135,7 +131,7 @@ def construir(m, I, luz, col, plats):
     for s in (0.0, 1.0):
         rail([P(s, (larg(s) - .2) * k / 4, Y) for k in range(5)])
         x, _, z = P(s, 0.0, Y)                                         # aqui a cerca do terraço emenda
-        CP._pillar(m, x, Y, z, I._cor_cerca, PEDRA, I.CERCA_BASE, I.CERCA_BASE, I.CERCA_PEDRAS[1])
+        CP._pillar(m, x, Y, z, I._cor_cerca, PEDRA, I.CERCA_BASE, I.CERCA_BASE, I.CERCA_PEDRAS[1], rot=math.radians(ang(s)))
         col(x - .35, x + .35, z - .35, z + .35, Y, Y + 1.3)
 
     # ---------- lanternas ----------

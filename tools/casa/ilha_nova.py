@@ -1575,6 +1575,37 @@ def _fora_da_casa(q):
 
 
 
+def _cerca_terraco(mundo):
+    """cerca do terraço da biblioteca: um pilar no eixo de cada coluna da parede e um no meio de cada vão,
+    trilhos acompanhando a curva da borda. Abre na chegada da escada e no deck (que têm os próprios pilares)."""
+    import cercas_plataforma as CP, fachada_biblioteca as FB, deck
+    D0, D1 = deck.limites()
+    pil = sorted(FB.planta(math.degrees(BIB.portas()[0]['th']))[0])
+    escada0, escada1 = 344.0, 352.0                 # pilares do vão da escada, já feitos pela fachada
+    marcos = sorted([p for p in pil if not escada0 - 2.0 < p < escada1 and not D0 + 0.5 < p < D1 - 0.5] + [escada0, escada1])
+
+    def ponto(g):
+        t = math.radians(g); r = _borda2(t) - (0.05 if min(abs(g % 360 - escada0), abs(g % 360 - escada1)) < 0.01 else 0.0)
+        return 44 + r * math.cos(t), 17 + r * math.sin(t)
+
+    def pilar(g):
+        x, z = ponto(g)
+        CP._pillar(mundo, x, TOPO, z, _cor_cerca, PEDRA, CERCA_BASE, CERCA_BASE, CERCA_PEDRAS[1], rot=math.radians(g))
+
+    proprios = (escada0, escada1, D0, D1)
+    for g0, g1 in zip(marcos, marcos[1:] + [marcos[0] + 360.0]):
+        if abs(g0 - escada0) < 0.01 or abs(g0 - D0) < 0.5: continue      # vão da escada e deck
+        x0, z0 = ponto(g0); x1, z1 = ponto(g1)
+        n = max(1, int(round(math.hypot(x1 - x0, z1 - z0) / 3.5)))
+        for i in range(n):
+            a = g0 + (g1 - g0) * i / n; b = g0 + (g1 - g0) * (i + 1) / n
+            if not any(abs(a % 360 - q) < 0.5 for q in proprios): pilar(a)
+            for k in range(4):                        # trilho em quatro trechos, na curva
+                p = ponto(a + (b - a) * k / 4); q = ponto(a + (b - a) * (k + 1) / 4)
+                for alt in (0.40, 0.78):
+                    CP._beam(mundo, (p[0], TOPO + alt, p[1]), (q[0], TOPO + alt, q[1]), 0.17, 0.14, CERCA_BASE, PEDRA)
+
+
 def _topos(mundo, I):
     for k in range(4):
         for t in I.topos[k]:
@@ -1761,10 +1792,8 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     # Usar todos os degraus abria dezenas de metros de muro ao longo do traçado.
     def bloquear_cerca(k, y, x, z):
         if k == 1 and math.hypot(x-reta[-1][0], z-reta[-1][1]) < 2.25: return True
-        if k == 2 and -16.0 < math.degrees(math.atan2(z - 17, x - 44)) < -8.0 \
-                and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
-        if k == 2 and deck.coberto(math.degrees(math.atan2(z - 17, x - 44))) \
-                and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
+        # a borda redonda do terraço da biblioteca tem cerca própria (_cerca_terraco)
+        if k == 2 and abs(math.hypot(x - 44, z - 17) - _borda2(math.atan2(z - 17, x - 44))) < 1.5: return True
         if abs(z-PONTE_Z) < 3.0 and abs(x-CRAT[0]) < PONTE_M+1.8: return True
         return False
 
@@ -1781,15 +1810,10 @@ def construir(G, PLATAFORMAS, CANTEIROS):
             ancoras_cerca.append((fim_x + lado_x * sinal * desloc_lado,
                                   fim_z + lado_z * sinal * desloc_lado,
                                   nivel_cerca))
-    for graus in (-16.0, -8.0):                # os dois pilares do vão onde a escada chega ao terraço
-        t = math.radians(graus); r = _borda2(t) - 0.05
-        ancoras_cerca.append((44 + r * math.cos(t), 17 + r * math.sin(t), HN[2]))
-    for graus in deck.limites():               # a cerca emenda nos pilares dos dois cantos do deck
-        t = math.radians(graus); r = _borda2(t)
-        ancoras_cerca.append((44 + r * math.cos(t), 17 + r * math.sin(t), HN[2]))
     runs = CP.contornos_seguros(contornos, HN, nivel, bloquear=bloquear_cerca)
     CP.construir_cercas(mundo, runs, cor=_cor_cerca, pedra=PEDRA, pedra_esc=CERCA_BASE,
                         pedra_clara=CERCA_BASE, bola_cor=CERCA_PEDRAS[1], anchors=ancoras_cerca)
+    _cerca_terraco(mundo)
     # v159: gramado de baixo com caminhos de pedra ligando escadas, pontes e a porta da biblioteca (a ponte grande vem junto)
     _trilha(mundo, curva)
     # v136: biblioteca dentro do platô redondo (a casca de fora não muda)

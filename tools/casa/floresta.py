@@ -735,6 +735,110 @@ def poisson(passo_, aceita):
     return pts
 
 
+# ------------------------------------------------------------------ clareira dos unicórnios (gramado de baixo, lado da escada)
+CLAREIRA = (-16.0, 47.0, 8.5)
+UNICORNIOS = ((-12.2, 52.0), (-17.5, 40.6))        # onde os dois vão ficar (e de onde se monta)
+LAGO = (-11.6, 42.8, 2.5)
+
+
+def clareira_unicornios(ocup):
+    cx, cz, cr = CLAREIRA
+    ocup.append((cx, cz, cr))
+    ocup.append((cx + cr + 2.6, cz, 3.4))              # entrada livre, para o arco aparecer
+    for i in range(1, 6):                               # faixa de decolagem até a borda, sem árvores
+        x, z = cx - 2.4 * i - 3.0, cz + 2.4 * i + 3.0
+        if D(x, z) > .3: ocup.append((x, z, 2.6))
+    em(NORMAL); MAT[0] = 0.0
+    disco(cx, cz, cr * .96, .019, 0x74b857, GRAMA, 40, .07, 0x9ad673)
+    # lago das estrelas
+    lx, lz, lr = LAGO
+    disco(lx, lz, lr + .28, .024, 0xd8d2c4, 0.0, 30, .09)
+    disco(lx, lz, lr, .030, 0x3a5fb8, .5, 30, .09, 0x63d8ee)
+    for i in range(22):                                  # reflexos e pedras da margem
+        a, d = R.uniform(0, TAU), R.uniform(.2, lr * .85)
+        roda((lx + d * math.cos(a), .040, lz + d * math.sin(a)), 4, .09, .03, .0, 0xfffbe8, R.uniform(0, TAU))
+        a = i * TAU / 22
+        torno(lx + (lr + .15) * math.cos(a), 0, lz + (lr + .15) * math.sin(a), [(.19, 0), (.15, .11), (0, .16)],
+              (0xbfb8ae, 0xd5cfc3)[i % 2], 7)
+    for i in range(5):                                   # vitórias-régias floridas
+        a, d = i * 1.3 + .4, lr * (.3 + .1 * i)
+        px, pz = lx + d * math.cos(a), lz + d * math.sin(a)
+        roda((px, .048, pz), 9, .26, .12, .0, 0x3f9a62, a)
+        roda((px, .085, pz), 6, .11, .06, .05, (0xffb0d8, 0xfffaf2)[i % 2], a)
+    LUZES.append((lx, .6, lz)); spot(VAGALUMES, lx, 1.0, lz, 0, 22); spot(BORBOLETA, lx, .9, lz, 0, 5)
+    # lugar de cada unicórnio: anel de flores luminosas e uma estrela no chão
+    for k, (ux, uz) in enumerate(UNICORNIOS):
+        cor = (0xffd9f0, 0x9fe8ff)[k]
+        em(NORMAL); MAT[0] = 0.0
+        disco(ux, uz, 2.0, .025, 0x86c968, GRAMA, 28, .04, 0xbde89a)
+        for i in range(8):
+            a = i * TAU / 8; L = 1.15 if i % 2 == 0 else .6
+            tri((ux + L * math.cos(a), .034, uz + L * math.sin(a)), (ux + .24 * math.cos(a - 1.2), .034, uz + .24 * math.sin(a - 1.2)),
+                (ux + .24 * math.cos(a + 1.2), .034, uz + .24 * math.sin(a + 1.2)), 0xffe39a, BRILHO)
+        for i in range(14):
+            a = i * TAU / 14
+            em(DETALHE)
+            if i % 2: campanula_luz(ux + 2.1 * math.cos(a), uz + 2.1 * math.sin(a), cor)
+            else: flores(ux + 2.1 * math.cos(a), uz + 2.1 * math.sin(a), cor, 4, .24)
+        spot(VAGALUMES, ux, 1.3, uz, 0, 14)
+    # contorno florido da clareira (aberto no arco e na decolagem)
+    for i in range(64):
+        a = i * TAU / 64
+        px, pz = cx + cr * math.cos(a), cz + cr * math.sin(a)
+        if abs(math.sin(a)) < .25 and math.cos(a) > 0 or 1.9 < a < 2.8 or D(px, pz) < .3: continue
+        em(DETALHE)
+        if i % 5 == 0: cogumelos(px, pz, True)
+        elif i % 2: flores(px, pz, R.choice((0xffb0cc, 0xfffaf2, 0xc4a6f5)), 5, .34)
+        else: lavanda(px, pz, 0x9f86e0)
+    # arco florido na entrada, do lado do caminho
+    em(NORMAL); MAT[0] = 0.0
+    ax = cx + cr - .4
+    arco = []
+    for i in range(15):
+        a = PI * i / 14
+        arco.append((ax + .12 * math.sin(3 * a), 2.0 + 1.6 * math.sin(a), cz - 1.8 * math.cos(a)))
+    for lado, p in ((-1, arco[0]), (1, arco[-1])):
+        torno_entre((p[0], 0, p[2] + .25 * lado), p, .3, .17, J.CASCA[0], 9)
+        col(p[0], p[2] + .15 * lado, .26, 2.4)
+    for p, q in zip(arco, arco[1:]):
+        MAT[0] = 0.0
+        torno_entre(p, q, .15, .15, J.CASCA[1], 7)
+    for i, p in enumerate(arco):
+        tufo_copa(p, .36 + .09 * (i % 3), P.TONS[i % 2][1], P.TONS[i % 2][2], .7)
+    for i in (3, 7, 11):
+        x, y, z = arco[i]; MAT[0] = 0.0
+        vara((x, y, z), (x, y - .55, z), .008, 0x4a3526, 3)
+        torno(x, y - .82, z, [(0, 0), (.11, .1), (.11, .17), (0, .27)], 0xffe39a, 8, LUZ)
+    LUZES.append((ax, 2.6, cz))
+    # passos de pedra do caminho até o arco
+    x = ax - 2.4
+    i = 0
+    while x < ax + 6 and D(x, cz) > .35:
+        em(NORMAL); MAT[0] = 0.0
+        disco(x, cz + .25 * math.sin(i * 1.7), .52, .032, (0xe4dbcc, 0xd5cbbc)[i % 2], 0.0, 9, .1)
+        x += 1.05; i += 1
+
+
+def encantar_arvore(x, z):
+    """cordões de luzes pendurados na árvore grande, raízes com cogumelos e pétalas caindo"""
+    em(NORMAL)
+    for i in range(18):
+        a = i * TAU / 18; d = 2.6 + 1.1 * (i % 3) / 2
+        px, pz = x + d * math.cos(a), z + d * math.sin(a)
+        baixo = 2.7 + .35 * (i % 4)
+        MAT[0] = 0.0
+        vara((px, 5.0, pz), (px, baixo, pz), .007, 0x8a7358, 3)
+        cor = (0xffe39a, 0xffc4e4, 0x9fe8ff)[i % 3]
+        for y in (baixo, baixo + .55):
+            torno(px, y - .09, pz, [(0, 0), (.075, .07), (0, .16)], cor, 6, LUZ)
+    for i in range(10):
+        a = i * TAU / 10 + .3
+        em(DETALHE); cogumelos(x + 1.6 * math.cos(a), z + 1.6 * math.sin(a), True)
+    em(NORMAL)
+    petalas(x, z, 7.0, P.TONS[0], 260)
+    spot(VAGALUMES, x, 3.0, z, 0, 40); spot(BORBOLETA, x, 1.4, z, 0, 8)
+
+
 def construir():
     em(NORMAL)
     MAT[0] = 0.0
@@ -754,6 +858,8 @@ def construir():
             else: cogumelos(px, pz, True)
             em(NORMAL)
         ocup.append((x, z, 3.6))
+        if ax < 0:
+            encantar_arvore(x, z); clareira_unicornios(ocup)
 
     # 3) clareiras dos bichos
     for ax, az, r, o_que in ((-23, 63, 3.0, 'coelhos'), (48, 68, 3.0, 'veados'), (-26, 12, 2.6, 'cogumelos'),

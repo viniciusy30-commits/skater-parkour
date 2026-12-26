@@ -432,12 +432,12 @@ def _escada_fora(F):
     x, z = ponto(-15.4, MEIO); postes.append((x, TOPO, z, True))        # canto do patamar
     x, z = ponto(-16.0, -0.05); postes.append((x, TOPO, z, True))       # emenda na cerca do terraço
     for x, y, z, novo in postes:
-        if novo: _pillar(F.m, x, y, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1])
+        if novo: _pillar(F.m, x, y, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1], rot=math.atan2(z - CZ, x - CX))
     for p, q in zip(postes, postes[1:]):
         for alt in (0.40, 0.78):
             _beam(F.m, (p[0], p[1] + alt, p[2]), (q[0], q[1] + alt, q[2]), 0.17, 0.14, base, PEDRA)
     x, z = ponto(-8.0, -0.05)                                           # outro lado do vão de entrada
-    _pillar(F.m, x, TOPO, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1])
+    _pillar(F.m, x, TOPO, z, cor, PEDRA, base, base, F.IN.CERCA_PEDRAS[1], rot=math.radians(-8.0))
 
 
 def _almofada(F, th, meia, y0, y1):
@@ -660,6 +660,8 @@ def _coroa(F):
     _anel(F, 16.72, 17.24, -0.18, 0.12, AZUL)
     _anel(F, 17.24, 17.42, -0.18, 0.40, P_CLARA)
     _anel(F, 17.42, 17.70, -0.18, 0.66, P_PALIDA)
+    # arremate: liga a cornija de cima ao piso do terraço (a cerca assenta nele); aberto só na chegada da escada
+    _anel(F, 17.70, TOPO + 0.015, -0.70, 0.70, P_PALIDA, fora=((348.0, 4.0),))
     pil, vaos = planta(_porta_ang(F, 0))
     for ang, _t in vaos:                                  # losango no eixo de cada vão
         if not F.livre_da_escada(ang, 1.0, 16.74): continue
@@ -671,25 +673,6 @@ def _coroa(F):
             ang = (a0 + (a1 - a0) * (i + 0.5) / n) % 360.0
             if not F.livre_da_escada(ang, 0.4, 17.20): continue
             F.caixa_c(math.radians(ang), -0.11, 0.11, 17.20, 17.44, -0.14, 0.54, P_CLARA)
-
-
-def _ameias(F):
-    """merlões baixos, alinhados com as pilastras da fachada"""
-    import deck
-    IN = F.IN
-    try:
-        _, rb, cb, sb = IN._queda()
-        casc = (CX + cb * rb, CZ + sb * rb)
-    except Exception:
-        casc = None
-    for ang, _t in planta(_porta_ang(F, 0))[1]:
-        th = math.radians(ang)
-        if -19.0 <= _ang(ang) <= -5.0 or F.altura_escada(ang, 2.0) >= TOPO - 0.5: continue      # a chegada da escada fica aberta
-        pt = F.pt(th, 0.0)
-        if deck.coberto(ang, 1.0): continue
-        if casc and math.hypot(pt[0] - casc[0], pt[1] - casc[1]) < IN.CASC_BOCA_MEIA + 1.0: continue
-        F.caixa_c(th, -0.62, 0.62, TOPO - 0.02, TOPO + 0.52, 0.04, 0.42, P_CLARA)
-        F.caixa_c(th, -0.70, 0.70, TOPO + 0.52, TOPO + 0.60, 0.02, 0.44, P_PALIDA)
 
 
 def _portas(F):
@@ -758,6 +741,5 @@ def construir(m, IN, BIB, vidro=None, specs=None):
     i0 = len(F.m.v)
     _coroa(F)
     _achatar_na_escada(F, i0)
-    _ameias(F)
     _portas(F)
     print('biblioteca fachada: contrafortes', len(angs), '| triângulos', (len(m.v) - n0) // 3)

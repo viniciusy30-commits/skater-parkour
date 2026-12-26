@@ -150,14 +150,14 @@ def _beam(m, a, b, width, height, color, emission):
         m.quad(corner(p, -1, -1), corner(p, 1, -1), corner(p, 1, 1), corner(p, -1, 1), color, emission)
 
 
-def _pillar(m, x, y, z, cor, pedra, pedra_esc, pedra_clara, bola_cor):
+def _pillar(m, x, y, z, cor, pedra, pedra_esc, pedra_clara, bola_cor, rot=None):
     """Cópia dimensional/material do pilar de ilha_nova._pilar (alt=1.15)."""
     alt = 1.15
     for i in range(3):
         lado = 0.6 - 0.03 * (i % 2)
         m.caixa(x, y + alt * (i + 0.5) / 3, z, lado, alt / 3 - 0.035,
-                lado, cor(int(x * 7), int(z * 7), i), pedra, 0.05 * (i - 1))
-    m.caixa(x, y + 0.1, z, 0.78, 0.2, 0.78, pedra_esc, pedra)
+                lado, cor(int(x * 7), int(z * 7), i), pedra, 0.05 * (i - 1) if rot is None else rot)
+    m.caixa(x, y + 0.1, z, 0.78, 0.2, 0.78, pedra_esc, pedra, rot or 0)
     m.torno(x, y + alt, z, [(0.34, 0), (0.45, 0.06), (0.45, 0.16),
                             (0.34, 0.22), (0, 0.22)], pedra_clara, pedra, 12)
     m.bola(x, y + alt + 0.38, z, 0.23, bola_cor, pedra, 12, 7)
