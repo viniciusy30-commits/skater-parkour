@@ -5417,16 +5417,16 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // ---------- escadas de degraus ----------
     // O quadro da animação vem da distância percorrida na escada, então cada pé cai sempre no seu degrau.
     private val E_IDLE = 0; private val E_START = 1; private val E_LOOP = 2; private val E_SETTLE = 3; private val E_STOP = 4; private val E_TURN = 5
-    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre (subindo pula um degrau; descendo pisa em todos)
+    private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
-    private fun escCycle() = if (escGear == 2 && escDir > 0) 1.2f else 0.6f   // metros por ciclo: 4 degraus correndo para cima, 2 no resto
+    private fun escCycle() = 0.6f   // um ciclo = 2 degraus
 
     // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
     private fun escName(kind: String) = "ST_" + (if (kind == "loop" && escGear == 2) "R" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
     /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
-    private fun escOff() = if (escDir > 0) (if (escGear == 2) 1.15f else 0.16f) else (if (escGear == 2) 0.05f else 0.064f)
-    private fun escBase() = if (escDir > 0) 0.06f else (if (escGear == 2) 0.20f else 0.11f)
+    private fun escOff() = if (escDir > 0) (if (escGear == 2) 0.358f else 0.328f) else (if (escGear == 2) 0.4f else 0.511f)
+    private fun escBase() = if (escDir > 0) 0.06f else 0.11f
     /** marcha pedida pelo analógico, com folga para não ficar trocando na beirada */
     private fun escWant(m: Float) = if (m > (if (escGear == 2) 0.5f else 0.65f)) 2 else 0
 
@@ -5516,8 +5516,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 escGear = quer; escDy = f.y - e.linha(s, escBase())
             } else if (escPhase == E_LOOP) {
                 // no meio do ciclo, só troca no ponto do passo em que as duas poses mais se parecem
-                val cyc = if (escDir > 0) 1.2f else 0.6f
-                val ponto = if (escDir > 0) 0.69f else 0.16f
+                val cyc = 0.6f
+                val ponto = if (escDir > 0) 0.56f else 0.31f
                 var fase = (p - ponto) % cyc
                 if (fase < 0f) fase += cyc
                 val folga = max(if (moving) 0.05f else 0.15f, a.spd * dt * 0.6f)
@@ -5533,17 +5533,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             a.spd = min(a.spd, natural * (if (escGear == 2) 1.2f else 1.8f))   // ao baixar de marcha, freia aos poucos
             a.spd += (natural - a.spd) * min(1f, dt * 5f)   // acelera e freia sem tranco
             if (escPhase == E_IDLE || escPhase == E_STOP) {
-                // parado no ponto em que o clipe de início começa: usa o início; senão, entra direto no ciclo
-                val k = (p - (escOff() - 0.3f)) / escCycle()
-                if (escGear < 2 && abs(k - kotlin.math.round(k)) * escCycle() < 0.05f && a.spd < 0.6f) {
-                    escPhase = E_START; escFrom = p; escDy = f.y - e.linha(s, escBase())
-                    escPlay(escName("start"), 0.15f)
-                } else { escPhase = E_LOOP; escDy = f.y - e.linha(s, escBase()) }
+                escPhase = E_LOOP; escDy = f.y - e.linha(s, escBase())   // entra direto no ciclo
             } else if (escPhase == E_SETTLE) escPhase = E_LOOP
         } else if ((escPhase == E_LOOP || escPhase == E_START) && escGear < 2) {
             // termina o ciclo antes de parar, para o clipe de parada emendar no degrau certo
-            val off = escOff()
-            escTarget = off + escCycle() * kotlin.math.ceil((p - off) / escCycle() - 0.05f)
+            val off = escOff() + (if (escDir > 0) 0.13f else 0.17f)   // quadro com os dois pés apoiados (um a cada degrau)
+            escTarget = off + 0.3f * kotlin.math.ceil((p - off) / 0.3f - 0.1f)
             escPhase = E_SETTLE
         }
 
@@ -5559,9 +5554,9 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (escPhase == E_SETTLE) a.spd = natural
                 p += a.spd * dt   // sempre reto: não há animação de andar de lado na escada
                 if (escPhase == E_SETTLE && p >= escTarget) {
-                    p = escTarget; escPhase = E_STOP; escFrom = p; a.spd = 0f
+                    p = escTarget; escPhase = E_IDLE; a.spd = 0f
                     escDy = f.y - e.degrau(if (escDir > 0) p else e.len - p)
-                    escPlay(escName("stop"), 0.12f)
+                    playGs(idle, 0.35f, loop = true)
                 } else {
                     height = e.linha(if (escDir > 0) p else e.len - p, escBase())
                     val n = escName("loop")
