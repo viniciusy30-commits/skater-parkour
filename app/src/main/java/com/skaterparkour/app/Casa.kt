@@ -55,6 +55,9 @@ object Casa {
         plataformas = arr
     }
 
+    /** (x, z) do mundo está sobre a escada de dentro da casa? */
+    fun naEscada(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a >= SX0 - 0.05f && a <= SX1 && b >= SZ0 && b <= SZ1 }
+
     private fun degrau(z: Float): Float = BASE + 3.4f * ((z - SZ0) / (SZ1 - SZ0)).coerceIn(0f, 1f)
 
     /** existe piso do andar de cima em (x, z)? quartos, corredor e sacada; o vão da escada é vazado */
