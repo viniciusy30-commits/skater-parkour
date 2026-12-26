@@ -5420,7 +5420,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
-    private val ESC_RUN_UP = 1.0f; private val ESC_RUN_DOWN = 1.7f   // quanto a corrida é acelerada
+    private val ESC_RUN_UP = 1.5f; private val ESC_RUN_DOWN = 1.7f   // quanto a corrida é acelerada
     private fun escCycle() = if (escGear == 2 && escDir > 0) 1.2f else 0.6f   // correndo para cima: 4 degraus por ciclo; no resto: 2
 
     // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
