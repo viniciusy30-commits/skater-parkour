@@ -939,7 +939,7 @@ class SalaGfx(private val ctx: Context) {
     private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
     /** nível de detalhe pela distância */
     private fun nivelPor(d2: Float, perto: Float, longe: Float): Int {
-        val k = 0.9f * zoomLod   // fixo: a qualidade não fica mudando sozinha no meio do jogo
+        val k = Config.distancia * zoomLod   // só muda quando o jogador troca o nível dos gráficos
         return if (d2 > longe * longe * k * k) 2 else if (d2 > perto * perto * k * k) 1 else 0
     }
 
@@ -1048,6 +1048,7 @@ class SalaGfx(private val ctx: Context) {
         glVertexAttribPointer(c, 4, GL_UNSIGNED_BYTE, true, 20, 16)
         extrairPlanosMundo(vp)
         val z2 = zoomLod * zoomLod
+        val q = Config.distancia
         // árvores: um modelo repetido em vários lugares; as mais próximas com todos os detalhes
         arvoresVisiveis.clear()
         for (a in Floresta.arvores) if (mundoVisivel(a.caixa) && !atrasDoPiso(a.caixa)) {
@@ -1057,9 +1058,9 @@ class SalaGfx(private val ctx: Context) {
         arvoresVisiveis.sortBy { it.d }
         var cheias = 0; var medias = 0
         for (a in arvoresVisiveis) {
-            var nivel = nivelFirme(a.nivel, a.d, 18f, 40f)
-            if (nivel == 0 && cheias >= 6) nivel = 1
-            if (nivel == 1 && medias >= 26) nivel = 2
+            var nivel = nivelFirme(a.nivel, a.d, 20f * q, 44f * q)
+            if (nivel == 0 && cheias >= Config.arvoresPerto) nivel = 1
+            if (nivel == 1 && medias >= Config.arvoresMeio) nivel = 2
             if (nivel == 0) cheias++ else if (nivel == 1) medias++
             a.nivel = nivel
             glUniform3f(uni("desl"), a.x, 0f, a.z)
@@ -1073,7 +1074,7 @@ class SalaGfx(private val ctx: Context) {
         }
         chaoVisivel.sortBy { it.d }
         for (pd in chaoVisivel) {
-            pd.nivel = nivelFirme(pd.nivel, pd.d, 12f, 27f)
+            pd.nivel = nivelFirme(pd.nivel, pd.d, 13f * q, 30f * q)
             faixa(pd.faixas, pd.nivel)
         }
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)

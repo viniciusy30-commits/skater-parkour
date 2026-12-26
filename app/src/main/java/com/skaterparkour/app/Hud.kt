@@ -296,6 +296,21 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(label, r.centerX(), r.centerY() + 1.2f * u, tp)
             menuRects.add(r to act)
         }
+        // ajustes de desempenho: toque na opção; a escolhida fica acesa
+        fun escolha(titulo: String, y: Float, opcoes: List<Triple<String, String, Boolean>>) {
+            tp.textSize = 3.4f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(titulo, w / 2 - 50 * u, y + 5f * u, tp)
+            opcoes.forEachIndexed { i, (rotulo, act, ligada) ->
+                val x = w / 2 - 35 * u + i * 33 * u
+                val r = RectF(x, y, x + 31 * u, y + 7.6f * u)
+                p.color = if (ligada) 0xffff3df0.toInt() else 0x402a1450; c.drawRoundRect(r, 2 * u, 2 * u, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 0.4f * u; p.color = 0xffff3df0.toInt(); c.drawRoundRect(r, 2 * u, 2 * u, p); p.style = Paint.Style.FILL
+                tp.textSize = 3.6f * u; tp.color = Color.WHITE; c.drawText(rotulo, r.centerX(), r.centerY() + 1.2f * u, tp)
+                menuRects.add(r to act)
+            }
+        }
+        val base = maxOf(h * 0.16f + ((items + debugItems).size + 1) / 2 * 8.3f * u + 2 * u, h * 0.63f)
+        escolha("FPS", base, Config.OPCOES_FPS.map { Triple("$it", "fps$it", Config.fps == it) })
+        escolha("Gráficos", base + 10 * u, Config.NOMES_GRAFICOS.mapIndexed { i, nome -> Triple(nome, "graf$i", Config.graficos == i) })
         if (hud.title.isNotEmpty()) { tp.textSize = 2.6f * u; tp.color = 0xffb8b0d8.toInt(); c.drawText(hud.title, w / 2, h - 4 * u, tp) }
     }
 }

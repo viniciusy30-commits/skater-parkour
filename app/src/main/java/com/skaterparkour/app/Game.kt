@@ -1495,7 +1495,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val agua = Arena.poolAt(f.x, f.z) != null
         // sobre o vazio ou a água vale a queda normal (nado e resgate cuidam do resto)
         if (agua || (Arena.naCasa && g <= Casa.VAZIO + 1f)) { pararVoo(); startFall(); return }
-        if (f.y - g < 1.6f) { f.y = g; vooSair(); return }
+        // já perto do chão: cai na pose de herói sem teleportar até ele
+        if (f.y - g < 1.6f) { vooAlto = f.y - g; vooRapido = false; vooEsqT = 0f; vooClip = ""; vooPlay("land", 0.12f, false, 1.2f); vooImpacto(g); return }
         vooFase = V_MERGULHO; vooT = 0f; vooVy = min(vooVy, -5f); vooRapido = false; vooEsqT = 0f; vooAlto = f.y - g
         vooClip = ""; vooPlay("land", 0.28f, false, 0f)
     }
@@ -1538,7 +1539,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     /**
      * Voo (atravessa paredes, sem gravidade). Analógico de leve: paira e desliza; no máximo: voo rápido.
-     * PULAR sobe, AGACHAR desce; parado e segurando, dispara na vertical. Descer até o chão pousa.
+     * PULAR sobe (parado e segurando, dispara para cima). AGACHAR desce manso e pousa; só desce rápido em alta velocidade.
      */
     private fun vooTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
@@ -1549,8 +1550,10 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         val up = vivo && input.held[Btn.PULAR.ordinal]
         val dn = vivo && input.held[Btn.AGACHAR.ordinal]
         if (!mv) vooRapido = false else if (m > 0.86f) vooRapido = true else if (m < 0.7f) vooRapido = false
-        vooVert = if (!mv && (up != dn)) vooVert + dt else 0f
-        val foguete = vooVert > 0.45f
+        vooVert = if (!mv && up && !dn) vooVert + dt else 0f
+        val foguete = vooVert > 0.45f   // disparo na vertical só para CIMA
+        // DESCER só despenca se você já vinha em alta velocidade; parado ou devagar, desce manso
+        val mergulhoRapido = dn && !up && (vooRapido || a.spd > 13f)
         val virar = if (mv) M.angDiff(moveYaw, f.yaw) else 0f
         if (mv) f.yaw += virar * min(1f, dt * (if (vooRapido) 4.5f else 7f))
 
@@ -1580,8 +1583,18 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         when (vooFase) {
             V_SOBE -> vooVy = M.lerp(vooVy, if (vooT > 0.22f && vooT < 0.75f) 4.2f else 0f, min(1f, dt * 9f))
             V_VOA -> {
-                val alvo = ((if (up) 1f else 0f) - (if (dn) 1f else 0f)) * (if (foguete) 17f else 9f)
-                vooVy = M.lerp(vooVy, alvo, min(1f, dt * (if (foguete) 3f else 6f)))
+                val alvo = when {
+                    up && !dn -> if (foguete) 17f else 9f
+                    mergulhoRapido -> -16f
+                    dn && !up -> {
+                        // desce a no máximo 5 m/s e vai freando perto do chão, para encostar de leve
+                        val piso = Arena.ground(f.x, f.z, f.y)
+                        val solido = !(Arena.naCasa && piso <= Casa.VAZIO + 1f) && Arena.poolAt(f.x, f.z) == null
+                        if (solido) -min(5f, 1.1f + max(0f, f.y - piso) * 1.6f) else -5f
+                    }
+                    else -> 0f
+                }
+                vooVy = M.lerp(vooVy, alvo, min(1f, dt * (if (foguete) 3f else if (alvo < 0f) 3.5f else 6f)))
             }
             V_MERGULHO -> vooVy = max(-34f, vooVy - 42f * dt)
         }
@@ -1595,7 +1608,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             V_SOBE -> if (vooT > V_DECOLA || (vooT > 0.45f && (vooRapido || up))) { vooFase = V_VOA; vooClip = "" }
             V_VOA -> {
                 // desceu até o chão: pousa (forte vira pouso de herói)
-                if (dn && vooVy < -1f && temChao && f.y - g < 0.35f - vooVy * 0.04f) {
+                val folga = if (vooVy < -7f) 0.35f - vooVy * 0.04f else 0.08f - vooVy * 0.02f
+                if (dn && vooVy < -0.3f && temChao && f.y - g < folga) {
                     if (vooVy < -11f) { vooAlto = 6f; vooClip = ""; vooPlay("land", 0.1f, false, 1.2f); vooImpacto(g) } else { f.y = g; vooSair() }
                     return
                 }
@@ -1603,7 +1617,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (vooEsqT <= 0f) {
                     val atual = vooClip.substringAfterLast('_')
                     when {
-                        foguete -> vooPlay(if (up) "fastU" else "fastD", 0.4f)
+                        foguete -> vooPlay("fastU", 0.4f)
                         vooRapido -> {
                             val rapido = atual.startsWith("fast") && atual != "fastU" && atual != "fastD" || atual == "fstart"
                             if (!rapido) vooPlay("fstart", 0.18f, false, 1.5f)

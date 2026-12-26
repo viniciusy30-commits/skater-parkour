@@ -312,8 +312,8 @@ object FlorestaBichos {
             val chao = tipo == 0 || tipo == 5 || tipo == 6   // coelho, veado e raposa andam no chão
             // até onde o bicho anda em volta do ponto dele
             val alcance = when (tipo) { 0, 3, 6, 7 -> par * 1.3f + 1.5f; 2 -> par * 1.5f + 1f; 4 -> 4.5f; else -> 2f }
-            longe = dx * dx + dz * dz > 13f * 13f
-            if (dx * dx + dz * dz < 26f * 26f && !escondido(x, if (chao) 0f else y, z, alcance)) when (tipo) {
+            longe = dx * dx + dz * dz > Config.bichosSimples * Config.bichosSimples
+            if (dx * dx + dz * dz < Config.bichosAte * Config.bichosAte && !escondido(x, if (chao) 0f else y, z, alcance)) when (tipo) {
                 0 -> coelho(x, z, par, ang, id, t)
                 1 -> coruja(x, y, z, ang, par, t)
                 2 -> passaros(x, y, z, ang, par, id, t)

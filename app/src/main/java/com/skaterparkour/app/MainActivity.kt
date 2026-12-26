@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        Config.carregar(this)
         glView = GLSurfaceView(this)
         glView.setEGLContextClientVersion(3)
         glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)   // sem MSAA (serrilhado, mas bem mais leve)
@@ -40,22 +41,14 @@ class MainActivity : AppCompatActivity() {
         glView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
             override fun surfaceDestroyed(h: SurfaceHolder) {}
-            // em telas de 90/120 Hz, trava em 60: um 60 firme é mais liso que uma taxa que oscila
+            // avisa a tela do FPS escolhido: um valor firme é mais liso que uma taxa que oscila
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {
-                if (Build.VERSION.SDK_INT >= 30) try { h.surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Throwable) {}
+                if (Build.VERSION.SDK_INT >= 30) try { h.surface.setFrameRate(Config.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Throwable) {}
             }
         })
         glView.setRenderer(renderer)
-        // a imagem 3D é desenhada com no máximo 900 linhas no lado menor e ampliada pela própria tela (sem custo):
-        // em telas 1080p são 30% menos pixels para pintar. Botões e textos continuam na resolução cheia.
-        glView.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            val lw = r - l; val lh = b - t; val menor = minOf(lw, lh)
-            if (menor > 0) {
-                val e = minOf(1f, 900f / menor)
-                renderer.escalaImagem = (e * 100f + .5f).toInt()
-                if (e < 1f) glView.holder.setFixedSize((lw * e + .5f).toInt(), (lh * e + .5f).toInt())
-            }
-        }
+        // a resolução do 3D depende do nível de gráficos; botões e textos continuam na resolução cheia
+        glView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> aplicarResolucao() }
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         hudView = HudView(this, input, hud) { a -> menu(a) }
         val root = FrameLayout(this)
@@ -81,6 +74,15 @@ class MainActivity : AppCompatActivity() {
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun aplicarResolucao() {
+        val lw = glView.width; val lh = glView.height; val menor = minOf(lw, lh)
+        if (menor <= 0) return
+        val e = if (Config.linhas == 0) 1f else minOf(1f, Config.linhas.toFloat() / menor)
+        renderer.escalaImagem = (e * 100f + .5f).toInt()
+        if (e < 1f) glView.holder.setFixedSize((lw * e + .5f).toInt(), (lh * e + .5f).toInt())
+        else glView.holder.setSizeFromLayout()
     }
 
     private fun setPaused(p: Boolean) {
@@ -126,6 +128,12 @@ class MainActivity : AppCompatActivity() {
             "editor" -> { renderer.action("editor"); setPaused(false) }
             "skin" -> abrirGuarda()
             "perf" -> hud.showPerf = !hud.showPerf
+            "fps30", "fps45", "fps60" -> {
+                Config.mudarFps(this, a.removePrefix("fps").toInt())
+                if (Build.VERSION.SDK_INT >= 30) try { glView.holder.surface.setFrameRate(Config.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Throwable) {}
+                hudView.invalidate()
+            }
+            "graf0", "graf1", "graf2" -> { Config.mudarGraficos(this, a.removePrefix("graf").toInt()); aplicarResolucao(); hudView.invalidate() }
             "glass" -> hud.skipGlassAlphaForTest = !hud.skipGlassAlphaForTest
             "update" -> Updater.checkManual(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
             "fight", "train", "train2", "viewer", "parkour", "neon", "sala", "ilha_casa" -> { renderer.action(a); setPaused(false) }

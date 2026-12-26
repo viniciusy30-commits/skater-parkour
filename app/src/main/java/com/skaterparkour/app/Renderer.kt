@@ -305,7 +305,20 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height; glViewport(0, 0, w, h) }
     // a resolução é fixa (ver MainActivity): não há redução automática de qualidade durante o jogo
 
+    private var proximoQuadro = 0L
+    /** segura o quadro até a hora dele, conforme o FPS escolhido no menu (a folga de 3 ms deixa a tela sincronizar) */
+    private fun limitarFps() {
+        val intervalo = 1_000_000_000L / Config.fps
+        val agora = System.nanoTime()
+        proximoQuadro += intervalo
+        // atrasado (ou voltando de uma pausa): recomeça daqui, sem tentar "recuperar" quadros
+        if (proximoQuadro < agora - intervalo || proximoQuadro > agora + intervalo * 2) proximoQuadro = agora
+        val espera = proximoQuadro - agora - 3_000_000L
+        if (espera > 0) try { Thread.sleep(espera / 1_000_000L, (espera % 1_000_000L).toInt()) } catch (_: InterruptedException) {}
+    }
+
     override fun onDrawFrame(gl: GL10?) {
+        limitarFps()
         val now = System.nanoTime()
         val rawDt = if (last == 0L) 0.016f else (now - last) / 1e9f
         last = now

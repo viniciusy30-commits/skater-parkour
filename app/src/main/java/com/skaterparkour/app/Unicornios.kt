@@ -555,7 +555,12 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
                 yaw += M.clamp(falta, -2.2f * dt, 2.2f * dt)
                 alvo = (if (cmdForca < .6f) 4.5f else if (cmdForca < .95f) 8.5f else 13f) * max(.35f, cos(falta))
             }
-            alvoVy = (if (cmdSobe) 4.5f else 0f) - (if (cmdDesce) 4.5f else 0f)
+            // descida: mansa e freando perto do chão; só despenca se já vinha voando rápido
+            val descida = if (!cmdDesce) 0f else if (v > 10.5f) 9f else {
+                val piso = pisoAbaixo()
+                if (solido(piso)) M.clamp(1f + (y - piso) * 1.2f, 1f, 4.5f) else 4.5f
+            }
+            alvoVy = (if (cmdSobe) 4.5f else 0f) - descida
             if (cmdSobe && !anda) { subindo = true; tSubida = 1.5f }
         }
         v += M.clamp(alvo - v, -6f * dt, 6f * dt)
