@@ -3,6 +3,8 @@
 As poses são resolvidas no espaço do unicórnio (mesma origem e direção), já em metros do jogo.
 Rodar depois de conv.py:  python3 montaria.py"""
 import math, os, struct
+from scipy import ndimage
+from scipy.interpolate import CubicSpline
 import numpy as np
 
 G_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'assets', 'g')
@@ -151,7 +153,7 @@ L = 1.0 if ossos['frontToe.L'][0] > 0 else -1.0
 
 # ---------------------------------------------------------------- uma pose a partir de poucos números
 CAMPOS = ('hx', 'hy', 'hz', 'yaw', 'lean', 'cab', 'cabY', 'pex', 'pey', 'pez', 'pdx', 'pdy', 'pdz',
-          'mex', 'mey', 'mez', 'mdx', 'mdy', 'mdz', 'abre', 'pontaE', 'pontaD')
+          'mex', 'mey', 'mez', 'mdx', 'mdy', 'mdz', 'abre', 'pontaE', 'pontaD', 'kpe', 'kpd')
 
 
 def montar(c):
@@ -166,7 +168,8 @@ def montar(c):
     p.gira('Head', Y @ rot((0, 1, 0), math.radians(c['cabY'])) @ Y.T)
     for S, pre, sinal in (('Left', 'pe', 1), ('Right', 'pd', -1)):
         alvo = (c[pre + 'x'], c[pre + 'y'], c[pre + 'z'])
-        polo = frente + lado * sinal * c['abre']
+        k = c.get(f'k{pre}', 0.0)
+        polo = frente * (1 - .7 * k) + lado * sinal * (c['abre'] + .5 * k) - np.array([0, 1.3 * k, 0])
         p.membro(S + 'UpLeg', S + 'Leg', S + 'Foot', alvo, polo)
         pe = p.p(S + 'ToeBase') - p.p(S + 'Foot')
         ponta = math.radians(c['pontaE' if sinal > 0 else 'pontaD'])
@@ -205,35 +208,27 @@ def muda(d, **k):
 
 
 def curva(chaves, t):
-    """Catmull-Rom com tangentes limitadas (não passa do ponto) entre as poses-chave [(t, pose)]"""
-    n = len(chaves)
-    i = 0
-    while i < n - 2 and t > chaves[i + 1][0]: i += 1
-    t0, a = chaves[i]; t1, b = chaves[i + 1]; h = t1 - t0; u = min(1, max(0, (t - t0) / h))
-    out = {}
-    for k in CAMPOS:
-        def tang(j):
-            if j <= 0 or j >= n - 1: return 0.0
-            e = (chaves[j][1][k] - chaves[j - 1][1][k]) / (chaves[j][0] - chaves[j - 1][0])
-            d = (chaves[j + 1][1][k] - chaves[j][1][k]) / (chaves[j + 1][0] - chaves[j][0])
-            return 0.0 if e * d <= 0 else 2 * e * d / (e + d)
-        u2, u3 = u * u, u * u * u
-        out[k] = ((2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * h * tang(i) +
-                  (-2 * u3 + 3 * u2) * b[k] + (u3 - u2) * h * tang(i + 1))
-    return out
+    """spline cúbica (velocidade e aceleração contínuas), parada só no começo e no fim"""
+    ts = [c[0] for c in chaves]
+    return {k: float(CubicSpline(ts, [c[1].get(k, 0.0) for c in chaves], bc_type='clamped')(min(1, max(0, t)))) for k in CAMPOS}
 
 
 def subir():
+    """pega a crina, agacha, salta de bruços sobre o lombo, passa a perna por cima da garupa e senta"""
     chao = em_pe(); x = chao['hx']
-    prep = muda(chao, hx=x - .08, hy=chao['hy'] - .13, lean=20, cab=-6,
-                mex=MEIA * .5, mey=DORSO + .05, mez=SZ + .26, mdx=MEIA * .6, mdy=DORSO + .05, mdz=SZ - .16)
-    salto = muda(prep, hx=MEIA + .16, hy=DORSO + .02, lean=36, yaw=-80, mex=.06, mez=SZ + .30, mey=DORSO + .08,
-                 mdx=.04, mdz=SZ - .10, pex=MEIA + .16, pey=DORSO - .66, pez=SZ + .02, pdx=MEIA + .30, pdy=DORSO - .52,
-                 pdz=SZ - .30, pontaE=40, pontaD=40)
-    passa = muda(salto, hx=.10, hy=SENTA + .20, lean=44, yaw=-35, abre=.6, mex=.10, mez=SZ + .34, mdx=-.12, mdz=SZ + .28,
-                 pex=MEIA + .12, pey=DORSO - .50, pez=SZ + .12, pdx=.02, pdy=DORSO + .34, pdz=SZ - .66)
-    desce = muda(sentado(26, .09), yaw=-6, pdx=-MEIA - .22, pdy=DORSO - .18, pdz=SZ - .28)
-    return [(0, chao), (.24, prep), (.46, salto), (.66, passa), (.82, desce), (1.0, sentado(10))]
+    pega = muda(chao, hx=x - .08, hy=chao['hy'] - .02, lean=10, cab=-4,
+                mex=.10, mey=DORSO + .07, mez=SZ + .28, mdx=.16, mdy=DORSO + .02, mdz=SZ - .10)
+    agacha = muda(pega, hx=x - .09, hy=chao['hy'] - .20, lean=24, cab=-10)
+    salta = muda(pega, hx=MEIA + .20, hy=DORSO - .02, lean=28, yaw=-86,
+                 pex=MEIA + .18, pey=DORSO - .72, pez=SZ + .09, pdx=MEIA + .24, pdy=DORSO - .70, pdz=SZ - .14,
+                 pontaE=38, pontaD=38)
+    apoia = muda(salta, hx=MEIA + .09, hy=DORSO + .17, lean=46, yaw=-72, abre=.3,
+                 pex=MEIA + .14, pey=DORSO - .52, pez=SZ + .10, pdx=MEIA + .28, pdy=DORSO - .08, pdz=SZ - .46, kpd=.6)
+    passa = muda(apoia, hx=.09, hy=SENTA + .20, lean=50, yaw=-40, abre=.55, mex=.08, mez=SZ + .33, mdx=-.10, mdz=SZ + .28,
+                 pex=MEIA + .12, pey=DORSO - .50, pez=SZ + .13, pdx=-.04, pdy=DORSO + .30, pdz=SZ - .66, kpd=1.0)
+    desce = muda(sentado(32, .11), yaw=-10, pdx=-MEIA - .22, pdy=DORSO - .02, pdz=SZ - .36, kpd=.5)
+    assenta = sentado(18, -.012)
+    return [(0, chao), (.15, pega), (.27, agacha), (.40, salta), (.52, apoia), (.66, passa), (.78, desce), (.90, assenta), (1.0, sentado(10))]
 
 
 def espelha(d):
@@ -243,16 +238,23 @@ def espelha(d):
         o[a + 'x'], o[b + 'x'] = -d[b + 'x'], -d[a + 'x']
         for e in 'yz': o[a + e], o[b + e] = d[b + e], d[a + e]
     o['pontaE'], o['pontaD'] = d['pontaD'], d['pontaE']
+    o['kpe'], o['kpd'] = d.get('kpd', 0.0), d.get('kpe', 0.0)
     return o
 
 
-def clip(dur, fn):
+def clip(dur, fn, liso=0):
     n = int(round(dur * 30)) + 1
     ps = [montar(fn(f / (n - 1))) for f in range(n)]
     R = np.array([[p.R[i] for i in PA.rn] for p in ps])
     for f in range(1, n):
         R[f][(R[f] * R[f - 1]).sum(1) < 0] *= -1
-    return dur, R, np.array([p.H for p in ps])
+    H = np.array([p.H for p in ps])
+    S = ndimage.gaussian_filter1d(R, 1.3, axis=0, mode='nearest')
+    J = ndimage.gaussian_filter1d(H, 1.3, axis=0, mode='nearest')
+    w = np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / 5.0, 0, 1)
+    R = R + (S - R) * w[:, None, None]; H = H + (J - H) * w[:, None]
+    R /= np.linalg.norm(R, axis=2, keepdims=True)
+    return dur, R, H
 
 
 def ciclo(dur, lean, sobe, frente, maos_z, amp=1.0):
@@ -276,12 +278,12 @@ def animacoes():
     emp = [(0, sentado(10)), (.1, sentado(24, .02, .01, .42)), (.34, sentado(34, .05, .01, .44, cab=-12)),
            (.68, sentado(32, .05, .01, .44, cab=-10)), (.9, sentado(14, 0, 0, .36)), (1.0, sentado(10))]
     out['Mont_Empinar'] = clip(2.6, lambda t: curva(emp, t))
-    out['Mont_Subir'] = clip(1.7, lambda t: curva(sobe, t))
+    out['Mont_Subir'] = clip(2.1, lambda t: curva(sobe, t))
     desc = [(1 - t, p) for t, p in reversed(sobe)]
-    out['Mont_Descer'] = clip(1.45, lambda t: curva(desc, t))
+    out['Mont_Descer'] = clip(1.9, lambda t: curva(desc, t))
     dire = [(t, espelha(p)) for t, p in sobe]
-    out['Mont_Subir_D'] = clip(1.7, lambda t: curva(dire, t))
-    out['Mont_Descer_D'] = clip(1.45, lambda t: curva([(1 - t_, p) for t_, p in reversed(dire)], t))
+    out['Mont_Subir_D'] = clip(2.1, lambda t: curva(dire, t))
+    out['Mont_Descer_D'] = clip(1.9, lambda t: curva([(1 - t_, p) for t_, p in reversed(dire)], t))
     return out
 
 

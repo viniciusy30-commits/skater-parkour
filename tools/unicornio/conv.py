@@ -239,45 +239,71 @@ def pastar(G, base, frente, tras, beber=False):
     return np.array(R), np.array(H)
 
 
+QUEDA = .245                     # quanto o corpo desce até a barriga encostar (sem atravessar o chão)
+
+
+def cauda_no_chao(p, chao, peso):
+    """a cauda não atravessa o chão: assenta e se espalha em cima dele"""
+    if peso <= 0: return
+    tocou = False
+    for a, b in zip(CAUDA[:-1], CAUDA[1:]):
+        A = p.pos(a); B = p.pos(b)
+        alvo = chao + .035
+        if B[1] >= alvo and not tocou: continue
+        tocou = True
+        d = B - A; l = math.hypot(d[1], d[2])
+        if l < 1e-4: continue
+        novo = math.asin(max(-1.0, min(1.0, (alvo - A[1]) / l)))
+        antes = math.asin(max(-1.0, min(1.0, d[1] / l)))
+        g = math.degrees(novo - antes) * peso
+        q = p.R.copy()
+        p.gira(a, 'x', g)
+        if p.pos(b)[1] < B[1]: p.R = q; p.gira(a, 'x', -g)
+
+
 def deitado(G, base, frente, tras, u, uf=None, ut=None):
-    """u: 0 em pé .. 1 deitado sobre o peito, com as pernas dobradas por baixo (dobra a frente primeiro)"""
-    uf = suave(u / .72) if uf is None else uf
-    ut = suave((u - .28) / .72) if ut is None else ut
+    """uf/ut: quanto a frente e a traseira já desceram (0..1). Ajoelha na frente e só depois assenta as ancas"""
+    uf = suave(u / .65) if uf is None else uf
+    ut = suave((u - .35) / .65) if ut is None else ut
     p = Pose(G, *base)
-    p.H[1] -= mistura(0, .272, suave(u))
-    p.inclina(10 * math.sin(math.pi * min(1, u)), 0.0, p.H[1] + G.base_y)
+    chao = min(p.pos(TRAS[l][4])[1] for l in 'LR') - .03
+    vao = abs(p.pos(FRENTE['L'][0])[2] - p.pos(TRAS['L'][0])[2])
+    df, dr = QUEDA * uf, QUEDA * ut
+    p.H[1] -= (df + dr) / 2
+    p.inclina(math.degrees(math.atan2(df - dr, max(vao, .2))) * .8, 0.0, p.H[1] + G.base_y)
     for l in 'LR':
         a, b, c, h, toe = FRENTE[l]; (cz, cy), (tz, ty) = frente[l]
-        arco = math.sin(math.pi * uf) * .05
-        p.ik((a, b), c, mistura(cz, .285, uf), mistura(cy, .052, uf) + arco)
-        p.ik((c, h), toe, mistura(tz, .10, uf), mistura(ty, .030, uf) + arco)
+        dz = .02 if l == 'L' else -.015
+        sobe = math.sin(math.pi * uf) * .018
+        p.ik((a, b), c, mistura(cz, .285 + dz, uf), mistura(cy, .052, uf) + sobe)
+        p.ik((c, h), toe, mistura(tz, .10 + dz, uf), mistura(ty, .030, uf) + sobe)
         a, b, hk, ft, toe = TRAS[l]; (hz, hy), (tz, ty) = tras[l]
-        p.ik((a, b), hk, mistura(hz, -.235, ut), mistura(hy, .050, ut))
-        p.ik((hk, ft), toe, mistura(tz, -.06, ut), mistura(ty, .030, ut))
-    p.gira('tail_01', 'x', 40 * suave(u)); p.gira('tail1', 'x', -8 * suave(u)); p.gira('tail2', 'x', 16 * suave(u)); p.gira('tail3', 'x', 22 * suave(u))
-    p.gira('tail_01', 'y', 24 * suave(u)); p.gira('tail1', 'y', 30 * suave(u)); p.gira('tail3', 'y', 26 * suave(u))
+        p.ik((a, b), hk, mistura(hz, -.235 + dz, ut), mistura(hy, .052, ut))
+        p.ik((hk, ft), toe, mistura(tz, -.06 + dz, ut), mistura(ty, .032, ut))
+    p.gira('hips', 'z', 9 * ut)          # deita um pouco de lado, como cavalo de verdade
+    for n, g in (('neck_01', -5), ('head', -3)): p.gira(n, 'z', g * ut)
+    w = suave(ut)
+    for n, g in (('tail_01', 16), ('tail1', 20), ('tail2', 12), ('tail3', 14)): p.gira(n, 'y', g * w)
     return p
 
 
 def deitar(G, base, frente, tras):
-    n = int(3.2 * 30) + 1
+    n = int(3.6 * 30) + 1
     R, H = [], []
     for f in range(n):
         t = f / (n - 1)
-        cheira = math.sin(math.pi * min(1.0, t / .55))              # olha o chão antes de se ajeitar
-        u = suave((t - .14) / .80)
-        assenta = math.sin(math.pi * suave((t - .86) / .14))        # o peso assenta no fim
-        p = deitado(G, base, frente, tras, u)
-        p.H[1] += -.006 * assenta
-        p.pescoco(26 * cheira - 7 * assenta, -10 * cheira + 3 * assenta)
-        p.rabo(t, 5 * math.sin(math.pi * t))
+        cheira = math.sin(math.pi * suave(t / .5))                  # olha o chão antes de se ajeitar
+        uf = suave((t - .14) / .46)
+        ut = suave((t - .44) / .46)
+        p = deitado(G, base, frente, tras, max(uf, ut), uf, ut)
+        p.pescoco(24 * cheira - 10 * math.sin(math.pi * suave((t - .45) / .4)) - 6 * suave((t - .7) / .3), -9 * cheira + 4 * suave((t - .7) / .3))
         R.append(p.R); H.append(p.H)
     return np.array(R), np.array(H)
 
 
 def levantar(G, base, frente, tras):
     """cavalo se levanta pelas mãos: estica a frente primeiro e depois empurra com as ancas"""
-    n = int(2.8 * 30) + 1
+    n = int(3.2 * 30) + 1
     R, H = [], []
     for f in range(n):
         t = f / (n - 1)
@@ -285,10 +311,10 @@ def levantar(G, base, frente, tras):
         ut = 1 - suave((t - .38) / .46)
         u = 1 - suave((t - .2) / .66)
         p = deitado(G, base, frente, tras, u, uf, ut)
-        p.inclina(-13 * math.sin(math.pi * suave((t - .1) / .75)), -.15, p.H[1] + G.base_y)
+        p.inclina(-1.5 * math.sin(math.pi * suave((t - .1) / .75)), -.15, p.H[1] + G.base_y)
         balanco = math.sin(math.pi * suave((t) / .4))               # joga o pescoço para pegar impulso
         ajeita = math.sin(math.pi * suave((t - .3) / .45))
-        p.pescoco(20 * balanco - 16 * ajeita, -8 * balanco + 6 * ajeita)
+        p.pescoco(20 * balanco - 16 * ajeita - 6 * (1 - suave(t / .25)), -8 * balanco + 6 * ajeita + 4 * (1 - suave(t / .25)))
         p.rabo(t * 2, 7 * math.sin(math.pi * t), -6 * ajeita)
         R.append(p.R); H.append(p.H)
     return np.array(R), np.array(H)
@@ -302,13 +328,13 @@ def descansar(G, base, frente, tras):
         t = f / (n - 1); w = t * math.tau
         p = Pose(G, P0.R, P0.H)
         ar = math.sin(w * 3)
-        p.H[1] += .004 * ar; p.gira('chest', 'x', -1.2 * ar)
+        p.H[1] += .003 * ar; p.gira('chest', 'x', -1.6 * ar); p.gira('spine_05', 'x', -.8 * ar)
         cochilo = suave((t - .55) / .12) * suave((.92 - t) / .12)     # abaixa a cabeça e cochila um pouco
         olha = math.sin(w) * (1 - cochilo)
         p.pescoco(-6 + 46 * cochilo + 1.5 * ar, 4 - 14 * cochilo)
         p.gira('neck_01', 'y', 16 * olha); p.gira('neck_03', 'y', 10 * olha); p.gira('head', 'y', 12 * olha)
         p.orelhas(10 * max(0, math.sin(w * 4)) ** 6)
-        p.gira('tail_13', 'y', 12 * max(0, math.sin(w * 2)) ** 3)
+        p.gira('tail_01', 'y', 7 * math.sin(w) ** 3); p.gira('tail2', 'y', 9 * math.sin(w * 2) ** 3)
         R.append(p.R); H.append(p.H)
     return np.array(R), np.array(H)
 
@@ -443,6 +469,22 @@ def animacoes(G):
         clips[nome] = acabamento(G, *clips[nome], ciclo=True)
     for nome in ('Deitar', 'Levantar', 'Empinar', 'Reverencia', 'Sacudir'):
         clips[nome] = acabamento(G, *clips[nome], sigma=1.0 if nome == 'Sacudir' else 1.8)
+    # a cauda assenta no chão só depois do acabamento, para o atraso dela não atravessar a grama
+    P = Pose(G, *base)
+    chao = min(P.pos(TRAS[l][4])[1] for l in 'LR') - .03
+    for nome in ('Deitar', 'Descansar', 'Levantar'):
+        R, H = clips[nome]
+        R = R.copy()
+        for f in range(len(H)):
+            p = Pose(G, R[f], H[f])
+            cauda_no_chao(p, chao, suave((base[1][1] - H[f][1]) / .12))
+            R[f] = p.R
+        for f in range(1, len(R)):
+            R[f][(R[f] * R[f - 1]).sum(1) < 0] *= -1
+        cauda = [G.ix[n] for n in CAUDA]
+        R[:, cauda] = ndimage.gaussian_filter1d(R[:, cauda], 2.0, axis=0, mode='wrap' if nome == 'Descansar' else 'nearest')
+        R /= np.linalg.norm(R, axis=2, keepdims=True)
+        clips[nome] = (R, H)
     return clips, curvas
 
 
