@@ -137,6 +137,7 @@ class MainActivity : AppCompatActivity() {
         if (guarda.visibility == View.VISIBLE) fecharGuarda()
         else if (home.visibility == View.VISIBLE) moveTaskToBack(true)
         else if (hud.editing && !hud.paused) hud.edCmds.add("back")
+        else if (!hud.paused && renderer.sala?.torre?.dentro == true) renderer.sala?.let { s -> s.cmds.add { s.torre.sair() } }
         else if (!hud.paused && renderer.sala?.noTelescopio == true) renderer.sala?.let { s -> s.cmds.add { s.sairTelescopio() } }
         else if (hud.paused) setPaused(false) else setPaused(true)
     }

@@ -23,9 +23,134 @@ def coberto(ang, folga=0.0):
     return a0 - folga < ang % 360.0 < a1 + folga
 
 
+def medalhao(m, P, larg):
+    """mapa do céu embutido no piso: rosa de dezesseis pontas, fases da lua, planetas em órbita e estrelas"""
+    from praca import cil
+    o = P(.5, 2.55, 18.0)
+    y = 18.03
+
+    def q(r, a, h=0.0):
+        return (o[0] + r * math.cos(a), y + h, o[2] + r * math.sin(a))
+
+    def coroa(r0, r1, h, cor, e=.064, n=64):
+        for i in range(n):
+            a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            m.quad(q(r0, a, h), q(r1, a, h), q(r1, b, h), q(r0, b, h), cor, e)
+    for r0, r1, h, cor in ((0, 2.2, 0, 0x6f4228), (2.02, 2.2, .004, OURO), (1.94, 2.02, .005, PALIDA), (1.5, 1.94, .006, 0x1f2a4a),
+                           (1.44, 1.5, .007, OURO), (0, 1.44, .006, 0x2d3a66), (.5, .54, .022, OURO_C)):
+        coroa(r0, r1, h, cor)
+    for n, L, w, h, c1, c2 in ((8, 1.12, .16, .010, 0x8fa6c8, 0x66799c), (4, 1.4, .24, .014, OURO_C, OURO), (4, .92, .24, .018, PALIDA, CLARA)):
+        for i in range(n):
+            a = 2 * math.pi * i / n + (math.pi / n if n == 8 else (math.pi / 4 if L < 1 else 0))
+            m.tri(q(0, 0, h), q(w, a - .9, h), q(L, a, h), c1, .064); m.tri(q(0, 0, h), q(L, a, h), q(w, a + .9, h), c2, .064)
+    for i in range(8):                                                  # fases da lua no anel azul
+        a = 2 * math.pi * i / 8
+        cx, cz = q(1.72, a)[0], q(1.72, a)[2]
+
+        cheio = 1 - abs(i - 4) / 4
+        for j in range(16):
+            u, v = j * math.pi / 8, (j + 1) * math.pi / 8
+            for dx, r, h, cor, e in ((0, .15, .012, 0xf6ecd0, .5), ((.3 * cheio + .04), .14, .015, 0x1f2a4a, 0)):
+                if h > .013 and cheio > .95: continue
+                m.tri((cx + dx * math.cos(a + 1.57), y + h, cz + dx * math.sin(a + 1.57)),
+                      (cx + dx * math.cos(a + 1.57) + r * math.cos(u), y + h, cz + dx * math.sin(a + 1.57) + r * math.sin(u)),
+                      (cx + dx * math.cos(a + 1.57) + r * math.cos(v), y + h, cz + dx * math.sin(a + 1.57) + r * math.sin(v)), cor, e)
+    for i in range(46):                                                 # poeira de estrelas
+        r, a = .6 + .8 * ((i * .618) % 1), i * 2.39996
+        s_ = .05 if i % 5 == 0 else .025
+        for k in range(4):
+            t = k * math.pi / 2
+            c = q(r, a, .024)
+            m.tri(c, (c[0] + s_ * math.cos(t - .9) * .35, c[1], c[2] + s_ * math.sin(t - .9) * .35),
+                  (c[0] + s_ * 1.6 * math.cos(t), c[1], c[2] + s_ * 1.6 * math.sin(t)), 0xfff2c0, .7)
+    for r, a, raio, cor in ((1.22, .5, .1, 0xf29ac4), (1.22, 2.7, .075, 0x8fe8ff), (.9, 4.3, .085, 0xc9a6ff), (1.25, 5.3, .12, 0xf2b866)):
+        m.bola(*q(r, a, .03), raio, cor, .7, 12, 7)
+    m.bola(*q(0, 0, .02), .2, 0xffe39a, .93, 16, 8)
+
+
+def espreguicadeira(m, P, ang, s_, borda, manta, col, Y):
+    """2,9 m por 1,3 m: estrutura curva com ripas, colchão capitonê, encosto alto, braços, manta e almofadas"""
+    from praca import cil
+    d0 = borda - 3.75                       # ponta do encosto
+    t = math.radians(ang(s_))
+
+    def Q(u, v, y):                         # u = ao longo da peça (para fora), v = lado
+        x, _, z = P(s_, d0 + u, Y)
+        return (x - math.sin(t) * v, Y + y, z + math.cos(t) * v)
+
+    def bloco(u0, y0, u1, y1, v0, v1, esp, cor, e=0.0):
+
+        c = [Q(u, v, y + h) for h in (0, esp) for u, v, y in ((u0, v0, y0), (u1, v0, y1), (u1, v1, y1), (u0, v1, y0))]
+        for i in range(4):
+            j = (i + 1) % 4
+            m.quad(c[i], c[j], c[4 + j], c[4 + i], cor, e)
+        m.quad(*c[:4], cor, e); m.quad(*c[4:], cor, e)
+
+    # tapete
+    for u0, u1, v, y, cor in ((-.3, 3.3, 1.0, .026, OURO), (-.22, 3.22, .92, .030, 0x33305e), (-.02, 3.02, .72, .034, 0x45427a)):
+        m.quad(Q(u0, -v, y), Q(u1, -v, y), Q(u1, v, y), Q(u0, v, y), cor, 0.0)
+    # perfil: encosto reclinado, assento e apoio das pernas levemente erguido
+    perfil = ((.12, 1.34), (.95, .50), (2.05, .46), (2.95, .58))
+    for v in (-.62, .62):
+        for (u0, y0), (u1, y1) in zip(perfil, perfil[1:]):
+            cil(m, Q(u0, v, y0), Q(u1, v, y1), .065, .065, 0x6a452c, 0.0, 8)
+        for u, y in ((.95, .5), (2.75, .5)):                           # pés torneados
+            cil(m, Q(u, v, 0), Q(u, v, y), .06, .085, 0x6a452c, 0.0, 8)
+            cil(m, Q(u, v, 0), Q(u, v, .07), .09, .09, OURO, 0.0, 8)
+            m.bola(*Q(u, v, y * .5), .095, 0x8a5c38, 0.0, 8, 5)
+        cil(m, Q(.95, v, .5), Q(.25, v, 0), .055, .065, 0x6a452c, 0.0, 8)
+        # braço
+        cil(m, Q(.62, v * 1.12, .86), Q(1.65, v * 1.12, .82), .07, .07, 0x96663e, 0.0, 8)
+        cil(m, Q(1.55, v * 1.12, .82), Q(1.55, v, .48), .045, .045, 0x6a452c, 0.0, 6)
+        cil(m, Q(.62, v * 1.12, .86), Q(.62, v, .8), .045, .045, 0x6a452c, 0.0, 6)
+        m.bola(*Q(1.68, v * 1.12, .82), .085, OURO_C, 0.0, 8, 5)
+        for (u0, y0), (u1, y1) in zip(perfil, perfil[1:]):             # vivo dourado do colchão
+            cil(m, Q(u0, v * .9, y0 + .19), Q(u1, v * .9, y1 + .19), .022, .022, OURO_C, 0.0, 5)
+    for (u0, y0), (u1, y1) in zip(perfil, perfil[1:]):
+        n = 3
+        for i in range(n):                                             # gomos do colchão
+            a, b = i / n, (i + .94) / n
+            bloco(u0 + (u1 - u0) * a, y0 + (y1 - y0) * a + .03, u0 + (u1 - u0) * b, y0 + (y1 - y0) * b + .03, -.56, .56, .15,
+                  (0x4a5c99, 0x435490, 0x5266a4)[i])
+
+            for v in (-.28, .28):
+                f = (a + b) / 2
+                m.bola(*Q(u0 + (u1 - u0) * f, v, y0 + (y1 - y0) * f + .185), .028, OURO_C, 0.0, 6, 4)
+    cil(m, Q(.2, -.5, 1.52), Q(.2, .5, 1.52), .16, .16, 0xefe6d2, 0.0, 14)           # rolo do pescoço
+    for v in (-.5, .5):
+        m.bola(*Q(.2, v, 1.52), .16, 0xe2d6bc, 0.0, 12, 8)
+    bloco(.45, 1.14, .82, .77, -.36, .36, .14, 0xf3e3ea)                              # almofada
+    # manta dobrada no apoio das pernas, caindo dos lados
+    bloco(2.2, .66, 2.75, .74, -.6, .6, .05, manta)
+    for v in (-.66, .6):
+        bloco(2.2, .36, 2.75, .44, v, v + .06, .36, manta)
+    for u in (2.32, 2.62):
+        bloco(u, .72 + (u - 2.32) * .14, u + .05, .73 + (u - 2.32) * .14, -.6, .6, .012, PALIDA)
+    for u in (.55, 1.05, 1.55, 2.05, 2.55):
+        x, _, z = Q(u, 0, 0)
+        col(x - .5, x + .5, z - .5, z + .5, Y, Y + .5)
+
+
+def mesinha(m, P, s_, d, col, Y):
+    """mesa redonda com lampião, bule e duas xícaras"""
+    from praca import cil
+    x, _, z = P(s_, d, Y)
+    for y0, y1, r0, r1, cor in ((0, .06, .34, .3, ESCURA), (.06, .62, .07, .05, OURO), (.62, .68, .46, .48, 0x96663e), (.68, .695, .42, .42, PALIDA)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0.0, 16)
+    for y0, y1, r0, r1, cor in ((.69, .73, .1, .1, OURO), (.73, .95, .075, .09, LUZ), (.95, 1.08, .13, .0, OURO)):
+        cil(m, (x - .17, Y + y0, z), (x - .17, Y + y1, z), r0, r1, cor, .93 if cor == LUZ else 0.0, 10)
+    m.bola(x + .13, Y + .8, z + .06, .12, 0xf2a9c4, 0.0, 12, 8)
+    cil(m, (x + .2, Y + .8, z + .06), (x + .33, Y + .89, z + .06), .035, .02, 0xf2a9c4, 0.0, 6)
+    m.bola(x + .13, Y + .93, z + .06, .035, OURO_C, 0.0, 6, 4)
+    for dx, dz in ((.02, -.24), (.24, -.14)):
+        cil(m, (x + dx, Y + .695, z + dz), (x + dx, Y + .79, z + dz), .045, .065, PALIDA, 0.0, 10)
+    col(x - .4, x + .4, z - .4, z + .4, Y, Y + .7)
+
+
+
 def construir(m, I, luz, col, plats):
     import cercas_plataforma as CP
-    from praca import cil, constelacao
+    from praca import cil
     A0, A1 = limites()
     cache = {}
 
@@ -36,7 +161,7 @@ def construir(m, I, luz, col, plats):
 
     def ang(s): return A0 + (A1 - A0) * s
 
-    def larg(s): return 1.8 + 3.7 * max(0.0, math.sin(math.pi * min(1.0, max(0.0, s)))) ** 0.65
+    def larg(s): return 1.8 + 4.3 * max(0.0, math.sin(math.pi * min(1.0, max(0.0, s)))) ** 0.65
 
     def P(s, d, y):
         a = ang(s); t = math.radians(a); r = borda(a) + d
@@ -68,8 +193,7 @@ def construir(m, I, luz, col, plats):
         s0, s1 = i / N, (i + 1) / N
         for d0, d1, y, cor in ((.42, 0.0, H + .012, PALIDA), (.52, .42, H + .008, OURO)):
             m.quad(P(s0, larg(s0) - d0, y), P(s0, larg(s0) - d1, y), P(s1, larg(s1) - d1, y), P(s1, larg(s1) - d0, y), cor, PISO)
-    cx_, _, cz_ = P(.5, 2.4, Y)
-    constelacao(m, cx_, cz_, 0, H + .02)                              # medalhão de estrelas no meio
+    medalhao(m, P, larg)
 
     # ---------- borda da laje: concreto claro, continuando o arremate da cornija ----------
     def parede(s0, d0, s1, d1, y0, y1, cor, e=PEDRA):
@@ -145,38 +269,17 @@ def construir(m, I, luz, col, plats):
     for s in (.2, .8):
         luz(*P(s, larg(s) - .5, Y + 2.0))
 
-    # ---------- duas espreguiçadeiras viradas para o céu e uma mesinha ----------
-    def placa(s, v, d0, y0, d1, y1, esp, cor):
-        bloco_pts = []
-        t = math.radians(ang(s)); tx, tz = -math.sin(t), math.cos(t)
-        for dy in (0.0, esp):
-            for lado, d, y in ((-1, d0, y0), (1, d0, y0), (1, d1, y1), (-1, d1, y1)):
-                x, _, z = P(s, d, y)
-                bloco_pts.append((x + tx * lado * v, y + dy, z + tz * lado * v))
-        c = bloco_pts
-        for i in range(4):
-            j = (i + 1) % 4
-            m.quad(c[i], c[j], c[4 + j], c[4 + i], cor, 0.0)
-        m.quad(c[0], c[1], c[2], c[3], cor, 0.0); m.quad(c[4], c[5], c[6], c[7], cor, 0.0)
-    for s in (.38, .62):
-        d = larg(s) - 2.15
-        placa(s, .46, d - .1, Y + .28, d + 1.25, Y + .28, .10, 0x7a5030)      # assento
-        placa(s, .46, d - .7, Y + .86, d - .1, Y + .28, .10, 0x7a5030)        # encosto inclinado
-        placa(s, .39, d - .02, Y + .38, d + 1.18, Y + .38, .09, 0x46588a)     # almofadas
-        placa(s, .39, d - .62, Y + .93, d - .02, Y + .38, .09, 0x46588a)
-        placa(s, .26, d - .66, Y + 1.02, d - .48, Y + .86, .12, PALIDA)       # travesseiro
-        for dd in (.05, 1.05):
-            for v in (-.36, .36):
-                t = math.radians(ang(s)); x, _, z = P(s, d + dd, Y)
-                x -= math.sin(t) * v; z += math.cos(t) * v
-                cil(m, (x, Y, z), (x, Y + .3, z), .05, .05, ESCURA, 0.0, 6)
-        x, _, z = P(s, d + .3, Y)
-        col(x - .55, x + .55, z - .55, z + .55, Y, Y + .5)
-    x, _, z = P(.5, larg(.5) - 1.55, Y)
-    for y0, y1, r0, r1, cor in ((0, .05, .24, .22, ESCURA), (.05, .5, .05, .05, OURO), (.5, .56, .34, .34, 0x96663e),
-                                (.56, .72, .07, .09, LUZ), (.72, .8, .11, .0, OURO)):
-        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, .93 if cor == LUZ else 0.0, 12)
-    col(x - .25, x + .25, z - .25, z + .25, Y, Y + .6)
+    # ---------- duas espreguiçadeiras grandes, tapetes e mesinhas ----------
+    for s_, lado_mesa, manta in ((.305, -1, 0xc97b9b), (.695, 1, 0x8f7ac4)):
+        espreguicadeira(m, P, ang, s_, larg(s_), manta, col, Y)
+
+        mesinha(m, P, s_ + lado_mesa * .085, 2.0, col, Y)
+    # cordões de luzinhas por baixo do corrimão
+    for i in range(96):
+        s_ = (i + .5) / 96
+        x, _, z = P(s_, larg(s_) - .2, Y)
+        cair = .13 * math.sin(math.pi * ((i % 8) + .5) / 8)
+        m.bola(x, Y + .9 - cair, z, .04, (0xffd98a, 0xffc4e4, 0xbfe8ff)[i % 3], .93, 6, 4)
 
     # ---------- dois vasos floridos nos cantos ----------
     for s, flor in ((.09, ROSA), (.91, LILAS)):
@@ -184,9 +287,9 @@ def construir(m, I, luz, col, plats):
         cil(m, (x, Y, z), (x, Y + .55, z), .28, .42, CLARA, PEDRA, 12)
         cil(m, (x, Y + .52, z), (x, Y + .6, z), .46, .46, OURO, 0.0, 12)
         m.bola(x, Y + .78, z, .38, FOLHA, 0.0, 10, 6)
-        for k in range(14):
-            a = k * 2.4; r = .16 + .2 * ((k * 5) % 7) / 6
-            m.bola(x + r * math.cos(a), Y + .84 + .28 * (1 - r / .4) + .05 * (k % 3), z + r * math.sin(a), .11, flor, 0.0, 7, 4)
+        for k in range(46):
+            a = k * 2.4; r = .06 + .36 * ((k * 5) % 11) / 10
+            m.bola(x + r * math.cos(a), Y + .84 + .28 * (1 - r / .4) + .05 * (k % 3), z + r * math.sin(a), .085, (flor, 0xfff6fa, flor)[k % 3], 0.2, 7, 4)
         col(x - .4, x + .4, z - .4, z + .4, Y, Y + 1.1)
 
     # ---------- piso que dá para pisar ----------

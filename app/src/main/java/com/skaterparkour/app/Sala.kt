@@ -126,6 +126,11 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
     @Volatile var noTelescopio = false
     fun entrarTelescopio() { if (fase == Fase.ANDANDO && pertoTel) { Telescopio.entrar(); noTelescopio = true } }
     fun sairTelescopio() { noTelescopio = false; Telescopio.segurando = 0 }
+    val torre = TorreGalaxia()
+    private val galaxiaY get() = g.P.f.y - 3.2f
+    fun chaoGalaxia() = galaxiaY
+    val centroX get() = g.P.f.x
+    val centroZ get() = g.P.f.z
     /** porta da biblioteca ao alcance do botão (índice) ou -1 */
     @Volatile var pertoPorta = -1
     fun alternarPorta() { val k = pertoPorta; if (k >= 0) Portas.alternar(k) }
@@ -332,6 +337,8 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
                 pertoTel = !velha && !ilhaCasaRedonda && f.y > 32.4f && f.y < 34.5f && hypot(f.x - 44f, f.z - 17f) < 5.5f &&
                     (g.P.st == St.LOCO || g.P.st == St.CROUCH)
                 if (noTelescopio) Telescopio.tick(dt)
+                torre.perto = !velha && !ilhaCasaRedonda && torre.detectar(f.x, f.y, f.z) && (g.P.st == St.LOCO || g.P.st == St.CROUCH)
+                torre.tick(dt)
             }
             Fase.INDO -> {   // anda até a frente da cadeira, contornando a mesa
                 pertoPorta = -1
@@ -455,6 +462,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
     /** câmera: a do jogo enquanto anda; sentado, sobe para ver o tabuleiro de cima */
     fun camera(cam: FloatArray) {
         if (noTelescopio) { Telescopio.camera(cam); g.fov = Telescopio.fov; return }
+        if (torre.dentro) { torre.camera(cam, g.P.f.x, g.P.f.y, g.P.f.z); g.fov = 60f; return }
         if (fase == Fase.ANDANDO) {
             if (velhaK > 0f) {   // jogo da velha: a câmera afasta e sobe, olhando o tabuleiro de cima
                 if (velhaK >= 1f) g.camYaw = 0f else g.camYaw += M.angDiff(0f, g.camYaw) * 0.15f
@@ -1076,6 +1084,8 @@ class SalaGfx(private val ctx: Context) {
     private var zoomLod = 1f
 
     /** garfo e tubo do telescópio: num VBO, reenviado só quando a mira muda */
+    private val galaxia = GalaxiaGfx()
+    private val torreMalha = Malha(); private var torreBuf: FloatBuffer? = null; private var torreN = 0; private var torreVer = -1f
     private fun desenharTelescopio() {
         val b = Telescopio.malha()
         if (vboTel[0] == 0) glGenBuffers(1, vboTel, 0)
@@ -1367,6 +1377,7 @@ class SalaGfx(private val ctx: Context) {
     fun draw(j: SalaJogo, vp: FloatArray, cam: FloatArray) {
         zoomLod = if (j.noTelescopio) max(1f, Telescopio.zoom) else 1f
         Matrix.invertM(j.invVP, 0, vp, 0)
+        if (j.torre.dentro) { galaxia.desenhar(j.invVP, j.torre.tempo, j.torre.clarao, j.chaoGalaxia(), j.centroX, j.centroZ); return }
         val l = j.lanceAtual
         if (versao != j.versao || movendo !== l) {
             versao = j.versao; movendo = l
@@ -1427,6 +1438,13 @@ class SalaGfx(private val ctx: Context) {
         if (Abertura.camera && !j.ilhaCasaRedonda) {
             frente.limpar(); Abertura.porta(frente); frenteBuf = frente.preencher(frenteBuf)
             frenteBuf?.let { desenhar(it, frente.n / 10, 0f, 0f, 0f) }
+        }
+        if (!j.ilhaCasaRedonda) {
+            if (torreVer != j.torre.abre || torreBuf == null) {
+                torreVer = j.torre.abre; torreMalha.limpar(); j.torre.folhas(torreMalha)
+                torreBuf = torreMalha.preencher(torreBuf); torreN = torreMalha.n / 10
+            }
+            torreBuf?.let { desenhar(it, torreN, 0f, 0f, 0f) }
         }
         // folhas das portas da biblioteca: cada porta tem a sua malha, refeita só quando ela se mexe
         for (k in 0 until Portas.N) {
@@ -1502,12 +1520,13 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val j = jogo() ?: return false
         if (j.noTelescopio) return toqueTelescopio(j, e)
+        if (j.torre.dentro) return toqueGalaxia(j, e)
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return j.sentado || botoes.isNotEmpty()
         for (i in botoes.indices) {
             val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Usar telescópio" -> j.entrarTelescopio(); "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Usar telescópio" -> j.entrarTelescopio(); "Abrir a torre" -> j.torre.entrar(); "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
                 return true
             }
         }
@@ -1531,6 +1550,28 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             "−" to floatArrayOf(w - t * 1.5f, h * 0.60f, w - t * 0.3f, h * 0.60f + t * 1.2f),
             "◀ Astro" to floatArrayOf(t * 0.3f, h * 0.80f, t * 2.1f, h * 0.95f),
             "Astro ▶" to floatArrayOf(w - t * 2.1f, h * 0.80f, w - t * 0.3f, h * 0.95f))
+    }
+
+    private var dedoG = -1; private var gx = 0f; private var gy = 0f
+    /** dentro da torre: arrastar gira a vista; o botão "Sair" volta para a praça */
+    private fun toqueGalaxia(j: SalaJogo, e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val r = rect("Sair da torre", 0, 1)
+                if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) { dedoG = -1; j.cmds.add { j.torre.sair() } }
+                else { dedoG = e.getPointerId(0); gx = e.x; gy = e.y }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val i = e.findPointerIndex(dedoG)
+                if (i >= 0) {
+                    val dx = (e.getX(i) - gx) / max(1, height) * 3f; val dy = (e.getY(i) - gy) / max(1, height) * 2f
+                    gx = e.getX(i); gy = e.getY(i)
+                    j.cmds.add { j.torre.arrastar(dx, dy) }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dedoG = -1
+        }
+        return true
     }
 
     private fun toqueTelescopio(j: SalaJogo, e: MotionEvent): Boolean {
@@ -1630,12 +1671,15 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             postInvalidateDelayed(500); return
         }
         val j = jogo()
-        jogoHud.visibility = if (j != null && (j.sentado || j.noTelescopio)) INVISIBLE else VISIBLE
+        jogoHud.visibility = if (j != null && (j.sentado || j.noTelescopio || j.torre.dentro || j.torre.abrindo)) INVISIBLE else VISIBLE
         if (j != null && j.noTelescopio) { desenharLente(c); postInvalidateOnAnimation(); return }
         botoes = when {
             j == null -> emptyList()
             j.fase == SalaJogo.Fase.SENTADO -> listOf("Novo jogo", "Desfazer", if (Partida.contraPc) "Contra: PC" else "2 jogadores", "Levantar")
             j.velha -> listOf("Marcar", "Reiniciar", "Sair")
+            j.torre.dentro -> listOf("Sair da torre")
+            j.torre.abrindo -> emptyList()
+            j.fase == SalaJogo.Fase.ANDANDO && j.torre.perto -> listOf("Abrir a torre")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoTel -> listOf("Usar telescópio")
             j.fase == SalaJogo.Fase.ANDANDO && j.perto -> listOf("Jogar xadrez")
             j.fase == SalaJogo.Fase.ANDANDO && j.pertoVelha -> listOf("Jogo da velha")

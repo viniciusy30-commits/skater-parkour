@@ -398,7 +398,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         if (!s.noTelescopio) desenharPersonagemSala(g.P.f, gm, 0f)
         s.adversario?.let { desenharPersonagemSala(it, gm, 0.75f) }
         glBindVertexArray(0)
-        gfx.drawTransparente(s, VP, g.cam, hud.skipGlassAlphaForTest)
+        if (!s.torre.dentro) gfx.drawTransparente(s, VP, g.cam, hud.skipGlassAlphaForTest)
         // respingos, gotas e bolhas do nado
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(false)
         desenharPartes(g, true)

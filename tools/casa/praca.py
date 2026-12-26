@@ -13,7 +13,7 @@ RB = 9.0                              # beiral do observatório (céu aberto, se
 E0 = -12.0                            # meio do vão da cerca (-16 a -8), onde a escadaria desemboca: a praça é simétrica a partir dele
 B = E0 - 120                          # começo da escada da torre (a porta fica livre por baixo)
 AZ, EL = E0 + 90, 30
-PEDRA, PISO, GRAMA = 0.11, 0.064, 0.047
+PEDRA, PISO, RELVA = 0.11, 0.064, 0.02
 P0, P1, P2, ESC = 0x838989, 0x8a9091, 0x929796, 0x747a7e     # viram tons de creme
 OURO, OURO_C, MADEIRA, VIDRO = 0xc79a48, 0xe6c06a, 0x7a5232, 0x4a5a66
 C0, C1, C2, C3, AZUL = 0xc5beae, 0xdbd2c1, 0xe2dccd, 0x6f858c, 0x2d3a55
@@ -98,6 +98,159 @@ def janela(m, ang, r, y, larg, alto):
         cil(m, Q(-w, h, .06), Q(w, h, .06), .024, .024, OURO, 0, 5)
     cil(m, Q(-w - .18, -.08, .12), Q(w + .18, -.08, .12), .11, .11, P1, PEDRA, 6)
     m.bola(*Q(0, alto + .2, .12), .09, OURO_C, 0, 8, 5)
+
+
+def face(ang, r, y):
+    """ponto na face do octógono: v = lado, h = altura, d = saliência"""
+    t = math.radians(ang)
+    return lambda v, h, d=0.0: (CX + (r + d) * math.cos(t) - v * math.sin(t), y + h, CZ + (r + d) * math.sin(t) + v * math.cos(t))
+
+
+def estrelinha(m, Q, v, h, s, d, cor=OURO_C):
+    c = Q(v, h, d + .02)
+    for k in range(4):
+        a = k * math.pi / 2
+        p = Q(v + s * math.cos(a), h + s * math.sin(a), d)
+        for g in (.8, -.8):
+            m.tri(c, p, Q(v + s * .3 * math.cos(a + g), h + s * .3 * math.sin(a + g), d), cor, .55)
+
+
+
+def nicho(m, ang, r, y, larg, alto, k):
+    """painel entalhado: arco cego de pedra clara com uma constelação dourada em relevo (não parece janela)"""
+    Q = face(ang, r, y)
+    w, reto = larg / 2, alto - larg * .8
+    topo = arco(m, Q(-w, reto, .09), Q(w, reto, .09), larg * .8, .11, C2)
+    m.quad(Q(-w, 0, .03), Q(w, 0, .03), Q(w, reto, .03), Q(-w, reto, .03), C0, PEDRA)
+    for a, b in zip(topo, topo[1:]):
+        recua = lambda p: tuple(p[j] - (math.cos(math.radians(ang)), 0, math.sin(math.radians(ang)))[j] * .06 for j in range(3))
+        m.tri(Q(0, reto, .03), recua(a), recua(b), C0, PEDRA)
+    arco(m, Q(-w + .14, reto, .07), Q(w - .14, reto, .07), larg * .62, .025, OURO, 0)
+    for v in (-w, w):
+        cil(m, Q(v, 0, .09), Q(v, reto, .09), .11, .11, C2, PEDRA, 8)
+        cil(m, Q(v, reto - .12, .09), Q(v, reto + .06, .09), .15, .15, OURO, 0, 8)
+    for h, e, cor, d in ((-.08, .13, P1, .12), (-.27, .07, OURO, .1)):
+        cil(m, Q(-w - .2, h, d), Q(w + .2, h, d), e, e, cor, 0 if cor == OURO else PEDRA, 8)
+    ch = reto * .62                                               # medalhão: estrela de oito pontas num aro
+    def aro_painel(raio, esp):
+        pts = [Q(raio * math.cos(i * math.pi / 12), ch + raio * math.sin(i * math.pi / 12), .06) for i in range(25)]
+        for p, q in zip(pts, pts[1:]):
+            cil(m, p, q, esp, esp, OURO, 0, 5)
+    aro_painel(.52, .03)
+    aro_painel(.45, .014)
+    for i in range(8):
+        t, comp = i * math.pi / 4, .42 if i % 2 == 0 else .27
+        ponta = Q(comp * math.cos(t), ch + comp * math.sin(t), .055)
+        for lado, cor in ((-1, OURO_C), (1, OURO)):
+            u = t + lado * math.pi / 8
+            m.tri(Q(0, ch, .11), ponta, Q(.11 * math.cos(u), ch + .11 * math.sin(u), .055), cor, 0)
+    m.bola(*Q(0, ch, .11), .06, OURO_C, 0, 8, 5)
+
+
+def astro(m, ang, r, y, raio, tipo):
+    Q = face(ang, r, y)
+    def aro_(rr, esp, d, cor=OURO_C):
+        aro(m, [Q(rr * math.cos(u), rr * math.sin(u), d) for u in (j * math.pi / 14 for j in range(29))], esp, cor)
+    def disco_(rr, d, cor, e=0.0):
+        for j in range(24):
+
+            a, b = j * math.pi / 12, (j + 1) * math.pi / 12
+            m.tri(Q(0, 0, d), Q(rr * math.cos(a), rr * math.sin(a), d), Q(rr * math.cos(b), rr * math.sin(b), d), cor, e)
+    disco_(raio, .04, AZUL)
+    aro_(raio, .055, .08); aro_(raio * .8, .022, .07, OURO)
+    if tipo == 0:                                              # sol
+        for j in range(12):
+            a = j * math.pi / 6
+            L = raio * (.72 if j % 2 == 0 else .55)
+            m.tri(Q(L * math.cos(a), L * math.sin(a), .09), Q(raio * .3 * math.cos(a - .3), raio * .3 * math.sin(a - .3), .09),
+                  Q(raio * .3 * math.cos(a + .3), raio * .3 * math.sin(a + .3), .09), OURO_C, .5)
+        m.bola(*Q(0, 0, .06), raio * .3, LUZ, .93, 14, 8)
+    elif tipo == 1:                                            # lua crescente e estrelas
+        disco_(raio * .52, .09, MARFIM, .5)
+        for j in range(24):
+            a, b = j * math.pi / 12, (j + 1) * math.pi / 12
+            m.tri(Q(raio * .22, raio * .12, .11), Q(raio * .22 + raio * .43 * math.cos(a), raio * .12 + raio * .43 * math.sin(a), .11),
+                  Q(raio * .22 + raio * .43 * math.cos(b), raio * .12 + raio * .43 * math.sin(b), .11), AZUL, 0)
+        estrelinha(m, Q, raio * .35, raio * .25, raio * .16, .13)
+        estrelinha(m, Q, raio * .12, -raio * .42, raio * .1, .13)
+    else:                                                      # planeta com anel
+        m.bola(*Q(0, 0, .06), raio * .34, CRISTAL, .7, 14, 9)
+        aro(m, [Q(raio * .66 * math.cos(u), raio * .2 * math.sin(u) + raio * .22 * math.cos(u), .12 + .14 * math.sin(u) * -1 if math.sin(u) < 0 else .12)
+                for u in (j * math.pi / 14 for j in range(29))], .028, OURO_C)
+        for v, h in ((-.45, .42), (.46, -.4), (.1, .6)):
+            estrelinha(m, Q, raio * v, raio * h, raio * .1, .09)
+
+
+def fases(m, ang, r, y):
+    """as fases da lua, em cinco contas"""
+    Q = face(ang, r, y)
+    cil(m, Q(-.85, 0, .05), Q(.85, 0, .05), .025, .025, OURO, 0, 5)
+    for j, raio in enumerate((.09, .12, .17, .12, .09)):
+
+        m.bola(*Q((j - 2) * .38, 0, .07), raio, LUZ if j == 2 else (OURO_C if j in (1, 3) else OURO), .93 if j == 2 else 0, 10, 7)
+
+
+def porta_torre(m, rf):
+    """vão em arco com a galáxia ao fundo; as folhas de madeira são desenhadas e abertas pelo app (TorreGalaxia.kt)"""
+    Q = face(E0, rf, Y + .32)
+    w, reto = .8, 2.0
+    topo = arco(m, Q(-w, reto, .11), Q(w, reto, .11), 1.2, .13, C2)
+    AZUL_G = 0x171238
+    m.quad(Q(-w, 0, .05), Q(w, 0, .05), Q(w, reto, .05), Q(-w, reto, .05), AZUL_G, .9)
+    for a, b in zip(topo, topo[1:]):
+        m.tri(Q(0, reto, .05), (a[0], a[1], a[2]), (b[0], b[1], b[2]), AZUL_G, .9)
+    for i in range(46):                                           # espiral de estrelas no fundo do vão
+        t = i * .42; d = .06 + i * .0145
+        m.bola(*Q(d * math.cos(t) * .8, 1.45 + d * math.sin(t) * 1.3, .06), .03 - i * .0003,
+               (0xfff0c4, 0xf7a8cc, 0x9fd9e5)[i % 3], .93, 5, 3)
+    for v in (-w, w):
+        cil(m, Q(v, 0, .11), Q(v, reto, .11), .13, .13, C2, PEDRA, 8)
+        cil(m, Q(v * 1.55, 1.75, .25), Q(v * 1.55, 2.1, .25), .1, .15, LUZ, .93, 8)
+        cil(m, Q(v * 1.55, 2.1, .25), Q(v * 1.55, 2.3, .25), .2, 0, OURO, 0, 8)
+        cil(m, Q(v * 1.55, 1.9, 0), Q(v * 1.55, 1.75, .25), .03, .03, OURO, 0, 5)
+    astro(m, E0, rf, Y + 4.25, .42, 1)
+
+
+def trepadeira(m, ang, k):
+    """ramo em hélice na coluna, com folhas e florzinhas; some onde a escada passa, para nada atravessar"""
+    ant = None
+    flor = (0xf7a8cc, 0xfff0f8, 0xc9a6ff)[k % 3]
+    for j in range(150):
+        h = j * ALT / 150
+
+        u = k + h * 2.1
+        c = P(R, ang, Y + h)
+        t = math.radians(ang)
+        fora = .42 * max(0.0, math.cos(u))
+        lado = .42 * math.sin(u)
+        p = (c[0] + math.cos(t) * fora - math.sin(t) * lado, c[1], c[2] + math.sin(t) * fora + math.cos(t) * lado)
+        passo = (ang - B) % 360
+        degrau = Y + ALT * passo / ARCO if passo < ARCO else -99
+        livre = not degrau - .7 < p[1] < degrau + 2.2 and math.cos(u) > -.2
+        if not livre:
+            ant = None; continue
+        if ant:
+            cil(m, ant, p, .025, .025, 0x4f7a34, 0, 4)
+        ant = p
+        for q in range(2):
+            a = j * 2.4 + q * 3.1
+            d = (p[0] + .13 * math.cos(a), p[1] + .09 * math.sin(a * 1.7), p[2] + .13 * math.sin(a))
+            m.tri(p, (d[0], d[1] + .06, d[2]), (d[0] + .05, d[1] - .06, d[2] + .03), (FOLHA, 0x74b04e, 0x4f8f3e)[(j + q) % 3], 0)
+        if j % 4 == 1:
+            m.bola(p[0] + math.cos(t) * .06, p[1], p[2] + math.sin(t) * .06, .07, flor, .25, 7, 4)
+
+
+def urna(m, col, r, g):
+    """vaso de pedra em taça na beira das avenidas (as flores entram em jardim())"""
+    x, z = xz(r, g)
+    for y0, y1, r0, r1, cor in ((0, .12, .42, .42, P0), (.12, .2, .3, .2, P2), (.2, .55, .13, .11, C1), (.55, .66, .2, .26, OURO),
+                                (.66, 1.0, .28, .52, C2), (1.0, 1.08, .57, .57, P2)):
+        cil(m, (x, Y + y0, z), (x, Y + y1, z), r0, r1, cor, 0 if cor == OURO else PEDRA, 14)
+    col(x - .45, x + .45, z - .45, z + .45, Y, Y + 1.1)
+
+
+URNAS = [(r, E0 + k * 90 + s * math.degrees(2.35 / r)) for k in range(4) for s in (-1, 1) for r in (12.4, 15.2)]
+
 
 
 def estrela(m, g, r0, r1, meia, y, claro, escuro):
@@ -271,18 +424,15 @@ def torre(m, col, plats):
             cil(m, P(R, a, Y + h0), P(R, a, Y + h1), rr, rr * .9, P2, PEDRA, 10)
             cil(m, P(R, a, Y + h0), P(R, a, Y + h0 + .4), rr * 1.35, rr * 1.15, P0, PEDRA, 10)
             cil(m, P(R, a, Y + h1 - .45), P(R, a, Y + h1 - .2), rr, rr * 1.4, OURO, 0, 10)
-        for h, alto, larg in ((1.2, 2.6, 1.15), (6.0, 2.8, 1.15), (10.8, 2.2, .9)):
-            if not (i == 0 and h < 5):
-                janela(m, f, rf, Y + h, larg, alto)
-        c = P(rf + .1, f, Y + 13.7)                                # medalhão de cristal
-        t = math.radians(f)
-        for raio, esp in ((.55, .06), (.36, .03)):
-            pts = [(c[0] - math.sin(t) * raio * math.cos(u), c[1] + raio * math.sin(u),
-                    c[2] + math.cos(t) * raio * math.cos(u)) for u in (k * math.pi / 12 for k in range(25))]
-            aro(m, pts, esp, OURO_C)
-        m.bola(*c, .2, CRISTAL, .93, 12, 8)
-    janela(m, E0, rf, Y + .34, 1.6, 3.2)
-    caixa(m, rf + .06, E0, Y + .32, Y + 2.4, .04, .64, MADEIRA, 0)
+        porta = i == 0
+        if not porta:
+            nicho(m, f, rf, Y + .9, 1.5, 3.3, i)                  # constelação em relevo num nicho cego
+        astro(m, f, rf, Y + 7.45, .72, i % 3)                     # sol, lua ou planeta em ouro
+        fases(m, f, rf, Y + 12.1)
+        astro(m, f, rf, Y + 13.75, .5, 0)
+    porta_torre(m, rf)
+    for i in range(8):                                            # trepadeiras floridas subindo pelas colunas
+        trepadeira(m, E0 + i * 45 + 22.5, i)
     for h in (4.9, 9.9, 14.2):
         cornija(m, R, Y + h, 8, .28)
     s = R / 2.3
@@ -485,27 +635,67 @@ CANTOS = [E0 + 45 + 90 * k for k in range(4)]
 def canteiros_e_bancos(m, col):
     for c in CANTOS:
         a0, a1 = c - 22, c + 22
-        anel(m, 11.6, 14.8, Y + .3, 0x8fbc62, a0, a1, GRAMA, 10)
+        anel(m, 11.6, 14.8, Y + .3, 0x79b552, a0, a1, RELVA, 10)
+        for k in range(420):                                      # tufos de capim: a grama deixa de ser uma chapa lisa
+            r = 11.95 + 2.5 * ((k * .6180339) % 1); a = a0 + 1 + 42 * ((k * .7548777) % 1)
+            x, z = xz(r, a); y = Y + .3
+            for q in range(3):
+                t = k + q * 2.1
+                m.tri((x - .03 * math.sin(t), y, z + .03 * math.cos(t)), (x + .03 * math.sin(t), y, z - .03 * math.cos(t)),
+                      (x + .08 * math.cos(t), y + .12 + .04 * (k % 3), z + .08 * math.sin(t)), (0x8ecb5e, 0x6aa848, 0xa4d870)[q], 0)
         for r in (11.6, 14.8):
             parede(m, r - .18, a0, a1, Y, Y + .42, P1, n=10); parede(m, r + .18, a0, a1, Y, Y + .42, P1, n=10)
             anel(m, r - .24, r + .24, Y + .42, P2, a0, a1, n=10)
+            for d in (-.2, .2):                                   # filetes dourados na mureta
+                parede(m, r + d, a0, a1, Y + .2, Y + .25, OURO, 0, 10)
         for a in (a0, a1):
             cil(m, P(11.6, a, Y + .3), P(14.8, a, Y + .3), .2, .2, P2, PEDRA, 8)
-            for r in (11.6, 14.8):
+            for r in (11.6, 14.8):                                # cada canto ganha um lampião
                 cil(m, P(r, a, Y), P(r, a, Y + .65), .3, .25, P0, PEDRA, 10)
-                m.bola(*P(r, a, Y + .85), .22, OURO_C, 0, 12, 7)
+                cil(m, P(r, a, Y + .65), P(r, a, Y + .72), .28, .28, OURO, 0, 10)
+                cil(m, P(r, a, Y + .72), P(r, a, Y + 1.05), .13, .18, LUZ, .93, 8)
+                cil(m, P(r, a, Y + 1.05), P(r, a, Y + 1.26), .26, 0, OURO, 0, 8)
+                m.bola(*P(r, a, Y + 1.3), .055, OURO_C, 0, 6, 4)
         for r in (12.2, 13.3, 14.3):
             for d in (-14, -5, 5, 14):
                 x, z = xz(r, c + d)
                 col(x - .7, x + .7, z - .7, z + .7, Y, Y + .42)
-        b0, b1 = c - 8, c + 8                                     # um banco curvo por canteiro
-        anel(m, 16.5, 17.1, Y + .5, MADEIRA, b0, b1, 0, 6)
-        parede(m, 17.12, b0, b1, Y + .6, Y + 1.1, MADEIRA, 0, 6)
-        for k in range(5):
-            a = b0 + k * 4
-            caixa(m, 16.8, a, Y, Y + .5, .3, .09, P2)
-            x, z = xz(16.8, a)
-            col(x - .45, x + .45, z - .45, z + .45, Y, Y + .55)
+
+
+
+def arvores_praca(m, I, col):
+    """a mesma cerejeira fofa da plataforma da casa, uma por canteiro"""
+    import pomar
+    CASCA = 0x6f4a3e
+
+    def tubo(p, rr, cor, n=10):
+        aneis = []
+        for i, c in enumerate(p):
+            a, b = p[max(i - 1, 0)], p[min(i + 1, len(p) - 1)]
+            t = [b[k] - a[k] for k in range(3)]; l = math.hypot(*t); t = [v / l for v in t]
+            u = (-t[1], t[0], 0.0); l = math.hypot(*u) or 1; u = [v / l for v in u]
+            w = (t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0])
+            aneis.append([tuple(c[k] + rr[i] * (u[k] * math.cos(j * 2 * math.pi / n) + w[k] * math.sin(j * 2 * math.pi / n)) for k in range(3)) for j in range(n)])
+        for A, B_ in zip(aneis, aneis[1:]):
+            for j in range(n):
+                m.quad(A[j], A[(j + 1) % n], B_[(j + 1) % n], B_[j], (CASCA, 0x7d5647, 0x5f4034)[j % 3])
+
+    def bez(a, b, c, d, n=14):
+        return [tuple((1 - t) ** 3 * a[k] + 3 * t * (1 - t) ** 2 * b[k] + 3 * t * t * (1 - t) * c[k] + t ** 3 * d[k] for k in range(3))
+                for t in (i / n for i in range(n + 1))]
+
+    def folha(x, h, z, t, cor, e, tomba=.6):
+        a = x * 7 + z * 3; c, s_ = math.cos(a) * t, math.sin(a) * t
+        p0, p1 = (x - c, h, z - s_), (x + c, h, z + s_)
+        m.tri(p0, (x + s_ * .5, h + .005, z - c * .5), p1, cor, e)
+        m.tri(p0, p1, (x - s_ * .5, h + .005, z + c * .5), cor, e)
+
+    antes = pomar.ARVORES
+    pomar.ARVORES = tuple((*xz(13.2, c), 1.2, (0, 1, 2, 1)[i]) for i, c in enumerate(CANTOS))
+    pomar.arvores(m, I, Y + .31, tubo, bez, None, folha,
+                  lambda x, z, r, ytopo=Y + 3: col(x - r, x + r, z - r, z + r, Y, ytopo))
+    pomar.ARVORES = antes
+
 
 
 def construir(m, viga, luz, col, plats):
@@ -524,6 +714,9 @@ def construir(m, viga, luz, col, plats):
     garfo(fora, h, AZ)
     tubo_telescopio(fora, h, AZ, EL)
     canteiros_e_bancos(m, col)
+    arvores_praca(m, I, col)
+    for r, g in URNAS:
+        urna(m, col, r, g)
     for a in (E0 - 9, E0 + 9, E0 + 90, E0 + 180, E0 + 270):      # o par marca a chegada
         poste(m, col, 18.0, a)
     for a in CANTOS:
@@ -533,13 +726,23 @@ def construir(m, viga, luz, col, plats):
 
 
 def jardim(J):
-    """uma árvore grande por canteiro, com flores baixas em volta"""
+    """canteiros cheios (três fileiras de touceiras e flores miúdas) e as flores das urnas"""
     antes, J.Y = J.Y, Y + .31
     J.R.seed(1225)
     for i, c in enumerate(CANTOS):
-        x, z = xz(13.2, c)
-        J.arvore(x, z, 4.4, 2.1, J.PINK if i % 2 else J.LILAS, J.ROSA if i % 2 else J.ROXO, luzes=1)
-        for k in range(16):
-            x, z = xz((12.2, 14.2)[k % 2], c - 18 + k * 2.4)
-            J.canteiro(x, z, i + k // 4)
+        for f, r in enumerate((12.15, 13.2, 14.25)):
+            for k in range(14):
+                a = c - 20 + k * 3.08 + f * 1.1
+                if f == 1 and abs(a - c) < 4.5:                # pé da árvore
+                    continue
+                x, z = xz(r + J.R.uniform(-.14, .14), a)
+                J.canteiro(x, z, i + f * 3 + k // 3)
+    J.Y = Y + 1.08                                                # em cima da boca do vaso, sem passar da borda
+    for i, (r, g) in enumerate(URNAS):
+        x, z = xz(r, g)
+        planta, cor = J.ESPECIES[(1, 3, 4, 7)[i % 4]]
+        planta(x, z, cor)
+        for k in range(5):
+            t = k * math.tau / 5 + i
+            J.rasteira(x + .26 * math.cos(t), z + .26 * math.sin(t), i + k)
     J.Y = antes
