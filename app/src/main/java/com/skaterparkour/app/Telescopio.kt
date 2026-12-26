@@ -21,13 +21,37 @@ object Telescopio {
 
     class Alvo(val nome: String, val detalhe: String, val az: Float, val el: Float, val zoom: Float)
 
+    /** zoom para o astro (raio angular r, em graus) ocupar bem a lente: campo de visão = r * folga */
+    private fun alvo(nome: String, detalhe: String, az: Float, el: Float, r: Float, folga: Float) =
+        Alvo(nome, detalhe, az, el, (tan(27f * RAD) / tan(r * folga * 0.5f * RAD)).coerceIn(ZOOM_MIN, ZOOM_MAX))
+
+    /** as posições são as mesmas de tools/casa/gen_ceu.py (assets/g/ceu.json) */
     private val CEU = listOf(
-        Alvo("Lua", "crateras e mares de lava antiga", 55f, 38f, 7f),
-        Alvo("Júpiter", "a grande mancha vermelha e quatro das suas luas", 150f, 30f, 13f),
-        Alvo("Marte", "o planeta vermelho, com gelo nos polos", 100f, 22f, 20f),
-        Alvo("Nebulosa", "uma nuvem onde nascem estrelas", 200f, 52f, 8f),
-        Alvo("Gigante dos anéis", "um planeta que só existe no nosso céu", 241.6f, 5f, 1.4f),
-        Alvo("Galáxia", "braços em espiral cheios de estrelas", 304.5f, 6.9f, 3f)
+        alvo("Lua", "crateras, mares de lava antiga e raios claros", 55f, 30f, 5.8f, 3.6f),
+        alvo("Júpiter", "a grande mancha vermelha e as quatro luas maiores", 150f, 27f, 6f, 7f),
+        alvo("Saturno", "os anéis, com as divisões e a sombra no planeta", 241.6f, 13f, 4.5f, 6.5f),
+        alvo("Marte", "o planeta vermelho, com gelo nos polos", 100f, 20f, 2.9f, 4f),
+        alvo("Terra", "oceanos, nuvens e as luzes das cidades no lado da noite", 20f, -26f, 9f, 4f),
+        alvo("Vênus", "coberto de nuvens douradas", 285f, 24f, 2f, 4f),
+        alvo("Mercúrio", "o menor, todo marcado de crateras", 325f, 33f, 1.3f, 4f),
+        alvo("Urano", "um gigante de gelo que gira deitado", 170f, -20f, 3f, 4f),
+        alvo("Netuno", "azul profundo, com ventos e tempestades", 123f, -30f, 3f, 5f),
+        alvo("Nebulosa", "uma nuvem onde nascem estrelas", 200f, 48f, 20f, 1.6f),
+        alvo("Pilares", "colunas de poeira onde estrelas estão se formando", 265f, -32f, 19f, 1.5f),
+        alvo("Nebulosa do Olho", "o que sobra quando uma estrela morre", 125f, 46f, 4.6f, 2.4f),
+        alvo("Plêiades", "as sete irmãs, envoltas em véus azuis", 35f, 10f, 8f, 1.8f),
+        alvo("Galáxia", "braços em espiral cheios de estrelas", 304.5f, 7f, 15f, 1.5f),
+        alvo("Galáxia barrada", "uma barra de estrelas no meio e dois braços", 75f, -40f, 16f, 1.5f),
+        alvo("Sombrero", "uma galáxia vista quase de lado, com um aro de poeira", 215f, -24f, 13f, 1.4f),
+        alvo("Galáxia do Anel", "um anel de estrelas jovens em volta do núcleo", 5f, 52f, 6f, 1.8f),
+        alvo("Órion", "o caçador, com as Três Marias no cinto", 8f, 19f, 10.4f, 2.6f),
+        alvo("Cruzeiro do Sul", "a cruz que aponta o sul", 185f, 10f, 3.3f, 3.4f),
+        alvo("Escorpião", "a cauda curva e Antares, vermelha, no peito", 345f, -14f, 17.4f, 2.4f),
+        alvo("Ursa Maior", "as sete estrelas da grande concha", 80f, 50f, 14.4f, 2.4f),
+        alvo("Cassiopeia", "o W da rainha", 255f, 42f, 7.2f, 2.8f),
+        alvo("Cisne", "voando ao longo da Via Láctea", 136f, 16f, 13.9f, 2.4f),
+        alvo("Leão", "a juba em forma de foice", 222f, 24f, 18.9f, 2.3f),
+        alvo("Gêmeos", "Castor e Pólux, lado a lado", 300f, 46f, 11.6f, 2.5f)
     )
 
     var alvos: List<Alvo> = CEU; private set

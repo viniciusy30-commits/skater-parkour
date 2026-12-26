@@ -1290,8 +1290,8 @@ class SalaGfx(private val ctx: Context) {
         if (liga) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(false) } else { glDisable(GL_BLEND); glDepthMask(true) }
     }
 
-    /** céu preso à câmera: estrelas, nebulosas, galáxia, planetas e três cometas que vão e voltam */
-    private fun ceu(cam: FloatArray) {
+    /** céu antigo (malhas do casa.binz): só entra se o novo falhar neste aparelho */
+    private fun ceuSimples(cam: FloatArray) {
         // desenhado DEPOIS do cenário, "no fundo de tudo" (profundidade 1): só pinta os pixels que sobraram
         glDepthRangef(1f, 1f); glDepthFunc(GL_LEQUAL); glDepthMask(false)
         camada(CasaMalhas.CEU, cam[0], cam[1], cam[2])
@@ -1305,6 +1305,31 @@ class SalaGfx(private val ctx: Context) {
         }
         somar(false)
         glDepthRangef(0f, 1f); glDepthFunc(GL_LESS)
+    }
+
+    private val ceuNovo = CeuGfx(ctx)
+    private var ceuFalhou = false
+
+    private fun anotarErroCeu(t: Throwable) {
+        android.util.Log.e("CeuGfx", "céu novo falhou", t)
+        try { java.io.File(ctx.getExternalFilesDir(null), "erro-ceu.txt").writeText(t.stackTraceToString().take(3000)) } catch (_: Throwable) {}
+    }
+
+    /** céu preso à câmera (ver CeuGfx): Via Láctea, aurora, galáxias, constelações, planetas e cometas */
+    private fun ceu(vp: FloatArray, invVP: FloatArray, cam: FloatArray) {
+        if (!ceuFalhou) {
+            try {
+                ceuNovo.desenhar(vp, invVP, cam, ((System.nanoTime() - t0) / 1_000_000_000.0).toFloat())
+                glUseProgram(prog)
+                return
+            } catch (t: Throwable) {
+                ceuFalhou = true
+                anotarErroCeu(t)
+                glDisable(GL_BLEND); glDepthMask(true); glDepthRangef(0f, 1f); glDepthFunc(GL_LESS)
+                glBindVertexArray(0); glActiveTexture(GL_TEXTURE0); glUseProgram(prog)
+            }
+        }
+        ceuSimples(cam)
     }
 
     private var aqueceuMundo = false
@@ -1350,6 +1375,8 @@ class SalaGfx(private val ctx: Context) {
                     glDrawRangeElements(GL_TRIANGLES, ch.lodMin[l], ch.lodMax[l], ch.lodCount[l], GL_UNSIGNED_INT, ch.lodFirst[l] * 4)
                 desligar()
             }
+            // o céu carrega as imagens agora, para não dar tranco no primeiro quadro
+            try { ceuNovo.preparar() } catch (t: Throwable) { ceuFalhou = true; anotarErroCeu(t) }
             programaLeve(progH, vp, cam, 0f)
             for (i in casa.n.indices) if (i != CasaMalhas.MUNDO && i < CasaMalhas.AGUA) camada(i)
             glFlush()
@@ -1464,7 +1491,7 @@ class SalaGfx(private val ctx: Context) {
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
         glUniform1f(uni("ilhaCircular"), 0f); glUniform1f(uni("flOn"), 0f); glUniform1f(uni("tv"), 0f) // céu inteiro e parado
-        ceu(cam)
+        ceu(vp, j.invVP, cam)
         glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f); glUniform1f(uni("flOn"), 1f); glUniform1f(uni("tv"), seg)
     }
 
