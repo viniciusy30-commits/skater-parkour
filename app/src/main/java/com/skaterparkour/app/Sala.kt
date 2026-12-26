@@ -509,6 +509,8 @@ private fun vsCasa(anim: Boolean): String =
             "else if(abs(a-.91)<.004){q+=vec3(.22*sin(tv*.7+p.x*.9+p.z*.6),.2*sin(tv*1.1+p.x*.7+p.z*1.3),.22*cos(tv*.6+p.z*.8+p.x*.4));}" +
             // código de brilho .985 reservado às chamas: deformação contínua e barata por vértice
             "else if(abs(a-.985)<.003){float h=clamp((p.y-.45)/1.35,0.,1.);float f=tv*7.+p.x*13.+p.z*8.;q.x+=(.02+.055*h)*sin(f);q.y+=.018*sin(tv*11.+p.x*17.+p.z*9.)+.025*h*sin(tv*5.+p.x*7.);q.z+=.022*sin(tv*8.+p.x*9.+p.y*8.);}" +
+            // capim mágico do santuário dos unicórnios (.651): ondula, mais na ponta; só naquela área
+            "else if(abs(a-.651)<.002&&p.x<-6.&&p.z>30.&&p.y<2.){q.x+=.11*p.y*sin(tv*1.7+p.x*1.1+p.z*.9);q.z+=.08*p.y*sin(tv*1.3+p.z*1.4+p.x*.5);}" +
             // árvore mágica: copa ao vento (.0392) e folhas caindo (.0314)
             "if(abs(a-.0392)<.003){q.x+=.13*sin(tv*1.3+p.y*.6+p.z*.25);q.z+=.09*sin(tv*1.05+p.x*.3+p.y*.4);q.y+=.045*sin(tv*2.1+p.x*.8+p.z*.7);}" +
             "else if(abs(a-.0314)<.003){vec2 k=floor(p.xz*2.);float h=fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453);float f=fract(tv*(.07+.04*h)+h);" +
@@ -580,6 +582,8 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(T.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(T.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
             "else{float q=vn(vec2(T.z*9.,(T.y-T.x)*1.7+tf*5.));cor+=vec3(.42,.5,.55)*smoothstep(.55,.9,q);}}" +
+            // capim mágico: ondas de luz correndo pelo pasto
+            "else if(abs(C.a-.651)<.002&&P.x<-6.&&P.z>30.&&P.y<2.)cor*=.88+.3*max(0.,sin(tf*2.1-T.x*1.1-T.z*.8));" +
             // cristais pulsam
             "else if(abs(C.a-.85)<.004)cor*=.9+.18*sin(tf*1.8+T.x+T.z);" +
             "{float lm=dot(cor,vec3(.3,.59,.11));cor=mix(vec3(lm),cor,.8);cor=mix(cor,cor*vec3(1.04,1.0,.94),.5);}" +

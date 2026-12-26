@@ -212,6 +212,29 @@ object FlorestaBichos {
         }
     }
 
+    /** peixes de luz do lago do santuário: nadam em volta da ilha e de vez em quando saltam */
+    private fun peixes(x: Float, y: Float, z: Float, raio: Float, t: Float) {
+        for (i in 0 until 5) {
+            val s = if (i % 2 == 0) 1f else -1f
+            val a = s * t * (.32f + .05f * i) + i * 1.26f
+            val r = raio * (.62f + .09f * i) + sin(t * .7f + i) * .12f
+            val ciclo = (t * .13f + i * .217f) % 1f
+            val u = ciclo / .09f
+            val salto = if (u < 1f) sin(u * PI.toFloat()) * .55f else 0f
+            base(x + cos(a) * r * 1.2f, y + salto, z + sin(a) * r, atan2(cos(a) * s, -sin(a) * s * 1.2f))
+            val cor = corPeixe[i % 4]
+            val rabo = sin(t * 7f + i * 2f) * .07f
+            elip(0f, 0f, 0f, .2f, .085f, .065f, cor, .55f)
+            elip(.05f, 0f, .035f, .09f, .05f, .04f, 0xfff6e4, .55f, ponto)
+            asa(-.17f, 0f, .01f, -.34f, rabo - .09f, .03f, -.34f, rabo + .09f, .03f, cor)
+            for (l in intArrayOf(-1, 1)) {
+                asa(.04f, l * .06f, .01f, -.07f, l * .06f, .01f, -.08f, l * .17f, .01f, cor)
+                elip(.15f, l * .045f, .04f, .014f, .014f, .014f, 0x2b2024, 0f, ponto)
+            }
+        }
+    }
+    private val corPeixe = intArrayOf(0xff9a4d, 0xffb0d8, 0xfff1b8, 0xc9a6ff)
+
     private val corBorboleta = intArrayOf(0xffb0cc, 0x8fe8ff, 0xffd86b, 0xc4a6f5)
     private fun borboletas(x: Float, y: Float, z: Float, raio: Float, id: Int, t: Float) {
         for (i in 0 until 3) {
@@ -259,6 +282,7 @@ object FlorestaBichos {
                 4 -> vagalumes(x, y, z, par.toInt(), id, t)
                 5 -> veado(x, z, ang, par, id, t)
                 6 -> raposa(x, z, par, ang, t)
+                7 -> peixes(x, y, z, par, t)
             }
             i += 6; id++
         }
