@@ -410,6 +410,14 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         s.adversario?.let { desenharPersonagemSala(it, gm, 0.75f) }
         glBindVertexArray(0)
         if (!s.torre.dentro) gfx.drawTransparente(s, VP, g.cam, hud.skipGlassAlphaForTest)
+        if (!s.ilhaCasaRedonda && !s.torre.dentro && !uniFalhou) try {
+            uniGfx?.desenharMagia(s.unicornios, VP, g.cam)
+        } catch (t: Throwable) {
+            uniFalhou = true
+            android.util.Log.e("Unicornios", "asas", t)
+            try { java.io.File(ctx.getExternalFilesDir(null), "erro-unicornios.txt").writeText(t.stackTraceToString()) } catch (_: Throwable) {}
+            glDisable(GL_BLEND); glDepthMask(true); glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0)
+        }
         // respingos, gotas e bolhas do nado
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(false)
         desenharPartes(g, true)

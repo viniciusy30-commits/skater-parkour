@@ -703,9 +703,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             val ev = input.events.poll() ?: break
             if (ev.down && ev.b == Btn.PULAR) m.pular()
             if (ev.down && ev.b == Btn.AGACHAR) m.empinar()
+            if (ev.down && ev.b == Btn.VOAR) m.alternarVoo()
         }
-        m.comandar(stickMag(), stickYaw())
+        // segurando PULAR decola e sobe; AGACHAR desce
+        m.comandar(stickMag(), stickYaw(), input.held[Btn.PULAR.ordinal], input.held[Btn.AGACHAR.ordinal])
     }
+
+    /** ao montar: desliga o voo livre do personagem, para não sobrar ligado depois de descer */
+    fun pararVoo() { fly = false; vooVy = 0f; vy = 0f }
+    fun aviso(texto: String, cor: Int) = say(texto, cor)
 
     private fun processInput() {
         while (true) {

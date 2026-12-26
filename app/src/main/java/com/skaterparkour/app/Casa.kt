@@ -241,6 +241,60 @@ object Casa {
         f.x = BCX + dx * k; f.z = BCZ + dz * k
     }
 
+    // ---------- voo do unicórnio ----------
+    /** piso sólido para o unicórnio em (x, z), considerando plataformas até `alcance` acima de y; VAZIO se for o espaço aberto */
+    fun pisoVoo(x: Float, z: Float, y: Float, alcance: Float): Float {
+        var h = altura(x, z, y + alcance - 1f)
+        // por cima do telhado da casa o piso é o telhado (nunca "atravessa" para o andar de cima)
+        if (y > BASE + 5f && dentro(x, z)) h = max(h, BASE + 6.6f)
+        return h
+    }
+
+    /** a plataforma mais baixa acima de `lim` em (x, z): o teto de quem voa por baixo dela (ou um valor enorme) */
+    fun tetoVoo(x: Float, z: Float, lim: Float): Float {
+        val p = plataformas
+        var t = 1000f; var i = 0
+        while (i < p.size) {
+            if (p[i + 4] > lim && p[i + 4] < t && x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3]) t = p[i + 4]
+            i += 5
+        }
+        return t
+    }
+
+    /** ponto de plataforma mais perto de (x, z), para o unicórnio pousar com segurança: x, y, z em out */
+    fun pousoPerto(x: Float, z: Float, y: Float, out: FloatArray): Boolean {
+        val p = plataformas
+        var melhor = Float.MAX_VALUE; var i = 0
+        while (i < p.size) {
+            if (p[i + 4] <= y + 1f) {
+                // um passo para dentro da borda, para as quatro patas caberem
+                val mx = min(0.6f, (p[i + 1] - p[i]) / 2f); val mz = min(0.6f, (p[i + 3] - p[i + 2]) / 2f)
+                val px = x.coerceIn(p[i] + mx, p[i + 1] - mx); val pz = z.coerceIn(p[i + 2] + mz, p[i + 3] - mz)
+                val d = hypot(px - x, pz - z) + (y - p[i + 4]) * 0.15f
+                if (d < melhor && !(naAgua(px, pz) && p[i + 4] < 0.05f)) { melhor = d; out[0] = px; out[1] = p[i + 4]; out[2] = pz }
+            }
+            i += 5
+        }
+        return melhor < Float.MAX_VALUE
+    }
+
+    /** no ar: não atravessa paredes, lajes, telhado nem a parede redonda da biblioteca. O corpo é uma esfera de raio r em (x, y + h, z). */
+    fun paredesVoo(f: Fighter, h: Float, r: Float) {
+        val c = CasaDados.CAM
+        var i = 0
+        while (i < c.size) {
+            val x0 = c[i] - r; val x1 = c[i + 1] + r; val y0 = c[i + 2] - r; val y1 = c[i + 3] + r; val z0 = c[i + 4] - r; val z1 = c[i + 5] + r
+            val cy = f.y + h
+            if (f.x > x0 && f.x < x1 && cy > y0 && cy < y1 && f.z > z0 && f.z < z1) {
+                val a = f.x - x0; val b = x1 - f.x; val d = cy - y0; val e = y1 - cy; val g = f.z - z0; val k = z1 - f.z
+                val m = min(min(min(a, b), min(d, e)), min(g, k))
+                if (m == e) f.y = y1 - h else if (m == a) f.x = x0 else if (m == b) f.x = x1 else if (m == g) f.z = z0 else if (m == k) f.z = z1 else f.y = y0 - h
+            }
+            i += 6
+        }
+        paredeBib(f)
+    }
+
     /** dentro da biblioteca: câmera de dentro de casa */
     fun naBiblioteca(x: Float, y: Float, z: Float): Boolean =
         y > -1f && y < CasaDados.BIB_MEDIDAS[2] && hypot(x - BCX, z - BCZ) < raioBib(x, z)

@@ -120,8 +120,11 @@ class Nav(bytes: ByteArray) {
     }
 }
 
-private enum class Atv { PARADO, INDO, VIRANDO, PASTANDO, BEBENDO, DEITANDO, DESCANSANDO, LEVANTANDO, GESTO, OLHANDO, MONTADO }
+private enum class Atv { PARADO, INDO, VIRANDO, PASTANDO, BEBENDO, DEITANDO, DESCANSANDO, LEVANTANDO, GESTO, OLHANDO, MONTADO, ESPERANDO }
 private enum class Plano { PASTAR, BEBER, DESCANSAR, PASSEAR, CORRER, BRINCAR }
+
+/** meio do corpo (m): o bicho inclina em volta deste ponto */
+private const val CENTRO = 1.2f
 
 /** Um unicórnio: onde está, o que está fazendo e a pose do momento. */
 class Unicornio(val id: Int, dados: UniDados.Tudo) {
@@ -140,7 +143,35 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
     private var cmdForca = 0f; private var cmdRumo = 0f; private var querPular = false; private var querEmpinar = false
 
     var x = 0f; var z = 0f; var yaw = 0f
+    /** altura dos pés no mundo (sem a flutuação das ilhas) */
+    var y = 0f
     var v = 0f; private set
+
+    // ---------- voo (só montado) ----------
+    var voando = false; private set
+    var subindo = false; private set
+    var pousando = false; private set
+    var vy = 0f; private set
+    /** nariz para cima / inclinado na curva (radianos) */
+    var arfagem = 0f; private set
+    var rolagem = 0f; private set
+    /** asas: 0 guardadas (invisíveis) .. 1 abertas; fase e força da batida */
+    var asas = 0f; private set
+    var asaFase = 0f; private set
+    var asaForca = 1f; private set
+    var decolagens = 0; private set
+    var pousos = 0; private set
+    var sombraY = 0f; private set
+    /** animação atual e em que ponto dela (0..1): é o que marca a pisada de cada pata */
+    val passada: String get() = clip.name
+    val fasePassada: Float get() = if (clip.dur > 0f) (t / clip.dur) % 1f else 0f
+    /** boneco invisível usado para as colisões do mapa (as mesmas do jogador) */
+    var sonda: Fighter? = null
+    private var cmdSobe = false; private var cmdDesce = false; private var querVoar = false
+    private var segurando = 0f; private var tVoo = 0f; private var tSubida = 0f; private var sentido = 1f
+    private var longe = 0f
+    private val alvoPouso = FloatArray(3); private val corr = FloatArray(2)
+    val ossoPeito: Int = dados.md.node("chest")
     private var inclina = 0f
     private var olhar = 0f
     private var atv = Atv.PARADO
@@ -175,7 +206,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
 
     /** começa direto num estado (usado ao abrir o mapa) */
     fun nascer(px: Float, pz: Float, rumo: Float, pastando: Boolean) {
-        val p = nav.ajustar(px, pz); x = p[0]; z = p[1]; yaw = rumo
+        val p = nav.ajustar(px, pz); x = p[0]; z = p[1]; y = 0f; yaw = rumo
         if (pastando) { atv = Atv.PASTANDO; resta = 14f; tocar("Pastar", .01f) }
         else { atv = Atv.PARADO; resta = 7f; tocar("Idle", .01f) }
         skel.sample(clip, 0f, true, saida); de.copyFrom(saida); mistura = 1f
@@ -292,7 +323,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
     fun tick(dt: Float, o: Unicornio, jx: Float, jy: Float, jz: Float) {
         val dx = jx - x; val dz = jz - z
         val dist = hypot(dx, dz)
-        val visivel = jy < 3f && dist < 7.5f
+        val visivel = abs(jy - y) < 3f && dist < 7.5f
         val rumoJogador = atan2(dx, dz)
         saudade -= dt; descansoSalto -= dt
         var recuando = false
@@ -343,7 +374,17 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
             }
             Atv.INDO -> mover(dt, o, jx, jy, jz)
             Atv.MONTADO -> montado(dt, o)
+            Atv.ESPERANDO -> {   // deixado longe de casa: espera ali; se ninguém voltar, some para o santuário
+                v = 0f
+                longe = if (dist > 30f) longe + dt else 0f
+                if (longe > 8f) {
+                    val p = nav.qualquer(); x = p[0]; z = p[1]; y = 0f; sombraY = 0f
+                    parar(3f)
+                }
+            }
         }
+        if (atv != Atv.MONTADO) sombraY = y
+        asasTick(dt)
 
         // cabeça acompanha o jogador (menos comendo, bebendo ou no meio de um gesto)
         val olha = visivel && atv != Atv.MONTADO && atv != Atv.PASTANDO && atv != Atv.BEBENDO && atv != Atv.GESTO && atv != Atv.VIRANDO && !correndo
@@ -375,7 +416,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
         alvo *= max(.15f, cos(falta))
         if (abs(falta) > 1.3f) alvo = .5f
         if (ultimo) alvo = min(alvo, max(.7f, d * 1.1f))
-        if (jy < 2.2f && aFrente(jx, jz, if (corre) 3.6f else 2.6f)) alvo = 0f          // não passa por cima do jogador
+        if (abs(jy - y) < 2.2f && aFrente(jx, jz, if (corre) 3.6f else 2.6f)) alvo = 0f          // não passa por cima do jogador
         if (aFrente(o.x, o.z, 3.2f) && (id == 1 || o.parado)) alvo = 0f                  // nem do outro
         v += M.clamp(alvo - v, -9f * dt, (if (corre) 4f else 2.2f) * dt)
 
@@ -416,25 +457,149 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
 
     // ------------------------------------------------------------ montado
     val podeSerMontado get() = atv != Atv.DEITANDO && atv != Atv.DESCANSANDO && atv != Atv.LEVANTANDO && atv != Atv.MONTADO
-    val pulando get() = atv == Atv.MONTADO && salto > 0f
-    val empinandoMontado get() = atv == Atv.MONTADO && clip.name == "Empinar" && t < clip.dur
+    val pulando get() = atv == Atv.MONTADO && !voando && salto > 0f
+    val empinandoMontado get() = atv == Atv.MONTADO && !voando && clip.name == "Empinar" && t < clip.dur
     var duracaoPulo = .7f; private set
 
+    /** parado em chão de verdade (não no ar nem sobre a água): dá para descer */
+    val noChaoSolido get() = !voando && !(Casa.naAgua(x, z) && y <= Casa.AGUA + .05f)
+    /** cada casco solta um passo de arco-íris: voando ou galopando sobre a água */
+    val pisaMagia get() = atv == Atv.MONTADO && !noChaoSolido
+
     fun segurar() {
-        atv = Atv.MONTADO; v = 0f; caminho.clear(); depois = null; atraso = 0f; salto = 0f; inclina = 0f
-        cmdForca = 0f; querPular = false; querEmpinar = false
+        atv = Atv.MONTADO; v = 0f; vy = 0f; caminho.clear(); depois = null; atraso = 0f; salto = 0f; inclina = 0f
+        voando = false; subindo = false; pousando = false; querVoar = false; segurando = 0f
+        cmdForca = 0f; cmdSobe = false; cmdDesce = false; querPular = false; querEmpinar = false
         tocar("Idle", .6f)
     }
 
-    fun soltar() { salto = 0f; parar(4f); saudade = 12f }
+    fun soltar() {
+        salto = 0f; saudade = 12f; longe = 0f
+        if (abs(y) < .5f && nav.pode(x, z)) { y = 0f; parar(4f) }
+        else { atv = Atv.ESPERANDO; v = 0f; caminho.clear(); tocar("Idle", .45f) }
+    }
 
-    fun comandar(forca: Float, rumo: Float) { cmdForca = forca; cmdRumo = rumo }
-    fun pular() { querPular = true }
-    fun empinar() { querEmpinar = true }
+    fun comandar(forca: Float, rumo: Float, sobe: Boolean, desce: Boolean) { cmdForca = forca; cmdRumo = rumo; cmdSobe = sobe; cmdDesce = desce }
+    fun pular() { if (!voando) querPular = true }
+    fun empinar() { if (!voando) querEmpinar = true }
+    fun pousar() { if (voando) { pousando = true; subindo = false } }
+    fun alternarVoo() { if (voando) pousar() else querVoar = true }
 
     private fun montado(dt: Float, o: Unicornio) {
         val pulo = querPular; val empina = querEmpinar
         querPular = false; querEmpinar = false
+        val yawAntes = yaw
+        segurando = if (cmdSobe) segurando + dt else 0f
+        if (!voando && (querVoar || segurando > .3f)) decolar()
+        querVoar = false
+        if (voando) voar(dt) else noChao(dt, o, pulo, empina)
+
+        // o corpo aponta o nariz para onde sobe e deita nas curvas
+        val giroV = M.angDiff(yaw, yawAntes) / max(dt, 1e-3f)
+        val querArfagem = if (!voando) 0f else if (subindo) .22f else M.clamp(atan2(vy, max(v, 6f)) * .8f, -.36f, .36f)
+        val querRolagem = if (voando) M.clamp(giroV * .2f, -.42f, .42f) else 0f
+        arfagem += (querArfagem - arfagem) * min(1f, dt * 3.5f)
+        rolagem += (querRolagem - rolagem) * min(1f, dt * 3.5f)
+        sombraY = if (voando) Casa.pisoVoo(x, z, y, .5f) else y
+    }
+
+    /** dentro das paredes da casa (e não por baixo da plataforma nem acima do telhado) */
+    private fun naCasaComTeto() = Casa.dentro(x, z) && y > Casa.BASE - 1f && y < Casa.BASE + 5f
+
+    private fun decolar() {
+        // dentro de casa e da biblioteca tem teto: ali não decola
+        if (naCasaComTeto() || Casa.naBiblioteca(x, y, z)) return
+        voando = true; subindo = true; pousando = false; tSubida = 0f; tVoo = 0f; vy = 1.6f; salto = 0f
+        sentido = if (cmdForca > .15f && M.angDiff(cmdRumo, yaw) < 0f) -1f else 1f
+        decolagens++
+    }
+
+    private fun aterrissar(chao: Float) {
+        voando = false; subindo = false; pousando = false; y = chao; vy = 0f; v = min(v, 3f); segurando = 0f
+        pousos++
+    }
+
+    private fun pisoAbaixo(): Float {
+        var h = if (naCasaComTeto() || Casa.naBiblioteca(x, y, z)) Casa.altura(x, z, y) else Casa.pisoVoo(x, z, y, 4.5f)
+        if (Casa.naAgua(x, z) && h < Casa.AGUA) h = Casa.AGUA      // o unicórnio anda por cima da água
+        return h
+    }
+
+    private fun solido(h: Float) = h > Casa.VAZIO + 1f && !(Casa.naAgua(x, z) && h <= Casa.AGUA + .05f)
+
+    private fun voar(dt: Float) {
+        tVoo += dt
+        if (pousando && cmdSobe) pousando = false
+        val anda = cmdForca > .15f
+        var alvo = 0f; var alvoVy = 0f
+        if (subindo) {             // passos em espiral, subindo
+            tSubida += dt
+            yaw += sentido * 1.75f * dt
+            alvo = 3.7f; alvoVy = if (tSubida < .4f) 1.7f else 2.5f
+            if (!cmdSobe && (tSubida > 2.4f || (cmdForca > .6f && tSubida > 1f))) subindo = false
+        } else if (pousando) {
+            val chao = pisoAbaixo()
+            if (!solido(chao) && Casa.pousoPerto(x, z, y, alvoPouso)) {   // sobre o vazio: vai até o chão mais perto
+                val dx = alvoPouso[0] - x; val dz = alvoPouso[2] - z; val d = hypot(dx, dz)
+                yaw += M.clamp(M.angDiff(atan2(dx, dz), yaw), -2.4f * dt, 2.4f * dt)
+                alvo = M.clamp(d, 1.2f, 8f)
+                alvoVy = if (y < alvoPouso[1] + 1.2f && d > 1f) 3f else if (d < 4f) -2.5f else -.5f
+            } else {               // desce em círculos, cada vez mais suave
+                yaw += sentido * .9f * dt
+                alvo = if (y - chao < 2.5f) 1f else 2.4f   // perto do chão quase para, para não sair da beirada
+                alvoVy = -M.clamp((y - chao) * 1.3f, 1f, 3.8f)
+            }
+        } else {                   // voo livre
+            if (anda) {
+                val falta = M.angDiff(cmdRumo, yaw)
+                yaw += M.clamp(falta, -2.2f * dt, 2.2f * dt)
+                alvo = (if (cmdForca < .6f) 4.5f else if (cmdForca < .95f) 8.5f else 13f) * max(.35f, cos(falta))
+            }
+            alvoVy = (if (cmdSobe) 4.5f else 0f) - (if (cmdDesce) 4.5f else 0f)
+            if (cmdSobe && !anda) { subindo = true; tSubida = 1.5f }
+        }
+        v += M.clamp(alvo - v, -6f * dt, 6f * dt)
+        vy += (alvoVy - vy) * min(1f, dt * 5f)
+
+        var nx = x + sin(yaw) * v * dt; var nz = z + cos(yaw) * v * dt
+        val r = hypot(nx - 10f, nz - 5f)
+        if (r > 85f) { nx = 10f + (nx - 10f) * 85f / r; nz = 5f + (nz - 5f) * 85f / r }   // o céu do reino tem fim
+        var ny = y + vy * dt
+        ny = min(ny, max(y, Casa.tetoVoo(nx, nz, y + 4.5f) - 4.6f))                   // por baixo de uma plataforma
+        sonda?.let { f ->
+            f.x = nx; f.y = ny; f.z = nz
+            Casa.paredesVoo(f, 1.3f, .55f)
+            nx = f.x; ny = f.y; nz = f.z
+        }
+        x = nx; z = nz; y = min(ny, 55f)
+        val chao = pisoAbaixo()
+        val minimo = if (chao > Casa.VAZIO + 1f) chao else Casa.AGUA
+        if (y < minimo) { y = min(minimo, y + 9f * dt); if (vy < 0f) vy = 0f }
+        if (!subindo && (cmdDesce || pousando) && tVoo > .6f && solido(chao) && abs(y - chao) < .15f) { aterrissar(chao); return }
+
+        inclina += (M.clamp(rolagem * 3f, -1f, 1f) - inclina) * min(1f, dt * 4f)
+        when {                     // passos na subida, galope pelo céu
+            subindo -> tocar("Walk", .35f, 1.6f)
+            v > 10.5f -> tocar("Sprint", .35f, .75f)
+            v > 3f -> tocar("Canter", .35f, M.clamp(v / V_GALOPE, .6f, .95f))
+            else -> tocar("Walk", .4f, if (pousando) 1.15f else .85f)
+        }
+    }
+
+    /** anda no chão com as mesmas paredes, escadas e pisos do jogador; out = x e z depois das colisões */
+    private fun colidir(nx: Float, nz: Float, out: FloatArray) {
+        out[0] = nx; out[1] = nz
+        val f = sonda ?: return
+        f.x = nx; f.y = y; f.z = nz; Casa.prender(f)
+        val cx = f.x; val cz = f.z
+        val px = cx + sin(yaw) * .8f; val pz = cz + cos(yaw) * .8f      // o peito, à frente
+        f.x = px; f.y = y; f.z = pz; Casa.prender(f)
+        var ax = f.x - px; var az = f.z - pz
+        if (hypot(ax, az) > 1f) { ax = 0f; az = 0f }
+        out[0] = cx + ax; out[1] = cz + az
+    }
+
+    private fun noChao(dt: Float, o: Unicornio, pulo: Boolean, empina: Boolean) {
         if (empinandoMontado) { v = 0f; return }
         val anda = cmdForca > .15f
         var alvo = when {
@@ -451,7 +616,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
             alvo *= max(.25f, cos(falta))
             if (v < .3f && abs(falta) > 1.6f) alvo = .6f   // vira andando no lugar
         }
-        if (aFrente(o.x, o.z, 2.2f)) alvo = 0f
+        if (abs(o.y - y) < 2f && aFrente(o.x, o.z, 2.2f)) alvo = 0f
         if (salto <= 0f) v += M.clamp(alvo - v, -8f * dt, 3.6f * dt)
 
         if (pulo && salto <= 0f) {
@@ -462,18 +627,47 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
             duracaoPulo = (skel.anims[nome]?.dur ?: .7f) / rapidez
             salto = duracaoPulo - .05f
         }
-        // anda deslizando pelas bordas do santuário
-        val nx = x + sin(yaw) * v * dt; val nz = z + cos(yaw) * v * dt
-        when {
-            nav.pode(nx, nz) -> { x = nx; z = nz }
-            nav.pode(nx, z) -> { x = nx; v *= .97f }
-            nav.pode(x, nz) -> { z = nz; v *= .97f }
-            else -> v = 0f
+        if (v > 0f) {
+            val nx = x + sin(yaw) * v * dt; val nz = z + cos(yaw) * v * dt
+            colidir(nx, nz, corr)
+            // contra uma parede perde a velocidade
+            val andou = hypot(corr[0] - x, corr[1] - z)
+            if (andou < v * dt * .4f) v *= max(0f, 1f - dt * 6f)
+            x = corr[0]; z = corr[1]
         }
+        var chao = Casa.altura(x, z, y)
+        if (Casa.naAgua(x, z) && chao < Casa.AGUA) chao = Casa.AGUA
+        // beirada alta ou vazio: as asas abrem sozinhas e ele plana até o chão
+        if (chao < y - 1.4f) { decolar(); if (voando) { subindo = false; pousando = true; vy = 0f; return } }
+        if (chao > Casa.VAZIO + 1f) y += (chao - y) * min(1f, dt * 14f)
+
         inclina += (M.clamp(gira / max(1e-4f, taxa * dt), -1f, 1f) - inclina) * min(1f, dt * 4f)
         if (salto > 0f) { salto -= dt; return }
         if (empina && v < .5f) { v = 0f; tocar("Empinar", .2f, 1f, false); return }
         marcha()
+    }
+
+    private fun asasTick(dt: Float) {
+        val quer = atv == Atv.MONTADO && voando
+        asas = if (quer) min(1f, asas + dt / 1.2f) else max(0f, asas - dt / .9f)
+        if (asas <= 0f) return
+        val ritmo = if (subindo || vy > 1.2f) 1.45f else if (v > 9f) 1.0f else 1.15f
+        asaFase = (asaFase + dt * ritmo * TAU) % TAU
+        val forca = if (vy < -1f) .3f else if (subindo || vy > 1.2f) 1.1f else if (v > 9f) .7f else .9f
+        asaForca += (forca - asaForca) * min(1f, dt * 2.5f)
+    }
+
+    /** ponto no espaço do unicórnio (metros, a partir dos pés) já inclinado e no mundo, sem a flutuação das ilhas */
+    fun mundo(lx: Float, ly: Float, lz: Float, out: FloatArray) {
+        val dy = ly - CENTRO
+        val cr = cos(-rolagem); val sr = sin(-rolagem)
+        val x1 = lx * cr - dy * sr; val y1 = lx * sr + dy * cr
+        val ca = cos(-arfagem); val sa = sin(-arfagem)
+        val y2 = y1 * ca - lz * sa; val z2 = y1 * sa + lz * ca
+        val c = cos(yaw); val s = sin(yaw)
+        out[0] = x + c * x1 + s * z2
+        out[1] = y + CENTRO + y2
+        out[2] = z - s * x1 + c * z2
     }
 
     /** onde está a sela (espaço do unicórnio, em metros) e quanto o dorso está empinado */
@@ -505,7 +699,7 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
     }
 
     private val tmp = FloatArray(3)
-    private val ossoSela = dados.md.node("spine_04"); private val ossoPeito = dados.md.node("chest"); private val ossoAnca = dados.md.node("hips")
+    private val ossoSela = dados.md.node("spine_04"); private val ossoAnca = dados.md.node("hips")
 
     /** ponto preso a um osso (deslocamento no espaço do modelo), já no mundo, sem a flutuação das ilhas */
     fun ponto(osso: Int, ox: Float, oy: Float, oz: Float, out: FloatArray) {
@@ -513,22 +707,23 @@ class Unicornio(val id: Int, dados: UniDados.Tudo) {
         tmp[0] = w[k] * ox + w[k + 4] * oy + w[k + 8] * oz + w[k + 12]
         tmp[1] = w[k + 1] * ox + w[k + 5] * oy + w[k + 9] * oz + w[k + 13]
         tmp[2] = w[k + 2] * ox + w[k + 6] * oy + w[k + 10] * oz + w[k + 14]
-        val c = cos(yaw); val s = sin(yaw)
-        out[0] = x + (c * tmp[0] + s * tmp[2]) * ESCALA
-        out[1] = tmp[1] * ESCALA
-        out[2] = z + (-s * tmp[0] + c * tmp[2]) * ESCALA
+        mundo(tmp[0] * ESCALA, tmp[1] * ESCALA, tmp[2] * ESCALA, out)
     }
 
+    private val o0 = FloatArray(3); private val oe = FloatArray(3)
     fun matriz(o: FloatArray, sobe: Float) {
-        val c = cos(yaw) * ESCALA; val s = sin(yaw) * ESCALA
         o.fill(0f)
-        o[0] = c; o[2] = -s; o[5] = ESCALA; o[8] = s; o[10] = c
-        o[12] = x; o[13] = sobe; o[14] = z; o[15] = 1f
+        mundo(0f, 0f, 0f, o0)
+        for (col in 0..2) {
+            mundo(if (col == 0) 1f else 0f, if (col == 1) 1f else 0f, if (col == 2) 1f else 0f, oe)
+            for (i in 0..2) o[col * 4 + i] = (oe[i] - o0[i]) * ESCALA
+        }
+        o[12] = o0[0]; o[13] = o0[1] + sobe; o[14] = o0[2]; o[15] = 1f
     }
 
     /** o jogador não atravessa o corpo */
     fun empurrar(f: Fighter) {
-        if (f.y > 2.2f || f.y < -1f) return
+        if (abs(f.y - y) > 2.2f) return
         val fx = sin(yaw); val fz = cos(yaw)
         val a = M.clamp((f.x - x) * fx + (f.z - z) * fz, -.75f, .85f)
         val px = x + fx * a; val pz = z + fz * a
@@ -550,13 +745,16 @@ class Unicornios {
     private var passo = 0f
     private var tempo = 0f
     private val p = FloatArray(3)
-    private var cabeca = -1; private var casco = IntArray(0)
+    private var cabeca = -1; private var casco = IntArray(0); private var rabo = IntArray(0)
+    /** asas, passos de arco-íris e rastro do voo */
+    val magia = MagiaVoo()
 
     private fun criar() {
         val d = UniDados.dados ?: return
         val a = Unicornio(0, d); val b = Unicornio(1, d)
         a.nascer(-12.4f, 54.2f, -.7f, true)
         b.nascer(-12.8f, 42.6f, .9f, false)
+        rabo = intArrayOf(d.md.node("tail_05"), d.md.node("tail_08"), d.md.node("tail_11"), d.md.node("tail_14")).filter { it >= 0 }.toIntArray()
         cabeca = d.md.node("head"); casco = intArrayOf(d.md.node("rearToe.L"), d.md.node("rearToe.R"), d.md.node("frontToe.L"), d.md.node("frontToe.R"))
         lista = listOf(a, b)
     }
@@ -567,13 +765,14 @@ class Unicornios {
         if (dt <= 0f) return
         tempo += dt
         for (u in lista) u.tick(dt, lista[1 - u.id], jx, jy, jz)
+        magia.tick(dt, lista, casco, rabo)
         for (i in 0 until MAX) { val k = i * 8; if (br[k + 4] < br[k + 5]) { br[k + 4] += dt; br[k + 1] += br[k + 3] * dt } }
         passo -= dt
         if (passo <= 0f) {
             passo = .06f
             for (u in lista) {
                 val cores = if (u.id == 0) intArrayOf(0xfff1b8, 0xffc4e4, 0xd8b4ff) else intArrayOf(0x8ff6ff, 0xff7fd8, 0xb08cff)
-                if (u.v > 3.3f) for (c in casco) {                       // poeira de estrela nos cascos
+                if (u.v > 3.3f && !u.voando) for (c in casco) {                       // poeira de estrela nos cascos
                     if (Random.nextInt(2) != 0) continue
                     u.ponto(c, 0f, 0f, 0f, p)
                     solta(p[0], p[1] + .08f, p[2], .25f, .9f + Random.nextFloat() * .7f, cores.random(), .045f, .2f)
@@ -622,6 +821,13 @@ class UnicornioGfx {
     private var modelos: List<GpuModel> = emptyList()
     private var disco = 0
     private val m = FloatArray(16)
+    private var magia: MagiaGfx? = null
+
+    /** asas e passos: translúcidos, desenhados depois do cavaleiro */
+    fun desenharMagia(us: Unicornios, vp: FloatArray, cam: FloatArray) {
+        if (us.todos.isEmpty()) return
+        (magia ?: MagiaGfx().also { magia = it }).desenhar(us, vp, cam)
+    }
 
     private fun preparar(d: UniDados.Tudo) {
         prog = Gl.Prog(Shaders.SKIN_VS, FS)
@@ -644,8 +850,9 @@ class UnicornioGfx {
         val sobe = Flutua.a()
         // só o que está perto e na frente da câmera
         val vistos = us.todos.filter { u ->
-            val w = vp[3] * u.x + vp[7] * (sobe + 1f) + vp[11] * u.z + vp[15]
-            val x = vp[0] * u.x + vp[4] * (sobe + 1f) + vp[8] * u.z + vp[12]
+            val h = sobe + u.y + 1f
+            val w = vp[3] * u.x + vp[7] * h + vp[11] * u.z + vp[15]
+            val x = vp[0] * u.x + vp[4] * h + vp[8] * u.z + vp[12]
             w > -2.5f && abs(x) < abs(w) + 5f && hypot(u.x - cam[0], u.z - cam[2]) < 75f
         }
         if (vistos.isEmpty()) return
@@ -655,7 +862,11 @@ class UnicornioGfx {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(false)
         glBindVertexArray(disco)
         for (u in vistos) {
-            glUniform4f(s.u("uC"), u.x, sobe + .075f, u.z, u.yaw)
+            // no voo a sombra fica no chão lá embaixo e some com a altura
+            val forca = if (u.sombraY < Casa.VAZIO + 1f) 0f else (1f - (u.y - u.sombraY) / 9f).coerceIn(0f, 1f)
+            if (forca <= 0f) continue
+            glUniform1f(s.u("uF"), forca)
+            glUniform4f(s.u("uC"), u.x, sobe + u.sombraY + .075f, u.z, u.yaw)
             glDrawArrays(GL_TRIANGLE_FAN, 0, 26)
         }
         glDisable(GL_BLEND); glDepthMask(true)
@@ -689,8 +900,8 @@ void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(!gl_FrontFacing)n=-n;ve
         const val SOMBRA_VS = """layout(location=0)in vec2 P;uniform mat4 uVP;uniform vec4 uC;out vec2 q;
 void main(){q=P;float s=sin(uC.w),c=cos(uC.w);vec2 l=P*vec2(.72,1.45);
  gl_Position=uVP*vec4(uC.x+c*l.x+s*l.y,uC.y,uC.z-s*l.x+c*l.y,1.);}"""
-        const val SOMBRA_FS = """in vec2 q;out vec4 o;
-void main(){float a=1.-smoothstep(.15,1.,length(q));o=vec4(.06,.03,.12,a*.42);}"""
+        const val SOMBRA_FS = """in vec2 q;uniform float uF;out vec4 o;
+void main(){float a=1.-smoothstep(.15,1.,length(q));o=vec4(.06,.03,.12,a*.42*uF);}"""
     }
 }
 

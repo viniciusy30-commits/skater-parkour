@@ -441,13 +441,14 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
      * transparentes: se há parede, laje ou telhado no caminho, a câmera chega mais perto do personagem. Fora, usa a do jogo
      * (com a mesma proteção contra atravessar a casa).
      */
-    private var montK = 0f
+    private var montK = 0f; private var vooK = 0f
     private fun camCasa(cam: FloatArray) {
         val f = g.P.f
         val agora = System.nanoTime()
         val dt = if (camT0 == 0L) 0.016f else ((agora - camT0) / 1e9f).coerceIn(0.001f, 0.1f)
         camT0 = agora
-        val dentro = Casa.dentro(f.x, f.z) || Casa.naBiblioteca(f.x, f.y, f.z)
+        vooK += ((if (montaria.voando) 1f else 0f) - vooK) * min(1f, dt * 1.6f)
+        val dentro = (Casa.dentro(f.x, f.z) && !montaria.voando && f.y < Casa.BASE + 5f) || Casa.naBiblioteca(f.x, f.y, f.z)
         camIn += ((if (dentro) 1f else 0f) - camIn) * min(1f, dt * 4f)
         // alvo: de fora o do jogo; dentro, a altura da cabeça
         val ox = cam[0] - cam[3]; val oy = cam[1] - cam[4]; val oz = cam[2] - cam[5]
@@ -459,7 +460,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
         montK += ((if (montaria.ativo) 1f else 0f) - montK) * min(1f, dt * 2.5f)
         val sobe = 0.7f + (g.camPitch - 0.24f).coerceIn(-0.2f, 0.7f) * 1.6f
         val ix = sin(yaw) * 3.0f; val iy = sobe; val iz = cos(yaw) * 3.0f
-        val longe = 1f + .3f * montK
+        val longe = 1f + .3f * montK + .65f * vooK      // voando a câmera abre, para as asas caberem
         var px = tx + ox * longe + (ix - ox) * camIn; var py = ty + oy * longe + .4f * montK + (iy - oy) * camIn; var pz = tz + oz * longe + (iz - oz) * camIn
         // nada de atravessar paredes, lajes, telhado ou escada
         val t = Casa.camLivre(tx, ty, tz, px, py, pz)
@@ -1568,7 +1569,7 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
             val r = rect(botoes[i], i, botoes.size)
             if (e.x in r[0]..r[2] && e.y in r[1]..r[3]) {
                 val b = botoes[i]
-                j.cmds.add { when (b) { "Montar" -> j.montaria.montar(); "Descer" -> j.montaria.descer(); "Usar telescópio" -> j.entrarTelescopio(); "Abrir a torre" -> j.torre.entrar(); "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
+                j.cmds.add { when (b) { "Montar" -> j.montaria.montar(); "Descer" -> j.montaria.descer(); "Pousar" -> j.montaria.pousar(); "Usar telescópio" -> j.entrarTelescopio(); "Abrir a torre" -> j.torre.entrar(); "Jogar xadrez" -> j.sentar(); "Jogo da velha" -> j.entrarVelha(); "Marcar" -> j.marcar(); "Reiniciar" -> j.novaVelha(); "Sair" -> j.sairVelha(); "Novo jogo" -> j.novo(); "Plantar cenoura" -> j.plantar(0); "Plantar tomate" -> j.plantar(1); "Plantar abóbora" -> j.plantar(2); "Colher" -> j.colher(); "Desfazer" -> j.desfazer(); "Levantar" -> j.levantar(); "Abrir porta", "Fechar porta" -> j.alternarPorta(); else -> j.modo() } }
                 return true
             }
         }
@@ -1717,7 +1718,8 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
         if (j != null && j.noTelescopio) { desenharLente(c); postInvalidateOnAnimation(); return }
         botoes = when {
             j == null -> emptyList()
-            j.montaria.fase == Montaria.Fase.MONTADO -> listOf("Descer")
+            j.montaria.fase == Montaria.Fase.MONTADO && j.montaria.voando -> listOf("Pousar")
+            j.montaria.fase == Montaria.Fase.MONTADO -> if (j.montaria.podeDescer) listOf("Descer") else emptyList()
             j.montaria.ativo -> emptyList()
             j.fase == SalaJogo.Fase.ANDANDO && j.montaria.podeMontar -> listOf("Montar")
             j.fase == SalaJogo.Fase.SENTADO -> listOf("Novo jogo", "Desfazer", if (Partida.contraPc) "Contra: PC" else "2 jogadores", "Levantar")
@@ -1736,7 +1738,9 @@ class SalaHud(c: Context, private val jogo: () -> SalaJogo?, private val jogoHud
         p.textAlign = Paint.Align.CENTER; p.textSize = height * 0.045f
         if (j != null && j.montaria.fase == Montaria.Fase.MONTADO) {
             p.color = -1; p.textSize = height * 0.032f
-            c.drawText("Analógico: guiar (até o fim = disparar)  ·  PULAR: saltar  ·  AGACHAR (parado): empinar", width / 2f, height * 0.19f, p)
+            val dica = if (j.montaria.voando) "Analógico: voar  ·  segure PULAR: subir (parado: em espiral)  ·  segure AGACHAR: descer"
+                else "Analógico: guiar  ·  PULAR: saltar  ·  SEGURE PULAR: voar  ·  AGACHAR (parado): empinar"
+            c.drawText(dica, width / 2f, height * 0.19f, p)
             p.textSize = height * 0.045f
         }
         for (i in botoes.indices) {
