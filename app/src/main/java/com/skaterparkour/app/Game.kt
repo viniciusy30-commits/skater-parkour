@@ -5420,6 +5420,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var esc: Escada? = null; private var escDir = 1; private var escPhase = 0; private var escGear = 0   // 0 anda, 2 corre
     private var escDy = 0f; private var escFrom = 0f; private var escTarget = 0f; private var escT0 = 0f
     private val escQ = FloatArray(2); private val escW = FloatArray(2); private val escT = FloatArray(4)
+    private val ESC_RUN_UP = 2.0f; private val ESC_RUN_DOWN = 1.7f   // quanto a corrida é acelerada
     private fun escCycle() = 0.6f   // um ciclo = 2 degraus
 
     // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
@@ -5527,7 +5528,8 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 }
             }
         }
-        val natural = escCycle() / (f.skel.anims[escName("loop")]?.dur ?: 1.17f)
+        val natural = escCycle() / (f.skel.anims[escName("loop")]?.dur ?: 1.17f) *
+            (if (escGear != 2) 1f else if (escDir > 0) ESC_RUN_UP else ESC_RUN_DOWN)
         if (moving) {
             // vindo de uma corrida a velocidade corta na hora, senão a passada dispara nos primeiros quadros
             a.spd = min(a.spd, natural * (if (escGear == 2) 1.2f else 1.8f))   // ao baixar de marcha, freia aos poucos
