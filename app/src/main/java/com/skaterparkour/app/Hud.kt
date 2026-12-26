@@ -8,7 +8,7 @@ import android.view.View
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
 
-enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, ANTERIOR, PROXIMA, VOAR }
+enum class Btn { SOCO, CHUTE, DEFESA, ESQUIVA, PULAR, AGACHAR, PAUSA, MIRA, ANTERIOR, PROXIMA, VOAR, ESTILO }
 
 /** Estado de entrada compartilhado entre a interface (UI thread) e o jogo (GL thread). */
 class Input {
@@ -37,7 +37,7 @@ class HudState {
     @Volatile var vCat = ""; @Volatile var vClip = ""; @Volatile var vInfo = ""; @Volatile var vSpeed = "1x"; @Volatile var vTime = ""
     @Volatile var flash = 0f; @Volatile var flashAt = 0L
     @Volatile var parkour = false; @Volatile var hint = ""; @Volatile var spot = ""
-    @Volatile var swim = false; @Volatile var air = 1f; @Volatile var combat = false
+    @Volatile var swim = false; @Volatile var air = 1f; @Volatile var combat = false; @Volatile var voando = false
     @Volatile var wave = 1; @Volatile var left = 0; @Volatile var targetName = ""
     /** editor de mapas 3D: ligado, o que ele publica para a interface e a fila de comandos da interface para ele */
     @Volatile var editing = false; @Volatile var ed: EdSnap? = null
@@ -62,12 +62,13 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         B(Btn.MIRA, label = "MIRA", col = 0xff2de2ff.toInt()),
         B(Btn.ANTERIOR, label = "◀", col = 0xff2de2ff.toInt()),
         B(Btn.PROXIMA, label = "▶", col = 0xff2de2ff.toInt()),
-        B(Btn.VOAR, label = "VOAR", col = 0xff2de2ff.toInt())
+        B(Btn.VOAR, label = "VOAR", col = 0xff2de2ff.toInt()),
+        B(Btn.ESTILO, label = "ESTILO", col = 0xffffd23d.toInt())
     )
     /** na pista de parkour só aparecem os botões de movimento */
     private var layoutKey = 0
-    private fun key() = (if (hud.parkour) 1 else 0) + (if (hud.combat) 2 else 0)
-    private fun shown(b: Btn) = if (hud.parkour) b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA || b == Btn.VOAR || (hud.combat && (b == Btn.SOCO || b == Btn.CHUTE || b == Btn.DEFESA || b == Btn.ESQUIVA || b == Btn.MIRA))
+    private fun key() = (if (hud.parkour) 1 else 0) + (if (hud.combat) 2 else 0) + (if (hud.voando) 4 else 0)
+    private fun shown(b: Btn) = if (b == Btn.ESTILO) hud.voando else if (hud.parkour) (hud.voando && b == Btn.ESQUIVA) || b == Btn.PULAR || b == Btn.AGACHAR || b == Btn.ANTERIOR || b == Btn.PROXIMA || b == Btn.PAUSA || b == Btn.VOAR || (hud.combat && (b == Btn.SOCO || b == Btn.CHUTE || b == Btn.DEFESA || b == Btn.ESQUIVA || b == Btn.MIRA))
         else b != Btn.ANTERIOR && b != Btn.PROXIMA && b != Btn.VOAR
     private val ptrBtn = HashMap<Int, Btn>()
     private var stickId = -1; private var stickOX = 0f; private var stickOY = 0f; private var stickPX = 0f; private var stickPY = 0f
@@ -97,6 +98,8 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             set(Btn.AGACHAR, bx - 23 * u, by + 3 * u, 8.5f * u)
             set(Btn.VOAR, bx - 1 * u, by - 26 * u, 8.5f * u)
         }
+        set(Btn.ESTILO, bx - 17 * u, by - 34 * u, 6f * u)
+        if (hud.voando && !hud.combat) set(Btn.ESQUIVA, bx - 20 * u, by - 17 * u, 7.5f * u)
         layoutKey = key()
     }
 
@@ -230,6 +233,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             if (!shown(b.b)) continue
             val held = input.held[b.b.ordinal]
             var col = b.col; var label = b.label
+            if (hud.voando) { if (b.b == Btn.PULAR) label = "SUBIR"; if (b.b == Btn.AGACHAR) label = "DESCER"; if (b.b == Btn.VOAR) label = "POUSAR" }
             if (b.b == Btn.SOCO && hud.finisherReady) { col = 0xffffd23d.toInt(); label = "FINALIZAR" }
             if (b.b == Btn.DEFESA && hud.counterHint) col = 0xffffffff.toInt()
             if (b.b == Btn.MIRA) { label = if (hud.lockOn) "TRAVADA" else "LIVRE"; if (!hud.lockOn) col = 0xff8a84a8.toInt() }

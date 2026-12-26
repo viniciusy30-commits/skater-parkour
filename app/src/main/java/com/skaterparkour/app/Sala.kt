@@ -461,7 +461,7 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
         val sobe = 0.7f + (g.camPitch - 0.24f).coerceIn(-0.2f, 0.7f) * 1.6f
         val ix = sin(yaw) * 3.0f; val iy = sobe; val iz = cos(yaw) * 3.0f
         val longe = 1f + .3f * montK + .65f * vooK      // voando a câmera abre, para as asas caberem
-        var px = tx + ox * longe + (ix - ox) * camIn; var py = ty + oy * longe + .4f * montK + (iy - oy) * camIn; var pz = tz + oz * longe + (iz - oz) * camIn
+        var px = tx + ox * (longe + .22f * g.vooAberto) + (ix - ox) * camIn; var py = ty + oy * longe + .4f * montK + (iy - oy) * camIn; var pz = tz + oz * longe + (iz - oz) * camIn
         // nada de atravessar paredes, lajes, telhado ou escada
         val t = Casa.camLivre(tx, ty, tz, px, py, pz)
         if (t < camK) camK = t else camK += (t - camK) * min(1f, dt * 2.5f)

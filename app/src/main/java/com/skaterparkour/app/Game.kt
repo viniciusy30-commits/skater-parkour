@@ -184,7 +184,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     fun goSpot(i: Int) {
         val n = course.spots.size; course.spot = ((i % n) + n) % n
         val s = course.spots[course.spot]
-        resetLoco(); queued.clear(); clearParts(); P.f.gripW = 0f
+        pararVoo(); resetLoco(); queued.clear(); clearParts(); P.f.gripW = 0f
         P.st = St.LOCO; P.stT = t; P.move = null; P.spd = 0f; P.f.vx = 0f; P.f.vz = 0f
         P.f.swTilt = 0f; swPhase = 0; swAir = 1f; swClip = ""; swTrans = ""; svx = 0f; svz = 0f
         P.f.x = s.x; P.f.y = max(s.y, Arena.terrain(s.x, s.z)); P.f.z = s.z; P.f.yaw = s.yaw
@@ -633,7 +633,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun publish() {
         hud.viewer = false; hud.training = mode != 0
-        hud.parkour = mode == 3; hud.combat = mode == 3 && combat
+        hud.parkour = mode == 3; hud.combat = mode == 3 && combat; hud.voando = mode == 3 && fly
         hud.swim = mode == 3 && P.st == St.SWIM; hud.air = swAir
         if (mode == 3) {
             hud.spot = course.spots[course.spot].name
@@ -710,7 +710,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     }
 
     /** ao montar: desliga o voo livre do personagem, para não sobrar ligado depois de descer */
-    fun pararVoo() { fly = false; vooVy = 0f; vy = 0f }
+    fun pararVoo() { fly = false; vooVy = 0f; vy = 0f; vooRapido = false; vooEsqT = 0f; vooPitch = 0f; vooClip = ""; P.f.flip = 0f }
     fun aviso(texto: String, cor: Int) = say(texto, cor)
 
     private fun processInput() {
@@ -744,8 +744,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (playerDownT > 0f || waveClearT > 0f && b != Btn.PAUSA) return
         if (mode == 3 && (b == Btn.PULAR || b == Btn.AGACHAR) && recovering() && stickMag() > 0.3f) cutRecovery()
         if (fly && (b == Btn.PULAR || b == Btn.AGACHAR)) return   // voando, PULAR/AGACHAR são o sobe/desce do voo
+        if (fly && (b == Btn.SOCO || b == Btn.CHUTE || b == Btn.DEFESA)) return
+        if (fly && b == Btn.ESQUIVA) { vooEsquiva(); return }
         when (b) {
             Btn.VOAR -> if (mode == 3) toggleFly()
+            Btn.ESTILO -> if (fly) vooProximoEstilo()
             Btn.ANTERIOR -> if (mode == 3) goSpot(if (course.map >= 1) max(0, course.spot - 1) else course.spot - 1)
             Btn.PROXIMA -> if (mode == 3) { if (course.map < 1 || course.spot + 1 <= course.reached) goSpot(course.spot + 1) else say("AINDA TRANCADO", Color.rgb(255, 61, 240)) }
             Btn.SOCO, Btn.CHUTE -> {
@@ -1450,37 +1453,207 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (gs.containsKey(n)) playGs(n, 0.12f, at = 0.62f) else playGs("GS_Jump_Loop_Fall", 0.2f, loop = true)
     }
 
-    /** botão VOAR: liga/desliga o voo livre. Ao desligar no alto, cai e pousa no chão do andar em que estiver. */
-    private fun toggleFly() {
-        val f = P.f
-        fly = !fly
-        if (fly) {
-            P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; vooVy = 0f
-            if (gs.containsKey("GS_Jump_Loop_Fall")) playGs("GS_Jump_Loop_Fall", 0.25f, loop = true)
-            say("VOO ATIVADO", Color.rgb(45, 226, 255))
-        } else {
-            say("VOO DESATIVADO", Color.rgb(45, 226, 255))
-            val g = Arena.ground(f.x, f.z, f.y)
-            if (f.y > g + 0.25f) startFall() else { f.y = g; P.st = St.LOCO; svx = 0f; svz = 0f; P.spd = 0f }
-        }
+    // ---------- voo de herói (pack Superhero Flight) ----------
+    // fases: decolando, voando, mergulhando para pousar, pousando
+    private val V_SOBE = 0; private val V_VOA = 1; private val V_MERGULHO = 2; private val V_POUSO = 3
+    private var vooFase = 0; private var vooT = 0f; private var vooEstilo = 4   // A..E (começa no estilo Superman)
+    private var vooRapido = false; private var vooVert = 0f; private var vooClip = ""; private var vooPitch = 0f
+    private var vooEsqT = 0f; private var vooEsqDir = 'L'; private var vooEsqLado = false; private var vooRastro = 0f
+    private var vooY0 = 0f; private var vooG = 0f; private var vooAlto = 0f; private var vooFov = 0f
+    /** 0..1: quanto o voo está em alta velocidade (a câmera abre) */
+    val vooAberto get() = vooFov / 16f
+    private val V_DECOLA = 0.95f; private val V_ESQ = 1.15f
+    private val VOO_NOMES = arrayOf("HERÓI", "LIVRE", "SERENO", "BRAÇOS CRUZADOS", "SUPERMAN")
+
+    private fun vooNome(k: String) = "VF_" + "ABCDE"[vooEstilo] + "_" + k
+    private fun vooPlay(k: String, fade: Float, loop: Boolean = true, speed: Float = 1f, at: Float = 0f) {
+        val n = vooNome(k)
+        if (vooClip == n && P.f.name == n) return
+        vooClip = n; used.add(n); P.f.playInPlace(n, null, fade, loop, speed, at)
     }
 
-    /** voo livre: analógico anda (atravessa paredes e chão, sem gravidade); segurando PULAR sobe, AGACHAR desce */
+    /** botão VOAR: decola ou pousa. No alto ele mergulha e faz o pouso de herói. */
+    private fun toggleFly() {
+        val f = P.f
+        if (fly && (vooFase == V_SOBE || vooFase == V_VOA)) { vooDescer(); return }
+        if (P.st == St.SWIM) return
+        val noChao = (!fly && P.st != St.AIR) || (fly && vooFase == V_POUSO)
+        fly = true; padEnd()
+        P.set(St.AIR, t); airPhase = 1; vy = 0f; peakY = f.y; vooVy = 0f
+        f.gripW = 0f; f.handW = 0f; f.pinW = 0f; f.bodyW = 0f; f.tilt = 0f
+        vooRapido = false; vooVert = 0f; vooEsqT = 0f; vooClip = ""; vooT = 0f
+        if (noChao && f.has(vooNome("hstart"))) { vooFase = V_SOBE; vooPlay("hstart", 0.18f, false, 1.35f) }
+        else { vooFase = V_VOA; vooPlay("idle", 0.3f) }
+        audio.whoosh()
+        say("VOO ATIVADO", Color.rgb(45, 226, 255))
+    }
+
+    private fun vooDescer() {
+        val f = P.f
+        say("VOO DESATIVADO", Color.rgb(45, 226, 255))
+        val g = Arena.ground(f.x, f.z, f.y)
+        val agua = Arena.poolAt(f.x, f.z) != null
+        // sobre o vazio ou a água vale a queda normal (nado e resgate cuidam do resto)
+        if (agua || (Arena.naCasa && g <= Casa.VAZIO + 1f)) { pararVoo(); startFall(); return }
+        if (f.y - g < 1.6f) { f.y = g; vooSair(); return }
+        vooFase = V_MERGULHO; vooT = 0f; vooVy = min(vooVy, -5f); vooRapido = false; vooEsqT = 0f; vooAlto = f.y - g
+        vooClip = ""; vooPlay("land", 0.28f, false, 0f)
+    }
+
+    /** pousa suave: volta direto para o chão */
+    private fun vooSair() {
+        val f = P.f
+        val g = Arena.ground(f.x, f.z, f.y + 0.3f)
+        pararVoo()
+        if (f.y > g + 0.6f) { startFall(); return }
+        f.y = g; P.st = St.LOCO; P.stT = t; svx = 0f; svz = 0f; P.spd = 0f; airPhase = 0; mmT = 0f
+        playGs("GS_Stand_Idle_Loop", 0.35f, loop = true)
+    }
+
+    private fun vooImpacto(g: Float) {
+        val f = P.f
+        vooFase = V_POUSO; vooT = 0f; vooY0 = f.y; vooG = g; vooVy = 0f
+        P.f.speed = 1.2f
+    }
+
+    /** esquiva no ar (giro em parafuso): o analógico escolhe o lado; PULAR/AGACHAR, por cima ou por baixo */
+    private fun vooEsquiva() {
+        if (vooFase != V_VOA || vooEsqT > 0f) return
+        val rel = if (stickMag() > 0.3f) M.angDiff(stickYaw(), P.f.yaw) else 0f
+        vooEsqDir = when {
+            input.held[Btn.PULAR.ordinal] -> 'U'
+            input.held[Btn.AGACHAR.ordinal] -> 'D'
+            rel > 0.25f -> 'L'
+            rel < -0.25f -> 'R'
+            else -> { vooEsqLado = !vooEsqLado; if (vooEsqLado) 'L' else 'R' }
+        }
+        vooEsqT = V_ESQ; vooClip = ""; vooPlay("dodge$vooEsqDir", 0.14f, false, 1.6f)
+        audio.whoosh()
+    }
+
+    private fun vooProximoEstilo() {
+        vooEstilo = (vooEstilo + 1) % 5; vooClip = ""
+        say("ESTILO: " + VOO_NOMES[vooEstilo], Color.rgb(255, 210, 61))
+    }
+
+    /**
+     * Voo (atravessa paredes, sem gravidade). Analógico de leve: paira e desliza; no máximo: voo rápido.
+     * PULAR sobe, AGACHAR desce; parado e segurando, dispara na vertical. Descer até o chão pousa.
+     */
     private fun vooTick(dt: Float, moving: Boolean, moveYaw: Float, m: Float) {
         val a = P; val f = a.f
-        val target = if (moving) 6.5f * m else 0f
-        val wx = if (moving) sin(moveYaw) * target else 0f
-        val wz = if (moving) cos(moveYaw) * target else 0f
-        val e = exp(-6f * dt)
-        svx = wx + (svx - wx) * e; svz = wz + (svz - wz) * e
-        f.x += svx * dt; f.z += svz * dt
+        if (a.st != St.AIR) { a.set(St.AIR, t); airPhase = 1 }
+        vooT += dt
+        val vivo = vooFase == V_SOBE || vooFase == V_VOA
+        val mv = moving && vivo
+        val up = vivo && input.held[Btn.PULAR.ordinal]
+        val dn = vivo && input.held[Btn.AGACHAR.ordinal]
+        if (!mv) vooRapido = false else if (m > 0.86f) vooRapido = true else if (m < 0.7f) vooRapido = false
+        vooVert = if (!mv && (up != dn)) vooVert + dt else 0f
+        val foguete = vooVert > 0.45f
+        val virar = if (mv) M.angDiff(moveYaw, f.yaw) else 0f
+        if (mv) f.yaw += virar * min(1f, dt * (if (vooRapido) 4.5f else 7f))
+
+        // velocidade no plano
+        var target = 0f
+        if (mv) target = if (vooRapido) 21f else 9f * min(1f, m / 0.8f)
+        if (vooFase == V_SOBE && vooT < 0.2f) target = 0f
+        val dir = if (vooRapido) f.yaw else moveYaw
+        val e = exp(-(if (vooRapido) 2.6f else if (mv) 5f else 3.2f) * dt)
+        svx = sin(dir) * target + (svx - sin(dir) * target) * e; svz = cos(dir) * target + (svz - cos(dir) * target) * e
+        var esqX = 0f; var esqZ = 0f; var esqY = 0f
+        if (vooEsqT > 0f) {
+            val k = sin(((V_ESQ - vooEsqT) / V_ESQ).coerceIn(0f, 1f) * PI.toFloat())
+            when (vooEsqDir) {
+                'L' -> { esqX = cos(f.yaw) * 9f * k; esqZ = -sin(f.yaw) * 9f * k }
+                'R' -> { esqX = -cos(f.yaw) * 9f * k; esqZ = sin(f.yaw) * 9f * k }
+                'U' -> esqY = 6f * k
+                else -> esqY = -6f * k
+            }
+            vooEsqT -= dt
+            if (vooEsqT <= 0f) vooClip = ""
+        }
+        f.x += (svx + esqX) * dt; f.z += (svz + esqZ) * dt
         a.spd = hypot(svx, svz)
-        if (moving) f.yaw += M.angDiff(moveYaw, f.yaw) * min(1f, dt * 6f)
-        val up = if (input.held[Btn.PULAR.ordinal]) 1f else 0f
-        val dn = if (input.held[Btn.AGACHAR.ordinal]) 1f else 0f
-        vooVy = M.lerp(vooVy, (up - dn) * 5f, min(1f, dt * 8f))
-        f.y = M.clamp(f.y + vooVy * dt, -2f, 80f)
+
+        // altura
+        when (vooFase) {
+            V_SOBE -> vooVy = M.lerp(vooVy, if (vooT > 0.22f && vooT < 0.75f) 4.2f else 0f, min(1f, dt * 9f))
+            V_VOA -> {
+                val alvo = ((if (up) 1f else 0f) - (if (dn) 1f else 0f)) * (if (foguete) 17f else 9f)
+                vooVy = M.lerp(vooVy, alvo, min(1f, dt * (if (foguete) 3f else 6f)))
+            }
+            V_MERGULHO -> vooVy = max(-34f, vooVy - 42f * dt)
+        }
+        if (vooFase != V_POUSO) f.y = M.clamp(f.y + (vooVy + esqY) * dt, -2f, 80f)
         peakY = max(peakY, f.y)
+
+        val g = Arena.ground(f.x, f.z, f.y - min(0f, vooVy) * dt * 2f)
+        val temChao = !(Arena.naCasa && g <= Casa.VAZIO + 1f) && Arena.poolAt(f.x, f.z) == null
+        var pitch = 0f
+        when (vooFase) {
+            V_SOBE -> if (vooT > V_DECOLA || (vooT > 0.45f && (vooRapido || up))) { vooFase = V_VOA; vooClip = "" }
+            V_VOA -> {
+                // desceu até o chão: pousa (forte vira pouso de herói)
+                if (dn && vooVy < -1f && temChao && f.y - g < 0.35f - vooVy * 0.04f) {
+                    if (vooVy < -11f) { vooAlto = 6f; vooClip = ""; vooPlay("land", 0.1f, false, 1.2f); vooImpacto(g) } else { f.y = g; vooSair() }
+                    return
+                }
+                if (vooRapido) pitch = M.clamp(atan2(vooVy, max(a.spd, 6f)), -0.95f, 0.95f)
+                if (vooEsqT <= 0f) {
+                    val atual = vooClip.substringAfterLast('_')
+                    when {
+                        foguete -> vooPlay(if (up) "fastU" else "fastD", 0.4f)
+                        vooRapido -> {
+                            val rapido = atual.startsWith("fast") && atual != "fastU" && atual != "fastD" || atual == "fstart"
+                            if (!rapido) vooPlay("fstart", 0.18f, false, 1.5f)
+                            else if (atual != "fstart" || f.remaining < 0.12f) {
+                                // inclina para dentro da curva, com folga para não ficar trocando
+                                val lim = if (atual == "fastL" || atual == "fastR") 0.14f else 0.32f
+                                vooPlay(if (virar > lim) "fastL" else if (virar < -lim) "fastR" else "fast", if (atual == "fstart") 0.2f else 0.35f)
+                            }
+                        }
+                        mv && a.spd > 2.5f && m > 0.35f -> vooPlay("fwd", 0.4f)
+                        mv -> vooPlay("hover", 0.4f)
+                        up && !dn -> vooPlay("up", 0.3f)
+                        dn && !up -> vooPlay("down", 0.3f)
+                        else -> vooPlay("idle", 0.45f)
+                    }
+                }
+            }
+            V_MERGULHO -> {
+                if (!temChao) { pararVoo(); startFall(); return }
+                if (f.y - g <= max(0.5f, -vooVy * 0.05f)) vooImpacto(g)
+                else if (vooT > 6f) { pararVoo(); startFall(); return }
+            }
+            V_POUSO -> {
+                val antes = f.y
+                f.y = M.lerp(vooY0, vooG, min(1f, vooT / 0.14f))
+                if (antes > vooG + 0.001f && f.y <= vooG + 0.001f) {
+                    // batida no chão: tremor e poeira em anel
+                    shake = max(shake, if (vooAlto > 5f) 1.4f else 0.6f); audio.block()
+                    repeat(if (vooAlto > 5f) 36 else 16) { i ->
+                        val an = i * 0.618f * 6.283f; val v = 2.2f + (i % 5) * 0.7f
+                        emitPart(f.x, f.y + 0.06f, f.z, cos(an) * v, 0.5f + (i % 3) * 0.4f, sin(an) * v, 0.55f, 0.6f, 0.75f, 0.7f, 0.62f, 0.07f)
+                    }
+                }
+                // depois do impacto dá para sair andando sem esperar o clipe inteiro
+                if ((f.done && vooT > 0.3f) || (vooT > 0.75f && moving)) { pararVoo(); vooSair(); return }
+                svx *= exp(-9f * dt); svz *= exp(-9f * dt)
+            }
+        }
+        vooPitch += (pitch - vooPitch) * min(1f, dt * 6f)
+        f.flip = if (vooEsqT > 0f) 0f else vooPitch
+        // rastro de vento na alta velocidade
+        if ((vooRapido && a.spd > 13f) || (foguete && abs(vooVy) > 11f) || vooFase == V_MERGULHO) {
+            vooRastro -= dt
+            if (vooRastro <= 0f) {
+                vooRastro = 0.022f
+                val ox = (rnd.nextFloat() - 0.5f) * 1.3f; val oy = 0.6f + rnd.nextFloat()
+                emitPart(f.x + cos(f.yaw) * ox - sin(f.yaw) * 0.4f, f.y + oy, f.z - sin(f.yaw) * ox - cos(f.yaw) * 0.4f,
+                    svx * 0.15f, vooVy * 0.15f, svz * 0.15f, 0.3f, 0.35f, 0.75f, 0.92f, 1f, 0.028f, 0f)
+            }
+        }
     }
 
     /** pulo lunar: só do lado de fora da casa e do térreo; dentro e perto dela o pulo é o normal */
@@ -5426,7 +5599,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     // a corrida só tem o ciclo: início, parada e meia-volta usam os clipes de andar
     private fun escName(kind: String) = "ST_" + (if (kind == "loop" && escGear == 2) "R" else "W") + (if (escDir > 0) "U" else "D") + "_" + kind
     /** onde, ao longo do sentido da caminhada, cai o quadro 0 do ciclo (medido nas animações) */
-    private fun escOff() = if (escDir > 0) (if (escGear == 2) 1.118f else 0.328f) else (if (escGear == 2) 0.4f else 0.511f)
+    private fun escOff() = if (escDir > 0) (if (escGear == 2) 1.118f else 0.328f) else (if (escGear == 2) 0.4f else 0.02f)
     private fun escBase() = if (escDir > 0) 0.06f else 0.11f
     /** marcha pedida pelo analógico, com folga para não ficar trocando na beirada */
     private fun escWant(m: Float) = if (m > (if (escGear == 2) 0.5f else 0.65f)) 2 else 0
@@ -5518,7 +5691,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             } else if (escPhase == E_LOOP) {
                 // no meio do ciclo, só troca no ponto do passo em que as duas poses mais se parecem
                 val cyc = if (escDir > 0) 1.2f else 0.6f
-                val ponto = if (escDir > 0) 1.12f else 0.31f
+                val ponto = if (escDir > 0) 1.12f else 0.01f
                 var fase = (p - ponto) % cyc
                 if (fase < 0f) fase += cyc
                 val folga = max(if (moving) 0.05f else 0.15f, a.spd * dt * 0.6f)
@@ -5539,7 +5712,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
             } else if (escPhase == E_SETTLE) escPhase = E_LOOP
         } else if ((escPhase == E_LOOP || escPhase == E_START) && escGear < 2) {
             // termina o ciclo antes de parar, para o clipe de parada emendar no degrau certo
-            val off = escOff() + (if (escDir > 0) 0.13f else 0.17f)   // quadro com os dois pés apoiados (um a cada degrau)
+            val off = escOff() + (if (escDir > 0) 0.13f else 0.02f)   // quadro com os dois pés apoiados (um a cada degrau)
             escTarget = off + 0.3f * kotlin.math.ceil((p - off) / 0.3f - 0.1f)
             escPhase = E_SETTLE
         }
@@ -5617,7 +5790,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     private var lookX = 0f; private var lookY = 0f
     private fun lookAtCamera(dt: Float) {
         val f = P.f
-        val free = esc == null && (P.st == St.LOCO || P.st == St.CROUCH || P.st == St.AIR)
+        val free = !fly && esc == null && (P.st == St.LOCO || P.st == St.CROUCH || P.st == St.AIR)
         val rel = M.angDiff(camFwd(), f.yaw) * 180f / PI.toFloat()
         // de frente para a câmera não dá pra virar tanto: volta a olhar para a frente
         val back = M.clamp((165f - abs(rel)) / 30f, 0f, 1f)
@@ -6063,7 +6236,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (pe != null) { tx = (P.f.x + pe.f.x) / 2; tz = (P.f.z + pe.f.z) / 2 }
         else if (n > 0) { tx += (cx / n - P.f.x) * 0.25f; tz += (cz / n - P.f.z) * 0.25f }
         val snap = camSnap
-        val follow = if (snap) 1f else min(1f, dt * (if (mode == 3) 12f else 9f)); camSnap = false
+        val follow = if (snap) 1f else min(1f, dt * (if (fly) 20f else if (mode == 3) 12f else 9f)); camSnap = false
         bodyX = P.f.x; bodyZ = P.f.z
         if (mode == 3) {
             // na pista a câmera mira o quadril de verdade: acompanha saltos, quedas, cambalhotas e escaladas
@@ -6094,10 +6267,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 }
             }
         }
-        val wantD = if (mode == 3) 4.5f else if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
+        val wantD = if (mode == 3) 4.5f + (if (fly) 0.9f * vooAberto else 0f) else if (pe != null) 4.4f else if (fight) M.clamp(4.6f + spread * 0.32f, 4.8f, 7.2f) else 4.3f
         camDist += (wantD - camDist) * min(1f, dt * 3f)
         fovKick *= (1f - min(1f, dt * 6f))
-        fov = 54f + fovKick
+        vooFov += ((if (fly && (P.spd > 12f || abs(vooVy) > 12f)) 16f else 0f) - vooFov) * min(1f, dt * 3f)
+        fov = 54f + fovKick + vooFov
         val j = shake * 0.045f
         // na escada a câmera vai para trás de quem escala (olhando para a parede), um pouco de lado
         val onLadder = mode == 3 && P.st == St.TRAV && ldOn > 0 && ldOn != 5
