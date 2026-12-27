@@ -5,7 +5,11 @@ import ilha_rio as IR
 import trilha_ilha as TI
 
 A0, A1, NA, NV = 150.0, 390.0, 170, 12
-CORES = (0x8b9db3, 0x9aacc0, 0x7d8fa6, 0xa9b9ca, 0x6f8198, 0xb3b9b4)
+CORES = (0x676e72, 0x6f767a, 0x5f666a, 0x757b7f, 0x636a6e, 0x6b7175)   # o gerador converte no bege das paredes de tijolo
+CORNIJA = (0x868a8e, 0x7b7f84)
+
+
+ALT_FORA = (0.0, .1, .16, .34, .52, .68, .76, .84, .93)   # alturas (0 a 1) da face de fora
 
 
 def construir(G):
@@ -56,53 +60,74 @@ def construir(G):
             if nicho: rr = R.uniform(-.1, .1)          # nicho liso do portal
             y = -.4 + (h + .4) * v + (R.uniform(-.35, .35) if 0 < k < NV else 0)
             niveis.append((fx + rr * c, y, fz + rr * s))
-        topo = (fx + larg * c, h - R.uniform(.3, 1.2), fz + larg * s)
-        base = (topo[0], -3.0, topo[2])
-        colunas.append(niveis + [topo, base]); hs.append((fx, fz, c, s, h))
+        ht = h - R.uniform(.3, 1.2)
+        topo = (fx + larg * c, ht, fz + larg * s)
+        # lado de fora: contrafortes, cornija clara, degraus e base alargada (nada de parede lisa)
+        contra = 1.0 if i % 9 in (0, 1) else 0.0
+        fora_n = []
+        for j, v in enumerate(ALT_FORA):
+            y = -3.0 + (ht + 3.0) * v + (R.uniform(-.22, .22) if j not in (0, 1, 2, len(ALT_FORA) - 1) else 0)
+            sai = (0.0, .55, .55, .05, .2, .38, .12, .3, .75)[::-1][j]
+            if j < len(ALT_FORA) - 3: sai += 1.0 * contra * (1.1 - v) + R.uniform(-.22, .28)
+            fora_n.append((fx + (larg + sai) * c, y, fz + (larg + sai) * s))
+        colunas.append(niveis + [topo] + fora_n[::-1]); hs.append((fx, fz, c, s, h))
     for i in range(N):
         a, b = colunas[i], colunas[i + 1]
         for k in range(len(a) - 1):
-            cor = IR.mulc(CORES[(k // 2 + (i // 7) % 2) % len(CORES)], R.uniform(.86, 1.1))
+            cor = IR.mulc(CORES[(k // 2 + (i // 7) % 2) % len(CORES)], R.uniform(.92, 1.07))
+            mat = IR.CASCA
+            if k in (NV + 2, NV + 3): cor, mat = CORNIJA[i % 2], IR.PEDRA                 # cornija do lado de fora
             if k == NV: cor = IR.mulc(R.choice((0x6fae45, 0x86c04a, 0x5da046)), R.uniform(.9, 1.08))   # capa de grama
-            elif k < NV and R.random() < .07: cor = IR.mulc(0x5f9a48, R.uniform(.9, 1.15))              # musgo
-            m.tri(a[k], b[k], b[k + 1], cor, IR.ROCHA); m.tri(a[k], b[k + 1], a[k + 1], IR.mulc(cor, .93), IR.ROCHA)
+            elif k != NV + 2 and k != NV + 3 and R.random() < .035: cor, mat = IR.mulc(R.choice((0x86a86a, 0x93a874)), R.uniform(.92, 1.08)), IR.CASCA   # tijolo com limo
+            if k == NV: mat = 0
+            m.tri(a[k], b[k], b[k + 1], cor, mat); m.tri(a[k], b[k + 1], a[k + 1], IR.mulc(cor, .93), mat)
     for e in (colunas[0], colunas[-1]):                # tampas das pontas
-        for k in range(len(e) - 1): m.tri(e[-1], e[k], e[k + 1], CORES[2], IR.ROCHA)
+        for k in range(len(e) - 1): m.tri(e[-1], e[k], e[k + 1], CORES[2], IR.CASCA)
     for i, (fx, fz, c, s, h) in enumerate(hs):
         col(fx + c, fz + s, .85, ytopo=min(h, 8.5) if fz > -24.0 else h)
         x, z = fx - .35 * c, fz - .35 * s
         if abs(x - px) < 8 and s < -.7 or TI.dist(x, z) < 2.6: continue
-        if i % 4 == 0: IR.bloco(m, x, z, R.uniform(.5, 1.15), -.3, R.uniform(.5, 2.0), R.choice(CORES))
+        if i % 4 == 0: IR.bloco(m, x, z, R.uniform(.5, 1.15), -.3, R.uniform(.5, 2.0), R.choice(CORES), e=IR.CASCA)
         if i % 9 == 3:                                  # hera pendurada
             y = h
             for j in range(R.randint(7, 13)):
                 m.bola(x + c * .9 + R.uniform(-.2, .2), y - j * .55, z + s * .9 + R.uniform(-.2, .2), .28, R.choice((0x4f9a44, 0x6fb852)), 0, 5, 3)
-        if i % 23 == 11: cristal(x, .5, z, .9, 0x80e8ff)
+        larg = fora[i]
+        topo = colunas[i][NV + 1]
+        if i % 3 == 1:                                  # pedras da crista, na beira de fora
+            IR.bloco(m, topo[0] - .35 * c, topo[2] - .35 * s, R.uniform(.4, .62), topo[1] - .5, topo[1] + R.uniform(.35, .9), R.choice(CORNIJA), e=IR.PEDRA)
+        pf = colunas[i][NV + 4]                          # dentes de pedra sob a cornija
+        IR.bloco(m, pf[0] + .08 * c, pf[2] + .08 * s, .26, pf[1] - .55, pf[1] + .05, CORNIJA[0], e=IR.PEDRA)
+        if i % 7 == 4:                                  # hera do lado de fora
+            y = topo[1] - 1.0
+            for j in range(R.randint(6, 15)):
+                m.bola(topo[0] + c * .72 + R.uniform(-.2, .2), y - j * .48, topo[2] + s * .72 + R.uniform(-.2, .2), R.uniform(.2, .32),
+                       R.choice((0x4f9a44, 0x6fb852, 0x3f8a44)), IR.FOLHA, 5, 3)
 
-    def pedra(q, z0, z1, cor):                          # peça entalhada: quadrilátero em (x, y) com espessura
+    def pedra(q, z0, z1, cor, e=IR.CASCA):              # peça entalhada: quadrilátero em (x, y) com espessura
         f = [(x, y, z1) for x, y in q]; t = [(x, y, z0) for x, y in q]
-        for tri in ((0, 1, 2), (0, 2, 3)): m.tri(*[f[k] for k in tri], cor, IR.ROCHA)
+        for tri in ((0, 1, 2), (0, 2, 3)): m.tri(*[f[k] for k in tri], cor, e)
         for k in range(4):
             j = (k + 1) % 4
-            m.tri(t[k], t[j], f[j], IR.mulc(cor, .72), IR.ROCHA); m.tri(t[k], f[j], f[k], IR.mulc(cor, .72), IR.ROCHA)
+            m.tri(t[k], t[j], f[j], IR.mulc(cor, .72), e); m.tri(t[k], f[j], f[k], IR.mulc(cor, .72), e)
 
-    def aro(r0, r1, n, z0, z1, cores, ini=-38.0, fim=218.0, folga=.8):
+    def aro(r0, r1, n, z0, z1, cores, ini=-38.0, fim=218.0, folga=.8, e=IR.CASCA):
         for i in range(n):
             a = math.radians(ini + (fim - ini) * i / n); b = math.radians(ini + (fim - ini) * i / n + folga * (fim - ini) / n * 1.15)
             P = lambda rr, g: (px + rr * math.cos(g), py + rr * math.sin(g))
-            pedra([P(r0, a), P(r1, a), P(r1, b), P(r0, b)], z0, z1, cores[i % len(cores)])
+            pedra([P(r0, a), P(r1, a), P(r1, b), P(r0, b)], z0, z1, cores[i % len(cores)], e)
 
-    aro(3.75, 4.25, 36, pz - .7, pz + .75, (0xd9b867, 0xc9a552))              # filete dourado
-    aro(4.3, 5.7, 17, pz - .8, pz + .55, (0x56718c, 0x688099))                # grandes aduelas
-    aro(5.8, 6.25, 30, pz - .8, pz + .9, (0xb9c8d6, 0xa5b6c6))                # moldura de fora
+    aro(3.75, 4.25, 36, pz - .7, pz + .75, (0xd9b867, 0xc9a552), e=0)         # filete dourado
+    aro(4.3, 5.7, 17, pz - .8, pz + .55, (0x646b6f, 0x737a7e))                # grandes aduelas
+    aro(5.8, 6.25, 30, pz - .8, pz + .9, (0x868a8e, 0x7b7f84), e=IR.PEDRA)    # moldura de fora
     for g in (-20, 25, 90, 155, 200):                                          # joias
         a = math.radians(g)
         cristal(px + 5.0 * math.cos(a), py + 5.0 * math.sin(a), pz + .65, 1.3 if g == 90 else .8, 0x70f0ff)
     for s in (-1, 1):
         for i, (w, y0, y1) in enumerate(((1.5, -.6, 1.2), (1.0, 1.2, 8.0), (1.35, 8.0, 8.9))):   # colunas que sustentam o aro
             x = px + s * 5.3
-            pedra([(x - w / 2, y0), (x + w / 2, y0), (x + w / 2, y1), (x - w / 2, y1)], pz - .8, pz + .5 + .1 * (i != 1), (0x7a8fa6, 0x93a8bd, 0xb9c8d6)[i])
-    pedra([(px - .8, py + 5.6), (px + .8, py + 5.6), (px + 1.2, py + 7.6), (px - 1.2, py + 7.6)], pz - .8, pz + 1.1, 0xd9b867)   # fecho
+            pedra([(x - w / 2, y0), (x + w / 2, y0), (x + w / 2, y1), (x - w / 2, y1)], pz - .8, pz + .5 + .1 * (i != 1), (0x646b6f, 0x6f767a, 0x868a8e)[i])
+    pedra([(px - .8, py + 5.6), (px + .8, py + 5.6), (px + 1.2, py + 7.6), (px - 1.2, py + 7.6)], pz - .8, pz + 1.1, 0xd9b867, 0)   # fecho
     cristal(px, py + 8.4, pz + .2, 1.6, 0xa8f8ff)
 
 

@@ -11,6 +11,7 @@ import jardins as J
 import pomar as P
 import santuario as S
 import magia_leste as L
+import arco_caverna as AC
 
 PI, TAU = math.pi, 2 * math.pi
 J.Y = 0.0
@@ -122,6 +123,7 @@ def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
 
 
 def poste_lanterna(x, z, ux, uz):
+    if AC.dist(x, z) < 1.0: return
     MAT[0] = 0.0
     vara((x, 0, z), (x, 1.5, z), .055, 0x5c3b2c, 6)
     vara((x, 1.5, z), (x + ux * .34, 1.62, z + uz * .34), .03, 0x5c3b2c, 4)
@@ -327,6 +329,7 @@ def modelo(s, c):
 
 
 def cerejeira(x, z, s=None, c=None, coruja=False):
+    if AC.dist(x, z) < 2.4: return                  # nada plantado dentro do portal de pedra
     pequena = s is not None
     s = .55 if pequena else R.choice((.95, 1.1))
     c = int(abs(math.sin(x * .12 + 1) + math.sin(z * .1) + R.uniform(0, 1.3)) * 1.9) % 4
@@ -416,6 +419,7 @@ def torno_entre(a, b, r0, r1, cor, n):
 
 # ------------------------------------------------------------------ sub-bosque
 def arbusto(x, z, r, flor=None):
+    if AC.dist(x, z) < 0.9: return
     MAT[0] = VENTO
     cor = R.choice((0x2f7a45, 0x3f8f46, 0x2d6f55))
     elip((x, r * .5, z), r * .66, r * .55, r * .66, mul(cor, .8), R.random(), 7, 4)
@@ -429,6 +433,7 @@ def arbusto(x, z, r, flor=None):
 
 
 def samambaia(x, z, s=1.0):
+    if AC.dist(x, z) < 0.3: return
     MAT[0] = VENTO
     cor = R.choice((0x4f9e48, 0x3f8a46, 0x5fae60, 0x2f8a68))
     f = R.uniform(0, TAU)
@@ -504,6 +509,7 @@ def cogumelos(x, z, brilha):
 
 
 def rocha(x, z, r):
+    if AC.dist(x, z) < 0.9: return
     MAT[0] = 0.0
     a = R.uniform(0, TAU)
     elip((x, r * .26, z), r, r * .7, r * .78, R.choice(J.PEDRAS), a, 8, 5, PEDRA)
@@ -513,6 +519,7 @@ def rocha(x, z, r):
 
 
 def tronco(x, z, a):
+    if AC.dist(x, z) < 1.5: return False
     for u in (-1.0, 0.0, 1.0):
         if D(x + u * math.cos(a), z + u * math.sin(a)) < .4: return False
     J.tronco_caido(x, z, a, R.uniform(1.8, 2.5))
@@ -524,6 +531,7 @@ def tronco(x, z, a):
 
 
 def toco(x, z):
+    if AC.dist(x, z) < 0.9: return
     MAT[0] = 0.0
     torno(x, 0, z, [(.42, 0), (.3, .08), (.27, .4)], J.CASCA[0], 9)
     for i, (r, cor) in enumerate(((.27, 0xd2a878), (.19, 0xb8895a), (.11, 0xd2a878))):

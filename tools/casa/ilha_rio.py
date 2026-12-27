@@ -429,7 +429,7 @@ def verde():
     return mixc(RR.choice([0x86c04a, 0x74b246, 0x92c850]), 0x5da046, RR.random() * .4)
 
 
-def bloco(m, x, z, r, y0, y1, c, capa=None):
+def bloco(m, x, z, r, y0, y1, c, capa=None, e=ROCHA):
     """bloco hexagonal largo de pedra, topo chanfrado; capa = cor da grama no topo"""
     seg = 6; g = RR.uniform(0, 1.05)
     J = [RR.uniform(.94, 1.08) for _ in range(seg)]
@@ -439,9 +439,9 @@ def bloco(m, x, z, r, y0, y1, c, capa=None):
         a, b = aneis[n], aneis[n + 1]
         for i in range(seg):
             j = (i + 1) % seg; cor = mulc(c, RR.uniform(.9, 1.1))
-            m.tri(a[i], a[j], b[j], cor, ROCHA); m.tri(a[i], b[j], b[i], mulc(cor, .94), ROCHA)
+            m.tri(a[i], a[j], b[j], cor, e); m.tri(a[i], b[j], b[i], mulc(cor, .94), e)
     top = aneis[-1]; cc = capa if capa is not None else mulc(c, 1.1)
-    for i in range(seg): m.tri((x, y1 + .06, z), top[i], top[(i + 1) % seg], cc, ROCHA)
+    for i in range(seg): m.tri((x, y1 + .06, z), top[i], top[(i + 1) % seg], cc, ROCHA if capa is not None else e)
 
 
 
@@ -466,9 +466,9 @@ def penhasco(G):
     m = G['mundo']
     px, pz = PORT['x'], PORT['z']
     b = PORT['bico']
-    box_q(m, px - 4.2, px + 4.2, b - .55, b, pz - .5, pz + 2.9, 0x8aa2b6, ROCHA)
-    box_q(m, px - 3.7, px + 3.7, b - 1.7, b - .55, pz - .5, pz + 2.4, 0x7089a0, ROCHA)
-    box_q(m, px - 3.1, px + 3.1, b - 3.2, b - 1.7, pz - .5, pz + 1.8, 0x5f788f, ROCHA)
+    box_q(m, px - 4.2, px + 4.2, b - .55, b, pz - .5, pz + 2.9, 0x70777b, CASCA)
+    box_q(m, px - 3.7, px + 3.7, b - 1.7, b - .55, pz - .5, pz + 2.4, 0x687074, CASCA)
+    box_q(m, px - 3.1, px + 3.1, b - 3.2, b - 1.7, pz - .5, pz + 1.8, 0x60676b, CASCA)
     cristal = G['cristal']
     for s in (-1, 1):
         cristal(px + s * 3.9, b + .2, pz + 1.4, .8, 0x70e0ff)
@@ -484,7 +484,7 @@ def portal(G):
         ang = (i + .5) * 2 * PI / N
         if abs(ang - 1.5 * PI) < .6: continue                             # embaixo fica a saída da água
         a, b = anel(i, pr + .28, -.05), anel(i + .92, pr + .28, -.05)
-        viga(m, a, b, .96, .84, mulc(RR.choice([0x436078, 0x4f6a82, 0x3a566e]), RR.uniform(.92, 1.1)), ROCHA)
+        viga(m, a, b, .96, .84, mulc(RR.choice([0x5f666a, 0x676e72, 0x595f63]), RR.uniform(.95, 1.05)), CASCA)
         viga(m, anel(i, pr - .02, -.36), anel(i + 1, pr - .02, -.36), .09, .11, 0x60e8ff, CRIST)    # fio de luz por dentro
         if i % 2 == 0:                                                     # runas
             x, y, z = anel(i + .46, pr + .3, -.46)
@@ -1547,5 +1547,6 @@ def construir(G):
         G['col_ext'](XT + s_ * (HT + .45), zc, .45, meio, ytopo=6.5)
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
+    import arco_caverna; arco_caverna.construir(G)     # portal de pedra entre a plataforma e a muralha
     G['reino'].PLATAFORMAS.extend(BRIDGE_PL)      # v153: a ponte entra DEPOIS dos cortes do canal (antes eles a apagavam: o boneco atravessava)
     print('ilha do rio: triângulos extras', (len(m.v) - antes) // 3 + sum(len(r) for r in m.raw) // 3)
