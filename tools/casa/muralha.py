@@ -14,29 +14,52 @@ def construir(G):
     px, pz, py = IR.PORT['x'], IR.PORT['z'], IR.PORT['y']
     cx, cz = IR.C0
     colunas, hs = [], []
+    # linha da face: (x, z, nx, nz); n aponta para fora da ilha
+    face, fora = [], []
     for i in range(NA + 1):
-        t = i / NA; th = math.radians(A0 + (A1 - A0) * t)
-        c, s = math.cos(th), math.sin(th)
+        th = math.radians(A0 + (A1 - A0) * i / NA); c, s = math.cos(th), math.sin(th)
         raio = float(IR.raio(th))
         r = raio - 2.6 + .5 * math.sin(i * .37) + R.uniform(-.35, .35)
-        fora = raio + 1.8 + R.uniform(-.4, .6)
         if s < -.7:                                   # ao norte avança até atrás do portal
             z_face = pz - .75
             if abs(cx + r * c - px) < 8.0 and cz + r * s < z_face: r = (z_face - cz) / s
         while TI.dist(cx + r * c, cz + r * s) < 2.3 and r < raio + .6: r += .3
+        face.append((cx + r * c, cz + r * s, c, s)); fora.append(max(raio + 1.8 - r, 3.0))
+
+    def ponta(de, alvo):                               # trecho reto (e ondulado) do fim do arco até a plataforma
+        x0, z0 = de[0], de[1]; x1, z1 = alvo
+        d = math.hypot(x1 - x0, z1 - z0); n = int(d / .7) + 1
+        nx, nz = -(z1 - z0) / d, (x1 - x0) / d
+        if nx * (x0 - cx) + nz * (z0 - cz) < 0: nx, nz = -nx, -nz
+        out = []
+        for k in range(1, n + 1):
+            t = k / n; o = .45 * math.sin(k * .9) + R.uniform(-.25, .25) * (k < n)
+            out.append((x0 + (x1 - x0) * t + nx * o, z0 + (z1 - z0) * t + nz * o, nx, nz))
+        return out
+    O = ponta(face[0], (-24.0, -18.0))[::-1]        # encosta na parede da praça
+    L = ponta(face[-1], (37.8, -26.2))                                  # encosta na mureta, por fora do caminho
+    for p, q in zip([face[0]] + O[::-1], O[::-1]): _chao(G, p, q, cx, cz)
+    for p, q in zip([face[-1]] + L, L): _chao(G, p, q, cx, cz)
+    fora = [3.0] * len(O) + fora + [2.2] * len(L)
+    face = O + face + L
+    N = len(face) - 1
+    for i, ((fx, fz, c, s), larg) in enumerate(zip(face, fora)):
+        t = i / N
         pilar = 1.0 if (i // 5) % 2 else 0.0           # contrafortes: avanços e recuos
-        h = 4.5 + 13.5 * IR.suave(min(t, 1 - t) / .32) + 2.2 * pilar + 1.3 * math.sin(i * .23) + R.uniform(-.7, .9)
+        h = 9.0 + 9.0 * IR.suave(min(t, 1 - t) / .3) + 2.2 * pilar + 1.3 * math.sin(i * .23) + R.uniform(-.7, .9)
+        if fz > -24.0 and fx < 0: h = min(h, 8.8)      # não passa do terraço da praça
+        nicho = abs(fx - px) < 6.5 and s < -.7
         niveis = []
         for k in range(NV + 1):
             v = k / NV
-            rr = r + 1.9 * v ** 1.5 + .55 * (k % 3 == 0) - .7 * pilar * (1 - v) + R.uniform(-.38, .38)
-            if abs(cx + r * c - px) < 6.5 and s < -.7: rr = r + R.uniform(-.1, .1)      # nicho liso do portal
+            rr = 1.9 * v ** 1.5 + .55 * (k % 3 == 0) - .7 * pilar * (1 - v) + R.uniform(-.38, .38)
+            if nicho: rr = R.uniform(-.1, .1)          # nicho liso do portal
             y = -.4 + (h + .4) * v + (R.uniform(-.35, .35) if 0 < k < NV else 0)
-            niveis.append((cx + rr * c, y, cz + rr * s))
-        topo = (cx + max(fora, r + 3.0) * c, h - R.uniform(.3, 1.2), cz + max(fora, r + 3.0) * s)
+            niveis.append((fx + rr * c, y, fz + rr * s))
+        topo = (fx + larg * c, h - R.uniform(.3, 1.2), fz + larg * s)
         base = (topo[0], -3.0, topo[2])
-        colunas.append(niveis + [topo, base]); hs.append((r, c, s, h))
-    for i in range(NA):
+        colunas.append(niveis + [topo, base]); hs.append((fx, fz, c, s, h))
+    for i in range(N):
         a, b = colunas[i], colunas[i + 1]
         for k in range(len(a) - 1):
             cor = IR.mulc(CORES[(k // 2 + (i // 7) % 2) % len(CORES)], R.uniform(.86, 1.1))
@@ -45,9 +68,9 @@ def construir(G):
             m.tri(a[k], b[k], b[k + 1], cor, IR.ROCHA); m.tri(a[k], b[k + 1], a[k + 1], IR.mulc(cor, .93), IR.ROCHA)
     for e in (colunas[0], colunas[-1]):                # tampas das pontas
         for k in range(len(e) - 1): m.tri(e[-1], e[k], e[k + 1], CORES[2], IR.ROCHA)
-    for i, (r, c, s, h) in enumerate(hs):
-        col(cx + (r + 1.0) * c, cz + (r + 1.0) * s, .85, ytopo=h)
-        x, z = cx + (r - .35) * c, cz + (r - .35) * s
+    for i, (fx, fz, c, s, h) in enumerate(hs):
+        col(fx + c, fz + s, .85, ytopo=min(h, 8.5) if fz > -24.0 else h)
+        x, z = fx - .35 * c, fz - .35 * s
         if abs(x - px) < 8 and s < -.7 or TI.dist(x, z) < 2.6: continue
         if i % 4 == 0: IR.bloco(m, x, z, R.uniform(.5, 1.15), -.3, R.uniform(.5, 2.0), R.choice(CORES))
         if i % 9 == 3:                                  # hera pendurada
@@ -81,3 +104,19 @@ def construir(G):
             pedra([(x - w / 2, y0), (x + w / 2, y0), (x + w / 2, y1), (x - w / 2, y1)], pz - .8, pz + .5 + .1 * (i != 1), (0x7a8fa6, 0x93a8bd, 0xb9c8d6)[i])
     pedra([(px - .8, py + 5.6), (px + .8, py + 5.6), (px + 1.2, py + 7.6), (px - 1.2, py + 7.6)], pz - .8, pz + 1.1, 0xd9b867)   # fecho
     cristal(px, py + 8.4, pz + .2, 1.6, 0xa8f8ff)
+
+
+def _chao(G, p, q, cx, cz):
+    """grama (e chão andável) entre a borda da ilha e a muralha, onde sobrava vão"""
+    def dentro(a):
+        dx, dz = a[0] - cx, a[1] - cz; d = math.hypot(dx, dz)
+        k = min(1.0, (float(IR.raio(math.atan2(dz, dx))) - 1.5) / d)
+        return cx + dx * k, cz + dz * k
+    a, b = dentro(p), dentro(q)
+    v = lambda t: (t[0], -.05, t[1])
+    G['mundo'].tri(v(p), v(q), v(b), 0x78b84a, 0); G['mundo'].tri(v(p), v(b), v(a), 0x74b246, 0)
+    n = int(math.hypot(p[0] - a[0], p[1] - a[1]) / .8) + 1
+    for k in range(n + 1):
+        x, z = a[0] + (p[0] - a[0]) * k / n, a[1] + (p[1] - a[1]) * k / n
+        if not bool(IR.dentro(x, z, .35)):
+            G['reino'].PLATAFORMAS.append((x - .6, x + .6, z - .6, z + .6, -.03))

@@ -18,10 +18,10 @@ def construir(G):
     via = C.Via(IN, PTS, M.MEIA)
     u = 0.0
     while u < via.L:                                       # abre qualquer mureta/cerca atravessada
-        a, b, w = via.pt(u, 0.0), via.pt(min(u + 1.0, via.L), 0.0), M.MEIA + .55
+        a, b, w = via.pt(u, 0.0), via.pt(min(u + 3.0, via.L), 0.0), M.MEIA + .55
         (tx, tz) = via.tang(u); nx, nz = -tz * w, tx * w
         if a[1] > -36: IR._tirar_quad(m, [(a[0] + nx, a[1] + nz), (b[0] + nx, b[1] + nz), (b[0] - nx, b[1] - nz), (a[0] - nx, a[1] - nz)], .06, 3.0)
-        u += 1.0
+        u += 3.0
     C._junta(m, IN, via, 0.0)
     C._pavimento(m, IN, via, 0.0, rng)
     for lado in (-1, 1):
