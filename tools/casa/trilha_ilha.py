@@ -37,11 +37,11 @@ def construir(G):
             laje(x0, x1, Z + s * 1.3, Z + s * 1.55, -.1, y + .45, IN.PONTE_BASE)
         if i > 2: col((x0 + x1) / 2, Z + 1.45, PISO / 2, .15, ytopo=y - .5)      # não atravessa a escada por baixo
     top, xt = N * SOBE, X0 - N * PISO
-    laje(6.0, xt, Z - 2.8, Z + 1.3, top - .5, top, IN.PONTE_BASE)               # mirante em frente ao portal
-    PL.append((6.0, xt, Z - 2.8, Z + 1.3, top))
-    for x in (6.3, xt - .3):
+    laje(7.9, xt, Z - 2.8, Z + 1.3, top - .5, top, IN.PONTE_BASE)               # mirante em frente ao portal
+    PL.append((7.9, xt, Z - 2.8, Z + 1.3, top))
+    for x in (8.3, xt - .3):
         laje(x - .25, x + .25, Z + .7, Z + 1.2, -.1, top - .5, IN.PONTE_BASE)   # pilares
-    laje(6.0, xt, Z + 1.1, Z + 1.3, top + .6, top + .75, IN.PONTE_BASE)         # corrimão do mirante
+    laje(7.9, xt, Z + 1.1, Z + 1.3, top + .6, top + .75, IN.PONTE_BASE)         # corrimão do mirante
     for k in range(5):
-        x = 6.1 + k * (xt - 6.2) / 4
+        x = 8.0 + k * (xt - 8.1) / 4
         laje(x - .08, x + .08, Z + 1.12, Z + 1.28, top, top + .6, IN.PONTE_BASE)

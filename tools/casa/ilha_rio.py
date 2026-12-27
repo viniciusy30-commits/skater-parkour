@@ -187,7 +187,7 @@ def _rio_dist(X, Z):
 
 def meia_largura(s):
     """rio largo (6,5 a 8 m), mais largo ainda perto da lagoa, e fechando em RW na boca do túnel"""
-    w = 4.5 + .5 * np.sin(s * .13) + .7 * (1 - suave(s / 14.0))
+    w = 4.8 + .5 * np.sin(s * .13) + .7 * (1 - suave(s / 14.0))
     t = suave((s - (S_FIM - 12.0)) / 9.0)
     return w * (1 - t) + RW * t
 
@@ -204,7 +204,10 @@ def leito(X, Z):
     lag = dep * suave((r - np.hypot(X - cx, Z - cz)) / soft)
     m, s = _rio_dist(X, Z)
     rio = prof_rio(s) * suave((meia_largura(s) - m) / 1.5)
-    return -np.maximum(lag, rio)
+    # a margem oeste vira água até a muralha; só a margem leste (a do caminho) continua de grama
+    leste = np.interp(Z, (-70, -63, -59, -54.5, -49, -43.5, -40, -38, -33, -29), (11.8, 11.8, 9.5, 5.6, 2.6, 5.0, 11.0, 17.0, 19.2, 18.0))
+    largo = BED * suave((leste - X) / 1.6) * suave((-29.0 - Z) / 6.0)
+    return -np.maximum(np.maximum(lag, rio), largo)
 
 
 def fluxo(X, Z):
@@ -318,8 +321,8 @@ def corpo(m):
 # ------------------------------------------------------------------ água
 def agua_chao(A):
     """lagoa + rio: uma malha só, com a profundidade em cada vértice"""
-    CEL = .3
-    xs = np.arange(-4.0, 15.0, CEL); zs = np.arange(-71.0, -20.0, CEL)
+    CEL = .45
+    xs = np.arange(-30.0, 24.0, CEL); zs = np.arange(-71.0, -20.0, CEL)
     X, Z = np.meshgrid(xs, zs, indexing='ij')
     D = -leito(X, Z)
     D = np.where(dentro(X, Z, .2), D, 0.0)
@@ -388,6 +391,7 @@ def cachoeira_agua(A):
     GRANDE = [(px, lip + .2, pz + .1, 2.0), (px, lip + .15, pz + .9, 2.35), (px, lip + .1, pz + 1.8, 2.7), (px, lip - .05, pz + 2.5, 3.05),
               (px, lip - .9, pz + 3.0, 3.35), (px, lip - 2.6, pz + 3.3, 3.6), (px, lip - 4.7, pz + 3.6, 3.85), (px, lip - 7.2, pz + 3.9, 4.05),
               (px, lip - 8.4, pz + 4.2, 4.2), (px, WL - .04, QUEDA_Z, 4.3)]
+    GRANDE = [(x, y, z, w * 1.38) for x, y, z, w in GRANDE]
     BATE = [(QUEDA_Z, -.1)]
     queda(A, GRANDE, BATE, ns=56, nv=190)
     queda(A, GRANDE, BATE, ns=44, nv=170, extra=.2, tipo=ESPUMA, larg=.95)
@@ -410,9 +414,9 @@ def cachoeira_agua(A):
                 return ((px + math.cos(a) * r * pr, py + math.sin(a) * r * pr, pz), (math.cos(a) * r, math.sin(a) * r, 0))
             q = [V(i, j), V(i + 1, j), V(i + 1, j + 1), V(i, j + 1)]
             for k in (0, 1, 2, 0, 2, 3): A.vert(q[k][0], 0, PORTAL, q[k][1])
-    for _ in range(260): gota(A, px + RR.uniform(-4.6, 4.6), WL, QUEDA_Z + RR.uniform(-.4, .8), RR.uniform(.02, .07))
+    for _ in range(260): gota(A, px + RR.uniform(-6.2, 6.2), WL, QUEDA_Z + RR.uniform(-.4, .8), RR.uniform(.02, .07))
     for _ in range(90): gota(A, px + RR.uniform(-2.6, 2.6), lip - .3, pz + 2.6 + RR.uniform(-.2, .5), RR.uniform(.02, .045))
-    for _ in range(46): puff(A, px + RR.uniform(-4.6, 4.6), WL + RR.uniform(.1, 1.7), QUEDA_Z + RR.uniform(-.5, 1.4), RR.uniform(.7, 1.4))
+    for _ in range(46): puff(A, px + RR.uniform(-6.2, 6.2), WL + RR.uniform(.1, 1.7), QUEDA_Z + RR.uniform(-.5, 1.4), RR.uniform(.7, 1.4))
     for _ in range(8): puff(A, px + RR.uniform(-2.6, 2.6), lip - .5, pz + 2.7, RR.uniform(.5, .9))
 
 
@@ -458,49 +462,13 @@ def _relevo(X, Z):
 
 
 def penhasco(G):
+    import muralha; muralha.construir(G)
     m = G['mundo']
     px, pz = PORT['x'], PORT['z']
-    y0 = TOPO
-    cel = .6
-    xs = np.arange(-27.0, 34.0, cel); zs = np.arange(-77.0, -61.0, cel)
-    X, Z = np.meshgrid(xs, zs, indexing='ij')
-    Y = _relevo(X, Z)
-    Yb = np.where(Y > .08, Y + y0, y0 - .3)
-    ymax = np.maximum.reduce([Yb[:-1, :-1], Yb[1:, :-1], Yb[1:, 1:], Yb[:-1, 1:]])
-    ymin = np.minimum.reduce([Yb[:-1, :-1], Yb[1:, :-1], Yb[1:, 1:], Yb[:-1, 1:]])
-    ok = (ymax - y0 > .25)
-    ii, jj = np.where(ok)
-    P = lambda i, j: np.stack([X[i, j], Yb[i, j], Z[i, j]], -1)
-    a, b, c, d = P(ii, jj), P(ii, jj + 1), P(ii + 1, jj + 1), P(ii + 1, jj)
-    ym = (ymax[ii, jj] + ymin[ii, jj]) / 2 - y0; incl = (ymax[ii, jj] - ymin[ii, jj]) / cel
-    banda = np.floor(ym / 1.7).astype(int)
-    est = np.array([rgb(c_) for c_ in ESTRATOS])
-    base = est[banda % len(est)] * (.86 + .2 * NP.random(len(ii)))[:, None]
-    base = base * (1 - .22 * np.clip(ym / 22.0, 0, 1))[:, None]             # mais escuro e frio lá em cima
-    verdes = np.array([rgb(0x86c04a), rgb(0x74b246), rgb(0x92c850), rgb(0x5da046)])
-    gv = verdes[NP.integers(0, 4, len(ii))] * (.92 + .14 * NP.random(len(ii)))[:, None]
-    plano = (incl < .42) & (ym > .3)
-    musgo = (incl >= .42) & (NP.random(len(ii)) < .10 + .10 * (ym < 12))
-    cor = np.where((plano | musgo)[:, None], gv * np.where(musgo, .8, 1.0)[:, None], base)
-    emit(m, np.stack([a, b, c], 1), cor, ROCHA, True)
-    emit(m, np.stack([a, c, d], 1), cor * (.96 + .06 * NP.random(len(ii)))[:, None], ROCHA, True)
-    # lajes e pedras redondas no pé do paredão, de cada lado da lagoa
-    for s in (-1,):                      # do lado direito fica a escada
-        for i in range(8):
-            d_ = 6.8 + i * 1.7; z = -66.8 + i * .45 + RR.uniform(-.3, .3); rr = RR.uniform(.5, 1.05)
-            if not dentro(px + s * d_, z, 1.0): continue
-            bloco(m, px + s * d_, z, rr, y0 - .2, y0 + rr * RR.uniform(.9, 1.7), mulc(RR.choice(ESTRATOS), 1.02), verde() if RR.random() < .35 else None)
-    # laje de pedra atrás do portal: o portal fica numa fachada lisa (não flutua na frente do paredão)
-    box_q(m, px - 4.9, px + 4.9, 6.6, 17.6, pz - 1.6, pz - .55, 0x7089a0, ROCHA)
-    box_q(m, px - 5.2, px + 5.2, 17.3, 17.9, pz - 1.8, pz - .35, 0x8aa2b6, ROCHA)
-    for s in (-1, 1):
-        for q in range(6):
-            box_q(m, px + s * 4.9 - (.35 if s < 0 else 0), px + s * 4.9 + (0 if s < 0 else .35), 6.6 + q * 1.8, 6.6 + (q + 1) * 1.8 - .05, pz - 1.7, pz - .3, mulc(RR.choice(ESTRATOS), .98), ROCHA)
-    # soleira de pedra por onde o portal despeja (clara, em degraus)
     b = PORT['bico']
-    box_q(m, px - 3.7, px + 3.7, b - .55, b, pz - .5, pz + 2.9, 0x8aa2b6, ROCHA)
-    box_q(m, px - 3.2, px + 3.2, b - 1.7, b - .55, pz - .5, pz + 2.4, 0x7089a0, ROCHA)
-    box_q(m, px - 2.6, px + 2.6, b - 3.2, b - 1.7, pz - .5, pz + 1.8, 0x5f788f, ROCHA)
+    box_q(m, px - 4.2, px + 4.2, b - .55, b, pz - .5, pz + 2.9, 0x8aa2b6, ROCHA)
+    box_q(m, px - 3.7, px + 3.7, b - 1.7, b - .55, pz - .5, pz + 2.4, 0x7089a0, ROCHA)
+    box_q(m, px - 3.1, px + 3.1, b - 3.2, b - 1.7, pz - .5, pz + 1.8, 0x5f788f, ROCHA)
     cristal = G['cristal']
     for s in (-1, 1):
         cristal(px + s * 3.9, b + .2, pz + 1.4, .8, 0x70e0ff)
@@ -1389,7 +1357,7 @@ def vegetacao(G):
             w = meia_largura(s) + RR.uniform(.35, .9)
             x, z = ax + nx * w * lado, az + nz * w * lado
 
-            if not dentro(x, z, 1.5) or IN.nivel(x, z) >= 0 or z < -64.5: continue
+            if not dentro(x, z, 1.5) or IN.nivel(x, z) >= 0 or z < -64.5 or float(leito(x, z)) < -.1: continue
             if RR.random() < .5:
                 for q in range(RR.randint(3, 5)):
                     xx, zz = x + RR.uniform(-.2, .2), z + RR.uniform(-.2, .2)
