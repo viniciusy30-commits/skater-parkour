@@ -1804,6 +1804,8 @@ def _vegetacao(m, I, reta, curva):
                 if not livre(px, pz, 0.3): continue
                 if 11.0 < px < 27.0 and 9.0 < pz < 31.0: continue      # entrada de baixo da biblioteca: ali ficam os canteiros
                 usados.append((x, z)); k = len(usados)
+                import ilha_rio as IR
+                if IR.areia_cobertura(px, pz) > .22: break             # na areia não nasce moita
                 if k % 3 == 0:
                     _rochedo(m, px, 0.0, pz, 0.55 + 0.4 * _h(k, 87), k)
                     _arbusto(m, px + dz / l * 0.9, 0.0, pz - dx / l * 0.9, 0.45, k + 50)

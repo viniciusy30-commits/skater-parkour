@@ -27,7 +27,7 @@ def construir(G):
         if s < -.7:                                   # ao norte avança até atrás do portal
             z_face = pz - .75
             if abs(cx + r * c - px) < 8.0 and cz + r * s < z_face: r = (z_face - cz) / s
-        while TI.dist(cx + r * c, cz + r * s) < 2.3 and r < raio + .6: r += .3
+        while TI.dist_muralha(cx + r * c, cz + r * s) < 2.3 and r < raio + .6: r += .3
         face.append((cx + r * c, cz + r * s, c, s)); fora.append(max(raio + 1.8 - r, 3.0))
 
     def ponta(de, alvo):                               # trecho reto (e ondulado) do fim do arco até a plataforma
@@ -86,7 +86,7 @@ def construir(G):
     for i, (fx, fz, c, s, h) in enumerate(hs):
         col(fx + c, fz + s, .85, ytopo=min(h, 8.5) if fz > -24.0 else h)
         x, z = fx - .35 * c, fz - .35 * s
-        if abs(x - px) < 8 and s < -.7 or TI.dist(x, z) < 2.6: continue
+        if abs(x - px) < 8 and s < -.7 or TI.dist_muralha(x, z) < 2.6: continue
         if i % 4 == 0: IR.bloco(m, x, z, R.uniform(.5, 1.15), -.3, R.uniform(.5, 2.0), R.choice(CORES), e=IR.CASCA)
         if i % 9 == 3:                                  # hera pendurada
             y = h
@@ -139,7 +139,8 @@ def _chao(G, p, q, cx, cz):
         return cx + dx * k, cz + dz * k
     a, b = dentro(p), dentro(q)
     v = lambda t: (t[0], -.05, t[1])
-    G['mundo'].tri(v(p), v(q), v(b), 0x78b84a, 0); G['mundo'].tri(v(p), v(b), v(a), 0x74b246, 0)
+    cor = lambda t: IR.mixc(0xeed39c, 0xe3c488, .5 + .5 * math.sin(t[0] * 1.3 + t[1] * .9))
+    G['mundo'].tri(v(p), v(q), v(b), cor(p), IR.RELVA); G['mundo'].tri(v(p), v(b), v(a), cor(a), IR.RELVA)
     n = int(math.hypot(p[0] - a[0], p[1] - a[1]) / .8) + 1
     for k in range(n + 1):
         x, z = a[0] + (p[0] - a[0]) * k / n, a[1] + (p[1] - a[1]) * k / n

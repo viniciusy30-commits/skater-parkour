@@ -220,18 +220,86 @@ def fluxo(X, Z):
     return .5 + .5 * d[:, 0] * w, .5 + .5 * d[:, 1] * w
 
 
-# ------------------------------------------------------------------ chão de grama
+# ------------------------------------------------------------------ areia
+# a areia começa a aparecer no gramado em AREIA_A (sobre o caminho) e cobre tudo AREIA_RAMPA metros adiante
+AREIA_A, AREIA_DIR, AREIA_RAMPA = (34.4, -12.9), (-.76, -.65), 7.5
+
+
+def areia_cobertura(x, z):
+    """0 = gramado, 1 = só areia (gramado entre a parede da plataforma e a mureta, antes do portal de pedra)"""
+    if not (12.0 < x < 49.0 and -30.0 < z < -6.0): return 0.0
+    t = (x - AREIA_A[0]) * AREIA_DIR[0] + (z - AREIA_A[1]) * AREIA_DIR[1]
+    return float(suave(t / AREIA_RAMPA))
+
+
+def cor_areia(X, Z):
+    X = np.asarray(X, float); Z = np.asarray(Z, float)
+    n = np.sin(X * .31 + 1.0) * np.cos(Z * .27) + .5 * np.sin(X * .83 + Z * .59)
+    t = np.clip(.5 + n * .4, 0, 1)[..., None]
+    cor = np.array(rgb(0xf0d8a2)) * (1 - t) + np.array(rgb(0xe2c387)) * t
+    onda = np.sin((X * .8 + Z * .55) * 3.1 + 2.0 * np.sin(Z * .45 - X * .3))       # marcas de vento
+    return cor * (1 + .035 * onda)[..., None]
+
+
+def areia_transicao(m):
+    """manchas de areia que vão se juntando até cobrir o gramado e o caminho (e a faixa de pedra da entrada)"""
+    C, Y = .28, .036
+    xs = np.arange(12.0, 49.0, C); zs = np.arange(-30.0, -6.0, C)
+
+    def campo(x, z):
+        rente = any(IN.nivel(x + a, z + b) == 0 for a in (-.4, 0.0, .4) for b in (-.4, 0.0, .4))     # encosta nos paredões: sem filete de grama
+        if not (rente or (bool(dentro(x, z, .3)) and float(leito(x, z)) > -.01)): return -1.0
+        ruido = .5 + .22 * math.sin(x * 2.1 + math.sin(z * 1.3) * 2) * math.sin(z * 1.8 - x * .7) + .17 * math.sin(x * 4.3 - z * 3.1) + .1 * math.sin(x * 7.1 + z * 6.3)
+        if z < -23.0 and x < 34.0: return 1.0
+        return areia_cobertura(x, z) * 1.25 - .12 - ruido * .98
+    F = [[campo(float(x), float(z)) for z in zs] for x in xs]
+    T = []
+    for i in range(len(xs) - 1):
+        for j in range(len(zs) - 1):
+            q = [(xs[i], zs[j], F[i][j]), (xs[i + 1], zs[j], F[i + 1][j]), (xs[i + 1], zs[j + 1], F[i + 1][j + 1]), (xs[i], zs[j + 1], F[i][j + 1])]
+            for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                pol = []
+                for a, b in zip(tri, tri[1:] + tri[:1]):
+                    if a[2] > 0: pol.append((a[0], a[1]))
+                    if (a[2] > 0) != (b[2] > 0):
+                        k = a[2] / (a[2] - b[2]); pol.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
+                for k in range(1, len(pol) - 1): T.append([(p[0], Y, p[1]) for p in (pol[0], pol[k], pol[k + 1])])
+    T = np.array(T)
+    emit(m, T, cor_areia(T[:, :, 0], T[:, :, 2]), RELVA, True)
+    print('areia: triângulos da transição', len(T))
+
+
+def enfeites_praia(m):
+    """conchas, estrelas-do-mar e pedrinhas espalhadas na areia"""
+    R_ = random.Random(808)
+    n = 0
+    for _ in range(2500):
+        x, z = R_.uniform(-26, 34), R_.uniform(-66, -27)
+        if n >= 150 or not dentro(x, z, 2.5) or IN.nivel(x, z) >= 0 or float(leito(x, z)) < -.01: continue
+        import trilha_ilha as TI
+        n += 1; k = R_.random(); a = R_.uniform(0, 2 * PI); y = TOPO + .03
+        if k < .14:                                              # estrela-do-mar
+            r, c = R_.uniform(.16, .28), R_.choice((0xf28a62, 0xe86f7c, 0xf7a94b))
+            for i in range(5):
+                g = a + i * 2 * PI / 5
+                p = lambda rr, gg, h=0.0: (x + rr * math.cos(gg), y + h, z + rr * math.sin(gg))
+                m.tri(p(0, 0, .07), p(r * .34, g - .63), p(r, g), c, 0); m.tri(p(0, 0, .07), p(r, g), p(r * .34, g + .63), mulc(c, .86), 0)
+        elif k < .45:                                            # concha em leque
+            r, c = R_.uniform(.1, .2), R_.choice((0xfff1e6, 0xffd9d0, 0xf3e3ff, 0xfbe6b8))
+            for i in range(6):
+                g0, g1 = a - 1.1 + i * .37, a - 1.1 + (i + 1) * .37
+                m.tri((x, y + .06, z), (x + r * math.cos(g0), y, z + r * math.sin(g0)), (x + r * math.cos(g1), y, z + r * math.sin(g1)), mulc(c, 1.0 if i % 2 else .88), 0)
+        else:
+            m.bola(x, TOPO + .03, z, R_.uniform(.06, .2), R_.choice((0xcdbfa8, 0xb8ada2, 0xe6dccb, 0xa89a8c)), 0, 6, 3, .55)
+
+
+# ------------------------------------------------------------------ chão da ilha (areia)
 def _cor_chao(X, Z, Y):
-    n = np.sin(X * .23) * np.cos(Z * .19) + .6 * np.sin(X * .61 + Z * .47)
-    t1 = np.clip(.5 + n * .35, 0, 1)[..., None]
-    a = np.array(rgb(0x8cc24c)); b = np.array(rgb(0x6fae45)); c = np.array(rgb(0x5da046))
-    verde = a * (1 - t1) + b * t1
-    t2 = np.clip(np.maximum(0.0, np.sin(X * .09 + 1.3) * np.cos(Z * .08)) * .6, 0, 1)[..., None]
-    verde = verde * (1 - t2) + c * t2
+    verde = cor_areia(X, Z)
     # areia na margem e fundo azulado
     perto = np.minimum.reduce([leito(X + dx, Z + dz) for dx, dz in ((1.1, 0), (-1.1, 0), (0, 1.1), (0, -1.1), (.8, .8), (-.8, -.8), (.8, -.8), (-.8, .8))])
     praia = np.where(perto < -.12, .85, np.where(perto < -.05, .5, 0.0))[..., None]
-    areia = np.array(rgb(0xecd9a0))
+    areia = np.array(rgb(0xd3b47c))        # areia molhada na beira
     verde = verde * (1 - praia) + areia * praia
     fund = np.clip((-Y - .02) / .9, 0, 1)[..., None]
     sub = np.array(rgb(0xe6d9a6)) * (1 - np.minimum(1, fund * 3)) + np.array(rgb(0x7fb8b0)) * np.minimum(1, fund * 3)
@@ -1332,21 +1400,7 @@ def vegetacao(G):
         if any(math.hypot(x - a, z - b) < 5.2 for a, b in pos): continue
         pos.append((x, z)); feitas += 1          # as árvores (cerejeiras) agora vêm de floresta.py
         if feitas >= 18: break
-    # flores e tufos de capim espalhados
-    for _ in range(420):
-        x = RR.uniform(-26, 34); z = RR.uniform(-66, -22)
-        if not _livre(x, z) or any(math.hypot(x - a, z - b) < 1.0 for a, b in pos): continue
-        c = RR.choice([0xfff0a0, 0xffffff, 0xff9ac0, 0xc0a0ff, 0xffc070])
-        m.caixa(x, TOPO + .12, z, .02, .24, .02, 0x4f9a44)
-        m.bola(x, TOPO + .27, z, .07, c, .4, 6, 4)
-    for _ in range(260):
-        x = RR.uniform(-26, 34); z = RR.uniform(-66, -22)
-        if not _livre(x, z, ) : continue
-        h = RR.uniform(.25, .5); a = RR.uniform(0, PI)
-        for q in range(3):
-            aa = a + q * 1.05
-            m.tri((x - math.cos(aa) * .06, TOPO, z - math.sin(aa) * .06), (x + math.cos(aa) * .06, TOPO, z + math.sin(aa) * .06),
-                  (x + math.cos(aa + .6) * .05, TOPO + h, z + math.sin(aa + .6) * .05), RR.choice([0x5fb04a, 0x7ac45a, 0x4c9a44]), 0)
+    enfeites_praia(m)
     # juncos e pedrinhas na beira do rio
     for s in np.arange(0, S_FIM - 4.0, 1.7):
         i = min(len(RIO) - 2, int(s / (S_FIM / (len(RIO) - 1))))
@@ -1358,11 +1412,7 @@ def vegetacao(G):
             x, z = ax + nx * w * lado, az + nz * w * lado
 
             if not dentro(x, z, 1.5) or IN.nivel(x, z) >= 0 or z < -64.5 or float(leito(x, z)) < -.1: continue
-            if RR.random() < .5:
-                for q in range(RR.randint(3, 5)):
-                    xx, zz = x + RR.uniform(-.2, .2), z + RR.uniform(-.2, .2)
-                    m.torno(xx, TOPO - .04, zz, [(.025, 0), (.018, RR.uniform(.7, 1.1))], 0x5aa04a, FOLHA, 4)
-            else:
+            if RR.random() < .45:
                 m.bola(x, TOPO + .05, z, RR.uniform(.18, .38), RR.choice([0x9aa6b0, 0x8a96a2, 0xa8b2ba]), 0, 6, 4, .7)
     print('ilha do rio: árvores', feitas)
 
@@ -1547,6 +1597,7 @@ def construir(G):
         G['col_ext'](XT + s_ * (HT + .45), zc, .45, meio, ytopo=6.5)
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
+    areia_transicao(m)
     import arco_caverna; arco_caverna.construir(G)     # portal de pedra entre a plataforma e a muralha
     G['reino'].PLATAFORMAS.extend(BRIDGE_PL)      # v153: a ponte entra DEPOIS dos cortes do canal (antes eles a apagavam: o boneco atravessava)
     print('ilha do rio: triângulos extras', (len(m.v) - antes) // 3 + sum(len(r) for r in m.raw) // 3)

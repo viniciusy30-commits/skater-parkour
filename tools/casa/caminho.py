@@ -143,7 +143,7 @@ def _cor_laje(I, rng, base_claro=0.0):
 
 
 # ---------------------------------------------------------------- pavimento de uma via
-def _pavimento(m, I, via, y, rng, ini=None, fim=None, tag=0, cortes=()):
+def _pavimento(m, I, via, y, rng, ini=None, fim=None, tag=0, cortes=(), retas=(False, False)):
     """lajes irregulares em fiadas (juntas levemente inclinadas, fiadas desencontradas)"""
     PEDRA = I.PEDRA
     hw = via.hw
@@ -161,6 +161,8 @@ def _pavimento(m, I, via, y, rng, ini=None, fim=None, tag=0, cortes=()):
         fr.append(min(b, fr[-1] + passo))
     if len(fr) > 2 and fr[-1] - fr[-2] < .42: fr.pop(-2)
     incl = [rng.uniform(-.1, .1) for _ in fr]
+    if retas[0]: incl[0] = 0.0                        # ponta reta: emenda sem fresta com o trecho seguinte
+    if retas[1]: incl[-1] = 0.0
     k = len(fr) - 1
 
     def borda(i, f):
@@ -862,7 +864,7 @@ def _caminho_mata(m, I, y, mata, leste, cantos):
     coreto = _fora_circulo(M.CORETO[0], M.CORETO[1], M.RAIO_CORETO)
     lago = _fora_circulo(M.LAGO[0], M.LAGO[1], M.RAIO_LAGO)
     _junta(m, I, mata, y, ini=ini)
-    _pavimento(m, I, mata, y, rng, ini=ini, cortes=(coreto,))
+    _pavimento(m, I, mata, y, rng, ini=ini, cortes=(coreto,), retas=(False, True))
     for lado in (-1, 1):
         a, b = cantos[(lado, 0)], cantos[(lado, 1)]
         _meio_fio(m, I, mata, y, rng, lado, (a[0], b[0]), (a[1], b[1]), (coreto, lago))
@@ -871,13 +873,3 @@ def _caminho_mata(m, I, y, mata, leste, cantos):
         x, z = mata.pt(u, 0.0)
         if coreto(x, z) > .4: _cristais(m, I, mata, y, u, u + .1)
         u += 2.1
-    # arremate da ponta: o meio-fio fecha o caminho de um lado ao outro
-    (tx, tz), w = mata.tang(mata.L), mata.hw(mata.L) + MEIO_FIO_L
-    n = int(round(2 * w / .72))
-
-    def p(v, d):
-        x, z = mata.pt(mata.L, v)
-        return (x + tx * d, z + tz * d)
-    for k in range(n):
-        v0, v1 = -w + 2 * w * k / n + .008, -w + 2 * w * (k + 1) / n - .008
-        _bloco(m, I, [p(v0, 0.0), p(v1, 0.0), p(v1, MEIO_FIO_L), p(v0, MEIO_FIO_L)], y, rng)

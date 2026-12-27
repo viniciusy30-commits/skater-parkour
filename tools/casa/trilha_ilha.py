@@ -1,47 +1,73 @@
-"""Continuação do caminho da floresta (MESMO piso) pela ilha, até a escada do paredão e o portal."""
+"""Fim do caminho da floresta: emenda nele, vai até o meio do portal de pedra e some debaixo da areia antes de passar."""
 import math
 import ilha_rio as IR
+import rota_mata as M
+import arco_caverna as AC
 
-PTS = IR._catmull([(39.9, -12.6), (35.5, -14.2), (30.0, -19.5), (26.0, -25.0), (23.5, -30.0), (23.0, -37.0), (22.0, -45.0),
+# traçado antigo (com a escada, já removida): só a muralha ainda usa, para manter o mesmo formato
+_ANTIGO = IR._catmull([(39.9, -12.6), (35.5, -14.2), (30.0, -19.5), (26.0, -25.0), (23.5, -30.0), (23.0, -37.0), (22.0, -45.0),
                    (22.0, -52.0), (23.6, -58.5), (23.8, -62.8), (22.2, -65.2)])
-X0, Z, N, PISO, SOBE = 22.2, -65.2, 40, .3, .2          # escada: 40 degraus, sobe para oeste até y = 8 (soleira do portal)
+
+
+def dist_muralha(x, z):
+    d = min(math.hypot(x - a, z - b) for a, b in _ANTIGO)
+    return min(d, math.hypot(x - min(max(x, 6.0), 22.2), z + 65.2))
+
+
+def _bezier():
+    import caminho as C, ilha_nova as IN
+    mata = C._via_mata(IN)
+    p0 = M.ROTA[-1]; d = mata.tang(mata.L); l = math.hypot(*d); d = (d[0] / l, d[1] / l)        # sai na mesma direção: sem quina
+    cx, _, cz = AC.P(AC.UC, 0.0)                                   # meio do vão do portal
+    fim = (cx - AC.DW[0] * 2.3, cz - AC.DW[1] * 2.3)
+    P = [p0, (p0[0] + d[0] * 4.0, p0[1] + d[1] * 4.0), (fim[0] - AC.DW[0] * 6.5, fim[1] - AC.DW[1] * 6.5), fim]
+    out = []
+    for i in range(61):
+        t = i / 60; u = 1 - t
+        out.append(tuple(u ** 3 * P[0][j] + 3 * u * u * t * P[1][j] + 3 * u * t * t * P[2][j] + t ** 3 * P[3][j] for j in (0, 1)))
+    return out
+
+
+_pts = None
+
+
+def pontos():
+    global _pts
+    if _pts is None: _pts = _bezier()
+    return _pts
 
 
 def dist(x, z):
-    d = min(math.hypot(x - a, z - b) for a, b in PTS)
-    return min(d, math.hypot(x - min(max(x, 6.0), X0), z - Z))
+    return min(math.hypot(x - a, z - b) for a, b in pontos())
 
 
 def construir(G):
-    import caminho as C, rota_mata as M, ilha_nova as IN, random
-    m, col, PL, rng = G['mundo'], G['col_ext'], G['reino'].PLATAFORMAS, random.Random(77)
-    via = C.Via(IN, PTS, M.MEIA)
+    import caminho as C, ilha_nova as IN, random
+    m, rng = G['mundo'], random.Random(77)
+    via = C.Via(IN, pontos(), M.MEIA)
+    # emenda: o começo usa exatamente a mesma lateral do fim do caminho da floresta (senão abre uma fresta em cunha)
+    mata = C._via_mata(IN)
+    for i in range(12):
+        k = (i / 12.0) ** 2
+        for A, B in ((via.T, mata.T), (via.N, mata.N)):
+            v = B[-1] * (1 - k) + A[i] * k
+            A[i] = v / math.hypot(*v)
+    # vão do portal livre de mureta/cerca
+    pto = lambda u, w: (AC.P(u, 0.0, w)[0], AC.P(u, 0.0, w)[2])
+    IR._tirar_quad(m, [pto(AC.UC - 3.7, -3.0), pto(AC.UC + 3.7, -3.0), pto(AC.UC + 3.7, 7.0), pto(AC.UC - 3.7, 7.0)], .06, 3.0)
+    IR._tirar_quad(m, [(25.9, -27.0), (28.4, -27.0), (28.4, -26.2), (25.9, -26.2)], .06, 1.2)   # sobra de mureta no pé do portal
     u = 0.0
-    while u < via.L:                                       # abre qualquer mureta/cerca atravessada
+    while u < via.L:                                               # abre qualquer mureta/cerca atravessada
         a, b, w = via.pt(u, 0.0), via.pt(min(u + 3.0, via.L), 0.0), M.MEIA + .55
         (tx, tz) = via.tang(u); nx, nz = -tz * w, tx * w
-        if a[1] > -36: IR._tirar_quad(m, [(a[0] + nx, a[1] + nz), (b[0] + nx, b[1] + nz), (b[0] - nx, b[1] - nz), (a[0] - nx, a[1] - nz)], .06, 3.0)
+        IR._tirar_quad(m, [(a[0] + nx, a[1] + nz), (b[0] + nx, b[1] + nz), (b[0] - nx, b[1] - nz), (a[0] - nx, a[1] - nz)], .06, 3.0)
         u += 3.0
+    i0 = len(m.v)
     C._junta(m, IN, via, 0.0)
-    C._pavimento(m, IN, via, 0.0, rng)
+    C._pavimento(m, IN, via, 0.0, rng, retas=(True, False))
     for lado in (-1, 1):
         C._meio_fio(m, IN, via, 0.0, rng, lado, (0.0, via.L), (0.0, via.L))
-    def laje(x0, x1, z0, z1, y0, y1, c):
-        IN._bloco(m, [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], [y0] * 4, [y1] * 4, c)
-    for i in range(N):
-        x1 = X0 - i * PISO; x0 = x1 - PISO; y = (i + 1) * SOBE
-        laje(x0, x1, Z - 1.3, Z + 1.3, -.1, y - .06, IN.PONTE_BASE)
-        laje(x0, x1 + .04, Z - 1.3, Z + 1.3, y - .06, y, IN._cor_ponte(i, i % 3, 21))
-        PL.append((x0, x1, Z - 1.3, Z + 1.3, round(y, 3)))
-        for s in (-1, 1):
-            laje(x0, x1, Z + s * 1.3, Z + s * 1.55, -.1, y + .45, IN.PONTE_BASE)
-        if i > 2: col((x0 + x1) / 2, Z + 1.45, PISO / 2, .15, ytopo=y - .5)      # não atravessa a escada por baixo
-    top, xt = N * SOBE, X0 - N * PISO
-    laje(7.9, xt, Z - 2.8, Z + 1.3, top - .5, top, IN.PONTE_BASE)               # mirante em frente ao portal
-    PL.append((7.9, xt, Z - 2.8, Z + 1.3, top))
-    for x in (8.3, xt - .3):
-        laje(x - .25, x + .25, Z + .7, Z + 1.2, -.1, top - .5, IN.PONTE_BASE)   # pilares
-    laje(7.9, xt, Z + 1.1, Z + 1.3, top + .6, top + .75, IN.PONTE_BASE)         # corrimão do mirante
-    for k in range(5):
-        x = 8.0 + k * (xt - 8.1) / 4
-        laje(x - .08, x + .08, Z + 1.12, Z + 1.28, top, top + .6, IN.PONTE_BASE)
+    for k in range(i0, len(m.v)):                                  # o piso vai afundando na areia
+        v = m.v[k]
+        cov = IR.areia_cobertura(v[0], v[2])
+        if cov > 0: m.v[k] = (v[0], v[1] * (1 - .82 * cov)) + tuple(v[2:])

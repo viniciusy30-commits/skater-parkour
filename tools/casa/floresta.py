@@ -58,6 +58,11 @@ def conta(k):
     CONTA[k] = CONTA.get(k, 0) + 1
 
 
+def na_areia(x, z):
+    import ilha_rio as IR
+    return IR.areia_cobertura(x, z) > .22
+
+
 # ------------------------------------------------------------------ trilha
 def trilhas():
     """segue o meio de cada gramado, dando a volta no lago, com curvas suaves"""
@@ -107,6 +112,7 @@ def dt(x, z):
 
 
 def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
+    if na_areia(x, z): return
     f, f2 = R.uniform(0, TAU), R.uniform(0, TAU)
     pts = []
     for i in range(n):
@@ -123,6 +129,7 @@ def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
 
 
 def poste_lanterna(x, z, ux, uz):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 1.0: return
     MAT[0] = 0.0
     vara((x, 0, z), (x, 1.5, z), .055, 0x5c3b2c, 6)
@@ -243,6 +250,7 @@ def copa_fofa(volumes, tons, denso=1.0):
 
 
 def petalas(x, z, raio, tons, n):
+    if na_areia(x, z): return
     antes = J.V
     em(DETALHE); MAT[0] = 0.0
     for _ in range(n):
@@ -329,6 +337,7 @@ def modelo(s, c):
 
 
 def cerejeira(x, z, s=None, c=None, coruja=False):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 2.4: return                  # nada plantado dentro do portal de pedra
     pequena = s is not None
     s = .55 if pequena else R.choice((.95, 1.1))
@@ -419,6 +428,7 @@ def torno_entre(a, b, r0, r1, cor, n):
 
 # ------------------------------------------------------------------ sub-bosque
 def arbusto(x, z, r, flor=None):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 0.9: return
     MAT[0] = VENTO
     cor = R.choice((0x2f7a45, 0x3f8f46, 0x2d6f55))
@@ -433,6 +443,7 @@ def arbusto(x, z, r, flor=None):
 
 
 def samambaia(x, z, s=1.0):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 0.3: return
     MAT[0] = VENTO
     cor = R.choice((0x4f9e48, 0x3f8a46, 0x5fae60, 0x2f8a68))
@@ -448,6 +459,7 @@ def samambaia(x, z, s=1.0):
 
 
 def capim(x, z):
+    if na_areia(x, z): return
     MAT[0] = 30 / 255 + 6 / 255        # .14: ponta do capim balança
     k = R.choice((0x6fae47, 0x86bf55, 0x4f9440, 0x9cc75a))
     for i in range(7):
@@ -457,6 +469,7 @@ def capim(x, z):
 
 
 def flores(x, z, cor, n=4, alto=.3):
+    if na_areia(x, z): return
     MAT[0] = VENTO
     for i in range(n):
         a = i * 2.39996 + x; d = .07 * math.sqrt(i) * 2.0
@@ -470,6 +483,7 @@ def flores(x, z, cor, n=4, alto=.3):
 
 
 def lavanda(x, z, cor=0x9f86e0):
+    if na_areia(x, z): return
     MAT[0] = VENTO
     for i in range(6):
         a = i * 2.39996 + z
@@ -480,6 +494,7 @@ def lavanda(x, z, cor=0x9f86e0):
 
 
 def campanula_luz(x, z, cor):
+    if na_areia(x, z): return
     """flor mágica: haste curva com um sininho que brilha"""
     MAT[0] = 0.0
     for i in range(3):
@@ -491,6 +506,7 @@ def campanula_luz(x, z, cor):
 
 
 def cogumelo(x, z, h, chapeu, brilha=False, pintas=True):
+    if na_areia(x, z): return
     MAT[0] = 0.0
     torno(x, 0, z, [(h * .2, 0), (h * .14, h * .78)], 0xfff1e0, 6, .4 if brilha else 0.0)
     torno(x, h * .7, z, [(0, .03 * h), (h * .62, 0), (h * .46, h * .28), (0, h * .46)], chapeu, 8, BRILHO if brilha else 0.0)
@@ -509,6 +525,7 @@ def cogumelos(x, z, brilha):
 
 
 def rocha(x, z, r):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 0.9: return
     MAT[0] = 0.0
     a = R.uniform(0, TAU)
@@ -519,6 +536,7 @@ def rocha(x, z, r):
 
 
 def tronco(x, z, a):
+    if na_areia(x, z): return False
     if AC.dist(x, z) < 1.5: return False
     for u in (-1.0, 0.0, 1.0):
         if D(x + u * math.cos(a), z + u * math.sin(a)) < .4: return False
@@ -531,6 +549,7 @@ def tronco(x, z, a):
 
 
 def toco(x, z):
+    if na_areia(x, z): return
     if AC.dist(x, z) < 0.9: return
     MAT[0] = 0.0
     torno(x, 0, z, [(.42, 0), (.3, .08), (.27, .4)], J.CASCA[0], 9)
@@ -891,7 +910,7 @@ def construir():
                 flores(x, z, cores[mancha], 5, R.uniform(.2, .36))
                 for _ in range(3):                                    # florzinhas rasteiras
                     px, pz = x + R.uniform(-.55, .55), z + R.uniform(-.55, .55)
-                    if D(px, pz) > .2: roda((px, .05, pz), 5, .075, .045, .012, R.choice((cores[mancha], 0xfffaf2)), R.uniform(0, TAU))
+                    if D(px, pz) > .2 and not na_areia(px, pz): roda((px, .05, pz), 5, .075, .045, .012, R.choice((cores[mancha], 0xfffaf2)), R.uniform(0, TAU))
             elif k < .62: capim(x, z)
             elif k < .72: samambaia(x, z, R.uniform(.55, .9))
             elif k < .77: lavanda(x, z, R.choice((0x9f86e0, 0x7fa8f0)))
@@ -908,20 +927,12 @@ def construir():
                 em(DETALHE)
                 a = R.uniform(0, TAU); d = R.uniform(0, .9)
                 px, pz = x + d * math.cos(a), z + d * math.sin(a)
-                if D(px, pz) > .2:
+                if D(px, pz) > .2 and not na_areia(px, pz):
                     tri((px - .07, .03, pz), (px, .045, pz + .05), (px + .08, .03, pz - .02), R.choice((0xc98a4a, 0xd9a85a, 0xa9784a, 0xe0b46a)), 0.0)
 
 
     plantar(lambda x: x <= 20)
     plantar(lambda x: x > 20)            # atrás e dos lados da biblioteca
-    # ilha do rio: as mesmas cerejeiras, mais espaçadas, longe da água e do caminho
-    import ilha_rio as IR, trilha_ilha as TI
-    postas = []
-    for _ in range(2500):
-        x, z = R.uniform(-24, 32), R.uniform(-64, -24)
-        if len(postas) < 13 and IR._livre(x, z) and TI.dist(x, z) > 3.2 and all(math.hypot(x - a, z - b) > 7 for a, b in postas):
-            postas.append((x, z)); em(NORMAL); cerejeira(x, z)
-
     # 8) passarinhos, vagalumes e borboletas espalhados por toda a volta
     em(NORMAL)
     for t in TRILHAS:
