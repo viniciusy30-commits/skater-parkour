@@ -167,7 +167,7 @@ def eixo_peixes():
 def gravar_kotlin():
     """RioDados.kt: profundidade do rio da ilha (grade de 0,3 m, um byte = 2 cm) e o eixo dos peixes"""
     cel, ox, oz = .3, -30.0, -72.0
-    nx, nz = int(54 / cel), int((IR.Z_JUNTA - oz) / cel) + 1
+    nx, nz = int(66 / cel), int((IR.Z_JUNTA - oz) / cel) + 1
     xs = ox + (np.arange(nx) + .5) * cel; zs = oz + (np.arange(nz) + .5) * cel
     X, Z = np.meshgrid(xs, zs, indexing='xy')
     D = np.where(IR.dentro(X, Z, .2) & (Z <= IR.Z_JUNTA + cel), -IR.leito(X, Z), 0.0)

@@ -26,7 +26,7 @@ def construir(G):
         raio = float(IR.raio(th))
         r = raio - 2.6 + .5 * math.sin(i * .37) + R.uniform(-.35, .35)
         if s < -.7:                                   # ao norte avança até atrás do portal
-            z_face = pz - .75
+            z_face = pz - 1.5             # v38: atrás do fundo da gruta
             if abs(cx + r * c - px) < 8.0 and cz + r * s < z_face: r = (z_face - cz) / s
         while TI.dist_muralha(cx + r * c, cz + r * s) < 2.3 and r < raio + .6: r += .3
         face.append((cx + r * c, cz + r * s, c, s)); fora.append(max(raio + 1.8 - r, 3.0))

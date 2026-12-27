@@ -208,12 +208,15 @@ def leito(X, Z):
     rio = prof_rio(s) * suave((meia_largura(s) - m) / margem)
     # a margem oeste vira água até a muralha; só a margem leste (a do caminho) continua de grama
     leste = np.interp(Z, (-70, -63, -59, -54.5, -49, -43.5, -40, -38, -33, -29), (11.8, 11.8, 9.5, 5.6, 2.6, 5.0, 11.0, 17.0, 19.2, 18.0))
-    largo = BED * suave((leste - X) / 1.6) * suave((-29.0 - Z) / 6.0)
-    fundo = np.maximum(np.maximum(lag, rio), largo)
+    largo = BED * suave((leste - X) / 1.6) * suave((Z_JUNTA - Z) / 2.4)   # v38: a oeste da boca vai reto até o canal (sem língua de terra no fundo)
+    # v38: água do lado da cachoeira, até o paredão leste (a beira segue o risco do usuário)
+    beira = np.interp(X, (2.0, 5.0, 10.0, 16.0, 22.0, 28.0, 34.0), (-49.5, -53.5, -57.5, -60.6, -63.4, -66.0, -68.0)) + .35 * np.sin(X * .7)
+    nova = BED * suave((beira - Z) / 2.0) * suave((X - 1.0) / 2.0)
+    fundo = np.maximum(np.maximum(lag, rio), np.maximum(largo, nova))
     # v37: chegando na boca do túnel as duas margens vão fechando até a largura do canal (RW), sem degrau nem buraco
     t = suave((Z - (Z_JUNTA - 5.0)) / 5.0)
     dx = X - XT
-    abre = np.where(dx > 0, 7.0, 5.0) * (1 - t) / (t + .001)          # longe da boca não muda nada
+    abre = np.where(dx > 0, 7.0 * (1 - t) / (t + .001), 100.0)          # v38: só a margem leste afunila          # longe da boca não muda nada
     fundo = fundo * suave((RW + .45 * (1 - t) + .02 + abre - np.abs(dx)) / (.45 * (1 - t) + .02))
     return -np.maximum(fundo, BED_FIM * t * suave((RW + .02 - np.abs(dx)) / .02))
 
@@ -627,7 +630,7 @@ def corpo(m):
 def agua_chao(A):
     """lagoa + rio: uma malha só, com a profundidade em cada vértice"""
     CEL = .45
-    xs = np.arange(-30.0, 24.0, CEL); zs = np.append(np.arange(-71.0, Z_JUNTA - .05, CEL), Z_JUNTA)
+    xs = np.arange(-30.0, 36.0, CEL); zs = np.append(np.arange(-71.0, Z_JUNTA - .05, CEL), Z_JUNTA)
     X, Z = np.meshgrid(xs, zs, indexing='ij')
     D = -leito(X, Z)
     D = np.where(dentro(X, Z, .2), D, 0.0)
@@ -643,6 +646,7 @@ def agua_chao(A):
         x, z = X[i, j], Z[i, j]; d = DV * suave(D[i, j] / 1.5)
         t = suave((z - (Z_JUNTA - 5.0)) / 5.0)                          # v37: na boca, a mesma cor de margem do canal
         borda = DV * suave((1 - np.clip(np.abs(x - XT) / RW, 0, 1)) * RW / 1.5) + .1
+        t = np.where(x < XT, suave((z - (Z_JUNTA - 1.2)) / 1.2) * suave((x - (XT - RW - .5)) / .5), t)   # v38: a oeste não clareia
         d = d * (1 - t) + np.minimum(d, borda) * t     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
         fx, fz = fluxo(x, z)
         imp = np.maximum(.12, np.hypot(z - QUEDA_Z, x - PORT['x']) - 2.5)
@@ -756,7 +760,7 @@ def decorar_leito(m):
             m.torno(x + math.cos(a) * d, y, z + math.sin(a) * d, [(h * .2, 0), (h * .16, h * .7), (0, h)], cor, CRIST, 5)
 
     pontos = []
-    for x in np.arange(-24.0, 20.0, 1.0):
+    for x in np.arange(-24.0, 30.0, 1.0):
         for z in np.arange(-70.0, Z_JUNTA - 1.0, 1.0):
             pontos.append((float(x) + R_.uniform(-.45, .45), float(z) + R_.uniform(-.45, .45)))
     R_.shuffle(pontos)
