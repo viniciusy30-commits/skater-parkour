@@ -42,3 +42,8 @@
   O miúdo não some mais ao longe. Quem muda o formato do floresta.bin muda também `Floresta.kt`.
 - Detalhe fixo (sem "fôlego" automático). Bichos fora da tela não são montados; longe usam esferas simples.
 - 3D com no máximo 900 linhas no lado menor (`MainActivity`).
+
+## Triângulos atrás de paredes (mais de 900 mil na tela)
+- `Oclusao.kt`: a GPU testa a caixa de cada pedaço (occlusion query). Pedaço escondido em 2 testes seguidos não é
+  desenhado, mas continua sendo testado. Contador "ocultos" na linha de desempenho.
+- `lod.py`: ao longe, cada bolinha (folhagem, hera, pedrinha) vira um sólido de 20 ou 8 triângulos. Perto nada muda.

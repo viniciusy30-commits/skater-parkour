@@ -11,6 +11,21 @@ COPA = 10              # tufos de folhas das árvores
 FOLHA_CAI = 8          # código de material das folhas que caem: o shader depende da posição exata (não mexer)
 
 
+def _solidos():
+    """octaedro (8 triângulos) e icosaedro (20), raio 1, faces para fora"""
+    o = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
+    of = np.array([(0, 2, 4), (4, 2, 1), (1, 2, 5), (5, 2, 0), (0, 4, 3), (4, 1, 3), (1, 5, 3), (5, 0, 3)])
+    f = (1 + 5 ** .5) / 2
+    i = np.array([(-1, f, 0), (1, f, 0), (-1, -f, 0), (1, -f, 0), (0, -1, f), (0, 1, f), (0, -1, -f), (0, 1, -f),
+                  (f, 0, -1), (f, 0, 1), (-f, 0, -1), (-f, 0, 1)], float) / (1 + f * f) ** .5
+    jf = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+                   (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
+    return (o, of), (i, jf)
+
+
+OCTA, ICOSA = _solidos()
+
+
 def _ids(chave):
     """id denso por linha igual"""
     o = np.lexsort(chave.T[::-1]); s = chave[o]
@@ -54,7 +69,8 @@ class Malha:
             if np.array_equal(novo, r): return r
             r = novo
 
-    def simplificar(self, erro, miudo, fica, copa=0.0, fica_copa=1.0, erro_copa=None, celula=0.45, semente=1, por_cor=False):
+    def simplificar(self, erro, miudo, fica, copa=0.0, fica_copa=1.0, erro_copa=None, celula=0.45, semente=1, por_cor=False,
+                    bolas=None, cresce=1.8):
         """copa/fica_copa: o mesmo das miudezas, mas para os tufos de folhas das árvores (material 10)"""
         P = self.P; W = self.W; n = len(P)
         comp = self.componentes()
@@ -85,11 +101,19 @@ class Malha:
             parte = np.where(cod == COPA, fica_copa, fica)
             manter = posto < np.maximum(1, np.round(qtd * parte))[g]
             at = np.bincount(g, weights=ac[cs[o]]); am = np.bincount(g, weights=ac[cs[o]] * manter)
-            esc = np.clip(np.sqrt(at / np.maximum(am, 1e-12)), 1.0, 1.8)
+            esc = np.clip(np.sqrt(at / np.maximum(am, 1e-12)), 1.0, cresce)
             descarta[cs[o][~manter]] = True
             escala[cs[o][manter]] = esc[g[manter]]
 
+        # ---- bolinhas (folhagem, pedrinhas, hera): ao longe viram um sólido de poucas faces com o mesmo tamanho
+        bola = np.zeros(n, bool)
+        extra = None
+        if bolas:
+            bola = self._achar_bolas(comp, usados, lo, hi, tc, preso) & (diag < bolas[1]) & ~descarta
         vivos = ~(descarta[tc])
+        if bola.any():
+            extra = self._trocar_bolas(bola, comp, usados, lo, hi, diag, escala, tc, bolas)
+            vivos &= ~bola[tc]
         W = W[vivos]; orig = self.tri_orig[vivos]; fino = fino[vivos]
 
         # ---- peças maiores: colapso de arestas
@@ -124,7 +148,60 @@ class Malha:
         chave = v * (len(self.P0) + 1) + melhor
         u, prim, inv = np.unique(chave, return_index=True, return_inverse=True)
         Ps = nP[v[prim]].astype('<f4'); src = melhor[prim]
-        return Ps, self.N0[src], self.C0[src], inv.reshape(-1, 3), orig
+        Ns, Cs, R = self.N0[src], self.C0[src], inv.reshape(-1, 3)
+        if extra is not None:
+            EP, EN, EC, ER, eo = extra
+            R = np.concatenate([R, ER + len(Ps)]); orig = np.concatenate([orig, eo])
+            Ps = np.concatenate([Ps, EP]); Ns = np.concatenate([Ns, EN]); Cs = np.concatenate([Cs, EC])
+        return Ps, Ns, Cs, R, orig
+
+    def _achar_bolas(self, comp, usados, lo, hi, tc, preso):
+        """peça solta com todos os vértices na casca de um elipsoide (m.bola do gerador); caixas e cilindros não passam"""
+        n = len(self.P)
+        v = np.nonzero(usados)[0]; c = comp[v]
+        meio = np.zeros((n, 3)); meia = np.ones((n, 3))
+        meio[c] = (lo[c] + hi[c]) / 2; meia[c] = np.maximum((hi[c] - lo[c]) / 2, 1e-4)
+        r = np.linalg.norm((self.P[v] - meio[c]) / meia[c], axis=1)
+        rmin = np.full(n, np.inf); rmax = np.zeros(n)
+        np.minimum.at(rmin, c, r); np.maximum.at(rmax, c, r)
+        nv = np.bincount(c, minlength=n); nt = np.bincount(tc, minlength=n)
+        finos = np.zeros(n, bool); finos[c] = ((hi[c] - lo[c]).min(1) > .03)
+        return (nv >= 12) & (nt > 8) & (nt <= 220) & (rmin > .8) & (rmax < 1.12) & finos & ~preso
+
+    def _trocar_bolas(self, bola, comp, usados, lo, hi, diag, escala, tc, faixas):
+        """faixas = (tamanho até onde vira octaedro, tamanho até onde vira icosaedro), em metros de diagonal"""
+        P = self.P; n = len(P)
+        v = np.nonzero(usados)[0]; v = v[bola[comp[v]]]
+        v = v[np.argsort(comp[v], kind='stable')]
+        ids, ini, qt = np.unique(comp[v], return_index=True, return_counts=True)
+        nt = np.bincount(tc, minlength=n)[ids]
+        o1 = np.zeros(n, np.int64); o1[tc] = np.arange(len(tc))          # um triângulo de cada peça (diz o pedaço)
+        usa_octa = diag[ids] < faixas[0]
+        EP, EN, EC, ER, EO = [], [], [], [], []
+        base = 0
+        for grupo, (dirs, faces), infla in ((usa_octa, OCTA, 1.22), (~usa_octa, ICOSA, 1.08)):
+            sel = np.nonzero(grupo & (nt > len(faces)))[0]
+            if len(sel):
+                k = ids[sel]; K, D = len(sel), len(dirs)
+                meio = (lo[k] + hi[k]) / 2; meia = (hi[k] - lo[k]) / 2 * (escala[k] * infla)[:, None]
+                pos = meio[:, None, :] + dirs[None] * meia[:, None, :]
+                fonte = np.zeros((K, D), np.int64)          # vértice original na direção mais parecida (cor e material)
+                for q, s in enumerate(sel):
+                    vv = v[ini[s]:ini[s] + qt[s]]
+                    d = (P[vv] - meio[q]) / np.maximum((hi[k[q]] - lo[k[q]]) / 2, 1e-4)
+                    fonte[q] = self.rep[vv[np.argmax(dirs @ d.T, axis=1)]]
+                nor = dirs[None] / np.maximum(meia[:, None, :], 1e-4)
+                nor /= np.linalg.norm(nor, axis=2)[:, :, None]
+                EP.append(pos.reshape(-1, 3)); EN.append(np.round(nor.reshape(-1, 3) * 127)); EC.append(self.C0[fonte.reshape(-1)])
+                ER.append((faces[None] + (np.arange(K) * D)[:, None, None]).reshape(-1, 3) + base)
+                EO.append(np.repeat(self.tri_orig[o1[k]], len(faces)))
+                base += K * D
+            # peça já mais simples que o sólido: fica como está
+            fica = ids[np.nonzero(grupo & (nt <= len(faces)))[0]]
+            bola[fica] = False
+        if not EP: return None
+        return (np.concatenate(EP).astype('<f4'), np.concatenate(EN).astype(np.int8), np.concatenate(EC).astype(np.uint8),
+                np.concatenate(ER).astype(np.int64), np.concatenate(EO))
 
     def _colapsar(self, W, orig, erro):
         P = self.P; n = len(P)

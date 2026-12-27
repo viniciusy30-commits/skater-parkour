@@ -1200,6 +1200,8 @@ class SalaGfx(private val ctx: Context) {
 
     private val caixaBicho = FloatArray(6)
     private var mundoDist = FloatArray(0)
+    private val oclusao = Oclusao()
+    val mundoOcultos: Int get() = oclusao.ocultos
     private var grupoIdx = Array(30) { IntArray(0) }
     private val grupoN = IntArray(30)
 
@@ -1221,6 +1223,7 @@ class SalaGfx(private val ctx: Context) {
         for (q in 0..4) mundoTrisNivel[q] = 0
         val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
         val dentroCasa = camDentroDaCasa(cam)
+        oclusao.comecar(chunks.size, cam)
         for (k in chunks.indices) {
             val ch = chunks[k]
             if (!mundoVisivel(ch.pad) || atrasDoPiso(ch.pad)) continue
@@ -1228,6 +1231,7 @@ class SalaGfx(private val ctx: Context) {
             if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
             // chunks em que o recorte da ilha apagaria todos os pixels: nem vão para a GPU
             if (ilhaCircular > .5f && ch.foraIlha) continue
+            if (!oclusao.visivel(k, ch.pad, cam)) continue   // atrás de parede/rocha: não é desenhado
             val b = ch.bounds
             val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
@@ -1285,6 +1289,7 @@ class SalaGfx(private val ctx: Context) {
             glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
             glBindBuffer(GL_ARRAY_BUFFER, 0)
         }
+        oclusao.testar(vp)
         glDepthFunc(GL_LESS)
         usar(progH)
     }

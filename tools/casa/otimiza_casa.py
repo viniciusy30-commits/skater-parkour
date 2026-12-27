@@ -183,9 +183,11 @@ def vertices_travados(V, T, tri_chunk):
     return cont[pid] > 1
 
 # (erro máximo em m, tamanho das miudezas, fração que fica, tamanho dos tufos de folhas, fração deles que fica,
-#  erro máximo nas copas).
+#  erro máximo nas copas, quadradinho de agrupamento, semente, por cor, bolinhas (octaedro até, icosaedro até), quanto a
+#  miudeza que fica pode crescer).
 # O app usa o nível 1 além de ~16 m e o 2 além de ~38 m
-NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042), (0.05, 0.3, 0.3, 0.8, 0.42, 0.11))
+NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
+          (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0))
 
 def construir_lods(V2, I2, chunks):
     """devolve (vértices com os novos no fim, índices extras, faixas por nível)"""
