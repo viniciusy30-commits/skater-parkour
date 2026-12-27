@@ -505,7 +505,13 @@ def chao(m):
 
 
 # ------------------------------------------------------------------ o corpo de terra e rocha por baixo
+class _Descarte:
+    def __init__(s): s.v, s.raw = [], []
+    def __getattr__(s, nome): return lambda *a, **k: None
+
+
 def corpo(m):
+    real, m = m, _Descarte()
     FUNDO = 17.0
     NS = 180
     th = np.arange(NS) * 2 * PI / NS
@@ -527,17 +533,19 @@ def corpo(m):
             emit(m, np.stack([anel, anel[j], ant[j]], 1), c1, 0)
             emit(m, np.stack([anel, ant[j], ant], 1), c1 * .9, 0)
         ant = anel
-    # franja de capim na borda, pedras encravadas, cipós e raízes
+    m = real
     for i in range(170):
         t = i * 2 * PI / 170; x = C0[0] + raio(t) * 1.02 * math.cos(t); z = C0[1] + raio(t) * 1.02 * math.sin(t)
         if IN.nivel(x, z) >= 0 or IN.nivel(x - 1.5 * math.cos(t), z - 1.5 * math.sin(t)) >= 0: continue
         x2 = C0[0] + raio(t + .03) * 1.02 * math.cos(t + .03); z2 = C0[1] + raio(t + .03) * 1.02 * math.sin(t + .03)
         h = RR.uniform(.25, .7)
         m.tri((x, TOPO - .12, z), (x2, TOPO - .12, z2), ((x + x2) / 2, TOPO - h, (z + z2) / 2), RR.choice([0x4c9a4a, 0x5cae54, 0x3f8844]))
+    m = _Descarte()
     for i in range(40):
         t = RR.uniform(0, 2 * PI); k = RR.uniform(.9, .975); x = C0[0] + raio(t) * k * math.cos(t); z = C0[1] + raio(t) * k * math.sin(t)
         if IN.nivel(x, z) >= 0: continue
         m.bola(x, TOPO - RR.uniform(.8, 4.5), z, RR.uniform(.3, .95), RR.choice([0xa08070, 0x8a6858, 0x9a7a68, 0x7a6a72]), 0, 7, 4, .75)
+    m = real
     for i in range(34):
         t = RR.uniform(0, 2 * PI); x = C0[0] + raio(t) * 1.035 * math.cos(t); z = C0[1] + raio(t) * 1.035 * math.sin(t)
         if IN.nivel(x, z) >= 0 or IN.nivel(x - 2 * math.cos(t), z - 2 * math.sin(t)) >= 0: continue
@@ -547,6 +555,7 @@ def corpo(m):
             m.caixa(x + dx, yy - .11, z, .035, .24, .035, 0x3f6a34)
             m.bola(x + dx + RR.uniform(-.09, .09), yy - .1, z + RR.uniform(-.09, .09), .075, RR.choice([0x58a850, 0x3f8a44, 0x78c060]), FOLHA, 5, 3, .5)
         if RR.random() < .4: m.bola(x, TOPO - h - .2, z, .09, RR.choice([0xff9ac0, 0xb090ff]), .4, 6, 4)
+    m = _Descarte()
     for i in range(26):
         t = RR.uniform(0, 2 * PI); k = RR.uniform(.15, .6); x = C0[0] + raio(t) * k * math.cos(t); z = C0[1] + raio(t) * k * math.sin(t)
         if IN.nivel(x, z) >= 0: continue
@@ -1754,6 +1763,7 @@ def construir(G):
     # 2) a ilha
     chao(m); corpo(m); agua_chao(agua); cachoeira_agua(agua)
     penhasco(G); portal(G)
+    import rocha_unica; rocha_unica.construir(G)
     vegetacao(G)
     i_f = len(m.v)
     fachada(G, 'N'); fachada(G, 'S')

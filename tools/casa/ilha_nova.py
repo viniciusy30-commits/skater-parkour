@@ -600,7 +600,7 @@ def paredes(I, mundo, bri, saida, janelas=None):
                 # real entre ombreira e lintel em vez de pintar água sobre a parede.
                 # Argamassa contínua e clara: a cantaria é relevo sobre esta face,
                 # então o fundo não deve ler como faixa escura quando pedra não cobre.
-                junta = 0x62696e if k in (1, 2, 3) else cidade.CORPO[k % 3]
+                junta = 0x62696e                        # mesma cor de tijolo das outras paredes
                 if k == 2 and abertura is not None:
                     sa, sb = float(S[i]), float(S[i + 1])
                     cortes = sorted(set([sa, sb] + [x for x in (abertura[0] - abertura[1], abertura[0] + abertura[1]) if sa < x < sb]))
@@ -1824,7 +1824,6 @@ def construir(G, PLATAFORMAS, CANTEIROS):
     janelas_bib = BIB.especificacoes_janelas(sys.modules[__name__])
     _topos(mundo, I)
     paredes(I, mundo, bri, saida, janelas_bib)
-    _baixo(mundo, bri, saida)
     reta, curva = escadas()
     _degraus(mundo, reta); _degraus(mundo, curva, curva=True)
     import cercas_plataforma as CP

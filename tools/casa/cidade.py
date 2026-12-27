@@ -152,37 +152,11 @@ def muralha(m, P, N, n, info, perto_escada):
         if H < 0.9: continue
         w = Parede(m, P, N, idx)
         if w.L < 0.3: continue
-        base = max(bot, -1.9)
         e = esc
-        # rodapé em dois degraus
-        w.perfil([(0.42 * e, bot), (0.42 * e, base + 0.42), (0.24 * e, base + 0.56), (0.24 * e, base + 0.7), (0.0, base + 0.8)],
-                 0, w.L, (RODAPE, I_.mulc(RODAPE, 1.2), RODAPE, I_.mulc(RODAPE, 1.12)))
-        # cornija e friso no alto
+        # parede lisa de tijolo (pedido do usuário): sem arcos, medalhões nem pilastras; fica só o arremate onde a cerca assenta
         alto = top - 0.3
-        w.perfil([(0.0, alto - 0.42), (0.2 * e, alto - 0.3), (0.2 * e, alto - 0.2), (0.46 * e, alto - 0.08), (0.46 * e, alto + 0.08), (0.0, alto + 0.12)],
-                 0, w.L, (I_.mulc(CORNIJA, 0.7), CORNIJA, I_.mulc(CORNIJA, 0.8), CORNIJA, I_.mulc(CORNIJA, 1.08)))
-
-        fim = alto - 0.42
-        if fim - (base + 0.8) > 2.2:
-            w.perfil([(0.05 * e, fim - 0.62), (0.05 * e, fim)], 0, w.L, (FRISO,))
-            w.perfil([(0.0, fim - 0.76), (0.16 * e, fim - 0.69), (0.0, fim - 0.62)], 0, w.L, (CORNIJA, CORNIJA))
-            q = max(1, int(w.L / 0.85))
-            for j in range(q):
-                s = (j + 0.5) * w.L / q
-                w.losango(s, fim - 0.31, 0.3, 0.24, 0.17 * e, ENTALHE if j % 2 else OURO)
-                w.bloco(s - 0.13, s + 0.13, fim, fim + 0.17, 0.2 * e, CORNIJA, 0.03)      # dentículos
-            fim -= 0.76
-        a0 = base + 0.8
-        H2 = fim - a0
-        if H2 < 0.8: continue
-        andares = max(1, int(round(H2 / 4.6)))
-        for q in range(andares):
-            a = a0 + H2 * q / andares; b = a0 + H2 * (q + 1) / andares
-            if q < andares - 1:
-                w.perfil([(0.0, b - 0.3), (0.34 * e, b - 0.16), (0.34 * e, b), (0.0, b + 0.06)], 0, w.L,
-                         (I_.mulc(CORNIJA, 0.68), CORNIJA, I_.mulc(CORNIJA, 1.1)))
-                b -= 0.3
-            _andar(w, a, b, q + k, e)
+        w.perfil([(0.0, alto - 0.1), (0.3 * e, alto), (0.3 * e, alto + 0.12), (0.0, alto + 0.14)],
+                 0, w.L, (I_.mulc(CORNIJA, 0.8), CORNIJA, I_.mulc(CORNIJA, 1.08)))
 
 
 def rosacea_piso(m, x, z, y, r, k):
