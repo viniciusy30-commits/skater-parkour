@@ -561,7 +561,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "float fade=1.-smoothstep(6.,22.,dist);" +
             "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
-            "if(fade>.003&&an.y>.6&&C.a<.5&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
+            "if(fade>.003&&an.y>.6&&C.a<.5&&abs(C.a-.02353)>.0015&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
             "if(an.y<.5&&T.y>8.5&&T.y<15.4){float ay=T.y-9.-3.4*floor((T.y-8.98)/3.4);tex*=mix(.78,1.,smoothstep(0.,.5,ay));}" +
             "vec3 hemi=mix(vec3(.38,.35,.46),vec3(.64,.62,.80),n.y*.5+.5);" +
@@ -577,6 +577,19 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             // gramado: manchas claras/escuras e fios finos perto da câmera
             "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float detalhe=1.;" +
             "if(fade>0.)detalhe=1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade;cor*=(.86+.2*a1+.12*a2)*detalhe;}" +
+            // areia: dunas em dois tons, ondas de vento, grãos, brilhos e mistura grão a grão com a grama
+            "if(abs(C.a-.02353)<.0015&&an.y>.6){float w=clamp((C.g-C.r+.09)/.30,0.,1.);vec3 s=C.rgb;if(w>0.)s=vec3(.93,.81,.58);" +
+            "float d1=vn(T.xz*.42);float d2=vn(T.xz*1.5+5.);s*=.91+.12*d1+.06*d2;s=mix(s,s*vec3(1.02,.985,.93),smoothstep(.45,.75,vn(T.xz*.9+17.)));" +
+            "float fase=dot(T.xz,vec2(.82,.57))*11.+vn(T.xz*.75)*8.+vn(T.xz*2.4)*1.6;" +
+            "float forca=(.45+.55*vn(T.xz*.33+9.))*(1.-smoothstep(12.,34.,dist));" +
+            "s+=vec3(.11,.095,.055)*smoothstep(.45,1.,sin(fase))*forca;s*=vec3(1.)-vec3(.08,.11,.15)*smoothstep(.45,1.,sin(fase-1.15))*forca;" +
+            "if(fade>0.){s*=1.+(vn(T.xz*41.)-.5)*.22*fade;s=mix(s,vec3(.64,.47,.31),smoothstep(.78,.90,vn(T.xz*19.))*.55*fade);" +
+            "s=mix(s,vec3(1.,.97,.87),smoothstep(.80,.92,vn(T.xz*15.+31.))*.7*fade);" +
+            "s+=vec3(.45,.38,.20)*smoothstep(.84,.95,vn(T.xz*9.+7.))*max(0.,sin(tf*2.3+vn(T.xz*3.)*19.))*fade;}" +
+            "if(w>0.){float k=vn(T.xz*6.)*.34+vn(T.xz*19.)*.48+vn(T.xz*2.1)*.18;float mg=smoothstep(-.10,.10,w*1.30-.15-k);" +
+            "vec3 gr=mix(vec3(.53,.76,.33),C.rgb,smoothstep(.6,1.,w))*(.86+.2*vn(T.xz*.7)+.12*vn(T.xz*5.+2.))*(1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade);" +
+            "s*=1.-.10*smoothstep(0.,.35,w)*(1.-mg);s=mix(s,gr,mg);}" +
+            "cor=s*tex*luz;}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
             "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +

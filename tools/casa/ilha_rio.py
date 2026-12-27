@@ -225,11 +225,21 @@ def fluxo(X, Z):
 AREIA_A, AREIA_DIR, AREIA_RAMPA = (34.4, -12.9), (-.76, -.65), 7.5
 
 
+AREIA = 6.0 / 255                    # material próprio no shader (Sala.kt): ondas de vento, grãos, brilho e mistura com a grama
+
+
+def areia_d(x, z):
+    """distância (m) até a beira da areia: > 0 dentro da areia, < 0 na grama. A beira é uma curva suave e ondulada."""
+    if not (12.0 < x < 49.0 and -30.0 < z < -6.0): return -9.0
+    if z < -23.0 and x < 34.0: return 9.0
+    t = (x - AREIA_A[0]) * AREIA_DIR[0] + (z - AREIA_A[1]) * AREIA_DIR[1]
+    s = (x - AREIA_A[0]) * -AREIA_DIR[1] + (z - AREIA_A[1]) * AREIA_DIR[0]
+    return t - 3.3 + .48 * math.sin(s * 1.15 + .6) + .24 * math.sin(s * 2.7 + 1.7) + .09 * math.sin(s * 5.9)
+
+
 def areia_cobertura(x, z):
     """0 = gramado, 1 = só areia (gramado entre a parede da plataforma e a mureta, antes do portal de pedra)"""
-    if not (12.0 < x < 49.0 and -30.0 < z < -6.0): return 0.0
-    t = (x - AREIA_A[0]) * AREIA_DIR[0] + (z - AREIA_A[1]) * AREIA_DIR[1]
-    return float(suave(t / AREIA_RAMPA))
+    return float(suave((areia_d(x, z) + .6) / 2.0))
 
 
 def cor_areia(X, Z):
@@ -241,32 +251,192 @@ def cor_areia(X, Z):
     return cor * (1 + .035 * onda)[..., None]
 
 
-def areia_transicao(m):
-    """manchas de areia que vão se juntando até cobrir o gramado e o caminho (e a faixa de pedra da entrada)"""
-    C, Y = .28, .036
-    xs = np.arange(12.0, 49.0, C); zs = np.arange(-30.0, -6.0, C)
+def _chao_areia(x, z):
+    """há chão aqui? (nível 0, encostando nos paredões, ou a parte seca da ilha)"""
+    if any(IN.nivel(x + a, z + b) == 0 for a in (-.4, 0.0, .4) for b in (-.4, 0.0, .4)): return True
+    return bool(dentro(x, z, .3)) and float(leito(x, z)) > -.01
 
-    def campo(x, z):
-        rente = any(IN.nivel(x + a, z + b) == 0 for a in (-.4, 0.0, .4) for b in (-.4, 0.0, .4))     # encosta nos paredões: sem filete de grama
-        if not (rente or (bool(dentro(x, z, .3)) and float(leito(x, z)) > -.01)): return -1.0
-        ruido = .5 + .22 * math.sin(x * 2.1 + math.sin(z * 1.3) * 2) * math.sin(z * 1.8 - x * .7) + .17 * math.sin(x * 4.3 - z * 3.1) + .1 * math.sin(x * 7.1 + z * 6.3)
-        if z < -23.0 and x < 34.0: return 1.0
-        return areia_cobertura(x, z) * 1.25 - .12 - ruido * .98
-    F = [[campo(float(x), float(z)) for z in zs] for x in xs]
-    T = []
+
+def _grama_local(m):
+    """cor do gramado que está POR BAIXO de cada ponto: a emenda usa a mesma cor e não aparece mancha em quina"""
+    assert len(m.v) % 3 == 0
+    V = np.array(m.v, dtype=float).reshape(-1, 3, 10)
+    cen = V[:, :, :3].mean(1)
+    sel = (np.abs(V[:, 0, 9] - RELVA) < 1e-4) & (np.abs(cen[:, 1]) < .03) & (cen[:, 0] > 9) & (cen[:, 0] < 52) & (cen[:, 2] > -33) & (cen[:, 2] < -3)
+    V = V[sel]
+    P = V[:, :, [0, 2]]; K = V[:, :, 6:9]
+    lo, hi = P.min(1) - 1e-3, P.max(1) + 1e-3
+    padrao = np.array(rgb(0x87c254)).reshape(3)
+
+    def em(x, z):
+        ids = np.nonzero((lo[:, 0] <= x) & (hi[:, 0] >= x) & (lo[:, 1] <= z) & (hi[:, 1] >= z))[0]
+        for i in ids[::-1]:
+            a, b, c = P[i]
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-9: continue
+            u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (z - c[1])) / d
+            v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (z - c[1])) / d
+            if u >= -1e-4 and v >= -1e-4 and u + v <= 1.0001:
+                return u * K[i, 0] + v * K[i, 1] + (1 - u - v) * K[i, 2]
+        return padrao
+    return em
+
+
+def areia_transicao(m):
+    """areia que vai tomando o gramado e o caminho: a cor passa de grama para areia aos poucos (o shader quebra em grãos)"""
+    import trilha_ilha as TI
+    import rota_mata as M
+    C, Y = .22, .036
+    xs = np.arange(12.0, 49.0, C); zs = np.arange(-30.0, -6.0, C)
+    F = [[(areia_d(float(x), float(z)) + .85) if _chao_areia(float(x), float(z)) else -1.0 for z in zs] for x in xs]
+
+    grama = _grama_local(m)
+
+    def cor(x, z):
+        d = areia_d(x, z)
+        verde = 1.0 - float(suave((d + .9) / 2.5))                       # 1 = cor da grama
+        perto = float(suave((TI.dist(x, z) - M.MEIA - .25) / .8))          # em cima do caminho é areia pura
+        w = max(verde * perto, 1.0 - float(suave((d + .85) / .45)))
+        a = np.array(cor_areia(x, z)).reshape(3); g = grama(x, z)
+        return a * (1 - w) + g * w
+    T, K, cache = [], [], {}
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
             q = [(xs[i], zs[j], F[i][j]), (xs[i + 1], zs[j], F[i + 1][j]), (xs[i + 1], zs[j + 1], F[i + 1][j + 1]), (xs[i], zs[j + 1], F[i][j + 1])]
             for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
                 pol = []
                 for a, b in zip(tri, tri[1:] + tri[:1]):
-                    if a[2] > 0: pol.append((a[0], a[1]))
+                    if a[2] > 0: pol.append((float(a[0]), float(a[1])))
                     if (a[2] > 0) != (b[2] > 0):
-                        k = a[2] / (a[2] - b[2]); pol.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
-                for k in range(1, len(pol) - 1): T.append([(p[0], Y, p[1]) for p in (pol[0], pol[k], pol[k + 1])])
-    T = np.array(T)
-    emit(m, T, cor_areia(T[:, :, 0], T[:, :, 2]), RELVA, True)
+                        k = a[2] / (a[2] - b[2]); pol.append((float(a[0] + (b[0] - a[0]) * k), float(a[1] + (b[1] - a[1]) * k)))
+                for k in range(1, len(pol) - 1):
+                    t3 = (pol[0], pol[k], pol[k + 1])
+                    T.append([(p[0], Y, p[1]) for p in t3])
+                    for p in t3:
+                        if p not in cache: cache[p] = cor(*p)
+                    K.append([cache[p] for p in t3])
+    emit(m, np.array(T), np.array(K), AREIA, True)
+    areia_sobre_caminho(m)
+    areia_enfeites(m)
     print('areia: triângulos da transição', len(T))
+
+
+def _cor_int(c):
+    return (int(c[0] * 255) << 16) | (int(c[1] * 255) << 8) | int(c[2] * 255)
+
+
+def _mancha(m, x, z, r, y, R_):
+    """montinho irregular de areia (cobre o caminho e a beira)"""
+    cor = _cor_int(np.array(cor_areia(x, z)).reshape(3))
+    a0 = R_.uniform(0, 2 * PI); n = 11
+    pts = [(x + math.cos(a0 + i * 2 * PI / n) * r * k, z + math.sin(a0 + i * 2 * PI / n) * r * .7 * k) for i, k in ((i, R_.uniform(.65, 1.25)) for i in range(n))]
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        m.tri((x, y + .012, z), (b[0], y, b[1]), (a[0], y, a[1]), cor, AREIA)
+
+
+def areia_sobre_caminho(m):
+    """línguas e respingos de areia avançando sobre as lajes antes de o caminho sumir"""
+    import trilha_ilha as TI
+    R_ = random.Random(515)
+    pts = TI.pontos()
+    import rota_mata as M
+    for i in range(1, len(pts)):                    # montinhos de areia em cima das DUAS bordas, onde elas somem
+        (ax, az), (bx, bz) = pts[i - 1], pts[i]
+        l = math.hypot(bx - ax, bz - az) or 1.0
+        for lado in (-1, 1):
+            for _ in range(3):
+                v = lado * (M.MEIA + R_.uniform(-.22, .24))
+                x, z = bx - (bz - az) / l * v + R_.uniform(-.14, .14), bz + (bx - ax) / l * v + R_.uniform(-.14, .14)
+                d = areia_d(x, z)
+                if -1.55 < d < -.55:
+                    forca = min(1.0, (d + 1.55) / .7)
+                    if R_.random() < .25 + .75 * forca: _mancha(m, x, z, R_.uniform(.07, .14) + .2 * forca, .128 if d < -1.0 else .095, R_)
+    for _ in range(900):
+        px, pz = R_.choice(pts)
+        x, z = px + R_.uniform(-1.9, 1.9), pz + R_.uniform(-1.9, 1.9)
+        d = areia_d(x, z)
+        if not (-2.3 < d < .1) or TI.dist(x, z) > 1.85: continue
+        forca = min(1.0, (d + 2.3) / 1.7)
+        if R_.random() > forca ** 1.6: continue
+        beira = max(0.0, TI.dist(x, z) - .9)                                # mais areia junto das duas bordas
+        r = R_.uniform(.04, .1) + R_.uniform(0, .34) * forca ** 2 + .12 * beira * forca
+        _mancha(m, x, z, r, .074 + R_.uniform(0, .006) if d < -.45 else .045, R_)
+
+
+def _capim_duna(m, x, z, R_, s=1.0, cores=None):
+    cores = cores or (0xd9e27c, 0xbfd566, 0xf0df8e, 0xa9cc5a)
+    for _ in range(R_.randint(14, 22)):
+        a = R_.uniform(0, 2 * PI); b = R_.uniform(0, .1) * s; h = R_.uniform(.18, .46) * s; inc = R_.uniform(.07, .24) * s
+        bx, bz = x + math.cos(a) * b, z + math.sin(a) * b
+        ux, uz = -math.sin(a) * .024 * s, math.cos(a) * .024 * s
+        meio = (bx + math.cos(a) * inc * .35, .03 + h * .72, bz + math.sin(a) * inc * .35)
+        ponta = (bx + math.cos(a) * inc, .03 + h, bz + math.sin(a) * inc)
+        c = R_.choice(cores)
+        e0, d0 = (bx - ux, .03, bz - uz), (bx + ux, .03, bz + uz)
+        e1, d1 = (meio[0] - ux * .6, meio[1], meio[2] - uz * .6), (meio[0] + ux * .6, meio[1], meio[2] + uz * .6)
+        m.tri(e0, d0, d1, mulc(c, .86), .3); m.tri(e0, d1, e1, mulc(c, .86), .3); m.tri(e1, d1, ponta, c, .36)
+
+
+def _concha(m, x, z, R_, y=.04):
+    r, c, a = R_.uniform(.12, .22), R_.choice((0xfff1e6, 0xffc9c0, 0xead6ff, 0xfbe0a8)), R_.uniform(0, 2 * PI)
+    for i in range(7):
+        g0, g1 = a - 1.15 + i * .33, a - 1.15 + (i + 1) * .33
+        m.tri((x, y + .07, z), (x + r * math.cos(g1), y, z + r * math.sin(g1)), (x + r * math.cos(g0), y, z + r * math.sin(g0)), mulc(c, 1.0 if i % 2 else .82), .25)
+
+
+def _estrela(m, x, z, R_, y=.04):
+    r, c, a = R_.uniform(.15, .24), R_.choice((0xf7865c, 0xee6f80, 0xf9a843)), R_.uniform(0, 2 * PI)
+    for i in range(5):
+        g = a + i * 2 * PI / 5
+        p = lambda rr, gg, h=0.0: (x + rr * math.cos(gg), y + h, z + rr * math.sin(gg))
+        m.tri(p(0, 0, .06), p(r, g), p(r * .36, g - .63), c, 0); m.tri(p(0, 0, .06), p(r * .36, g + .63), p(r, g), mulc(c, .84), 0)
+        m.tri(p(r * .25, g - .15, .062), p(r * .55, g, .045), p(r * .25, g + .15, .062), 0xffe2b0, 0)
+
+
+def _florzinha(m, x, z, R_):
+    h = R_.uniform(.07, .14); c = R_.choice((0xff8fb8, 0xfff6ee, 0xc9a2ff, 0xffd35c))
+    m.tri((x - .008, .03, z), (x + .008, .03, z), (x, .03 + h, z), 0x6f9a45, 0)
+    y = .03 + h
+    for i in range(5):
+        a = i * 2 * PI / 5
+        m.tri((x, y, z), (x + math.cos(a + .5) * .045, y + .012, z + math.sin(a + .5) * .045), (x + math.cos(a - .5) * .045, y + .012, z + math.sin(a - .5) * .045), c, 0)
+
+
+def areia_enfeites(m):
+    """vida na areia: touceiras de capim dourado, pedrinhas em grupos, conchas, estrelas-do-mar e florzinhas na beira"""
+    import trilha_ilha as TI
+    R_ = random.Random(909)
+
+    def sorteia(n, ok, faz, afastar=.6, dist_cam=1.75, tentativas=60):
+        postos, k = [], 0
+        for _ in range(n * tentativas):
+            if k >= n: break
+            x, z = R_.uniform(13, 46), R_.uniform(-29.5, -9)
+            d = areia_d(x, z)
+            if not ok(x, z, d) or not _chao_areia(x, z) or TI.dist(x, z) < dist_cam or IN.nivel(x, z) > 0: continue
+            if any(math.hypot(x - a, z - b) < afastar for a, b in postos): continue
+            postos.append((x, z)); faz(x, z); k += 1
+    aberto = lambda x, z, m_=.3: all(IN.nivel(x + a, z + b) <= 0 for a in (-m_, m_) for b in (-m_, m_))
+    junto = lambda x, z: not aberto(x, z, 1.0)                                  # ao pé dos paredões e da mureta
+    sorteia(42, lambda x, z, d: -.7 < d < .7 and aberto(x, z), lambda x, z: _capim_duna(m, x, z, R_, R_.uniform(.6, 1.0)), .55)
+    sorteia(34, lambda x, z, d: d > .5 and junto(x, z) and aberto(x, z), lambda x, z: _capim_duna(m, x, z, R_, R_.uniform(.8, 1.25)), .7)
+
+    def pedras(x, z):
+        for i in range(R_.randint(2, 6)):
+            r = R_.uniform(.035, .15) if i else R_.uniform(.11, .2)
+            px, pz = x + R_.uniform(-.3, .3) * (i > 0), z + R_.uniform(-.3, .3) * (i > 0)
+            m.bola(px, .036 + r * .2, pz, r, R_.choice((0xd9cbb4, 0xbfae98, 0xefe4d0, 0xa99c90, 0xc9a98c)), 0, 7, 4, .55)
+    sorteia(26, lambda x, z, d: d > -.2 and aberto(x, z), pedras, 1.3)
+    sorteia(46, lambda x, z, d: d > .2 and aberto(x, z), lambda x, z: _concha(m, x, z, R_), .85)
+    sorteia(13, lambda x, z, d: d > 1.0 and aberto(x, z), lambda x, z: _estrela(m, x, z, R_), 2.2)
+    # capim verde do gramado entrando na areia (costura a junção)
+    sorteia(95, lambda x, z, d: -.6 < d < .9 and aberto(x, z), lambda x, z: _capim_duna(m, x, z, R_, R_.uniform(.28, .55), (0x9ed866, 0x86c652, 0xb4e272)), .38, 1.75)
+
+    def flores(x, z):
+        for _ in range(R_.randint(3, 7)): _florzinha(m, x + R_.uniform(-.25, .25), z + R_.uniform(-.25, .25), R_)
+    sorteia(30, lambda x, z, d: -1.0 < d < .2 and aberto(x, z), flores, .9)
+    sorteia(520, lambda x, z, d: d > -.4, lambda x, z: m.bola(x, .04, z, R_.uniform(.012, .035), R_.choice((0xf7ead0, 0xc8ab84, 0xa89478, 0xffffff)), 0, 5, 3, .5), .16, 1.0, 20)
 
 
 def enfeites_praia(m):
@@ -327,8 +497,11 @@ def chao(m):
     ok = ~((np.abs(cx - XT) < HT + .02) & (cz > zfN(cx) - .05))     # dentro da boca do túnel o chão é o do próprio túnel
     T1 = np.stack([a, b, c], -2)[ok].reshape(-1, 3, 3); T2 = np.stack([a, c, d], -2)[ok].reshape(-1, 3, 3)
     col = col[ok]
-    emit(m, T1, col.reshape(-1, 3), RELVA, True)
-    emit(m, T2, (col * (.97 + .06 * NP.random(col.shape[:-1]))[..., None]).reshape(-1, 3), RELVA, True)
+    col2 = col * (.97 + .06 * NP.random(col.shape[:-1]))[..., None]
+    seco = (cy[ok] >= -.02).reshape(-1)
+    for T3, c3 in ((T1, col), (T2, col2)):
+        for sel, mat in ((seco, AREIA), (~seco, RELVA)):
+            emit(m, T3[sel], c3.reshape(-1, 3)[sel], mat, True)
 
 
 # ------------------------------------------------------------------ o corpo de terra e rocha por baixo

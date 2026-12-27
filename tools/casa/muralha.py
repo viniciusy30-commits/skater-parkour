@@ -140,7 +140,7 @@ def _chao(G, p, q, cx, cz):
     a, b = dentro(p), dentro(q)
     v = lambda t: (t[0], -.05, t[1])
     cor = lambda t: IR.mixc(0xeed39c, 0xe3c488, .5 + .5 * math.sin(t[0] * 1.3 + t[1] * .9))
-    G['mundo'].tri(v(p), v(q), v(b), cor(p), IR.RELVA); G['mundo'].tri(v(p), v(b), v(a), cor(a), IR.RELVA)
+    G['mundo'].tri(v(p), v(q), v(b), cor(p), IR.AREIA); G['mundo'].tri(v(p), v(b), v(a), cor(a), IR.AREIA)
     n = int(math.hypot(p[0] - a[0], p[1] - a[1]) / .8) + 1
     for k in range(n + 1):
         x, z = a[0] + (p[0] - a[0]) * k / n, a[1] + (p[1] - a[1]) * k / n

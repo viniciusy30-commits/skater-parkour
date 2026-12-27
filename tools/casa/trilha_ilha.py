@@ -62,12 +62,18 @@ def construir(G):
         (tx, tz) = via.tang(u); nx, nz = -tz * w, tx * w
         IR._tirar_quad(m, [(a[0] + nx, a[1] + nz), (b[0] + nx, b[1] + nz), (b[0] - nx, b[1] - nz), (a[0] - nx, a[1] - nz)], .06, 3.0)
         u += 3.0
+    def enterrar(i0, ini, larg, fundo):
+        for k in range(i0, len(m.v)):
+            v = m.v[k]
+            t = min(1.0, max(0.0, (IR.areia_d(v[0], v[2]) - ini) / larg))
+            if t > 0:
+                t = t * t * (3 - 2 * t)
+                m.v[k] = (v[0], min(v[1], v[1] * (1 - t) + fundo * t)) + tuple(v[2:])
     i0 = len(m.v)
     C._junta(m, IN, via, 0.0)
     C._pavimento(m, IN, via, 0.0, rng, retas=(True, False))
+    enterrar(i0, -.75, .7, .008)                    # as lajes afundam debaixo da areia
+    i0 = len(m.v)
     for lado in (-1, 1):
         C._meio_fio(m, IN, via, 0.0, rng, lado, (0.0, via.L), (0.0, via.L))
-    for k in range(i0, len(m.v)):                                  # o piso vai afundando na areia
-        v = m.v[k]
-        cov = IR.areia_cobertura(v[0], v[2])
-        if cov > 0: m.v[k] = (v[0], v[1] * (1 - .82 * cov)) + tuple(v[2:])
+    enterrar(i0, -1.6, .75, -.03)                   # as duas bordas somem ANTES: nada fica espetado na areia
