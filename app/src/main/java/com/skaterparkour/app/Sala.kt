@@ -927,8 +927,11 @@ class SalaGfx(private val ctx: Context) {
     /**
      * A plataforma da casa é um piso maciço em y = 9. Uma caixa inteira abaixo dele, cujos 8 cantos só se veem através
      * do piso, não aparece na tela: não precisa ser desenhada. A região (elipse) fica ~1,5 m para dentro da borda real.
+     * O mesmo vale ao contrário: da praia e do rio (câmera abaixo do piso e FORA da plataforma), o que está em cima dela,
+     * longe da beirada, fica escondido pelo próprio piso.
      */
     private fun atrasDoPiso(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float): Boolean {
+        if (olhoY < 8.8f && y0 >= 8.7f) return escondidoPorCima(x0, y0, z0, x1, y1, z1)
         if (olhoY < 9.2f || y1 >= 8.95f) return false
         for (k in 0..7) {
             val x = if (k and 1 == 0) x0 else x1
@@ -943,15 +946,33 @@ class SalaGfx(private val ctx: Context) {
     }
     private fun atrasDoPiso(b: FloatArray): Boolean = atrasDoPiso(b[0], b[1], b[2], b[3], b[4], b[5])
 
+    /** câmera embaixo: a caixa (em cima do piso) some quando a linha até cada um dos 8 cantos atravessa o piso */
+    private fun escondidoPorCima(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float): Boolean {
+        val cu = (olhoX - PlataformaCasa.CENTRO_X) / 30f
+        val cv = (olhoZ - PlataformaCasa.CENTRO_Z) / 19f
+        if (cu * cu + cv * cv <= 1.15f) return false   // debaixo da própria plataforma (túneis): desenha tudo
+        for (k in 0..7) {
+            val x = if (k and 1 == 0) x0 else x1
+            val y = max(if (k and 2 == 0) y0 else y1, 9.02f)
+            val z = if (k and 4 == 0) z0 else z1
+            val t = (9f - olhoY) / (y - olhoY)
+            val u = (olhoX + t * (x - olhoX) - PlataformaCasa.CENTRO_X) / 30f
+            val v = (olhoZ + t * (z - olhoZ) - PlataformaCasa.CENTRO_Z) / 19f
+            if (u * u + v * v > 1f) return false
+        }
+        return true
+    }
+
     private fun dist2(cam: FloatArray, b: FloatArray): Float {
         val dx = max(max(b[0] - cam[0], cam[0] - b[3]), 0f); val dy = max(max(b[1] - cam[1], cam[1] - b[4]), 0f); val dz = max(max(b[2] - cam[2], cam[2] - b[5]), 0f)
         return dx * dx + dy * dy + dz * dz
     }
     private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
-    /** nível de detalhe pela distância */
-    private fun nivelPor(d2: Float, perto: Float, longe: Float): Int {
+    /** nível de detalhe pela distância (0 = completo ... 3 = o mais leve, só para o que está muito longe) */
+    private fun nivelPor(d2: Float, perto: Float, longe: Float, muitoLonge: Float): Int {
         val k = Config.distancia * zoomLod   // só muda quando o jogador troca o nível dos gráficos
-        return if (d2 > longe * longe * k * k) 2 else if (d2 > perto * perto * k * k) 1 else 0
+        val k2 = k * k
+        return if (d2 > muitoLonge * muitoLonge * k2) 3 else if (d2 > longe * longe * k2) 2 else if (d2 > perto * perto * k2) 1 else 0
     }
 
     private val vboJardins = IntArray(2)
@@ -972,7 +993,8 @@ class SalaGfx(private val ctx: Context) {
         extrairPlanosMundo(vp)
         var n = 0
         for (k in lista.indices) {
-            if (!mundoVisivel(lista[k].caixa)) continue
+            // visto da praia ou do rio, o jardim que fica atrás da beirada da plataforma não aparece
+            if (!mundoVisivel(lista[k].caixa) || atrasDoPiso(lista[k].justa)) continue
             val d = dist2(cam, lista[k].justa); jardinsDist[k] = d
             var i = n++
             while (i > 0 && jardinsDist[jardinsOrdem[i - 1]] > d) { jardinsOrdem[i] = jardinsOrdem[i - 1]; i-- }
@@ -984,7 +1006,7 @@ class SalaGfx(private val ctx: Context) {
         var p = 0; var nr = 0; var c = 0
         for (q in 0 until n) {
             val pd = lista[jardinsOrdem[q]]
-            val nivel = nivelPor(jardinsDist[jardinsOrdem[q]], if (dentro) 9f else 12f, if (dentro) 20f else 27f)
+            val nivel = nivelPor(jardinsDist[jardinsOrdem[q]], if (dentro) 8f else 10f, if (dentro) 17f else 21f, if (dentro) 36f else 42f)
             if (pd.quantos[nivel] == 0) continue
             val tipo = if (pd.nLuz > 12) 0 else if (pd.nLuz > 8) 4 else if (pd.nLuz > 4) 3 else 2
             if (tipo != atual) {
@@ -1271,7 +1293,7 @@ class SalaGfx(private val ctx: Context) {
                 // lá fora só aparece pelas janelas e portas: os níveis leves entram antes
                 val b = ch.bounds
                 val fora = dentroCasa && (b[0] > -5.5f || b[3] < -26.5f || b[2] > 6.5f || b[5] < -13.5f)
-                val nivel = min(nivelPor(d2, if (fora) 10f else 16f, if (fora) 24f else 38f), ch.lodCount.size - 1)
+                val nivel = min(nivelPor(d2, if (fora) 9f else 13f, if (fora) 19f else 28f, if (fora) 42f else 55f), ch.lodCount.size - 1)
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, nLuzG, ch.luzes, 0)
@@ -1420,7 +1442,7 @@ class SalaGfx(private val ctx: Context) {
                 subirJardins()
                 programaLeve(progMundo[2], vp, cam, 0f)
                 ligar(vboJardins[0]); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboJardins[1])
-                for (pd in Jardins.pedacos) for (l in 0..2) if (pd.quantos[l] > 0)
+                for (pd in Jardins.pedacos) for (l in pd.quantos.indices) if (pd.quantos[l] > 0)
                     glDrawRangeElements(GL_TRIANGLES, pd.menor[l], pd.maior[l], pd.quantos[l], GL_UNSIGNED_INT, pd.primeiro[l] * 4)
                 desligar()
                 glFlush()

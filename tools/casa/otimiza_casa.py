@@ -185,9 +185,10 @@ def vertices_travados(V, T, tri_chunk):
 # (erro máximo em m, tamanho das miudezas, fração que fica, tamanho dos tufos de folhas, fração deles que fica,
 #  erro máximo nas copas, quadradinho de agrupamento, semente, por cor, bolinhas (octaedro até, icosaedro até), quanto a
 #  miudeza que fica pode crescer).
-# O app usa o nível 1 além de ~16 m e o 2 além de ~38 m
+# O app usa o nível 1 além de ~13 m, o 2 além de ~28 m e o 3 além de ~55 m. No 3 a casa repete o 2.
 NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
-          (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0))
+          (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0),
+          (0.17, 0.6, 0.24, 1.3, 0.26, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4))
 
 def construir_lods(V2, I2, chunks):
     """devolve (vértices com os novos no fim, índices extras, faixas por nível)"""
@@ -196,7 +197,9 @@ def construir_lods(V2, I2, chunks):
     trav = vertices_travados(V2, T, tri_chunk)
     M = lod.Malha(V2['p'], V2['n'], V2['c'], T, trav)
     V = V2; base = len(I2); blocos = []; niveis = []
-    for nivel in NIVEIS:
+    # a casa (paredes, telhado, ripas) não usa o nível mais grosso: abria buracos. Nele ela repete o nível anterior
+    casa = np.array([bool(na_casa((np.array(c[2][:3]) + np.array(c[2][3:]))[None] / 2)[0]) for c in chunks])
+    for n_nivel, nivel in enumerate(NIVEIS):
         P, N, C, R, orig = M.simplificar(*nivel)
         novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
         # reaproveita o vértice que já existe; só os que mudaram de lugar entram no fim
@@ -209,8 +212,13 @@ def construir_lods(V2, I2, chunks):
         final[m] = len(V) + np.searchsorted(extra, para[m])
         V = np.concatenate([V, tudo[extra]])
         tc = tri_chunk[orig]
+        R = final[R]
+        if n_nivel == 2:
+            ant_R, ant_tc = anterior
+            R = np.concatenate([R[~casa[tc]], ant_R[casa[ant_tc]]]); tc = np.concatenate([tc[~casa[tc]], ant_tc[casa[ant_tc]]])
         o = np.argsort(tc, kind='stable')
-        R = final[R][o]; tc = tc[o]
+        R = R[o]; tc = tc[o]
+        anterior = (R, tc)
         cont = np.bincount(tc, minlength=len(chunks))
         ini = np.concatenate([[0], np.cumsum(cont)[:-1]])
         niveis.append([(int(base + ini[k] * 3), int(cont[k] * 3)) for k in range(len(chunks))])

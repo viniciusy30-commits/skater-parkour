@@ -10,7 +10,7 @@ import kotlin.math.*
 
 /** Os jardins da plataforma da casa. Só existem no mapa MINHA CASA.
  *  tools/casa/jardins.py gera assets/g/jardins.bin e, no build, tools/casa/jardins_lod.py o converte (gzip) para
- *  malha indexada com 3 níveis de detalhe. Aqui só o cabeçalho fica na memória; a malha vai direto para a GPU. */
+ *  malha indexada com 4 níveis de detalhe. Aqui só o cabeçalho fica na memória; a malha vai direto para a GPU. */
 object Jardins {
     /** caixas sólidas: x0, x1, z0, z1, teto */
     @Volatile var colisao = FloatArray(0); private set
@@ -37,6 +37,8 @@ object Jardins {
         }
     }
     var pedacos: List<Pedaco> = emptyList(); private set
+    /** níveis de detalhe gravados por tools/casa/jardins_lod.py */
+    private const val NIVEIS = 4
 
     private fun abrirAsset(c: Context) = DataInputStream(GZIPInputStream(c.assets.open("g/jardins.bin"), 1 shl 16))
     private fun DataInputStream.i32() = Integer.reverseBytes(readInt())
@@ -45,12 +47,12 @@ object Jardins {
     /** lê colisões e pedaços, deixando o fluxo no começo dos vértices */
     private fun cabecalho(s: DataInputStream): Pair<FloatArray, List<Pedaco>> {
         val tag = ByteArray(4); s.readFully(tag)
-        require(String(tag) == "JLD2") { "jardins.bin sem níveis de detalhe (rode tools/casa/jardins_lod.py)" }
+        require(String(tag) == "JLD3") { "jardins.bin sem níveis de detalhe (rode tools/casa/jardins_lod.py)" }
         val col = FloatArray(s.i32() * 5) { s.f32() }
         val lista = List(s.i32()) {
             val b = FloatArray(6) { s.f32() }
-            val ini = IntArray(3); val n = IntArray(3); val menor = IntArray(3); val maior = IntArray(3)
-            for (k in 0..2) { ini[k] = s.i32(); n[k] = s.i32(); menor[k] = s.i32(); maior[k] = s.i32() }
+            val ini = IntArray(NIVEIS); val n = IntArray(NIVEIS); val menor = IntArray(NIVEIS); val maior = IntArray(NIVEIS)
+            for (k in 0 until NIVEIS) { ini[k] = s.i32(); n[k] = s.i32(); menor[k] = s.i32(); maior[k] = s.i32() }
             // folga para o vento, as folhas que caem até o chão e o sobe-e-desce da ilha
             Pedaco(floatArrayOf(b[0] - 1f, minOf(b[1], 9f) - .4f, b[2] - 1f, b[3] + 1f, b[4] + .4f, b[5] + 1f), b, ini, n, menor, maior)
         }

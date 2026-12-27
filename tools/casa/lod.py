@@ -166,7 +166,10 @@ class Malha:
         np.minimum.at(rmin, c, r); np.maximum.at(rmax, c, r)
         nv = np.bincount(c, minlength=n); nt = np.bincount(tc, minlength=n)
         finos = np.zeros(n, bool); finos[c] = ((hi[c] - lo[c]).min(1) > .03)
-        return (nv >= 12) & (nt > 8) & (nt <= 220) & (rmin > .8) & (rmax < 1.12) & finos & ~preso
+        # copas das cerejeiras: bolas "amassadas" (raio irregular), que o teste de bola lisa não pegava
+        copa = np.zeros(n, bool); copa[c] = self.code[v] == COPA
+        casca = np.where(copa, (rmin > .5) & (rmax < 1.42), (rmin > .8) & (rmax < 1.12))
+        return (nv >= 12) & (nt > 8) & (nt <= 220) & casca & finos & ~preso
 
     def _trocar_bolas(self, bola, comp, usados, lo, hi, diag, escala, tc, faixas):
         """faixas = (tamanho até onde vira octaedro, tamanho até onde vira icosaedro), em metros de diagonal"""

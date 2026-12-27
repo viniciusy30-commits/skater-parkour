@@ -15,6 +15,8 @@ VDT = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('pad', 'i1'), ('c', 'u1', 4)])
 CELULA = 9.0
 # (erro, miúdo, fica, copa, fica_copa, erro da copa, quadradinho)
 CHAO = ((0.04, 0.35, 0.40, 0.7, 0.50, None, 0.7), (0.10, 0.75, 0.27, 1.3, 0.34, None, 1.2))
+# copas e moitas em forma de bolinha: ao longe viram sólidos de 20 ou 8 faces (lod.py)
+BOLAS_CHAO = ((0.3, 1.2), (1.4, 4.0))
 ARVORE_PERTO = (0.010, 0.14, 0.70, 0.45, 0.80)
 ARVORE_MEIO = (0.035, 0.30, 0.60, 0.9, 0.70)
 
@@ -24,10 +26,10 @@ def unicos(a):
     return a[prim], inv.reshape(-1)
 
 
-def simplificar(V, T, trav, nivel):
+def simplificar(V, T, trav, nivel, bolas=None):
     """devolve (vértices novos, triângulos, triângulo de origem)"""
     m = lod.Malha(V['p'], V['n'], V['c'], T, trav)
-    P, N, C, R, orig = m.simplificar(*nivel, por_cor=True)
+    P, N, C, R, orig = m.simplificar(*nivel, por_cor=True, bolas=bolas)
     novo = np.zeros(len(P), VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
     return novo, R, orig
 
@@ -63,8 +65,8 @@ def converter(caminho):
     trav = (np.bincount(pares // m, minlength=pid.max() + 1) > 1)[pid]
     niveis = [(T, dono)]
     V0, T0 = V, T
-    for nivel in CHAO:
-        novo, R, orig = simplificar(V0, T0, trav, nivel)
+    for nivel, bolas in zip(CHAO, BOLAS_CHAO):
+        novo, R, orig = simplificar(V0, T0, trav, nivel, bolas)
         base = len(V); V = np.concatenate([V, novo])
         tc = dono[orig]; ordem = np.argsort(tc, kind='stable')
         niveis.append((R[ordem] + base, tc[ordem]))
@@ -83,7 +85,7 @@ def converter(caminho):
         for n, regra in ((0, ARVORE_PERTO), (1, ARVORE_MEIO), (2, None)):
             a = A[f[n * 2]:f[n * 2] + f[n * 2 + 1]]
             Va, inv = unicos(a); Ta = inv.reshape(-1, 3)
-            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra)
+            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra, (0.3, 1.2) if n == 1 else None)
             base = len(V); V = np.concatenate([V, Va]); lv.append(Ta.reshape(-1) + base)
         grupos.append(lv); cont_arv.append([len(x) // 3 for x in lv])
 

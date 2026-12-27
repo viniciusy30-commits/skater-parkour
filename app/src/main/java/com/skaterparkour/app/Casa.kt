@@ -626,7 +626,7 @@ class CasaMalhas(c: Context) {
     val n = IntArray(19)
     val nvert = IntArray(19)
     /** Um pedaço espacial da camada MUNDO (gerado por tools/casa/otimiza_casa.py).
-     *  lodFirst/lodCount: faixa de índices de cada nível de detalhe (0 = completo; 1 e 2 = simplificados para o que está longe).
+     *  lodFirst/lodCount: faixa de índices de cada nível de detalhe (0 = completo; 1 a 3 = simplificados para o que está longe).
      *  flags: bit 0 = tem vértices animados no vertex shader (balanço); bit 1 = tem folhas caindo. */
     class MundoChunk(val firstIndex: Int, val indexCount: Int, val bounds: FloatArray, val flags: Int = 0,
                      val lodFirst: IntArray = intArrayOf(firstIndex), val lodCount: IntArray = intArrayOf(indexCount),

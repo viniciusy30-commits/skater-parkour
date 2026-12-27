@@ -47,3 +47,10 @@
 - Occlusion query por pedaço foi testada e RETIRADA: no celular deixou o jogo mais lento. Não voltar com ela.
 - `lod.py`: ao longe, cada bolinha (folhagem, hera, pedrinha) vira um sólido de 20 ou 8 triângulos.
 - Areia (Sala.kt): estilo desenho, 2 a 3 leituras de ruído por pixel (antes mais de 10).
+
+## Triângulos olhando para a casa (v36)
+- MUNDO ganhou o nível 3 (além de ~55 m; a casa repete o nível 2, porque as ripas e o telhado abriam buracos).
+- Copas das cerejeiras são bolas amassadas: `lod._achar_bolas` agora as reconhece e troca por sólidos de 20/8 faces.
+- Jardins têm 4 níveis (formato JLD3; `Jardins.NIVEIS` e `jardins_lod.NIVEIS` mudam juntos). Floresta usa as bolas também.
+- `atrasDoPiso` vale também de baixo para cima (praia/rio, câmera fora da elipse da plataforma).
+- Distâncias (gráfico médio multiplica por 0,9): MUNDO 13/28/55 m, jardins 10/21/42 m.
