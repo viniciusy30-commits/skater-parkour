@@ -23,15 +23,16 @@ NP = np.random.default_rng(1217)
 # códigos de material do shader (e)
 RELVA, ROCHA, PEDRA, CASCA = .02, .0275, .11, .094     # v153: ROCHA era .03 = mesmo byte das folhas caindo (.0314) no shader: a rocha virava espinhos
 FOLHA, VAG, CRIST = .071, .91, .85
+LEITO = 9.0 / 255     # v37: leito do rio (no shader da casa ganha luz ondulando, como no fundo de água clara)
 POOL, FLUXO, ESPUMA, PORTAL, GOTA, NEVOA = .1, .2, .3, .4, .5, .6
 
 WL = -.12            # nível da água da ilha
 TOPO = -.03          # chão da ilha (3 cm abaixo da praça para não brigar com ela onde se encostam)
 XT = 10.0            # eixo do túnel e do canal (x)
 C0 = (4.0, -48.0)    # centro da ilha
-LAG = (4.0, -63.0, 7.4, 1.8, 2.8)       # lagoa da cachoeira: cx, cz, raio, profundidade, suavidade
-BED = 1.2            # profundidade do rio (perto do túnel ele sobe até BED_FIM)
-BED_FIM = .57        # profundidade do rio na boca do túnel (fundo a -0,60, igual ao túnel e ao canal)
+LAG = (4.0, -63.0, 7.4, 3.2, 2.8)       # lagoa da cachoeira: cx, cz, raio, profundidade, suavidade
+BED = 2.4            # v37: rio fundo, dá para mergulhar
+BED_FIM = 2.4        # o mesmo fundo até a boca do túnel (sem degrau)
 PORT = dict(x=4.0, z=-69.0, y=11.4, r=3.1, bico=8.0)     # portal mágico e o bico de pedra por onde a água sai
 QUEDA_Z = -64.6      # onde a cortina bate na lagoa
 
@@ -41,7 +42,7 @@ HT = 4.3             # meia largura do túnel (8,6 m)
 SPR = 2.6            # altura onde o arco começa
 YT = SPR + HT        # altura da abóbada (6,9 m)
 RW = 3.0             # meia largura da água (túnel, canal e boca do rio); sobra 1,3 m de banqueta de cada lado
-BED_Y = -0.60        # fundo do túnel e do canal (a água fica a -0,12: 48 cm de lâmina)
+BED_Y = -2.43        # fundo do túnel e do canal (= chão da ilha - BED_FIM)
 Z_JUNTA = -26.9      # onde a água da ilha termina e a do túnel começa (borda exata da grade d'água)
 R_LAGOA = 14.96      # raio (em torno de CRAT) onde o plano d'água da lagoa da praça começa
 
@@ -165,7 +166,7 @@ _L = np.hypot(*(_B - _A).T); _S0 = np.concatenate([[0], np.cumsum(_L)])[:-1]; S_
 
 
 DV = 2.7          # v154: profundidade visual única (rio, túnel, canal e lagoa saturam no mesmo azul)
-BED_COL = 0x72808b   # v154: leito igual no túnel e no canal (antes o tabuleiro de cores aparecia como listras)
+BED_COL = 0x3d4f94   # v154: leito igual no túnel e no canal (antes o tabuleiro de cores aparecia como listras)
 
 
 def dprof(u, h):
@@ -203,11 +204,18 @@ def leito(X, Z):
     cx, cz, r, dep, soft = LAG
     lag = dep * suave((r - np.hypot(X - cx, Z - cz)) / soft)
     m, s = _rio_dist(X, Z)
-    rio = prof_rio(s) * suave((meia_largura(s) - m) / 1.5)
+    margem = 1.5 - 1.35 * suave((s - (S_FIM - 9.0)) / 6.0)          # v37: na boca do túnel as margens ficam retas, como as dele
+    rio = prof_rio(s) * suave((meia_largura(s) - m) / margem)
     # a margem oeste vira água até a muralha; só a margem leste (a do caminho) continua de grama
     leste = np.interp(Z, (-70, -63, -59, -54.5, -49, -43.5, -40, -38, -33, -29), (11.8, 11.8, 9.5, 5.6, 2.6, 5.0, 11.0, 17.0, 19.2, 18.0))
     largo = BED * suave((leste - X) / 1.6) * suave((-29.0 - Z) / 6.0)
-    return -np.maximum(np.maximum(lag, rio), largo)
+    fundo = np.maximum(np.maximum(lag, rio), largo)
+    # v37: chegando na boca do túnel as duas margens vão fechando até a largura do canal (RW), sem degrau nem buraco
+    t = suave((Z - (Z_JUNTA - 5.0)) / 5.0)
+    dx = X - XT
+    abre = np.where(dx > 0, 7.0, 5.0) * (1 - t) / (t + .001)          # longe da boca não muda nada
+    fundo = fundo * suave((RW + .45 * (1 - t) + .02 + abre - np.abs(dx)) / (.45 * (1 - t) + .02))
+    return -np.maximum(fundo, BED_FIM * t * suave((RW + .02 - np.abs(dx)) / .02))
 
 
 def fluxo(X, Z):
@@ -288,7 +296,11 @@ def areia_transicao(m):
     import rota_mata as M
     C, Y = .22, .036
     xs = np.arange(12.0, 49.0, C); zs = np.arange(-30.0, -6.0, C)
-    F = [[(areia_d(float(x), float(z)) + .85) if _chao_areia(float(x), float(z)) else -1.0 for z in zs] for x in xs]
+    def seco(x, z):
+        d = max(abs(x - XT) - RW - .02, Z_JUNTA - z)                 # fora do canal da boca do túnel
+        if bool(dentro(x, z, 0.0)): d = min(d, (float(leito(x, z)) + .06) * 6.0)
+        return d
+    F = [[min((areia_d(float(x), float(z)) + .85) if _chao_areia(float(x), float(z)) else -1.0, seco(float(x), float(z))) for z in zs] for x in xs]
 
     grama = _grama_local(m)
 
@@ -470,12 +482,26 @@ def _cor_chao(X, Z, Y):
     praia = np.where(perto < -.12, .85, np.where(perto < -.05, .5, 0.0))[..., None]
     areia = np.array(rgb(0xd3b47c))        # areia molhada na beira
     verde = verde * (1 - praia) + areia * praia
-    fund = np.clip((-Y - .02) / .9, 0, 1)[..., None]
-    sub = np.array(rgb(0xe6d9a6)) * (1 - np.minimum(1, fund * 3)) + np.array(rgb(0x7fb8b0)) * np.minimum(1, fund * 3)
-    sub = sub * (1 - np.clip(fund - .35, 0, 1) / .65 * .8) + np.array(rgb(0x4f90b4)) * (np.clip(fund - .35, 0, 1) / .65 * .8)
+    fund = np.clip((-Y - .02) / 2.3, 0, 1)[..., None]                    # raso dourado -> turquesa -> azul-violeta no fundo
+    t1 = np.clip(fund * 2.6, 0, 1); t2 = np.clip((fund - .38) / .62, 0, 1)
+    sub = np.array(rgb(0xe6cf9c)) * (1 - t1) + np.array(rgb(0x4fb3b4)) * t1
+    sub = sub * (1 - t2) + np.array(rgb(0x3d4f94)) * t2
+    sub = sub * (.9 + .2 * NP.random(sub.shape[:-1]))[..., None]
     q = np.where(Y < -.02, 1.0, 0.0)[..., None]
     cor = sub * q + verde * (1 - q)
     return cor * (1.0 + 0.0 * NP.random(cor.shape[:-1]))[..., None]
+
+
+def _partir(tri, f):
+    """tri = 3 vetores (x, y, z, r, g, b); f(v) >= 0 de um lado. Devolve (lado de f>=0, lado de f<0) em triângulos"""
+    pos, neg = [], []
+    for i in range(3):
+        a, b = tri[i], tri[(i + 1) % 3]; fa, fb = f(a), f(b)
+        (pos if fa >= 0 else neg).append(a)
+        if (fa >= 0) != (fb >= 0):
+            p = a + (b - a) * (fa / (fa - fb)); pos.append(p); neg.append(p)
+    leque = lambda P: [(P[0], P[k], P[k + 1]) for k in range(1, len(P) - 1)]
+    return leque(pos), leque(neg)
 
 
 def chao(m):
@@ -485,21 +511,52 @@ def chao(m):
     k = np.arange(NR + 1) / NR
     X = C0[0] + Ri[:, None] * k[None, :] * np.cos(th)[:, None]
     Z = C0[1] + Ri[:, None] * k[None, :] * np.sin(th)[:, None]
-    Y = TOPO + leito(X, Z)
+    L = leito(X, Z); Y = TOPO + L
+    C = _cor_chao(X, Z, L)
+    V = np.concatenate([np.stack([X, Y, Z], -1), C], -1)
     i1 = (np.arange(NS) + 1) % NS
-    P = lambda i, j: np.stack([X[i, j], Y[i, j], Z[i, j]], -1)
-    ii, jj = np.meshgrid(np.arange(NS), np.arange(NR), indexing='ij')
-    a, b, c, d = P(ii, jj), P(i1[ii], jj), P(i1[ii], jj + 1), P(ii, jj + 1)
-    cx = (a[..., 0] + b[..., 0] + c[..., 0] + d[..., 0]) / 4; cz = (a[..., 2] + b[..., 2] + c[..., 2] + d[..., 2]) / 4
-    cy = (a[..., 1] + b[..., 1] + c[..., 1] + d[..., 1]) / 4 - TOPO
-    col = np.stack([_cor_chao(v[..., 0], v[..., 2], v[..., 1] - TOPO) for v in (a, b, c, d)], -2)
-    ok = ~((np.abs(cx - XT) < HT + .02) & (cz > zfN(cx) - .05))     # dentro da boca do túnel o chão é o do próprio túnel
-    T1 = np.stack([a, b, c], -2)[ok].reshape(-1, 3, 3); T2 = np.stack([a, c, d], -2)[ok].reshape(-1, 3, 3)
-    col1, col2 = col[ok][:, [0, 1, 2]], col[ok][:, [0, 2, 3]]
-    seco = (cy[ok] >= -.02).reshape(-1)
-    for T3, c3 in ((T1, col1), (T2, col2)):
-        for sel, mat in ((seco, AREIA), (~seco, RELVA)):
-            emit(m, T3[sel], c3[sel], mat, True)
+    seco, molhado = [], []
+    LINHA = TOPO - .03
+    for i in range(NS):
+        for j in range(NR):
+            a, b, c, d = V[i, j], V[i1[i], j], V[i1[i], j + 1], V[i, j + 1]
+            for tri in ((a, b, c), (a, c, d)):
+                xs = [v[0] for v in tri]; zs = [v[2] for v in tri]
+                pecas = [tri]
+                if min(abs(x - XT) for x in xs) < HT + 1.0 and max(zs) > Z_JUNTA:          # v37: perto da boca do túnel
+                    norte, sul = _partir(tri, lambda v: Z_JUNTA - v[2])
+                    pecas = list(norte)
+                    for t in sul:
+                        margens = []
+                        for lado in (-1, 1):
+                            margens += _partir(t, lambda v: lado * (v[0] - XT) - RW)[0]
+                        for u in margens:
+                            u = [np.concatenate([v[:1], [TOPO], v[2:]]) for v in u]
+                            fica, dentro_ = _partir(u, lambda v: float(zfN(v[0])) - .05 - v[2])   # fora o que fica dentro do túnel
+                            pecas += fica
+                            for d_ in dentro_:
+                                for l2 in (-1, 1):
+                                    pecas += _partir(d_, lambda v: l2 * (v[0] - XT) - HT)[0]
+                for t in pecas:
+                    s_, m_ = _partir(t, lambda v: v[1] - LINHA)
+                    seco += s_; molhado += m_
+    for lista, mat in ((seco, AREIA), (molhado, LEITO)):
+        T = np.array(lista, float)
+        emit(m, T[:, :, :3], T[:, :, 3:], mat, True)
+
+
+def entrada_canal(m):
+    """v37: o trecho do canal entre o rio e a frente do túnel: fundo e duas paredes de pedra"""
+    for i in range(6):
+        xa, xb = XT - RW + i * 2 * RW / 6, XT - RW + (i + 1) * 2 * RW / 6
+        _qo(m, (xa, BED_Y, Z_JUNTA), (xb, BED_Y, Z_JUNTA), (xb, BED_Y, float(zfN(xb))), (xa, BED_Y, float(zfN(xa))),
+            mulc(BED_COL, .97 + .02 * (i % 3)), LEITO, (0, 1, 0))
+    for lado in (-1, 1):
+        x = XT + lado * RW; z1 = float(zfN(x))
+        for k in range(4):
+            za, zb = Z_JUNTA + (z1 - Z_JUNTA) * k / 4, Z_JUNTA + (z1 - Z_JUNTA) * (k + 1) / 4
+            for r, (y0, y1) in enumerate(((BED_Y, BED_Y / 2), (BED_Y / 2, TOPO))):
+                _qo(m, (x, y0, za), (x, y0, zb), (x, y1, zb), (x, y1, za), _pc(k, r + 3, .8), PEDRA, (-lado, 0, 0))
 
 
 # ------------------------------------------------------------------ o corpo de terra e rocha por baixo
@@ -570,7 +627,7 @@ def corpo(m):
 def agua_chao(A):
     """lagoa + rio: uma malha só, com a profundidade em cada vértice"""
     CEL = .45
-    xs = np.arange(-30.0, 24.0, CEL); zs = np.arange(-71.0, -20.0, CEL)
+    xs = np.arange(-30.0, 24.0, CEL); zs = np.append(np.arange(-71.0, Z_JUNTA - .05, CEL), Z_JUNTA)
     X, Z = np.meshgrid(xs, zs, indexing='ij')
     D = -leito(X, Z)
     D = np.where(dentro(X, Z, .2), D, 0.0)
@@ -578,13 +635,15 @@ def agua_chao(A):
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
             if max(D[i, j], D[i + 1, j], D[i + 1, j + 1], D[i, j + 1]) < .05: continue
-            if zs[j + 1] > Z_JUNTA + 1e-6: continue                          # daqui em diante a água é a do túnel
             quads.append((i, j))
     qi = np.array([q[0] for q in quads]); qj = np.array([q[1] for q in quads])
     cor = []
     for di, dj in ((0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0)):
         i, j = qi + di, qj + dj
-        x, z = X[i, j], Z[i, j]; d = DV * suave(D[i, j] / .45)     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
+        x, z = X[i, j], Z[i, j]; d = DV * suave(D[i, j] / 1.5)
+        t = suave((z - (Z_JUNTA - 5.0)) / 5.0)                          # v37: na boca, a mesma cor de margem do canal
+        borda = DV * suave((1 - np.clip(np.abs(x - XT) / RW, 0, 1)) * RW / 1.5) + .1
+        d = d * (1 - t) + np.minimum(d, borda) * t     # profundidade 'visual': o shader pinta por ela, igual à lagoa central
         fx, fz = fluxo(x, z)
         imp = np.maximum(.12, np.hypot(z - QUEDA_Z, x - PORT['x']) - 2.5)
         cor.append(np.stack([x, np.full_like(x, WL), z, d, imp, np.zeros_like(x), fx, fz, np.zeros_like(x), np.full_like(x, POOL)], 1))
@@ -633,42 +692,6 @@ def puff(A, x, y, z, r):
         a, b = q[k]; A.vert((x + a * r, y + b * r, z), 0xcfe8ff, NEVOA, (a, b, fase))
 
 
-def cachoeira_agua(A):
-    px, pz, py, pr, bico = PORT['x'], PORT['z'], PORT['y'], PORT['r'], PORT['bico']
-    lip = bico + .55
-    GRANDE = [(px, lip + .2, pz + .1, 2.0), (px, lip + .15, pz + .9, 2.35), (px, lip + .1, pz + 1.8, 2.7), (px, lip - .05, pz + 2.5, 3.05),
-              (px, lip - .9, pz + 3.0, 3.35), (px, lip - 2.6, pz + 3.3, 3.6), (px, lip - 4.7, pz + 3.6, 3.85), (px, lip - 7.2, pz + 3.9, 4.05),
-              (px, lip - 8.4, pz + 4.2, 4.2), (px, WL - .04, QUEDA_Z, 4.3)]
-    GRANDE = [(x, y, z, w * 1.38) for x, y, z, w in GRANDE]
-    BATE = [(QUEDA_Z, -.1)]
-    queda(A, GRANDE, BATE, ns=56, nv=190)
-    queda(A, GRANDE, BATE, ns=44, nv=170, extra=.2, tipo=ESPUMA, larg=.95)
-    queda(A, GRANDE[2:], BATE, ns=36, nv=130, extra=-.16, larg=.93)
-    # a água brotando dentro do portal
-    TOPW = py - pr + 1.15
-    for j in range(28):
-        xa, xb = -2.1 + j * 4.2 / 28, -2.1 + (j + 1) * 4.2 / 28
-        def topo(x): return (px + x, TOPW + .06 * math.cos(x * 3), pz + .12)
-        def baixo(x): return (px + x, py - math.sqrt(max(0, pr * pr - x * x)) * .97, pz + .14)
-        q = [(baixo(xa), xa / 2.1, 0), (baixo(xb), xb / 2.1, 0), (topo(xb), xb / 2.1, 1.4), (topo(xa), xa / 2.1, 1.4)]
-        for k in (0, 1, 2, 0, 2, 3):
-            p, u, v = q[k]; A.vert(p, int(2.1 / 3 * 255) << 16, FLUXO, (u, v, .35))
-    # disco em redemoinho
-    NA, NRr = 56, 9
-    for j in range(NRr):
-        for i in range(NA):
-            def V(ii, jj):
-                a = ii * 2 * PI / NA; r = jj / NRr
-                return ((px + math.cos(a) * r * pr, py + math.sin(a) * r * pr, pz), (math.cos(a) * r, math.sin(a) * r, 0))
-            q = [V(i, j), V(i + 1, j), V(i + 1, j + 1), V(i, j + 1)]
-            for k in (0, 1, 2, 0, 2, 3): A.vert(q[k][0], 0, PORTAL, q[k][1])
-    for _ in range(260): gota(A, px + RR.uniform(-6.2, 6.2), WL, QUEDA_Z + RR.uniform(-.4, .8), RR.uniform(.02, .07))
-    for _ in range(90): gota(A, px + RR.uniform(-2.6, 2.6), lip - .3, pz + 2.6 + RR.uniform(-.2, .5), RR.uniform(.02, .045))
-    for _ in range(46): puff(A, px + RR.uniform(-6.2, 6.2), WL + RR.uniform(.1, 1.7), QUEDA_Z + RR.uniform(-.5, 1.4), RR.uniform(.7, 1.4))
-    for _ in range(8): puff(A, px + RR.uniform(-2.6, 2.6), lip - .5, pz + 2.7, RR.uniform(.5, .9))
-
-
-
 # ------------------------------------------------------------------ penhasco, portal mágico e bico de pedra
 ESTRATOS = [0x93a6ba, 0x9fb2c6, 0x8a9db2, 0xa8bacb, 0x98abc0, 0xa2b5c8]
 
@@ -711,54 +734,50 @@ def _relevo(X, Z):
 
 def penhasco(G):
     import muralha; muralha.construir(G)
-    m = G['mundo']
-    px, pz = PORT['x'], PORT['z']
-    b = PORT['bico']
-    box_q(m, px - 4.2, px + 4.2, b - .55, b, pz - .5, pz + 2.9, 0x70777b, CASCA)
-    box_q(m, px - 3.7, px + 3.7, b - 1.7, b - .55, pz - .5, pz + 2.4, 0x687074, CASCA)
-    box_q(m, px - 3.1, px + 3.1, b - 3.2, b - 1.7, pz - .5, pz + 1.8, 0x60676b, CASCA)
-    cristal = G['cristal']
-    for s in (-1, 1):
-        cristal(px + s * 3.9, b + .2, pz + 1.4, .8, 0x70e0ff)
-        cristal(px + s * 3.2, b + .1, pz + .2, .55, 0xa8f0ff)
 
 
-def portal(G):
-    m = G['mundo']; bri = G['bri']; viga = G['viga']; cristal = G['cristal']
-    px, pz, py, pr = PORT['x'], PORT['z'], PORT['y'], PORT['r']
-    N = 30
-    anel = lambda i, rr, dz=0.0: (px + math.cos(i * 2 * PI / N) * rr, py + math.sin(i * 2 * PI / N) * rr, pz + dz)
-    for i in range(N):
-        ang = (i + .5) * 2 * PI / N
-        if abs(ang - 1.5 * PI) < .6: continue                             # embaixo fica a saída da água
-        a, b = anel(i, pr + .28, -.05), anel(i + .92, pr + .28, -.05)
-        viga(m, a, b, .96, .84, mulc(RR.choice([0x5f666a, 0x676e72, 0x595f63]), RR.uniform(.95, 1.05)), CASCA)
-        viga(m, anel(i, pr - .02, -.36), anel(i + 1, pr - .02, -.36), .09, .11, 0x60e8ff, CRIST)    # fio de luz por dentro
-        if i % 2 == 0:                                                     # runas
-            x, y, z = anel(i + .46, pr + .3, -.46)
-            c = 0x70f0ff if i % 4 == 0 else 0xb8f8ff
-            m.quad((x, y + .19, z), (x - .1, y, z), (x, y - .19, z), (x + .1, y, z), c, CRIST)
-            _nada((x, y, z - .02), (1, 0, 0), (0, 1, 0), .4, mulc(c, .35), 0, 10)
-    for i in (1, 4, 7.5, 11, 14):                                          # pontas de cristal coroando o arco
-        a = i * 2 * PI / N
-        cristal(px + math.cos(a) * (pr + .95), py + math.sin(a) * (pr + .95), pz - .05, 1.4 if i == 7.5 else 1.0, 0x70e0ff if i == 7.5 else 0xa8f0ff)
-    _nada((px, py, pz - .15), (1, 0, 0), (0, 1, 0), 7.0, 0x0e3a5a, 0, 40)
-    _nada((px, py, pz - .2), (1, 0, 0), (0, 1, 0), 4.6, 0x14507a, 0, 40)
-    for i in range(44):                                                    # estilhaços flutuando em volta
-        a = RR.uniform(-.2, PI + .2); rr = pr + RR.uniform(1.1, 2.4)
-        x, y, z = px + math.cos(a) * rr, py + math.sin(a) * rr * 1.1, pz - RR.uniform(.1, 1.0)
-        h = RR.uniform(.1, .26); c = RR.choice([0x80f0ff, 0xb8f8ff, 0x60d8ff])
-        m.torno(x, y, z, [(0, -h), (h * .45, 0), (0, h)], c, VAG, 5)
-        _nada((x, y, z), (1, 0, 0), (0, 1, 0), h * 2.6, mulc(c, .25), 0, 8, VAG)
-    # arco-íris suave na névoa (aditivo)
+def decorar_leito(m):
+    """vida no fundo do rio: algas que balançam, pedras redondas e cristais que brilham debaixo d'água"""
+    R_ = random.Random(3737)
 
-    cores = [0xff3030, 0xffa030, 0xffe040, 0x50e050, 0x40b0ff, 0x6050ff, 0xb050e0]
-    for bi, c in enumerate(cores):
-        r0 = 5.8 + bi * .18; r1 = r0 + .18; cc = mulc(c, .09)
-        for s_ in range(40):
-            a0 = .08 * PI + s_ * .84 * PI / 40; a1 = a0 + .84 * PI / 40
-            q = lambda r, a: (px + r * math.cos(a) * 1.0 - 3.2, WL + r * math.sin(a), QUEDA_Z + 3.4)
-            bri.quad(q(r0, a0), q(r1, a0), q(r1, a1), q(r0, a1), cc, 1)
+    def alga(x, y, z, h, cor):
+        for _ in range(R_.randint(3, 5)):
+            a = R_.uniform(0, 2 * PI); px, pz = x + R_.uniform(-.2, .2), z + R_.uniform(-.2, .2)
+            ux, uz = math.cos(a) * .07, math.sin(a) * .07
+            alt = h * R_.uniform(.6, 1.15); tx, tz = px + R_.uniform(-.25, .25), pz + R_.uniform(-.25, .25)
+            mx, mz = (px + tx) / 2 + uz, (pz + tz) / 2 - ux
+            m.tri((px - ux, y, pz - uz), (px + ux, y, pz + uz), (mx, y + alt * .55, mz), mulc(cor, .75), FOLHA)
+            m.tri((mx - ux, y + alt * .55, mz - uz), (tx, y + alt, tz), (mx + ux, y + alt * .55, mz + uz), cor, FOLHA)
+
+    def cristais(x, y, z, cor):
+        for i in range(R_.randint(3, 4)):
+            a = R_.uniform(0, 2 * PI); d = 0 if i == 0 else R_.uniform(.12, .3)
+            h = R_.uniform(.45, .75) if i == 0 else R_.uniform(.2, .45)
+            m.torno(x + math.cos(a) * d, y, z + math.sin(a) * d, [(h * .2, 0), (h * .16, h * .7), (0, h)], cor, CRIST, 5)
+
+    pontos = []
+    for x in np.arange(-24.0, 20.0, 1.0):
+        for z in np.arange(-70.0, Z_JUNTA - 1.0, 1.0):
+            pontos.append((float(x) + R_.uniform(-.45, .45), float(z) + R_.uniform(-.45, .45)))
+    R_.shuffle(pontos)
+    nalga = ncri = npedra = 0
+    for x, z in pontos:
+        d = -float(leito(x, z))
+        if d < 1.0 or not bool(dentro(x, z, .8)) or math.hypot(x - PORT['x'], z - QUEDA_Z) < 2.5: continue
+        y = TOPO - d - .03; q = R_.random()
+        if q < .34 and nalga < 130:
+            alga(x, y, z, R_.uniform(.5, 1.25), R_.choice((0x4fbf8a, 0x6fd07a, 0x3aa6a0, 0xb46fd0, 0xf07fb0))); nalga += 1
+        elif q < .42 and ncri < 36:
+            cristais(x, y, z, R_.choice((0x6ff6ff, 0xb08cff, 0xff8fd8, 0x8fffd0))); ncri += 1
+        elif q < .7 and npedra < 110:
+            r = R_.uniform(.12, .38)
+            m.bola(x, y + r * .25, z, r, R_.choice((0x7f8fb8, 0x9a86b8, 0x5f9aa8, 0xc2b29a)), 0, 6, 4, .55); npedra += 1
+    # ao longo do túnel e do canal: cristais junto das paredes, iluminando o fundo
+    for i, z in enumerate(np.arange(Z_JUNTA + 1.5, 16.0, 2.6)):
+        lado = 1 if i % 2 else -1
+        cristais(XT + lado * (RW - .35), BED_Y, float(z), R_.choice((0x6ff6ff, 0xb08cff, 0x8fffd0)))
+        alga(XT - lado * (RW - .3), BED_Y, float(z) + 1.1, R_.uniform(.6, 1.1), R_.choice((0x4fbf8a, 0x3aa6a0, 0xb46fd0)))
+    print('leito: algas', nalga, 'cristais', ncri, 'pedras', npedra)
 
 
 # ------------------------------------------------------------------ cortes na casca antiga (malha base)
@@ -1066,7 +1085,7 @@ def tunel(G):
         for k in range(NT):
             ta, tb = k / NT, (k + 1) / NT
             c = BED_COL
-            _qo(m, (xa, BED_Y, zz(xa, ta)), (xb, BED_Y, zz(xb, ta)), (xb, BED_Y, zz(xb, tb)), (xa, BED_Y, zz(xa, tb)), mulc(c, .97 + .06 * (((i * 13 + k * 7) % 5) / 4)), PEDRA, (0, 1, 0))
+            _qo(m, (xa, BED_Y, zz(xa, ta)), (xb, BED_Y, zz(xb, ta)), (xb, BED_Y, zz(xb, tb)), (xa, BED_Y, zz(xa, tb)), mulc(c, .97 + .06 * (((i * 13 + k * 7) % 5) / 4)), LEITO, (0, 1, 0))
     # ---- banquetas (caminho de pedra dos dois lados), frente da banqueta e paredes
     for s in (-1, 1):
         xin, xout = XT + s * RW, XT + s * HT
@@ -1335,7 +1354,7 @@ def canal(G):
     tris_leito, tris_agua = [], []
     def Vb(i, u, y=BED_Y):
         x, z = P[i]; nx, nz, tx, tz = N[i]; h = meia_canal(i, k)
-        return np.array([x + nx * u * h, y, z + nz * u * h, 0, 1, 0, *rgb(mulc(BED_COL, .97 + .06 * (((i // 3) * 7 + int((u + 1) * 4) * 3) % 5) / 4)), PEDRA], float)
+        return np.array([x + nx * u * h, y, z + nz * u * h, 0, 1, 0, *rgb(mulc(BED_COL, .97 + .06 * (((i // 3) * 7 + int((u + 1) * 4) * 3) % 5) / 4)), LEITO], float)
     def Va(i, u):
         x, z = P[i]; nx, nz, tx, tz = N[i]; h = meia_canal(i, k)
         r = _raio_lagoa(x + nx * u * h, z + nz * u * h)
@@ -1757,10 +1776,12 @@ def construir(G):
     # 1) casca antiga: abre o vão do arco DENTRO da parede (norte e sul), tira a cerca da ronda e abre o canal no piso da praça
     print('ilha do rio: triângulos da parede abertos no vão', _abrir_vao(m))
     print('ilha do rio: triângulos de cerca tirados', _abrir_cerca(m))
-    print('ilha do rio: triângulos de piso cortados no canal', _cortar_piso(m, corredor_quads(0.0)))
+    print('ilha do rio: triângulos de piso cortados no canal', _cortar_piso(m, corredor_quads(0.0), BED_Y - .2, .5))
     # 2) a ilha
-    chao(m); corpo(m); agua_chao(agua); cachoeira_agua(agua)
-    penhasco(G); portal(G)
+    import portal_magico
+    chao(m); entrada_canal(m); corpo(m); agua_chao(agua); portal_magico.agua(agua)
+    penhasco(G); portal_magico.construir(G)
+    decorar_leito(m)
     import rocha_unica; rocha_unica.construir(G)
     vegetacao(G)
     i_f = len(m.v)
@@ -1779,6 +1800,9 @@ def construir(G):
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
     areia_transicao(m)
+    import fluxo_rio
+    campo = fluxo_rio.Campo(); print('correnteza: vértices de água marcados', campo.marcar(agua))
+    fluxo_rio.gravar_kotlin()
     import arco_caverna; arco_caverna.construir(G)     # portal de pedra entre a plataforma e a muralha
     G['reino'].PLATAFORMAS.extend(BRIDGE_PL)      # v153: a ponte entra DEPOIS dos cortes do canal (antes eles a apagavam: o boneco atravessava)
     print('ilha do rio: triângulos extras', (len(m.v) - antes) // 3 + sum(len(r) for r in m.raw) // 3)

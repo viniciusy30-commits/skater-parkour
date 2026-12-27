@@ -197,7 +197,51 @@ void main() {
     float k = C.a, t = tf;
     vec3 cor; float a;
     float desce = 1. - smoothstep(-24., -320., P.y);      // a queda da borda some devagar: vai até o infinito
-    if (k < .15) {
+    if (k > .115 && k < .15) {
+        // v37: o rio mágico. n = (profundidade, s = distância rio abaixo, u = atravessado). O tempo só anda em s:
+        // a água desce sempre no mesmo sentido, acompanhando as curvas, da cachoeira do portal até a queda no fim.
+        float fundo = D.x, s = D.y, u = D.z;
+        float prof = smoothstep(.1, 2.7, fundo);
+        float a1 = s - t * 1.15;
+        float w = vn(vec2(u * .5, a1 * .24));
+        float f1 = vn(vec2(u * 1.25 + w * 1.6, a1 * .36));
+        float f2 = vn(vec2(u * 2.3 + w * 1.1 + 5.3, (s - t * 1.6) * .55 + 3.));
+        float fitas = 1. - smoothstep(0., .075, abs(f1 - f2));
+        float c1 = vn(vec2(u * 1.35, a1 * .9) + 2.7), c2 = vn(vec2(u * 1.35 + 7.3, (s - t * .95) * .9));
+        float rede = 1. - smoothstep(0., .07, abs(c1 - c2));
+        vec3 vis = normalize(olho - P);
+        cor = mix(vec3(.50, .96, .88), vec3(.14, .68, .93), smoothstep(0., .45, prof));
+        cor = mix(cor, vec3(.19, .27, .72), smoothstep(.4, 1., prof));
+        // véus de cor mágica que descem junto com a água
+        float aurora = vn(vec2(u * .34 + 9., (s - t * .7) * .13));
+        cor = mix(cor, vec3(.55, .34, .92), smoothstep(.55, .85, aurora) * .55 * prof);
+        cor = mix(cor, vec3(.30, 1., .80), smoothstep(.62, .9, 1. - aurora) * .28);
+        cor += vec3(.55, .95, 1.) * fitas * (.30 - .10 * prof) + vec3(.35, .85, .95) * rede * .14;
+        // estrelinhas de quatro pontas levadas pela correnteza
+        vec2 g = vec2(u * 1.3, (s - t * 1.15) * .85);
+        vec2 cel = floor(g); float h = h21(cel);
+        float estrela = 0.;
+        if (h > .80) {
+            vec2 d = abs(fract(g) - .5 - (vec2(h21(cel + 3.1), h21(cel + 8.7)) - .5) * .4);
+            float pisca = pow(max(0., sin(t * 2.4 + h * 40.)), 3.);
+            estrela = pisca * (max(0., 1. - d.x * 26. - d.y * 4.) + max(0., 1. - d.y * 26. - d.x * 4.) + max(0., 1. - length(d) * 9.));
+        }
+        float margem = 1. - smoothstep(.10, .34 + .16 * f2, fundo);
+        float queda = (1. - smoothstep(1., 9., s)) * smoothstep(.40, .72, vn(vec2(u * 2., (s - t * 2.2) * 1.4)));
+        float branco = clamp(margem * .85 + queda, 0., 1.);
+        if (olho.y < P.y - .02) {
+            // vista de dentro d'água: teto de luz ondulando
+            cor = mix(vec3(.10, .50, .80), vec3(.75, 1., .97), clamp(fitas * .8 + rede * .5, 0., 1.));
+            a = .50 + fitas * .25;
+        } else {
+            float fr = pow(1. - clamp(vis.y, 0., 1.), 3.);
+            cor = mix(cor, vec3(.88, .80, 1.), fr * .46);
+            cor = mix(cor, vec3(.96, 1., 1.), branco);
+            cor += vec3(1., .97, .92) * estrela;
+            a = mix(.24, .50, prof) + fr * .30 + fitas * .10 + branco * .25 + estrela;   // clara: dá para ver os peixes
+            a *= smoothstep(.008, .08, fundo);
+        }
+    } else if (k < .15) {
         // água translúcida estilo anime: raso turquesa -> fundo azul, cáusticas largas e suaves, brilho de sol, espuma macia na margem
         float fundo = D.x, imp = D.y;
         vec2 fl = (C.rg * 2. - 1.) * 1.15;
@@ -238,18 +282,46 @@ void main() {
         float corte = smoothstep(0., .30, borda + (n2 - .5) * .24);
         float lab = (1. - smoothstep(0., 1.8, v)) * smoothstep(.0, .25, borda);
         float filete = smoothstep(.60, .80, n1);
+        float risco = smoothstep(.70, .90, vn(vec2(u * 7.5 + n3 * 2., v * .34 - t * 3.1)));
         if (k < .25) {
-            cor = mix(vec3(.46, .78, .90), vec3(.72, .92, .98), smoothstep(.3, .8, fio));
-            cor = mix(cor, vec3(.98, 1., 1.), filete * .7);
+            cor = mix(vec3(.20, .46, .86), vec3(.34, .78, .95), smoothstep(.25, .55, fio));
+            cor = mix(cor, vec3(.78, .95, 1.), smoothstep(.52, .75, fio));
+            cor = mix(cor, vec3(.66, .52, .98), smoothstep(.55, .85, n3) * .34);   // reflexos violeta
+            cor = mix(cor, vec3(.98, 1., 1.), max(filete * .6, risco * .9));
             cor = mix(cor, vec3(1.), max(lab * .85, batida * smoothstep(.45, .8, fio + batida * .3)));
-            a = corte * mix(.58, .88, smoothstep(.35, .8, fio));
-            a = max(a, corte * max(lab * .9, batida * .8));
+            a = corte * mix(.66, .93, smoothstep(.35, .8, fio));
+            a = max(a, corte * max(max(lab * .9, batida * .8), risco * .9));
         } else {
             cor = vec3(.97, 1., 1.);
             a = corte * (smoothstep(.58, .78, n2) * .5 + batida * smoothstep(.4, .7, n1) * .55 + lab * .4);
         }
+        vec2 gs = vec2(u * 3., v * 1.6 - t * 6.2); float hs = h21(floor(gs));
+        if (hs > .93) {
+            float ponto = max(0., 1. - length(fract(gs) - .5) * 3.2) * max(0., sin(t * 7. + hs * 60.));
+            cor += ponto; a = max(a, ponto * corte);
+        }
         cor = mix(vec3(.80, .92, 1.), cor, desce);
         a *= desce;
+    } else if (k > .415 && k < .45) {
+        // v37: a água mágica dentro do arco em ponta. n = (x, y de -1 a 1; distância até a beira)
+        vec2 q = D.xy; float r = length(q * vec2(1., .85));
+        float ang = atan(q.y, q.x);
+        float giro = r * 3.4 - t * .8;
+        vec2 g = vec2(q.x * cos(giro) - q.y * sin(giro), q.x * sin(giro) + q.y * cos(giro));
+        float neb = vn(g * 2.6 + 11.) * .6 + vn(g * 6.4 + 5.) * .4;
+        float braco = .5 + .5 * sin(ang * 4. + r * 9. - t * 2.4);
+        cor = mix(vec3(.07, .04, .27), vec3(.40, .22, .84), smoothstep(.28, .72, neb + braco * .16));
+        cor = mix(cor, vec3(.24, .80, .98), smoothstep(.55, .86, neb * .7 + braco * .42));
+        cor = mix(cor, vec3(1., .66, .92), smoothstep(.66, .9, vn(g * 3.7 + 31.)) * braco * .6);
+        cor += vec3(.80, .97, 1.) * pow(1. - clamp(r, 0., 1.), 2.6) * (.85 + .15 * sin(t * 2.6));
+        vec2 ge = g * 15.; float he = h21(floor(ge));
+        if (he > .90) cor += max(0., 1. - length(fract(ge) - .5) * 3.4) * (.5 + .5 * sin(t * 4. + he * 50.));
+        float beira = 1. - smoothstep(.02, .34, D.z + (vn(q * 7. + vec2(0., t * 1.7)) - .5) * .12);
+        cor = mix(cor, vec3(.78, 1., 1.), beira * .9);
+        // embaixo vira espuma, onde transborda para a concha
+        float baixo = 1. - smoothstep(-1.05, -.72, q.y);
+        cor = mix(cor, vec3(.93, 1., 1.), baixo * smoothstep(.35, .7, vn(vec2(q.x * 9., q.y * 6. + t * 3.))));
+        a = .98;
     } else if (k < .45) {
         vec2 q = D.xy; float r = length(q);
         float ang = atan(q.y, q.x);

@@ -305,6 +305,14 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
         pendente = mv; lanceT = 0f; sel = -1
     }
 
+    /** onde está quem pode assustar os peixes (nadando ou voando rente à água); null se ninguém */
+    fun assustaPeixes(out: FloatArray): FloatArray? {
+        val f = g.P.f
+        if (f.y > 0.4f) return null
+        out[0] = f.x; out[1] = f.y; out[2] = f.z
+        return out
+    }
+
     /** o personagem está com os pés dentro da água? devolve a posição em out */
     fun naAgua(out: FloatArray): Boolean {
         val f = g.P.f
@@ -601,6 +609,9 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
             "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
             "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
+            // v37: leito do rio: rede de luz ondulando, como no fundo de água clara
+            "if(abs(C.a-.0353)<.0015){float l1=vn(T.xz*1.5+vec2(tf*.33,tf*.25));float l2=vn(T.xz*1.5+vec2(7.3-tf*.29,tf*.31));" +
+            "cor+=vec3(.30,.80,.85)*(1.-smoothstep(0.,.075,abs(l1-l2)))*.30*(.4+.6*max(n.y,0.));}" +
             // água: reflexos que correm nas lagoas; espuma descendo nas cachoeiras
             "if(abs(C.a-.53)<.006){if(an.y>.6){float w1=vn(T.xz*1.7+vec2(tf*.35,tf*.2));float w2=vn(T.xz*3.1-vec2(tf*.25,tf*.4));" +
             "cor=cor*(.9+.2*w1)+vec3(.16,.24,.3)*(1.-smoothstep(0.,.16,abs(w1-w2)));}" +
@@ -619,6 +630,8 @@ class SalaGfx(private val ctx: Context) {
     private val casa = CasaMalhas(ctx)
     init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx); Telescopio.carregar(ctx); UniDados.carregar(ctx) }
     private val agua = AguaGfx()
+    private val peixes = PeixesGfx()
+    private val susto = FloatArray(3)
     private val mar = MarGfx()
     private var tempo = 0f
     private val foco = FloatArray(3)
@@ -1563,6 +1576,8 @@ class SalaGfx(private val ctx: Context) {
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
         if (j.ilhaCasaRedonda) mar.draw(vp, cam, tempo)
+        // peixes antes da água, para a lâmina transparente passar por cima deles
+        if (!j.ilhaCasaRedonda) peixes.draw(vp, cam, tempo, j.assustaPeixes(susto))
         agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)

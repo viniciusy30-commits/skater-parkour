@@ -104,8 +104,13 @@ object Casa {
 
     /** a água da ilha da cachoeira como piscina de nado: máscara onde o chão fica abaixo do nível */
     fun piscina(): Pool {
-        val cel = 0.2f; val ox = 4f; val oz = -28f; val nx = 180; val nz = 550   // v157: começa no túnel (z = -28) para o canal e o túnel serem água
-        val bits = BooleanArray(nx * nz) { i -> leito(ox + (i % nx + 0.5f) * cel, oz + (i / nx + 0.5f) * cel) < AGUA - 0.02f }
+        val cel = 0.25f; val ox = -30f; val oz = -72f; val nx = 280; val nz = 616   // v37: o rio inteiro, desde a lagoa do portal
+        val bits = BooleanArray(nx * nz) { i ->
+            val x = ox + (i % nx + 0.5f) * cel; val z = oz + (i / nx + 0.5f) * cel
+            // a bacia e as rochas ao pé do portal não são água de nado
+            val rocha = ((x - 4f) / 4.8f) * ((x - 4f) / 4.8f) + ((z + 69f) / 3.9f) * ((z + 69f) / 3.9f) < 1f
+            !rocha && leito(x, z) < AGUA - 0.02f
+        }
         return Pool("cachoeira", ox, ox + nx * cel, oz, oz + nz * cel, floatArrayOf(0f, RIO_D, 1f, RIO_D), AGUA,
             respawnX = CasaDados.RESP_X, respawnZ = CasaDados.RESP_Z, mask = WaterMask(ox, oz, cel, nx, nz, bits), fundo = { x, z -> leito(x, z) })
     }
@@ -118,11 +123,12 @@ object Casa {
         var d = 12f * suave((15f - hypot(x - 22f, z - 40f)) / 2.6f)
         if (z > 40f && z < RIO_FIM) d = max(d, 1.8f * suave((3.8f - abs(x - 22f)) / 1.2f))
         val dc = distCanal(x, z)
-        if (dc < 0.1f) d = max(d, 0.6f * suave((0.05f - dc) / 0.1f))   // v166: o nado acaba na borda visual da água do canal (antes a faixa de 0,8 m deixava nadar sobre a margem de pedra)
+        if (dc < 0.1f) d = max(d, RioDados.FUNDO_TUNEL * suave((0.05f - dc) / 0.1f))   // v166: o nado acaba na borda visual da água do canal (antes a faixa de 0,8 m deixava nadar sobre a margem de pedra)
+        d = max(d, RioDados.prof(x, z))   // v37: o rio da ilha, fundo
         return -d
     }
     private const val RIO_FIM = 76.70f
-    fun naAgua(x: Float, z: Float): Boolean = !Arena.somentePlataformaCasa && (hypot(x - 22f, z - 40f) < 15.5f || (abs(x - 22f) < 3.8f && z > 40f && z < RIO_FIM) || distCanal(x, z) < 0.3f)
+    fun naAgua(x: Float, z: Float): Boolean = !Arena.somentePlataformaCasa && (hypot(x - 22f, z - 40f) < 15.5f || (abs(x - 22f) < 3.8f && z > 40f && z < RIO_FIM) || distCanal(x, z) < 0.3f || RioDados.prof(x, z) > 0.15f)
 
     /** v157: distância (com sinal) até a borda da água do túnel e do canal (CasaDados.CANAL = x, z, meia largura); < 0 = dentro d'água */
     fun distCanal(x: Float, z: Float): Float {

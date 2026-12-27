@@ -1,4 +1,4 @@
-"""Muralha de pedra natural em volta da ilha, com o portal encaixado num grande aro entalhado."""
+"""Muralha de pedra natural em volta da ilha, com o portal (tools/casa/portal_magico.py) encostado no paredão."""
 import math, random
 import numpy as np
 import ilha_rio as IR
@@ -119,32 +119,6 @@ def construir(G):
             for j in range(R.randint(6, 15)):
                 m.bola(topo[0] + c * .72 + R.uniform(-.2, .2), y - j * .48, topo[2] + s * .72 + R.uniform(-.2, .2), R.uniform(.2, .32),
                        R.choice((0x4f9a44, 0x6fb852, 0x3f8a44)), IR.FOLHA, 5, 3)
-
-    def pedra(q, z0, z1, cor, e=IR.CASCA):              # peça entalhada: quadrilátero em (x, y) com espessura
-        f = [(x, y, z1) for x, y in q]; t = [(x, y, z0) for x, y in q]
-        for tri in ((0, 1, 2), (0, 2, 3)): m.tri(*[f[k] for k in tri], cor, e)
-        for k in range(4):
-            j = (k + 1) % 4
-            m.tri(t[k], t[j], f[j], IR.mulc(cor, .72), e); m.tri(t[k], f[j], f[k], IR.mulc(cor, .72), e)
-
-    def aro(r0, r1, n, z0, z1, cores, ini=-38.0, fim=218.0, folga=.8, e=IR.CASCA):
-        for i in range(n):
-            a = math.radians(ini + (fim - ini) * i / n); b = math.radians(ini + (fim - ini) * i / n + folga * (fim - ini) / n * 1.15)
-            P = lambda rr, g: (px + rr * math.cos(g), py + rr * math.sin(g))
-            pedra([P(r0, a), P(r1, a), P(r1, b), P(r0, b)], z0, z1, cores[i % len(cores)], e)
-
-    aro(3.75, 4.25, 36, pz - .7, pz + .75, (0xd9b867, 0xc9a552), e=0)         # filete dourado
-    aro(4.3, 5.7, 17, pz - .8, pz + .55, (0x646b6f, 0x737a7e))                # grandes aduelas
-    aro(5.8, 6.25, 30, pz - .8, pz + .9, (0x868a8e, 0x7b7f84), e=IR.PEDRA)    # moldura de fora
-    for g in (-20, 25, 90, 155, 200):                                          # joias
-        a = math.radians(g)
-        cristal(px + 5.0 * math.cos(a), py + 5.0 * math.sin(a), pz + .65, 1.3 if g == 90 else .8, 0x70f0ff)
-    for s in (-1, 1):
-        for i, (w, y0, y1) in enumerate(((1.5, -.6, 1.2), (1.0, 1.2, 8.0), (1.35, 8.0, 8.9))):   # colunas que sustentam o aro
-            x = px + s * 5.3
-            pedra([(x - w / 2, y0), (x + w / 2, y0), (x + w / 2, y1), (x - w / 2, y1)], pz - .8, pz + .5 + .1 * (i != 1), (0x646b6f, 0x6f767a, 0x868a8e)[i])
-    pedra([(px - .8, py + 5.6), (px + .8, py + 5.6), (px + 1.2, py + 7.6), (px - 1.2, py + 7.6)], pz - .8, pz + 1.1, 0xd9b867, 0)   # fecho
-    cristal(px, py + 8.4, pz + .2, 1.6, 0xa8f8ff)
 
 
 def _chao(G, p, q, cx, cz):
