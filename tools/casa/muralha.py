@@ -37,7 +37,7 @@ def construir(G):
             out.append((x0 + (x1 - x0) * t + nx * o, z0 + (z1 - z0) * t + nz * o, nx, nz))
         return out
     O = ponta(face[0], (-24.0, -18.0))[::-1]        # encosta na parede da praça
-    L = ponta(face[-1], (37.8, -26.2))                                  # encosta na mureta, por fora do caminho
+    L = ponta(face[-1], (28.6, -26.3))                                  # encosta na mureta, por fora do caminho
     for p, q in zip([face[0]] + O[::-1], O[::-1]): _chao(G, p, q, cx, cz)
     for p, q in zip([face[-1]] + L, L): _chao(G, p, q, cx, cz)
     fora = [3.0] * len(O) + fora + [2.2] * len(L)
