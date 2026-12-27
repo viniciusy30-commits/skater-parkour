@@ -29,8 +29,8 @@ WL = -.12            # nível da água da ilha
 TOPO = -.03          # chão da ilha (3 cm abaixo da praça para não brigar com ela onde se encostam)
 XT = 10.0            # eixo do túnel e do canal (x)
 C0 = (4.0, -48.0)    # centro da ilha
-LAG = (4.0, -63.0, 6.4, 1.3, 2.8)       # lagoa da cachoeira: cx, cz, raio, profundidade, suavidade
-BED = .78            # profundidade do rio (perto do túnel ele sobe até BED_FIM)
+LAG = (4.0, -63.0, 7.4, 1.8, 2.8)       # lagoa da cachoeira: cx, cz, raio, profundidade, suavidade
+BED = 1.2            # profundidade do rio (perto do túnel ele sobe até BED_FIM)
 BED_FIM = .57        # profundidade do rio na boca do túnel (fundo a -0,60, igual ao túnel e ao canal)
 PORT = dict(x=4.0, z=-69.0, y=11.4, r=3.1, bico=8.0)     # portal mágico e o bico de pedra por onde a água sai
 QUEDA_Z = -64.6      # onde a cortina bate na lagoa
@@ -187,7 +187,7 @@ def _rio_dist(X, Z):
 
 def meia_largura(s):
     """rio largo (6,5 a 8 m), mais largo ainda perto da lagoa, e fechando em RW na boca do túnel"""
-    w = 3.45 + .45 * np.sin(s * .13) + .7 * (1 - suave(s / 14.0))
+    w = 4.5 + .5 * np.sin(s * .13) + .7 * (1 - suave(s / 14.0))
     t = suave((s - (S_FIM - 12.0)) / 9.0)
     return w * (1 - t) + RW * t
 
@@ -485,7 +485,7 @@ def penhasco(G):
     emit(m, np.stack([a, b, c], 1), cor, ROCHA, True)
     emit(m, np.stack([a, c, d], 1), cor * (.96 + .06 * NP.random(len(ii)))[:, None], ROCHA, True)
     # lajes e pedras redondas no pé do paredão, de cada lado da lagoa
-    for s in (-1, 1):
+    for s in (-1,):                      # do lado direito fica a escada
         for i in range(8):
             d_ = 6.8 + i * 1.7; z = -66.8 + i * .45 + RR.uniform(-.3, .3); rr = RR.uniform(.5, 1.05)
             if not dentro(px + s * d_, z, 1.0): continue
@@ -1333,7 +1333,8 @@ def _longe_da_agua(x, z, folga=2.2):
 
 def _livre(x, z):
     """ponto de gramado onde pode crescer algo: dentro da ilha, longe da água, do penhasco, do corredor do túnel e da beira da plataforma"""
-    if not dentro(x, z, 3.0): return False
+    import trilha_ilha as TI
+    if not dentro(x, z, 3.0) or TI.dist(x, z) < 2.0: return False
     if z < -66.0: return False
     if IN.nivel(x, z) >= 0 or IN.nivel(x, z + 3.0) >= 0 or IN.nivel(x + 2.5, z) >= 0 or IN.nivel(x - 2.5, z) >= 0: return False
     if abs(x - XT) < HT + 1.6 and z > -34.0: return False
@@ -1361,7 +1362,7 @@ def vegetacao(G):
         x = RR.uniform(-24, 32); z = RR.uniform(-66, -22)
         if not _livre(x, z): continue
         if any(math.hypot(x - a, z - b) < 5.2 for a, b in pos): continue
-        pos.append((x, z)); arvore_ilha(G, x, z, RR.uniform(.85, 1.25), rosa=(feitas % 4 == 1)); feitas += 1
+        pos.append((x, z)); feitas += 1          # as árvores (cerejeiras) agora vêm de floresta.py
         if feitas >= 18: break
     # flores e tufos de capim espalhados
     for _ in range(420):
@@ -1577,5 +1578,6 @@ def construir(G):
     for s_ in (-1, 1):
         G['col_ext'](XT + s_ * (HT + .45), zc, .45, meio, ytopo=6.5)
     plataformas_ilha(G['reino'].PLATAFORMAS)
+    import trilha_ilha; trilha_ilha.construir(G)
     G['reino'].PLATAFORMAS.extend(BRIDGE_PL)      # v153: a ponte entra DEPOIS dos cortes do canal (antes eles a apagavam: o boneco atravessava)
     print('ilha do rio: triângulos extras', (len(m.v) - antes) // 3 + sum(len(r) for r in m.raw) // 3)

@@ -101,7 +101,8 @@ _TP = np.array([p for t in TRILHAS for p in t])
 
 def dt(x, z):
     """distância até o caminho de pedra de trás da biblioteca (menos a folga da borda)"""
-    return L.dist_caminho(x, z) - .9
+    import trilha_ilha as TI
+    return min(L.dist_caminho(x, z), TI.dist(x, z) if z > -24 else 99.0) - .9
 
 
 def disco(x, z, r, y, cor, e, n=14, onda=.16, centro=None):
@@ -905,6 +906,13 @@ def construir():
 
     plantar(lambda x: x <= 20)
     plantar(lambda x: x > 20)            # atrás e dos lados da biblioteca
+    # ilha do rio: as mesmas cerejeiras, mais espaçadas, longe da água e do caminho
+    import ilha_rio as IR, trilha_ilha as TI
+    postas = []
+    for _ in range(2500):
+        x, z = R.uniform(-24, 32), R.uniform(-64, -24)
+        if len(postas) < 13 and IR._livre(x, z) and TI.dist(x, z) > 3.2 and all(math.hypot(x - a, z - b) > 7 for a, b in postas):
+            postas.append((x, z)); em(NORMAL); cerejeira(x, z)
 
     # 8) passarinhos, vagalumes e borboletas espalhados por toda a volta
     em(NORMAL)

@@ -305,8 +305,6 @@ def construir(F, ocup):
     arco_flores(F, marcos['ini']); arco_flores(F, marcos['fim'])
     x, z, ux, uz, nx, nz = quadro(marcos['pergola'])
     girado(F, x, z, ux, uz, lambda a, b: pergola(F, a, b)); cheio.append((x, z, 3.2))
-    x, z, ux, uz, nx, nz = quadro(marcos['lago'])
-    girado(F, x, z, ux, uz, lambda a, b: ponte_lago(F, a, b)); cheio.append((x, z, 3.9))
     x, z, ux, uz, nx, nz = quadro(marcos['coreto'])
     girado(F, x, z, uz, -ux, lambda a, b: coreto(F, a, b)); cheio.append((x, z, 2.9))
     def recuado(i, d, v):
@@ -334,9 +332,6 @@ def construir(F, ocup):
         poste(F, *p); postes.append((p[0], p[1], .5))
         if ant and math.hypot(p[0] - ant[0], p[1] - ant[1]) < 6.5: cordao(F, ant, p)
         ant = p
-        if k % 5 == 2:
-            bx, bz = x - nx * s * 2.55, z - nz * s * 2.55
-            if F.D(bx, bz) > .6: banco(F, bx, bz, ux, uz, -nx * s, -nz * s); cheio.append((bx, bz, 1.0))
     # ---- canteiros contínuos nas duas margens
     F.em(F.DETALHE)
     for i in range(0, n, 1):
