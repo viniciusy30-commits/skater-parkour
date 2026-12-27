@@ -559,7 +559,7 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "vec3 n=normalize(N);if(dot(n,v)<0.)n=-n;" +
             "vec3 an=abs(n);vec2 uv=(an.y>.6)?T.xz:((an.x>an.z)?T.zy:T.xy);" +
             "float fade=1.-smoothstep(6.,22.,dist);" +
-            "float tex=1.;if(fade>.003){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
+            "float tex=1.;if(fade>.003&&abs(C.a-.02353)>.0015){float g1=vn(uv*6.1);float g2=vn(uv*27.+3.7);tex=1.+((g1-.5)*.12+(g2-.5)*.05)*fade;}" +
             // veio de madeira nas superfícies horizontais amarronzadas (pisos, tampos)
             "if(fade>.003&&an.y>.6&&C.a<.5&&abs(C.a-.02353)>.0015&&C.r>C.g&&C.g>C.b&&C.r-C.b>.12){float gr=sin(uv.y*34.+vn(vec2(uv.x*1.6,uv.y*17.))*6.)*.5+.5;tex*=1.+(gr-.5)*.13*fade;}" +
             // oclusão falsa: cantos e pés de parede mais escuros
@@ -577,19 +577,17 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             // gramado: manchas claras/escuras e fios finos perto da câmera
             "if(abs(C.a-.02)<.002){float a1=vn(T.xz*.7);float a2=vn(T.xz*5.+2.);float detalhe=1.;" +
             "if(fade>0.)detalhe=1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade;cor*=(.86+.2*a1+.12*a2)*detalhe;}" +
-            // areia: dunas em dois tons, ondas de vento, grãos, brilhos e mistura grão a grão com a grama
-            "if(abs(C.a-.02353)<.0015&&an.y>.6){float w=clamp((C.g-C.r+.09)/.30,0.,1.);vec3 s=C.rgb;if(w>0.)s=vec3(.93,.81,.58);" +
-            "float d1=vn(T.xz*.42);float d2=vn(T.xz*1.5+5.);s*=.91+.12*d1+.06*d2;s=mix(s,s*vec3(1.02,.985,.93),smoothstep(.45,.75,vn(T.xz*.9+17.)));" +
-            "float fase=dot(T.xz,vec2(.82,.57))*11.+vn(T.xz*.75)*8.+vn(T.xz*2.4)*1.6;" +
-            "float forca=(.45+.55*vn(T.xz*.33+9.))*(1.-smoothstep(12.,34.,dist));" +
-            "s+=vec3(.11,.095,.055)*smoothstep(.45,1.,sin(fase))*forca;s*=vec3(1.)-vec3(.08,.11,.15)*smoothstep(.45,1.,sin(fase-1.15))*forca;" +
-            "if(fade>0.){s*=1.+(vn(T.xz*41.)-.5)*.22*fade;s=mix(s,vec3(.64,.47,.31),smoothstep(.78,.90,vn(T.xz*19.))*.55*fade);" +
-            "s=mix(s,vec3(1.,.97,.87),smoothstep(.80,.92,vn(T.xz*15.+31.))*.7*fade);" +
-            "s+=vec3(.45,.38,.20)*smoothstep(.84,.95,vn(T.xz*9.+7.))*max(0.,sin(tf*2.3+vn(T.xz*3.)*19.))*fade;}" +
-            "if(w>0.){float k=vn(T.xz*6.)*.34+vn(T.xz*19.)*.48+vn(T.xz*2.1)*.18;float mg=smoothstep(-.10,.10,w*1.30-.15-k);" +
-            "vec3 gr=mix(vec3(.53,.76,.33),C.rgb,smoothstep(.6,1.,w))*(.86+.2*vn(T.xz*.7)+.12*vn(T.xz*5.+2.))*(1.+(vn(T.xz*vec2(23.,21.))-.5)*.3*fade);" +
-            "s*=1.-.10*smoothstep(0.,.35,w)*(1.-mg);s=mix(s,gr,mg);}" +
-            "cor=s*tex*luz;}" +
+            // areia de desenho: cor pastel, manchas redondas, ondinhas e pintinhas (2 a 3 leituras de ruído por pixel)
+            "if(abs(C.a-.02353)<.0015&&an.y>.6){float w=clamp((C.g-C.r+.09)/.30,0.,1.);" +
+            "float m=vn(T.xz*.55);vec3 s=mix(vec3(.99,.84,.64),vec3(1.,.90,.73),smoothstep(.47,.55,m));" +
+            "s*=1.+.045*smoothstep(.75,.95,sin(dot(T.xz,vec2(.82,.57))*4.+m*7.));" +
+            "if(w<=0.){s=mix(s,vec3(.90,.72,.55),1.-smoothstep(.848,.882,C.r));" +   // beira molhada
+            "if(dist<16.){vec2 q=T.xz*1.7;float h=texture2D(tr,(floor(q)+.5)/256.).r;" +
+            "float p=step(.84,h)*(1.-smoothstep(.07,.11,length(fract(q)-.5)))*(1.-smoothstep(9.,16.,dist));" +
+            "s=mix(s,h>.93?vec3(1.,.70,.74):vec3(1.,.98,.92),p);}}" +
+            "else{float mg=smoothstep(-.05,.05,w*1.30-.15-vn(T.xz*1.6));" +   // beirada arredondada com a grama
+            "s=mix(s,mix(vec3(.55,.80,.38),C.rgb,smoothstep(.6,1.,w))*(.93+.12*m),mg);}" +
+            "cor=s*mix(luz,vec3(1.),.3);}" +
             // ilha estilo anime: texturas pintadas + luz em dois tons (sol quente, sombra azulada) e brilho de contorno
             "if(abs(C.a-.047)<.004||abs(C.a-.064)<.004||abs(C.a-.094)<.004||abs(C.a-.11)<.004){" +
             "float sol=smoothstep(-.02,.14,dot(n,normalize(vec3(.35,.8,.48))));" +
@@ -1200,8 +1198,6 @@ class SalaGfx(private val ctx: Context) {
 
     private val caixaBicho = FloatArray(6)
     private var mundoDist = FloatArray(0)
-    private val oclusao = Oclusao()
-    val mundoOcultos: Int get() = oclusao.ocultos
     private var grupoIdx = Array(30) { IntArray(0) }
     private val grupoN = IntArray(30)
 
@@ -1223,7 +1219,6 @@ class SalaGfx(private val ctx: Context) {
         for (q in 0..4) mundoTrisNivel[q] = 0
         val ex = cam[0]; val ey = cam[1]; val ez = cam[2]
         val dentroCasa = camDentroDaCasa(cam)
-        oclusao.comecar(chunks.size, cam)
         for (k in chunks.indices) {
             val ch = chunks[k]
             if (!mundoVisivel(ch.pad) || atrasDoPiso(ch.pad)) continue
@@ -1231,7 +1226,6 @@ class SalaGfx(private val ctx: Context) {
             if (ilhaCircular > .5f && (ch.bounds[3] < -36f || ch.bounds[0] > 34f || ch.bounds[5] < -27f || ch.bounds[2] > 19f)) continue
             // chunks em que o recorte da ilha apagaria todos os pixels: nem vão para a GPU
             if (ilhaCircular > .5f && ch.foraIlha) continue
-            if (!oclusao.visivel(k, ch.pad, cam)) continue   // atrás de parede/rocha: não é desenhado
             val b = ch.bounds
             val dx = max(max(b[0] - ex, ex - b[3]), 0f); val dy = max(max(b[1] - ey, ey - b[4]), 0f); val dz = max(max(b[2] - ez, ez - b[5]), 0f)
             val d = dx * dx + dy * dy + dz * dz   // distância ao quadrado até a caixa
@@ -1289,7 +1283,6 @@ class SalaGfx(private val ctx: Context) {
             glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
             glBindBuffer(GL_ARRAY_BUFFER, 0)
         }
-        oclusao.testar(vp)
         glDepthFunc(GL_LESS)
         usar(progH)
     }

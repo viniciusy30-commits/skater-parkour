@@ -248,7 +248,7 @@ def cor_areia(X, Z):
     t = np.clip(.5 + n * .4, 0, 1)[..., None]
     cor = np.array(rgb(0xf0d8a2)) * (1 - t) + np.array(rgb(0xe2c387)) * t
     onda = np.sin((X * .8 + Z * .55) * 3.1 + 2.0 * np.sin(Z * .45 - X * .3))       # marcas de vento
-    return cor * (1 + .035 * onda)[..., None]
+    return cor * (1 + 0.0 * onda)[..., None]
 
 
 def _chao_areia(x, z):
@@ -426,9 +426,9 @@ def areia_enfeites(m):
         for i in range(R_.randint(2, 6)):
             r = R_.uniform(.035, .15) if i else R_.uniform(.11, .2)
             px, pz = x + R_.uniform(-.3, .3) * (i > 0), z + R_.uniform(-.3, .3) * (i > 0)
-            m.bola(px, .036 + r * .2, pz, r, R_.choice((0xd9cbb4, 0xbfae98, 0xefe4d0, 0xa99c90, 0xc9a98c)), 0, 7, 4, .55)
-    sorteia(26, lambda x, z, d: d > -.2 and aberto(x, z), pedras, 1.3)
-    sorteia(46, lambda x, z, d: d > .2 and aberto(x, z), lambda x, z: _concha(m, x, z, R_), .85)
+            m.bola(px, .036 + r * .2, pz, r, R_.choice((0xfff1dc, 0xf6d9d0, 0xe9def5, 0xfbe6c4)), 0, 7, 4, .55)
+    sorteia(8, lambda x, z, d: d > -.2 and aberto(x, z), pedras, 2.5)
+    sorteia(30, lambda x, z, d: d > .2 and aberto(x, z), lambda x, z: _concha(m, x, z, R_), .85)
     sorteia(13, lambda x, z, d: d > 1.0 and aberto(x, z), lambda x, z: _estrela(m, x, z, R_), 2.2)
     # capim verde do gramado entrando na areia (costura a junção)
     sorteia(95, lambda x, z, d: -.6 < d < .9 and aberto(x, z), lambda x, z: _capim_duna(m, x, z, R_, R_.uniform(.28, .55), (0x9ed866, 0x86c652, 0xb4e272)), .38, 1.75)
@@ -436,7 +436,6 @@ def areia_enfeites(m):
     def flores(x, z):
         for _ in range(R_.randint(3, 7)): _florzinha(m, x + R_.uniform(-.25, .25), z + R_.uniform(-.25, .25), R_)
     sorteia(30, lambda x, z, d: -1.0 < d < .2 and aberto(x, z), flores, .9)
-    sorteia(520, lambda x, z, d: d > -.4, lambda x, z: m.bola(x, .04, z, R_.uniform(.012, .035), R_.choice((0xf7ead0, 0xc8ab84, 0xa89478, 0xffffff)), 0, 5, 3, .5), .16, 1.0, 20)
 
 
 def enfeites_praia(m):
@@ -459,8 +458,8 @@ def enfeites_praia(m):
             for i in range(6):
                 g0, g1 = a - 1.1 + i * .37, a - 1.1 + (i + 1) * .37
                 m.tri((x, y + .06, z), (x + r * math.cos(g0), y, z + r * math.sin(g0)), (x + r * math.cos(g1), y, z + r * math.sin(g1)), mulc(c, 1.0 if i % 2 else .88), 0)
-        else:
-            m.bola(x, TOPO + .03, z, R_.uniform(.06, .2), R_.choice((0xcdbfa8, 0xb8ada2, 0xe6dccb, 0xa89a8c)), 0, 6, 3, .55)
+        elif k > .9:                                             # poucas pedrinhas claras
+            m.bola(x, TOPO + .03, z, R_.uniform(.06, .12), R_.choice((0xfff1dc, 0xf6d9d0, 0xe9def5)), 0, 6, 3, .55)
 
 
 # ------------------------------------------------------------------ chão da ilha (areia)
@@ -476,7 +475,7 @@ def _cor_chao(X, Z, Y):
     sub = sub * (1 - np.clip(fund - .35, 0, 1) / .65 * .8) + np.array(rgb(0x4f90b4)) * (np.clip(fund - .35, 0, 1) / .65 * .8)
     q = np.where(Y < -.02, 1.0, 0.0)[..., None]
     cor = sub * q + verde * (1 - q)
-    return cor * (.97 + .06 * NP.random(cor.shape[:-1]))[..., None]
+    return cor * (1.0 + 0.0 * NP.random(cor.shape[:-1]))[..., None]
 
 
 def chao(m):
@@ -493,15 +492,14 @@ def chao(m):
     a, b, c, d = P(ii, jj), P(i1[ii], jj), P(i1[ii], jj + 1), P(ii, jj + 1)
     cx = (a[..., 0] + b[..., 0] + c[..., 0] + d[..., 0]) / 4; cz = (a[..., 2] + b[..., 2] + c[..., 2] + d[..., 2]) / 4
     cy = (a[..., 1] + b[..., 1] + c[..., 1] + d[..., 1]) / 4 - TOPO
-    col = _cor_chao(cx, cz, cy)
+    col = np.stack([_cor_chao(v[..., 0], v[..., 2], v[..., 1] - TOPO) for v in (a, b, c, d)], -2)
     ok = ~((np.abs(cx - XT) < HT + .02) & (cz > zfN(cx) - .05))     # dentro da boca do túnel o chão é o do próprio túnel
     T1 = np.stack([a, b, c], -2)[ok].reshape(-1, 3, 3); T2 = np.stack([a, c, d], -2)[ok].reshape(-1, 3, 3)
-    col = col[ok]
-    col2 = col * (.97 + .06 * NP.random(col.shape[:-1]))[..., None]
+    col1, col2 = col[ok][:, [0, 1, 2]], col[ok][:, [0, 2, 3]]
     seco = (cy[ok] >= -.02).reshape(-1)
-    for T3, c3 in ((T1, col), (T2, col2)):
+    for T3, c3 in ((T1, col1), (T2, col2)):
         for sel, mat in ((seco, AREIA), (~seco, RELVA)):
-            emit(m, T3[sel], c3.reshape(-1, 3)[sel], mat, True)
+            emit(m, T3[sel], c3[sel], mat, True)
 
 
 # ------------------------------------------------------------------ o corpo de terra e rocha por baixo
@@ -1595,7 +1593,7 @@ def vegetacao(G):
 
             if not dentro(x, z, 1.5) or IN.nivel(x, z) >= 0 or z < -64.5 or float(leito(x, z)) < -.1: continue
             if RR.random() < .45:
-                m.bola(x, TOPO + .05, z, RR.uniform(.18, .38), RR.choice([0x9aa6b0, 0x8a96a2, 0xa8b2ba]), 0, 6, 4, .7)
+                m.bola(x, TOPO + .05, z, RR.uniform(.18, .38), RR.choice([0xfff1dc, 0xf6d9d0, 0xe9def5]), 0, 6, 4, .7)
     print('ilha do rio: árvores', feitas)
 
 
