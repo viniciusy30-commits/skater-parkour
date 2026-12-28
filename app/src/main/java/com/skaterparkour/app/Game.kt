@@ -6349,7 +6349,12 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
                 if (sp.floorAt(piv[0], piv[2]) < -0.5f) cam[2] = M.clamp(cam[2], sp.z0 + 0.25f, sp.z1 - 0.25f)
             }
             cam[1] = max(sp.floorAt(cam[0], cam[2]) + 0.25f, cam[1])
-        } else { camUnder = 0f; cam[1] = max(0.15f + Arena.terrain(cam[0], cam[2]), cam[1]) }
+        } else {
+            camUnder = 0f
+            // v39: no túnel o "chão" é o dele, não o piso da plataforma que passa por cima (a câmera subia para lá)
+            val pisoCam = if (Arena.naCasa && Casa.juntoDoTunel(P.f.x, P.f.y, P.f.z)) Arena.terrain(cam[0], cam[2], P.f.y + 1.15f) else Arena.terrain(cam[0], cam[2])
+            cam[1] = max(0.15f + pisoCam, cam[1])
+        }
         if (mode == 3) { windowsView(); pitView() }
     }
 }

@@ -47,14 +47,28 @@ Z_JUNTA = -26.9      # onde a água da ilha termina e a do túnel começa (borda
 R_LAGOA = 14.96      # raio (em torno de CRAT) onde o plano d'água da lagoa da praça começa
 
 # ------------------------------------------------------------------ a frente (enviesada) das duas bocas do túnel
+# v39: a boca é a PRÓPRIA parede: (x, z) da face dos tijolos, medidos na muralha gerada (ela é curva)
+PAREDE_N = ((3.0, -24.45), (5.0, -24.33), (6.6, -24.23), (8.2, -24.15), (9.8, -24.13), (10.3, -24.16), (10.9, -23.86),
+            (11.9, -23.68), (13.0, -23.40), (14.0, -23.03), (15.1, -22.55), (17.0, -21.60))
+PAREDE_S = ((3.0, 16.42), (5.0, 16.70), (6.1, 16.78), (7.1, 16.83), (8.2, 16.80), (9.2, 16.71), (10.3, 16.55), (11.4, 16.35),
+            (12.4, 16.11), (13.5, 15.81), (14.5, 15.49), (15.1, 15.33), (17.0, 14.69))
+ARCO_E = .62         # largura das aduelas do arco (rentes, dentro da própria parede)
+
+
 def zfN(x):
-    """z da frente do portal norte em x: acompanha a curva da plataforma (a parede de pedra não é reta)"""
-    return -25.91 + .1766 * (np.asarray(x, float) - 3.8)   # v165
+    """z da boca norte em x = a face da parede de tijolo"""
+    return np.interp(np.asarray(x, float), [p[0] for p in PAREDE_N], [p[1] for p in PAREDE_N])
 
 
 def zfS(x):
-    # v158: a parede real da boca sul fica ~1,5 m atrás do plano antigo (18 - .13 (x - 5)): o portal ficava "afastado" da parede
-    return 16.8 - .1548 * (np.asarray(x, float) - 3.8)   # v165
+    return np.interp(np.asarray(x, float), [p[0] for p in PAREDE_S], [p[1] for p in PAREDE_S])
+
+
+def kotlin_tunel():
+    f = lambda nome, pts: '    val %s = floatArrayOf(%s)\n' % (nome, ', '.join('%.3ff, %.3ff' % p for p in pts))
+    return ('    /** v39: túnel sob a plataforma (eixo x, meia largura, altura onde o arco começa) e a parede de cada boca (x, z...) */\n'
+            + '    const val TUNEL_X = %.3ff\n    const val TUNEL_MEIA = %.3ff\n    const val TUNEL_ARCO = %.3ff\n' % (XT, HT, SPR)
+            + f('TUNEL_NORTE', PAREDE_N) + f('TUNEL_SUL', PAREDE_S))
 
 
 # ------------------------------------------------------------------ utilidades
@@ -851,28 +865,59 @@ def _tirar_quad(m, quad, ylo=-.5, yhi=.5):
     _em_todas_as_camadas(m, fn)
 
 
+def _arco_pts(r, n=36):
+    """pontos (u, y) do arco de raio r, da direita para a esquerda"""
+    return [(r * math.cos(PI * i / n), SPR + r * math.sin(PI * i / n)) for i in range(n + 1)]
+
+
+def _fora_do_poligono(tri, poli):
+    """recorta o triângulo (vértices de 10 números) e devolve só o que fica FORA do polígono convexo (x, y), anti-horário"""
+    fora = []; rem = tri
+    for k in range(len(poli)):
+        ax, ay = poli[k]; bx, by = poli[(k + 1) % len(poli)]
+        lado = [(bx - ax) * (v[1] - ay) - (by - ay) * (v[0] - ax) for v in rem]
+        ins, out = [], []
+        for i, v in enumerate(rem):
+            j = (i + 1) % len(rem); w = rem[j]; d0, d1 = lado[i], lado[j]
+            (ins if d0 >= 0 else out).append(v)
+            if (d0 >= 0) != (d1 >= 0):
+                p = v + (w - v) * (d0 / (d0 - d1)); ins.append(p); out.append(p)
+        if len(out) >= 3: fora.append(out)
+        rem = ins
+        if len(rem) < 3: return fora, False
+    return fora, True
+
+
 def _abrir_vao(m):
-    """abre o vão do arco DENTRO da parede (faces norte e sul da plataforma da casa): tira os triângulos da casca que passam pelo vão
-    (testa uma malha de pontos dentro de cada triângulo: faixas compridas e finas que atravessam a abertura também saem)"""
+    """v39: abre o arco NA parede (norte e sul) cortando os triângulos exatamente na linha do arco, sem serrilhado nem sobra"""
     tot = [0]
-    n = 9
-    bar = np.array([(i / n, j / n, (n - i - j) / n) for i in range(n + 1) for j in range(n + 1 - i)])      # (K, 3)
+    R = HT + ARCO_E
+    cima = [(XT - R, .03), (XT + R, .03)] + [(XT + u, y) for u, y in _arco_pts(R)]
+    baixo = [(XT - HT, BED_Y - .1), (XT + HT, BED_Y - .1), (XT + HT, .03), (XT - HT, .03)]
+    xn = [p[0] for p in PAREDE_N]
+
     def fn(A):
-        c = A[:, :, :3].astype(float)
-        xmin, xmax = c[:, :, 0].min(1), c[:, :, 0].max(1)
-        zmin, zmax = c[:, :, 2].min(1), c[:, :, 2].max(1)
-        cand = (xmax > XT - HT) & (xmin < XT + HT) & (((zmax > -26.8) & (zmin < -22.2)) | ((zmax > 14.0) & (zmin < 18.8)))
-        idx = np.where(cand)[0]
-        if not len(idx): return A
-        Pt = np.einsum('kv,tvd->tkd', bar, c[idx])                      # (T, K, 3) pontos dentro de cada triângulo
-        dx = np.abs(Pt[:, :, 0] - XT)
-        arco_y = SPR + np.sqrt(np.maximum(0.0, (HT + .02) ** 2 - np.minimum(dx, HT + .02) ** 2))
-        dentro_ = (dx < HT + .02) & (Pt[:, :, 1] > BED_Y - .08) & (Pt[:, :, 1] < arco_y - .02)
-        zn = zfN(Pt[:, :, 0]); zs = zfS(Pt[:, :, 0])
-        r = (dentro_ & (Pt[:, :, 2] > zn - .7) & (Pt[:, :, 2] < -22.2)).any(1) | (dentro_ & (Pt[:, :, 2] > 14.0) & (Pt[:, :, 2] < zs + 2.4)).any(1)
-        rem = np.zeros(len(A), bool); rem[idx[r]] = True
-        tot[0] += int(rem.sum())
-        return A[~rem]
+        for poli, faixas in ((cima, ((lambda x: zfN(x) - 1.7, lambda x: zfN(x) + .9), (lambda x: zfS(x) - .9, lambda x: zfS(x) + 1.0))),
+                             (baixo, ((lambda x: zfN(x) - 1.7, lambda x: zfN(x) * 0 - 22.2), (lambda x: zfS(x) * 0 + 14.0, lambda x: zfS(x) + 2.4)))):
+            c = A[:, :, :3].astype(float)
+            px = [p[0] for p in poli]; py = [p[1] for p in poli]
+            cand = (c[:, :, 0].max(1) > min(px)) & (c[:, :, 0].min(1) < max(px)) & (c[:, :, 1].max(1) > min(py)) & (c[:, :, 1].min(1) < max(py))
+            zm = c[:, :, 2].mean(1); xm = c[:, :, 0].mean(1)
+            perto = np.zeros(len(A), bool)
+            for z0, z1 in faixas: perto |= (zm > z0(xm)) & (zm < z1(xm))
+            idx = np.where(cand & perto)[0]
+            if not len(idx): continue
+            novos = []; keep = np.ones(len(A), bool)
+            for i in idx:
+                tri = [A[i, 0].astype(float), A[i, 1].astype(float), A[i, 2].astype(float)]
+                fora, tem_dentro = _fora_do_poligono(tri, poli)
+                if not tem_dentro: continue          # não encosta no vão: fica como está
+                keep[i] = False; tot[0] += 1
+                for pol in fora:
+                    for t in range(1, len(pol) - 1): novos.append(np.stack([pol[0], pol[t], pol[t + 1]]))
+            A = A[keep]
+            if novos: A = np.concatenate([A, np.array(novos, np.float32)], 0)
+        return A
     _em_todas_as_camadas(m, fn)
     return tot[0]
 
@@ -957,223 +1002,9 @@ def _arco_y(u):
     return SPR + math.sqrt(max(0.0, HT * HT - a * a)) if a < HT else None
 
 
-# ------------------------------------------------------------------ fachada: o arco aberto NA parede, com os adornos
-def fachada(G, lado):
-    m = G['mundo']; cristal = G['cristal']
-    sg = -1 if lado == 'N' else 1
-    zf = (lambda x: float(zfN(x))) if lado == 'N' else (lambda x: float(zfS(x)))
-    out = (0, 0, sg)
-    W = HT + 1.9                 # meia largura do pavilhão da fachada
-    YC = 8.2                     # onde começa a cornija
-    yb0 = -.6 if lado == 'N' else -.1
-    PL = 0.75                    # altura do plinto
-    K = .15          # v158: com o plano na parede real, o portal sul sai 60% do que saía (v155: 30% com o plano ainda 1,5 m à frente)
-    P = lambda u, y, d=0.0: (XT + u, y, zf(XT + u) + sg * d * K)     # ponto na face; d = quanto sai da parede
-
-    def bloco_face(u0, u1, y0, y1, d, col, e=PEDRA, bot=False):
-        a0, a1, a2, a3 = P(u0, y0, d), P(u1, y0, d), P(u1, y1, d), P(u0, y1, d)
-        b0, b1, b2, b3 = P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1)
-        _qo(m, a0, a1, a2, a3, col, e, out)
-        _qo(m, a1, b1, b2, a2, mulc(col, .86), e, (1, 0, 0))
-        _qo(m, b0, a0, a3, b3, mulc(col, .86), e, (-1, 0, 0))
-        _qo(m, a3, a2, b2, b3, mulc(col, 1.08), e, (0, 1, 0))
-        if bot: _qo(m, a0, a1, b1, b0, mulc(col, .7), e, (0, -1, 0))
-
-    # 1) alvenaria lisa em fiadas, com o vão do arco recortado
-    ys = [yb0, PL]
-    while ys[-1] < YC - 1e-6: ys.append(min(YC, ys[-1] + .5))
-    for r, (ya, yb) in enumerate(zip(ys, ys[1:])):
-        off = 0.0 if r % 2 == 0 else .5
-        cortes = [-W] + [u for u in np.arange(-W - 1.0 + off, W + 1e-6, 1.0) if -W + .2 < u < W - .2] + [W]
-        for k, (ua, ub) in enumerate(zip(cortes, cortes[1:])):
-            col = _pc(r, k)
-            sub = max(1, int(math.ceil((ub - ua) / .25)))
-            for q in range(sub):
-                sa, sb = ua + (ub - ua) * q / sub, ua + (ub - ua) * (q + 1) / sub
-                um = (sa + sb) / 2; ay = _arco_y(um)
-                low = ya if (ay is None or abs(um) > HT) else max(ya, ay)
-                if low >= yb - .01: continue
-                _qo(m, P(sa, low), P(sb, low), P(sb, yb), P(sa, yb), col, PEDRA, out)
-            # junta vertical
-            if k > 0:
-                ay = _arco_y(ua)
-                if ay is None or ya > ay + .02:
-                    _qo(m, P(ua - .018, ya), P(ua + .018, ya), P(ua + .018, yb), P(ua - .018, yb), JUNTA, PEDRA, out) if False else \
-                        _qo(m, P(ua - .018, ya, .012), P(ua + .018, ya, .012), P(ua + .018, yb, .012), P(ua - .018, yb, .012), JUNTA, PEDRA, out)
-        # junta horizontal (acima do arco)
-        if r > 0:
-            for q in range(int(2 * W / .5)):
-                sa, sb = -W + q * .5, -W + (q + 1) * .5; um = (sa + sb) / 2; ay = _arco_y(um)
-                if ay is not None and abs(um) < HT + .05 and ya < ay + .1: continue
-                _qo(m, P(sa, ya - .018, .012), P(sb, ya - .018, .012), P(sb, ya + .018, .012), P(sa, ya + .018, .012), JUNTA, PEDRA, out)
-    # lados do pavilhão que entram na parede
-    for s in (-1, 1):
-        _qo(m, P(s * W, yb0), P(s * W, YC + .4), P(s * W, YC + .4, -1.6), P(s * W, yb0, -1.6), mulc(PEDRAS[2], .8), PEDRA, (s, 0, 0))
-    # 2) plinto e pilastras
-    for s in (-1, 1):
-        u0, u1 = (HT + .62, W + .12) if s > 0 else (-W - .12, -HT - .62)
-        bloco_face(u0, u1, yb0, PL, .18, mulc(PEDRAS[3], .9))
-        a, b = (W - .9, W - .05) if s > 0 else (-W + .05, -W + .9)
-        bloco_face(a, b, PL, YC - .42, .22, _pc(3, 5, 1.04))                       # fuste
-        bloco_face(a - .1, b + .1, PL, PL + .34, .32, CLARA)                      # base
-        bloco_face(a - .1, b + .1, YC - .42, YC - .08, .34, CLARA)                # capitel
-        # v166: friso de cristal no fuste removido (o arco fica só de pedra)
-        # v154: lanterna (pilar com cristal azul) removida
-    # 3) arco: aduelas alternadas, pedra-chave, moldura e jambas
-    N = 15
-    for k in range(N):
-        t0, t1 = PI * k / N + .008, PI * (k + 1) / N - .008
-        q = lambda r, t, d: P(r * math.cos(t), SPR + r * math.sin(t), d)
-        a0, a1, a2, a3 = q(HT, t0, .2), q(HT, t1, .2), q(HT + .62, t1, .2), q(HT + .62, t0, .2)
-        col = CLARA if k % 2 == 0 else mulc(PEDRAS[k % 6], 1.0)
-        if k == N // 2: continue
-        _qo(m, a0, a1, a2, a3, col, PEDRA, out)
-        _qo(m, q(HT, t0, 0), q(HT, t1, 0), a1, a0, mulc(col, .7), PEDRA, ((-math.cos((t0 + t1) / 2)), -math.sin((t0 + t1) / 2), 0))
-        _qo(m, q(HT + .62, t0, 0), q(HT + .62, t1, 0), a2, a3, mulc(col, 1.05), PEDRA, (math.cos((t0 + t1) / 2), math.sin((t0 + t1) / 2), 0))
-        for tt, dd in ((t0, (-math.sin(t0), math.cos(t0), 0)), (t1, (math.sin(t1), -math.cos(t1), 0))):
-            _qo(m, q(HT, tt, 0), q(HT, tt, .2), q(HT + .62, tt, .2), q(HT + .62, tt, 0), mulc(col, .8), PEDRA, dd)
-    # pedra-chave (trapézio maior) com cristal
-    yk0, yk1 = SPR + HT - .05, SPR + HT + 1.02
-    kc = [P(-.36, yk0, .36), P(.36, yk0, .36), P(.52, yk1, .36), P(-.52, yk1, .36)]
-    kb = [P(-.36, yk0), P(.36, yk0), P(.52, yk1), P(-.52, yk1)]
-    _qo(m, *kc, 0xc4cccd, PEDRA, out)
-    _qo(m, kb[1], kb[2], kc[2], kc[1], 0x8e9698, PEDRA, (1, 0, 0)); _qo(m, kb[0], kb[3], kc[3], kc[0], 0x8e9698, PEDRA, (-1, 0, 0))
-    _qo(m, kc[3], kc[2], kb[2], kb[3], 0xd8dfe0, PEDRA, (0, 1, 0))
-    _qo(m, P(0, yk0 + .55, .39), P(.17, yk0 + .83, .39), P(0, yk0 + 1.11 - .05, .39), P(-.17, yk0 + .83, .39), 0x80f4ff, CRIST, out)
-    # moldura externa do arco
-    NM = 36
-    for k in range(NM):
-        t0, t1 = PI * k / NM, PI * (k + 1) / NM
-        q = lambda r, t, d: P(r * math.cos(t), SPR + r * math.sin(t), d)
-        _qo(m, q(HT + .64, t0, .1), q(HT + .64, t1, .1), q(HT + .9, t1, .1), q(HT + .9, t0, .1), mulc(CLARA, .93 + .06 * (k % 2)), PEDRA, out)
-    # jambas: pedras empilhadas continuando as aduelas abaixo da linha do arco
-    for s in (-1, 1):
-        ua, ub = (HT, HT + .62) if s > 0 else (-HT - .62, -HT)
-        y = 0.0; i = 0
-        while y < SPR - 1e-6:
-            yn = min(SPR, y + .52)
-            bloco_face(ua, ub, y, yn - .012, .2, CLARA if i % 2 == 0 else _pc(i, 9, 1.02))
-            y = yn; i += 1
-        # imposta (onde o arco nasce): bloco saliente
-        bloco_face(ua - .12, ub + .2, SPR - .02, SPR + .24, .36, 0xb9c1c3)
-    # painéis esculpidos acima das aduelas, com cristal
-    for s in (-1, 1):
-        a, b = (3.7, 5.1) if s > 0 else (-5.1, -3.7)
-        bloco_face(a, b, 6.75, 7.85, .12, mulc(CLARA, .98))
-        bloco_face(a + .14, b - .14, 6.89, 7.71, .2, 0x6e777b)
-        uc = (a + b) / 2
-        # v166: cristal do painel removido
-        for yy, ww in ((6.98, .36), (7.62, .36)):
-            pass
-    # 4) cornija com dentículos
-    bloco_face(-W - .3, W + .3, YC - .05, YC + .4, .52, CLARA)
-    bloco_face(-W - .2, W + .2, YC + .4, YC + .52, .3, mulc(CLARA, .9))
-    for q in range(int((2 * W) / .5)):
-        u = -W + .25 + q * .5
-        bloco_face(u - .1, u + .1, YC - .3, YC - .05, .3, mulc(CLARA, .82))
-    # tampa da cornija (entra na parede)
-    _qo(m, P(-W - .3, YC + .52, .3), P(W + .3, YC + .52, .3), P(W + .3, YC + .52, -1.6), P(-W - .3, YC + .52, -1.6), 0xc4cccd, PEDRA, (0, 1, 0))
-    # v166: cristais ao pé das pilastras removidos
-
-
-# ------------------------------------------------------------------ o túnel por dentro
+# ------------------------------------------------------------------ o túnel: arco rente e interior (tunel_arte.py)
 def tunel(G):
-    m = G['mundo']; cristal = G['cristal']; bri = G['bri']
-    zN = lambda x: float(zfN(x)); zS = lambda x: float(zfS(x))
-    zz = lambda x, t: zN(x) + (zS(x) - zN(x)) * t
-    L = zS(XT) - zN(XT)
-    NT = int(L / 1.5)                                  # fatias ao longo do túnel
-    # ---- leito (fundo da água): pedras e seixos
-    for i in range(6):
-        xa, xb = XT - RW + i * 2 * RW / 6, XT - RW + (i + 1) * 2 * RW / 6
-        for k in range(NT):
-            ta, tb = k / NT, (k + 1) / NT
-            c = BED_COL
-            _qo(m, (xa, BED_Y, zz(xa, ta)), (xb, BED_Y, zz(xb, ta)), (xb, BED_Y, zz(xb, tb)), (xa, BED_Y, zz(xa, tb)), mulc(c, .97 + .06 * (((i * 13 + k * 7) % 5) / 4)), LEITO, (0, 1, 0))
-    # ---- banquetas (caminho de pedra dos dois lados), frente da banqueta e paredes
-    for s in (-1, 1):
-        xin, xout = XT + s * RW, XT + s * HT
-        xa, xb = min(xin, xout), max(xin, xout)
-        for k in range(NT):
-            ta, tb = k / NT, (k + 1) / NT
-            c = _pc(k, 2, 1.1)
-            _qo(m, (xa, 0.0, zz(xa, ta)), (xb, 0.0, zz(xb, ta)), (xb, 0.0, zz(xb, tb)), (xa, 0.0, zz(xa, tb)), c, PEDRA, (0, 1, 0))
-            # borda da banqueta (friso mais claro) e frente que desce até o leito
-            _qo(m, (xin, 0.0, zz(xin, ta)), (xin, 0.0, zz(xin, tb)), (xin - s * .2, 0.0, zz(xin - s * .2, tb)), (xin - s * .2, 0.0, zz(xin - s * .2, ta)), 0, PEDRA, (0, 1, 0)) if False else None
-            for r, (y0, y1) in enumerate(((BED_Y, BED_Y / 2), (BED_Y / 2, 0.0))):
-                _qo(m, (xin, y0, zz(xin, ta)), (xin, y0, zz(xin, tb)), (xin, y1, zz(xin, tb)), (xin, y1, zz(xin, ta)), _pc(k, r + 3, .8), PEDRA, (-s, 0, 0))
-        # parede: fiadas de pedra até o começo do arco
-        x = XT + s * HT
-        ys = [0.0] + [min(SPR, .5 * (j + 1)) for j in range(int(math.ceil(SPR / .5)))]
-        NW = int(L / 1.1)
-        for r, (ya, yb) in enumerate(zip(ys, ys[1:])):
-            for k in range(NW):
-                ta, tb = (k + (.5 if r % 2 else 0)) / NW, (k + 1 + (.5 if r % 2 else 0)) / NW
-                ta, tb = max(0, ta), min(1, tb)
-                if tb - ta < .01: continue
-                _qo(m, (x, ya, zz(x, ta)), (x, ya, zz(x, tb)), (x, yb, zz(x, tb)), (x, yb, zz(x, ta)), _pc(r, k, .92 if r < 1 else 1.0), PEDRA, (-s, 0, 0))
-    # ---- abóbada: faixas de pedra, claras e escuras
-    NTH = 18
-    for i in range(NTH):
-        t0, t1 = PI * i / NTH, PI * (i + 1) / NTH
-        xa, xb = XT + HT * math.cos(t0), XT + HT * math.cos(t1)
-        ya, yb = SPR + HT * math.sin(t0), SPR + HT * math.sin(t1)
-        tm = (t0 + t1) / 2; inw = (-math.cos(tm), -math.sin(tm), 0)
-        NV = int(L / 1.6)
-        for k in range(NV):
-            ta, tb = k / NV, (k + 1) / NV
-            c = _pc(i, k, .98 + .06 * ((i + k) % 2))
-            _qo(m, (xa, ya, zz(xa, ta)), (xa, ya, zz(xa, tb)), (xb, yb, zz(xb, tb)), (xb, yb, zz(xb, ta)), c, PEDRA, inw)
-    # ---- nervuras (arcos de pedra) a cada 4 m, com pilastras, bases, capitéis e lanternas de cristal
-    zc0 = zN(XT) + 3.2
-    nerv = [zc0 + 4.0 * k for k in range(int((L - 6.0) / 4.0) + 1)]
-    cores_l = (0x5fe8ff, 0x7ff0ff, 0x6ffff0)
-    for kk, z in enumerate(nerv):
-        w = .28
-        for i in range(NTH):
-            t0, t1 = PI * i / NTH, PI * (i + 1) / NTH
-            tm = (t0 + t1) / 2
-            pi_ = lambda r, t, zq: (XT + r * math.cos(t), SPR + r * math.sin(t), zq)
-            r1 = HT - .3
-            _qo(m, pi_(r1, t0, z - w), pi_(r1, t1, z - w), pi_(r1, t1, z + w), pi_(r1, t0, z + w), CLARA if i % 2 == 0 else mulc(CLARA, .9), PEDRA, (-math.cos(tm), -math.sin(tm), 0))
-            for zq, sgz in ((z - w, -1), (z + w, 1)):
-                _qo(m, pi_(r1, t0, zq), pi_(r1, t1, zq), pi_(HT, t1, zq), pi_(HT, t0, zq), mulc(CLARA, .8), PEDRA, (0, 0, sgz))
-        # pedra-chave da nervura
-        _caixa(m, XT - .32, XT + .32, YT - .62, YT - .0, z - .34, z + .34, 0xc4cccd, PEDRA)
-        for s in (-1, 1):
-            xa, xb = (XT + s * (HT - .3), XT + s * HT)
-            _caixa(m, min(xa, xb), max(xa, xb), 0.0, SPR, z - w, z + w, mulc(CLARA, .95), PEDRA, topo=False)
-            xa2, xb2 = (XT + s * (HT - .42), XT + s * HT)
-            _caixa(m, min(xa2, xb2), max(xa2, xb2), 0.0, .42, z - w - .1, z + w + .1, mulc(CLARA, .85), PEDRA)         # base
-            _caixa(m, min(xa2, xb2), max(xa2, xb2), SPR - .36, SPR, z - w - .1, z + w + .1, mulc(CLARA, 1.02), PEDRA)  # capitel
-            # cristal brilhante no meio da pilastra
-            cx = XT + s * (HT - .31)
-            _qo(m, (cx, 2.0, z - .13), (cx, 2.0, z + .13), (cx, 1.55, z + .13), (cx, 1.55, z - .13), 0x80f4ff, CRIST, (-s, 0, 0)) if False else \
-                _qo(m, (cx, 1.9, z), (cx, 1.6, z + .14), (cx, 1.3, z), (cx, 1.6, z - .14), 0x80f4ff, CRIST, (-s, 0, 0))
-        # lanterna suspensa no centro, entre as nervuras (e halo de luz)
-    for kk in range(len(nerv) - 1):
-        z = (nerv[kk] + nerv[kk + 1]) / 2
-        c = cores_l[kk % 3]
-        _caixa(m, XT - .02, XT + .02, YT - 1.2, YT - .0, z - .02, z + .02, 0x3a4248, 0)
-        IN._orbe(m, XT, YT - 1.4, z, .26, c)
-        _nada((XT, YT - 1.4, z), (1, 0, 0), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
-        _nada((XT, YT - 1.4, z), (0, 0, 1), (0, 1, 0), 1.5, mulc(c, .22), 0, 16)
-    # ---- cristais sobre as banquetas, alternando os lados
-    cores = (0x50e0ff, 0x70f0ff, 0x9af4ff, 0x60ffd8)
-    for kk in range(len(nerv) - 1):
-        z = (nerv[kk] + nerv[kk + 1]) / 2
-        for s in (-1, 1):
-            if (kk + (s > 0)) % 2: continue
-            c = cores[(kk + (s > 0)) % 4]; h = .7 + .3 * ((kk * 7 + (s > 0)) % 4) / 3
-            cristal(XT + s * (HT - .6), .02, z + .5, h, c)
-            cristal(XT + s * (HT - .75), .02, z - .1, h * .6, mulc(c, .9) if False else c)
-            _nada((XT + s * (HT - 1.2), .05, z + .2), (0, 0, 1), (1, 0, 0), 1.9, mulc(c, .14), 0, 14)
-    # ---- degraus de pedra no fundo da banqueta, perto de cada boca (entrada/saída da água): soleira clara
-    for lado, zb in (('N', zN), ('S', zS)):
-        for s in (-1, 1):
-            xa, xb = sorted((XT + s * RW, XT + s * HT))
-            if lado == 'N':
-                _qo(m, (xa, .0, zb(xa) + .0), (xb, .0, zb(xb)), (xb, .0, zb(xb) + .001), (xa, .0, zb(xa) + .001), 0, PEDRA, (0, 1, 0)) if False else None
+    import tunel_arte; tunel_arte.construir(G)
 
 
 # ------------------------------------------------------------------ o canal (rebaixado na praça, no mesmo nível da lagoa)
@@ -1742,23 +1573,6 @@ def _abrir_cerca(m):
     return int(tira.sum())
 
 
-PAREDE = (103 / 255, 110 / 255, 114 / 255)      # cor da parede da praça ao redor do arco (código CASCA)
-
-
-def _igualar_parede(m, i0):
-    """v154: o arco/portal da fachada tinha pedra clara e outro material; agora usa a cor e o material da parede ao redor"""
-    A = np.array(m.v[i0:], dtype=float).reshape(-1, 3, 10)
-    if not len(A): return
-    pedra = np.abs(A[:, 0, 9] - PEDRA) < .003
-    lum = (A[:, :, 6:9] * np.array([.3, .59, .11])).sum(2).mean(1)
-    f = np.clip(1 + .45 * (lum / .54 - 1), .78, 1.22)
-    for k in np.nonzero(pedra)[0]:
-        for v in range(3):
-            A[k, v, 6:9] = np.clip(np.array(PAREDE) * f[k], 0, 1); A[k, v, 9] = CASCA
-    m.v[i0:] = [tuple(v) for tr in A for v in tr]
-    print('ilha do rio: triângulos da fachada com a cor da parede', int(pedra.sum()))
-
-
 REMENDOS = [(5.3, 6.9, 19.6), (13.0, 15.2, 18.7), (15.2, 18.6, None)]
 
 
@@ -1766,7 +1580,7 @@ def _remendos_piso(m):
     """v154/v160: buracos no piso da praça ao lado da boca sul do túnel (dava para ver por dentro).
     v160: os remendos agora começam na própria frente enviesada da boca (zfS), sem fresta entre a pedra e a grama"""
     for x0, x1, zmax in REMENDOS:
-        za, zb = float(zfS(x0)) - .15, float(zfS(x1)) - .15
+        za, zb = float(zfS(x0)) - .02, float(zfS(x1)) - .02
         zc = (float(zfS(x1)) + .9) if zmax is None else zmax            # a última faixa é só a beira do piso, depois do canto direito
         zd = (float(zfS(x0)) + .9) if zmax is None else zmax
         cx, cz = (x0 + x1) / 2, (min(za, zb) + max(zc, zd)) / 2
@@ -1788,9 +1602,6 @@ def construir(G):
     decorar_leito(m)
     import rocha_unica; rocha_unica.construir(G)
     vegetacao(G)
-    i_f = len(m.v)
-    fachada(G, 'N'); fachada(G, 'S')
-    _igualar_parede(m, i_f)
     _remendos_piso(m)
     tunel(G)
     canal(G)
@@ -1798,9 +1609,10 @@ def construir(G):
     agua_tunel(G)
     ponte_canal(G)
     # as paredes do túnel seguram quem anda (sem grade nas bocas: dá para entrar e sair livremente)
-    zc = (float(zfN(XT)) + float(zfS(XT))) / 2; meio = (float(zfS(XT)) - float(zfN(XT))) / 2
     for s_ in (-1, 1):
-        G['col_ext'](XT + s_ * (HT + .45), zc, .45, meio, ytopo=6.5)
+        x_ = XT + s_ * (HT + .45)                   # v39: cada lado acaba na SUA parede (ela é curva)
+        zc = (float(zfN(x_)) + float(zfS(x_))) / 2; meio = (float(zfS(x_)) - float(zfN(x_))) / 2
+        G['col_ext'](x_, zc, .45, meio, ytopo=6.5)
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
     areia_transicao(m)

@@ -115,7 +115,7 @@ object CasaDados {
     val PONTES = floatArrayOf(
     )
     /** plataformas andáveis em assets/g/plataformas.bin: x0, x1, z0, z1, y */
-    const val PLATAFORMAS_N = 3951
+    const val PLATAFORMAS_N = 4175
     /** canteiros da estufa: x, z, y */
     val CANTEIROS = floatArrayOf(
     )
@@ -659,6 +659,12 @@ object CasaDados {
     val BIB_FOGO = floatArrayOf(
         44.000f, 0.320f, 34.872f, 2.000f, 1.650f, 0.480f, 0.000f, -1.000f,
     )
+    /** v39: túnel sob a plataforma (eixo x, meia largura, altura onde o arco começa) e a parede de cada boca (x, z...) */
+    const val TUNEL_X = 10.000f
+    const val TUNEL_MEIA = 4.300f
+    const val TUNEL_ARCO = 2.600f
+    val TUNEL_NORTE = floatArrayOf(3.000f, -24.450f, 5.000f, -24.330f, 6.600f, -24.230f, 8.200f, -24.150f, 9.800f, -24.130f, 10.300f, -24.160f, 10.900f, -23.860f, 11.900f, -23.680f, 13.000f, -23.400f, 14.000f, -23.030f, 15.100f, -22.550f, 17.000f, -21.600f)
+    val TUNEL_SUL = floatArrayOf(3.000f, 16.420f, 5.000f, 16.700f, 6.100f, 16.780f, 7.100f, 16.830f, 8.200f, 16.800f, 9.200f, 16.710f, 10.300f, 16.550f, 11.400f, 16.350f, 12.400f, 16.110f, 13.500f, 15.810f, 14.500f, 15.490f, 15.100f, 15.330f, 17.000f, 14.690f)
     val CANAL = floatArrayOf(10.000f, -26.900f, 3.000f, 10.000f, 16.750f, 3.000f, 10.000f, 17.000f, 3.000f, 10.000f, 18.000f, 3.000f, 10.000f, 19.000f, 3.000f, 10.000f, 20.000f, 3.000f, 9.987f, 21.000f, 3.000f, 9.962f, 22.000f, 3.000f, 9.949f, 22.999f, 3.000f, 9.983f, 23.999f, 3.000f, 10.112f, 24.990f, 3.000f, 10.356f, 25.959f, 3.039f, 10.699f, 26.898f, 3.285f, 11.135f, 27.797f, 3.615f, 11.652f, 28.653f, 3.861f, 12.188f, 29.497f, 3.900f, 12.745f, 30.328f, 3.900f)
     /** x0, x1, z0, z1, andar (0 térreo/reino, 1 andar de cima), teto */
     val OBS = floatArrayOf(
@@ -801,8 +807,8 @@ object CasaDados {
         28.49f, 30.19f, -27.83f, -26.13f, 0f, 10.21f, 28.31f, 30.01f, -27.18f, -25.48f, 0f, 9.50f,
         0.10f, 7.90f, -69.30f, -65.90f, 0f, 4.60f, -3.30f, 0.50f, -69.70f, -67.10f, 0f, 9.00f,
         7.50f, 11.30f, -69.70f, -67.10f, 0f, 9.00f, 6.00f, 14.00f, 18.15f, 18.55f, 0f, 2.30f,
-        6.00f, 14.00f, 22.25f, 22.65f, 0f, 2.30f, 4.80f, 5.70f, -24.82f, 15.84f, 0f, 6.50f,
-        14.30f, 15.20f, -24.82f, 15.84f, 0f, 6.50f, 29.34f, 30.74f, -26.28f, -24.88f, 0f, 8.50f,
+        6.00f, 14.00f, 22.25f, 22.65f, 0f, 2.30f, 4.80f, 5.70f, -24.31f, 16.72f, 0f, 6.50f,
+        14.30f, 15.20f, -22.70f, 15.42f, 0f, 6.50f, 29.34f, 30.74f, -26.28f, -24.88f, 0f, 8.50f,
         28.59f, 29.99f, -27.35f, -25.95f, 0f, 8.50f, 27.84f, 29.24f, -28.41f, -27.01f, 0f, 8.50f,
         28.85f, 30.25f, -25.94f, -24.54f, 0f, 8.50f, 28.10f, 29.50f, -27.00f, -25.60f, 0f, 8.50f,
         27.35f, 28.75f, -28.06f, -26.66f, 0f, 8.50f, 28.48f, 29.88f, -25.68f, -24.28f, 0f, 8.50f,

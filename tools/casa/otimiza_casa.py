@@ -185,10 +185,13 @@ def vertices_travados(V, T, tri_chunk):
 # (erro máximo em m, tamanho das miudezas, fração que fica, tamanho dos tufos de folhas, fração deles que fica,
 #  erro máximo nas copas, quadradinho de agrupamento, semente, por cor, bolinhas (octaedro até, icosaedro até), quanto a
 #  miudeza que fica pode crescer).
-# O app usa o nível 1 além de ~13 m, o 2 além de ~28 m e o 3 além de ~55 m. No 3 a casa repete o 2.
+# O app usa o nível 1 além de ~13 m, o 2 além de ~28 m, o 3 além de ~55 m e o 4 além de ~80 m.
+# No 3 e no 4 a casa repete o 2.
 NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
           (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0),
-          (0.17, 0.6, 0.24, 1.3, 0.26, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4))
+          (0.17, 0.6, 0.24, 1.3, 0.26, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4),
+          # v41: nível 4, só além de ~80 m; cercas e pedras do caminho ficam como no nível 3
+          (0.3, 0.6, 0.24, 2.0, 0.18, 0.5, 1.3, 1, False, (4.5, 8.0), 2.4))
 
 def construir_lods(V2, I2, chunks):
     """devolve (vértices com os novos no fim, índices extras, faixas por nível)"""
@@ -213,7 +216,7 @@ def construir_lods(V2, I2, chunks):
         V = np.concatenate([V, tudo[extra]])
         tc = tri_chunk[orig]
         R = final[R]
-        if n_nivel == 2:
+        if n_nivel >= 2:
             ant_R, ant_tc = anterior
             R = np.concatenate([R[~casa[tc]], ant_R[casa[ant_tc]]]); tc = np.concatenate([tc[~casa[tc]], ant_tc[casa[ant_tc]]])
         o = np.argsort(tc, kind='stable')

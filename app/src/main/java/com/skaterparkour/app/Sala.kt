@@ -450,13 +450,14 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
      * (com a mesma proteção contra atravessar a casa).
      */
     private var montK = 0f; private var vooK = 0f
+    private val tunP = FloatArray(3); private val tunD = FloatArray(3)
     private fun camCasa(cam: FloatArray) {
         val f = g.P.f
         val agora = System.nanoTime()
         val dt = if (camT0 == 0L) 0.016f else ((agora - camT0) / 1e9f).coerceIn(0.001f, 0.1f)
         camT0 = agora
         vooK += ((if (montaria.voando) 1f else 0f) - vooK) * min(1f, dt * 1.6f)
-        val dentro = (Casa.dentro(f.x, f.z) && !montaria.voando && f.y < Casa.BASE + 5f) || Casa.naBiblioteca(f.x, f.y, f.z)
+        val dentro = (Casa.dentro(f.x, f.z) && !montaria.voando && f.y > Casa.BASE - 2f && f.y < Casa.BASE + 5f) || Casa.naBiblioteca(f.x, f.y, f.z)
         camIn += ((if (dentro) 1f else 0f) - camIn) * min(1f, dt * 4f)
         // alvo: de fora o do jogo; dentro, a altura da cabeça
         val ox = cam[0] - cam[3]; val oy = cam[1] - cam[4]; val oz = cam[2] - cam[5]
@@ -476,6 +477,20 @@ class SalaJogo(private val g: Game, val ilhaCasaRedonda: Boolean = false) {
         val len = hypot(hypot(px - tx, py - ty), pz - tz)
         val minK = min(1f, 0.45f / max(len, 0.01f)); if (camK < minK) camK = minK
         px = tx + (px - tx) * camK; py = ty + (py - ty) * camK; pz = tz + (pz - tz) * camK
+        // v39: no túnel a câmera fica dentro do arco, acompanhando o personagem. tunD = correção, que entra e sai suave
+        tunP[0] = px; tunP[1] = py; tunP[2] = pz
+        if (Casa.cameraTunel(f.x, f.y, f.z, tunP)) {
+            // já no alto (em cima do chão da plataforma) não há transição: desce de uma vez
+            val k = if (py > 6.5f) 1f else min(1f, dt * 12f)
+            // apertada contra a lateral: gira devagar para o eixo do túnel, para não colar no personagem
+            if (g.P.spd > 0.6f && hypot(tunP[0] - tx, tunP[2] - tz) < 2.2f)
+                g.camYaw += M.angDiff(if (cos(g.camYaw) >= 0f) 0f else PI.toFloat(), g.camYaw) * min(1f, dt * 1.6f)
+            tunD[0] += (tunP[0] - px - tunD[0]) * k; tunD[1] += (tunP[1] - py - tunD[1]) * k; tunD[2] += (tunP[2] - pz - tunD[2]) * k
+        } else {
+            val k = max(0f, 1f - dt * 6f)
+            tunD[0] *= k; tunD[1] *= k; tunD[2] *= k
+        }
+        px += tunD[0]; py += tunD[1]; pz += tunD[2]
         cam[0] = px; cam[1] = py; cam[2] = pz; cam[3] = tx; cam[4] = ty; cam[5] = tz
     }
 
@@ -609,6 +624,22 @@ private fun fsCasa(nl: Int, recorte: Boolean = true, vidro: Boolean = true): Str
             "cor=mix(cor,cor*vec3(.84,.84,.98),1.-smoothstep(-2.,7.,T.y));}" +
             "else{vec3 g=texture2D(tp,(an.y>.6?T.xz:vec2(an.x>an.z?T.z:T.x,T.y))*.17,.8).rgb;cor=C.rgb*g*toon*1.12;}" +
             "float aro=pow(1.-max(dot(n,v/max(dist,.001)),0.),4.);cor+=vec3(.45,.55,.7)*aro*.1*step(.07,C.a);}" +
+            // v40: túnel: o tijolo da muralha enrolado no arco, com as luzes das lanternas (posições de tunel_arte.py)
+            "if(abs(C.a-.17255)<.0015){" +
+            "bool chao=an.y>.6&&T.y>-.5&&T.y<.3;" +
+            "float sa=T.y>2.6?2.6+4.3*atan(T.y-2.6,max(abs(T.x-10.),.001)):T.y;" +
+            "vec2 q=chao?T.xz:(an.z>.6?vec2(T.x,-T.y):vec2(T.z,-sa));" +
+            "vec3 g=texture2D(tc,q*.15,-.3).rgb;" +
+            "float dz=T.z-(-19.7+6.4*clamp(floor((T.z+19.7)/6.4+.5),0.,5.));float dy=sa-2.05;" +
+            "float leque=exp(-dz*dz/(.10+.22*abs(dy)))*exp(-abs(dy)*(dy>0.?.42:.75));" +
+            "float halo=exp(-(dz*dz+dy*dy)*.22);" +
+            "float alto=sa-9.35;float teto=exp(-(alto*alto*.10+dz*dz*.30));" +
+            "float quente=leque*1.45+halo*.6+teto*.85;" +
+            "float r1=vn(q*1.1+vec2(tf*.22,tf*.17));float r2=vn(q*1.1+vec2(7.3-tf*.19,tf*.21));" +
+            "float rede=(1.-smoothstep(0.,.24,abs(r1-r2)))*exp(-max(sa,0.)*.85);" +
+            "float fundo=smoothstep(.2,4.5,min(T.z+23.6,16.-T.z));" +
+            "vec3 lt=vec3(.50,.52,.72)+vec3(1.75,1.12,.52)*quente;" +
+            "cor=g*C.rgb*1.28*mix(vec3(1.07,1.03,.96),lt,fundo)+vec3(.035,.13,.15)*rede*fundo;}" +
             // v37: leito do rio: rede de luz ondulando, como no fundo de água clara
             "if(abs(C.a-.0353)<.0015){float l1=vn(T.xz*1.5+vec2(tf*.33,tf*.25));float l2=vn(T.xz*1.5+vec2(7.3-tf*.29,tf*.31));" +
             "cor+=vec3(.30,.80,.85)*(1.-smoothstep(0.,.075,abs(l1-l2)))*.30*(.4+.6*max(n.y,0.));}" +
@@ -981,11 +1012,11 @@ class SalaGfx(private val ctx: Context) {
         return dx * dx + dy * dy + dz * dz
     }
     private fun camDentroDaCasa(cam: FloatArray): Boolean = cam[1] > 9f && cam[1] < 16f && Casa.dentro(cam[0], cam[2])
-    /** nível de detalhe pela distância (0 = completo ... 3 = o mais leve, só para o que está muito longe) */
-    private fun nivelPor(d2: Float, perto: Float, longe: Float, muitoLonge: Float): Int {
+    /** nível de detalhe pela distância (0 = completo ... 4 = o mais leve, só para o que está muito longe) */
+    private fun nivelPor(d2: Float, perto: Float, longe: Float, muitoLonge: Float, fim: Float = 1e6f): Int {
         val k = Config.distancia * zoomLod   // só muda quando o jogador troca o nível dos gráficos
         val k2 = k * k
-        return if (d2 > muitoLonge * muitoLonge * k2) 3 else if (d2 > longe * longe * k2) 2 else if (d2 > perto * perto * k2) 1 else 0
+        return if (d2 > fim * fim * k2) 4 else if (d2 > muitoLonge * muitoLonge * k2) 3 else if (d2 > longe * longe * k2) 2 else if (d2 > perto * perto * k2) 1 else 0
     }
 
     private val vboJardins = IntArray(2)
@@ -1306,7 +1337,7 @@ class SalaGfx(private val ctx: Context) {
                 // lá fora só aparece pelas janelas e portas: os níveis leves entram antes
                 val b = ch.bounds
                 val fora = dentroCasa && (b[0] > -5.5f || b[3] < -26.5f || b[2] > 6.5f || b[5] < -13.5f)
-                val nivel = min(nivelPor(d2, if (fora) 9f else 13f, if (fora) 19f else 28f, if (fora) 42f else 55f), ch.lodCount.size - 1)
+                val nivel = min(nivelPor(d2, if (fora) 9f else 13f, if (fora) 19f else 28f, if (fora) 42f else 55f, if (fora) 62f else 80f), ch.lodCount.size - 1)
                 val cnt = ch.lodCount[nivel]
                 if (cnt == 0) continue
                 if (locLuz >= 0) glUniform3fv(locLuz, nLuzG, ch.luzes, 0)

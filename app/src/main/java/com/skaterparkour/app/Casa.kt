@@ -549,6 +549,65 @@ object Casa {
     fun pertoDaCasa(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
     fun dentro(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -10.4f && a < 6.4f && b > -6.4f && b < 8.4f }
 
+    // ---- v39: túnel sob a plataforma (as medidas saem de tools/casa/ilha_rio.py) ----
+    private const val TX = CasaDados.TUNEL_X; private const val TM = CasaDados.TUNEL_MEIA; private const val TA = CasaDados.TUNEL_ARCO
+
+    /** z da parede de tijolo em x (p = x, z, x, z...) */
+    private fun paredeTunel(p: FloatArray, x: Float): Float {
+        if (x <= p[0]) return p[1]
+        var i = 2
+        while (i < p.size) {
+            if (x <= p[i]) return p[i - 1] + (p[i + 1] - p[i - 1]) * (x - p[i - 2]) / (p[i] - p[i - 2])
+            i += 2
+        }
+        return p[p.size - 1]
+    }
+
+    /** personagem dentro do túnel ou na frente de uma das bocas (abaixo da abóbada) */
+    fun juntoDoTunel(x: Float, y: Float, z: Float): Boolean = !Arena.somentePlataformaCasa && abs(x - TX) < 6.5f && y < TA + TM - 1f &&
+        z > paredeTunel(CasaDados.TUNEL_NORTE, x) - 8f && z < paredeTunel(CasaDados.TUNEL_SUL, x) + 8f
+
+    private fun sobAPlataforma(x: Float, z: Float) = z > paredeTunel(CasaDados.TUNEL_NORTE, x) - 0.25f && z < paredeTunel(CasaDados.TUNEL_SUL, x) + 0.25f
+
+    /**
+     * câmera do túnel: com o personagem na linha do vão, a posição [p] é mantida dentro da seção do arco (assim a linha até ele
+     * nunca cruza parede nem o chão de cima); na margem ao lado da boca, ela para antes de entrar na parede.
+     * Devolve true se mexeu em [p].
+     */
+    fun cameraTunel(fx: Float, fy: Float, fz: Float, p: FloatArray): Boolean {
+        if (!juntoDoTunel(fx, fy, fz)) return false
+        val ox = p[0]; val oy = p[1]; val oz = p[2]
+        // no vão = dentro da seção do arco (voando alto ao lado da boca não conta: aí vale a parede)
+        val cab = fy + 1.15f
+        if (abs(fx - TX) < TM - 0.05f && fy < TA + TM - 1.2f && (sobAPlataforma(fx, fz) || cab <= TA || hypot(fx - TX, cab - TA) < TM - 0.2f)) {
+            if (!sobAPlataforma(fx, fz) && !sobAPlataforma(p[0], p[2])) return false
+            val minY = if (fy < -0.8f) -2.0f else 0.4f          // mergulhando a câmera pode ir junto para baixo d'água
+            var y = p[1].coerceIn(minY, 5.0f)
+            val meia = if (y < -0.05f) 2.7f else TM - 0.6f      // abaixo da beira: entre as paredes do canal
+            var u = (p[0] - TX).coerceIn(-meia, meia)
+            if (y > TA) {
+                val r = hypot(u, y - TA); val rMax = TM - 0.75f
+                if (r > rMax) { u *= rMax / r; y = TA + (y - TA) * rMax / r }
+            }
+            p[0] = TX + u; p[1] = y
+        } else if (!sobAPlataforma(fx, fz) && sobAPlataforma(p[0], p[2])) {
+            // ao lado da boca: acha onde a linha personagem -> câmera bate na parede e para ali
+            val ay = fy + 1.15f
+            var a = 0f; var b = 1f
+            for (k in 0 until 9) {
+                val t = (a + b) / 2f
+                if (sobAPlataforma(fx + (p[0] - fx) * t, fz + (p[2] - fz) * t)) b = t else a = t
+            }
+            val cx = fx + (p[0] - fx) * b - TX; val cy = ay + (p[1] - ay) * b
+            val noVao = abs(cx) < TM - 0.4f && (cy < TA || hypot(cx, cy - TA) < TM - 0.4f)
+            if (!noVao) {
+                val t = max(0.12f, a - 0.04f)
+                p[0] = fx + (p[0] - fx) * t; p[1] = ay + (p[1] - ay) * t; p[2] = fz + (p[2] - fz) * t
+            }
+        }
+        return p[0] != ox || p[1] != oy || p[2] != oz
+    }
+
     /**
      * câmera: que fração (0..1) do caminho de A até B dá para percorrer antes de bater em parede, laje, telhado ou escada
      * (caixas de CasaDados.CAM, engordadas pelo raio da câmera). Caixa que já contém A é ignorada.
