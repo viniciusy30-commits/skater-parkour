@@ -165,7 +165,7 @@ def fundo():
         img += st * (1 - poeira[..., None] * .7)
         img = 1 - np.exp(-img * 1.12)
         img += (np.random.RandomState(face).rand(N, N, 1).astype(f4) - .5) / 255   # sem degraus no escuro
-        Image.fromarray((np.clip(img, 0, 1) * 255 + .5).astype('uint8')).save(os.path.join(OUT, 'ceu_fundo%d.jpg' % face), quality=88)
+        Image.fromarray((np.clip(img, 0, 1) * 255 + .5).astype('uint8')).resize((896, 896), Image.LANCZOS).save(os.path.join(OUT, 'ceu_fundo%d.jpg' % face), quality=90)
         print('face', face, flush=True)
 
 

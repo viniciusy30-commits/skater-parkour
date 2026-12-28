@@ -50,7 +50,7 @@ def rampa(v, cores):
 
 
 def salvar(img, nome, pasta):
-    Image.fromarray(np.clip(img, 0, 255).astype('u1')).save(os.path.join(pasta, nome), quality=90)
+    Image.fromarray(np.clip(img, 0, 255).astype('u1')).resize((512, 512), Image.LANCZOS).save(os.path.join(pasta, nome), quality=90)
 
 
 def suave(v, a, b):
@@ -144,7 +144,7 @@ def gerar(pasta):
     # ---------- piso da praça: opção 2 escolhida pelo jogador, pedra natural clara.
     # A compressão é a mesma da amostra aprovada; a textura das escadas continua separada.
     piso = pedra_natural_clara(x, y)
-    Image.fromarray(np.clip(piso, 0, 255).astype('uint8'), 'RGB').save(
+    Image.fromarray(np.clip(piso, 0, 255).astype('uint8'), 'RGB').resize((512, 512), Image.LANCZOS).save(
         os.path.join(pasta, 't_ilha_grama.jpg'), quality=94, subsampling=0)
 
 

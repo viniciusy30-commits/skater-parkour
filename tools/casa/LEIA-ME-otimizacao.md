@@ -54,3 +54,8 @@
 - Jardins têm 4 níveis (formato JLD3; `Jardins.NIVEIS` e `jardins_lod.NIVEIS` mudam juntos). Floresta usa as bolas também.
 - `atrasDoPiso` vale também de baixo para cima (praia/rio, câmera fora da elipse da plataforma).
 - Distâncias (gráfico médio multiplica por 0,9): MUNDO 13/28/55 m, jardins 10/21/42 m.
+
+## v42: mapa leve
+- `preservar.py` anota no gen_casa o que é casa, árvore, flor e planta; `otimiza_casa.aliviar` reduz à metade o resto do MUNDO.
+  Peça nova que não pode perder forma: inclua o módulo ou o nome da função no `preservar.py`.
+- Texturas: ilha 512 px em RGB565; fundo do céu 896 px por face. Planetas e nebulosas (vistos no telescópio) não mudaram.

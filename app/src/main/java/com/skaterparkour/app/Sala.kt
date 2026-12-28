@@ -799,7 +799,9 @@ class SalaGfx(private val ctx: Context) {
         glUniform1i(uni("tr"), 9)
         for ((k, nome) in arrayOf("grama", "casca", "pedra").withIndex()) {
             glActiveTexture(GL_TEXTURE0 + 6 + k); glBindTexture(GL_TEXTURE_2D, texIlha[k])
-            val bmp = ctx.assets.open("g/t_ilha_$nome.jpg").use { android.graphics.BitmapFactory.decodeStream(it) }
+            // v42: 16 bits por pixel (metade da memória; nessas texturas de grão não se nota)
+            val op = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+            val bmp = ctx.assets.open("g/t_ilha_$nome.jpg").use { android.graphics.BitmapFactory.decodeStream(it, null, op)!! }
             android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0); bmp.recycle()
             glGenerateMipmap(GL_TEXTURE_2D)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)

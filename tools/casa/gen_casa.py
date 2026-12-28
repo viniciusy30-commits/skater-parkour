@@ -7,6 +7,10 @@ Vértice quantizado de 20 B (pos f32x3, normal i8x3+pad, cor/brilho u8x4), index
 import os, math, random, struct, gzip
 from contextlib import contextmanager
 import numpy as np
+sys_path_casa = os.path.dirname(os.path.abspath(__file__))
+import sys; sys.path.insert(0, sys_path_casa)
+import preservar; preservar.aplicar()   # v42: antes de qualquer outro import dos módulos do mapa
+PRESERVADOS = __import__("array").array("f")
 R = random.Random(7); PI = math.pi
 
 @contextmanager
@@ -17,6 +21,12 @@ def gzip_deterministico(path, compresslevel=6):
             yield gz
 
 CASAC = (-17.5, -4.0)   # v130: onde fica o centro da casa (era (-2, 1)): no canto oeste do terraço, com a frente virada para leste
+def _normal(a, b, c):   # v42: mesma conta do np.cross, muito mais rápida (milhões de triângulos)
+    ux, uy, uz = b[0]-a[0], b[1]-a[1], b[2]-a[2]; vx, vy, vz = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+    x, y, z = uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx
+    t = max(1e-9, (x*x+y*y+z*z) ** .5)
+    return (x/t, y/t, z/t)
+
 class M:
     ROT = False   # v130: liga durante a construção da casa: gira 90 graus (a frente, antes ao norte, passa a olhar para leste) e leva o centro (-2, 1) para CASAC
     def __init__(s): s.v = []; s.raw = []; s.dx = s.dy = s.dz = 0.0   # raw: arrays numpy (n,10) prontos (ilha Meshy 800k)   # deslocamento da seção em construção (a cachoeira é afastada em x)
@@ -24,13 +34,14 @@ class M:
         px, pz = p[0], p[2]
         if M.ROT: px, pz, n = CASAC[0] - (pz - 1.0), CASAC[1] + (px + 2.0), (-n[2], n[1], n[0])
         s.v.append((px + s.dx, p[1] + s.dy, pz + s.dz, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
+        if preservar.nivel: PRESERVADOS.extend(s.v[-1][:3])
     def tri(s, a, b, c_, col, e=0):
-        n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
-        for p in (a,b,c_): s.vert(p, col, e, tuple(n))
+        n = _normal(a, b, c_)
+        for p in (a,b,c_): s.vert(p, col, e, n)
     def quad(s, a,b,c,d, col, e=0): s.tri(a,b,c,col,e); s.tri(a,c,d,col,e)
     def tri3(s, a, b, c_, cols, e=0):   # cor por vertice (malha do Meshy)
-        n = np.cross(np.subtract(b,a), np.subtract(c_,a)); n = n/max(1e-9, np.linalg.norm(n))
-        for p, col in zip((a,b,c_), cols): s.vert(p, col, e, tuple(n))
+        n = _normal(a, b, c_)
+        for p, col in zip((a,b,c_), cols): s.vert(p, col, e, n)
     def caixa(s, x,y,z, sx,sy,sz, c, e=0, ang=0):
         co, si = math.cos(ang), math.sin(ang)
         def P(i,j,k):
@@ -485,4 +496,5 @@ if __name__=="__main__":
     import jardins; jardins.salvar(raiz)
     import praca; praca.salvar(raiz, M)             # peças móveis do telescópio do observatório
     exportar_kotlin()
+    preservar.salvar(PRESERVADOS)
     print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.binz')))
