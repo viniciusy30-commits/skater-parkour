@@ -10,7 +10,6 @@ import numpy as np
 sys_path_casa = os.path.dirname(os.path.abspath(__file__))
 import sys; sys.path.insert(0, sys_path_casa)
 import preservar; preservar.aplicar()   # v42: antes de qualquer outro import dos módulos do mapa
-PRESERVADOS = __import__("array").array("f")
 R = random.Random(7); PI = math.pi
 
 @contextmanager
@@ -34,7 +33,7 @@ class M:
         px, pz = p[0], p[2]
         if M.ROT: px, pz, n = CASAC[0] - (pz - 1.0), CASAC[1] + (px + 2.0), (-n[2], n[1], n[0])
         s.v.append((px + s.dx, p[1] + s.dy, pz + s.dz, *n, (c>>16&255)/255, (c>>8&255)/255, (c&255)/255, e))
-        if preservar.nivel: PRESERVADOS.extend(s.v[-1][:3])
+        if preservar.nivel: preservar.LISTA.extend(s.v[-1][:3])
     def tri(s, a, b, c_, col, e=0):
         n = _normal(a, b, c_)
         for p in (a,b,c_): s.vert(p, col, e, n)
@@ -496,5 +495,5 @@ if __name__=="__main__":
     import jardins; jardins.salvar(raiz)
     import praca; praca.salvar(raiz, M)             # peças móveis do telescópio do observatório
     exportar_kotlin()
-    preservar.salvar(PRESERVADOS)
+    preservar.salvar()
     print([(len(m.v)+sum(len(r) for r in m.raw))//3 for m in CAMADAS], os.path.getsize(os.path.join(raiz,'casa.binz')))

@@ -191,6 +191,7 @@ def construir(m, bri, col, segs):
             m.v[i] = (bx + (v[0] - bx) * K, y + (v[1] - y) * K, bz + (v[2] - bz) * K, *v[3:])
     import balanco
     balanco.galho_e_balanco(m, I, y, tubo, bez, tufo, pontas, lambda p: (bx + (p[0] - bx) * K, y + (p[1] - y) * K, bz + (p[2] - bz) * K), bx, bz, tons)
+    import preservar; preservar.marcar(m.v[n_arvore:])   # v43: a árvore grande fica inteira (já ampliada)
     m.raw.append(np.array(m.v[n_arvore:], '<f4')); del m.v[n_arvore:]   # bloco compacto (memória do gerador)
     col(bx, AZ, 1.95, ytopo=y + 5)
     LM.luz(AX - 1, y + 3.8, AZ + 1)
@@ -199,7 +200,8 @@ def construir(m, bri, col, segs):
     px, pz = piquenique.PX, piquenique.PZ
     piquenique.montar(m, I, y, tubo, LM)
     import pomar
-    pomar.arvores(m, I, y, tubo, bez, tufo, folha, col)
+    import preservar
+    with preservar.intacto(): pomar.arvores(m, I, y, tubo, bez, tufo, folha, col)   # v43: pomar da plataforma
 
     # Trilha de pedras espaçadas (caminho.py): uma só rota da escada até a casa.
     import caminho

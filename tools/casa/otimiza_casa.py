@@ -141,17 +141,17 @@ def centros_por_peca(P, idx, cent):
     tam = (hi - lo)[comp].max(1)
     return np.where((tam < 1.6)[:, None], (hi + lo)[comp] / 2, cent).astype(np.float32)
 
-# v42: metade dos triângulos de tudo que não é casa, árvore, flor ou planta (o telescópio tem arquivo próprio).
-# Mesmos campos de NIVEIS; erro de 5 cm, miudezas e pedrinhas com menos faces. Vale em qualquer distância.
-BASE_LEVE = (0.05, 0.14, 0.65, 0, 1, None, 0.45, 1, False, (0.35, 2.5), 1.8)
+# v43: tudo perde triângulos, menos a casa e as árvores da plataforma dela (preservar.py).
+# Mesmos campos de NIVEIS em lod.py: erro, miúdo, fica, copa, fica_copa, erro da copa, quadradinho.
+BASE_LEVE = (0.06, 0.2, 0.55, 0.8, 0.6, 0.11, 0.5, 1, False, (0.5, 3.0), 2.0)
 
 def aliviar(V, T):
     if not os.path.exists(preservar.ARQUIVO):
         print('AVISO: sem a lista de peças preservadas (rode o gen_casa.py antes); mapa sem redução'); return V, T
     marcado = np.isin(preservar.chaves(V['p']), np.load(preservar.ARQUIVO))
     cent = V['p'][T].astype(np.float64).mean(1)
-    anim, _ = flags_anim(V['c'][:, 3])
-    fica = marcado[T].all(1) | na_casa(cent) | anim[T].any(1)
+    _, folhas = flags_anim(V['c'][:, 3])
+    fica = marcado[T].all(1) | na_casa(cent) | folhas[T].any(1)     # folha que cai depende da posição exata
     trav = np.zeros(len(V), bool); trav[T[fica].reshape(-1)] = True    # a emenda com o que fica não se mexe
     P, N, C, R, _ = lod.Malha(V['p'], V['n'], V['c'], T[~fica], trav).simplificar(*BASE_LEVE)
     novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C

@@ -17,7 +17,9 @@ CELULA = 9.0
 CHAO = ((0.04, 0.35, 0.40, 0.7, 0.50, None, 0.7), (0.10, 0.75, 0.27, 1.3, 0.34, None, 1.2))
 # copas e moitas em forma de bolinha: ao longe viram sólidos de 20 ou 8 faces (lod.py)
 BOLAS_CHAO = ((0.3, 1.2), (1.4, 4.0))
-ARVORE_PERTO = (0.010, 0.14, 0.70, 0.45, 0.80)
+ARVORE_PERTO = (0.030, 0.25, 0.55, 0.8, 0.55)
+# v43: o chão de perto também entra reduzido
+CHAO_PERTO = (0.035, 0.28, 0.45, 0.65, 0.55, None, 0.65)
 ARVORE_MEIO = (0.035, 0.30, 0.60, 0.9, 0.70)
 
 
@@ -63,9 +65,9 @@ def converter(caminho):
     _, pid = np.unique(chave, axis=0, return_inverse=True); pid = pid.reshape(-1)
     pares = np.unique(pid[T].reshape(-1) * m + np.repeat(dono, 3))
     trav = (np.bincount(pares // m, minlength=pid.max() + 1) > 1)[pid]
-    niveis = [(T, dono)]
+    niveis = []
     V0, T0 = V, T
-    for nivel, bolas in zip(CHAO, BOLAS_CHAO):
+    for nivel, bolas in zip((CHAO_PERTO,) + CHAO, ((0.3, 1.2),) + BOLAS_CHAO):
         novo, R, orig = simplificar(V0, T0, trav, nivel, bolas)
         base = len(V); V = np.concatenate([V, novo])
         tc = dono[orig]; ordem = np.argsort(tc, kind='stable')
@@ -85,7 +87,7 @@ def converter(caminho):
         for n, regra in ((0, ARVORE_PERTO), (1, ARVORE_MEIO), (2, None)):
             a = A[f[n * 2]:f[n * 2] + f[n * 2 + 1]]
             Va, inv = unicos(a); Ta = inv.reshape(-1, 3)
-            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra, (0.3, 1.2) if n == 1 else None)
+            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra, (0.3, 1.2))
             base = len(V); V = np.concatenate([V, Va]); lv.append(Ta.reshape(-1) + base)
         grupos.append(lv); cont_arv.append([len(x) // 3 for x in lv])
 

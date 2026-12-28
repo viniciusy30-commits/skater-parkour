@@ -10,7 +10,9 @@ import lod
 
 VDT = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('pad', 'i1'), ('c', 'u1', 4)])
 # mesmos campos de NIVEIS em otimiza_casa.py
-NIVEIS = ((0.02, 0.15, 0.46, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
+# v43: até de perto os jardins entram reduzidos (menos florzinhas/folhas, um pouco maiores)
+PERTO = (0.025, 0.2, 0.45, 0.6, 0.55, 0.05, 0.5, 1, False, (0.5, 2.2), 2.0)
+NIVEIS = ((0.035, 0.25, 0.34, 0.7, 0.45, 0.07, 0.55, 1, False, (0.28, 1.3), 1.8),
           (0.06, 0.4, 0.25, 0.9, 0.34, 0.12, 0.8, 1, False, (1.6, 5.0), 2.2),
           (0.18, 0.7, 0.2, 1.4, 0.25, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4))
 
@@ -40,8 +42,8 @@ def converter(caminho):
     trav = (np.bincount(pares // m, minlength=pid.max() + 1) > 1)[pid]
 
     malha = lod.Malha(V['p'], V['n'], V['c'], T, trav)
-    niveis = [(T, dono)]
-    for nivel in NIVEIS:
+    niveis = []
+    for nivel in (PERTO,) + NIVEIS:
         P, N, C, R, orig = malha.simplificar(*nivel)
         novo = np.zeros(len(P), VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
         base = len(V); V = np.concatenate([V, novo])
