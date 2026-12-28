@@ -80,8 +80,9 @@ class MainActivity : AppCompatActivity() {
         val lw = glView.width; val lh = glView.height; val menor = minOf(lw, lh)
         if (menor <= 0) return
         val e = if (Config.linhas == 0) 1f else minOf(1f, Config.linhas.toFloat() / menor)
-        renderer.escalaImagem = (e * 100f + .5f).toInt()
-        if (e < 1f) glView.holder.setFixedSize((lw * e + .5f).toInt(), (lh * e + .5f).toInt())
+        val f = if (Diag.desligado(Diag.RESOLUCAO)) e * .5f else e
+        renderer.escalaImagem = (f * 100f + .5f).toInt()
+        if (f < 1f) glView.holder.setFixedSize((lw * f + .5f).toInt(), (lh * f + .5f).toInt())
         else glView.holder.setSizeFromLayout()
     }
 
@@ -128,6 +129,10 @@ class MainActivity : AppCompatActivity() {
             "editor" -> { renderer.action("editor"); setPaused(false) }
             "skin" -> abrirGuarda()
             "perf" -> hud.showPerf = !hud.showPerf
+            "diag" -> {
+                Diag.aoMudarResolucao = { glView.post { aplicarResolucao() } }
+                hud.showPerf = true; Diag.iniciar(); setPaused(false)
+            }
             "fps30", "fps45", "fps60" -> {
                 Config.mudarFps(this, a.removePrefix("fps").toInt())
                 if (Build.VERSION.SDK_INT >= 30) try { glView.holder.surface.setFrameRate(Config.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (_: Throwable) {}

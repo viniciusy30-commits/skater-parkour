@@ -111,6 +111,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (hud.paused) { menuRects.firstOrNull { it.first.contains(x, y) }?.let { onMenu(it.second) }; return true }
+                if (Diag.ativo || Diag.pronto) { Diag.fechar(); return true }
                 if (hud.viewer) {
                     val v = vRects.firstOrNull { it.first.contains(x, y) }
                     if (v != null) { onMenu(v.second); return true }
@@ -169,6 +170,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
             tp.textAlign = Paint.Align.LEFT; tp.textSize = 2.3f * u; tp.color = 0xff7dffb0.toInt()
             c.drawText(hud.perf, 4 * u, 13.5f * u, tp); c.drawText(hud.perf2, 4 * u, 16.5f * u, tp); tp.textAlign = Paint.Align.CENTER; tp.color = Color.WHITE
         }
+        if (!hud.paused) Diag.desenhar(c, w, h, u, p, tp)
         if (hud.viewer) { drawViewer(c, w, h, u); if (hud.paused) drawMenu(c, w, h, u); return }
         // clarão de impacto
         val fa = hud.flash * (1f - (System.currentTimeMillis() - hud.flashAt) / 140f)
@@ -283,7 +285,7 @@ class HudView(ctx: Context, val input: Input, val hud: HudState, val onMenu: (St
         tp.textSize = 6 * u; tp.color = Color.WHITE; c.drawText("PAUSA", w / 2, h * 0.13f, tp)
         menuRects.clear()
         val items = listOf("Continuar" to "resume", "MINHA CASA" to "sala", "ILHA DA CASA" to "ilha_casa", "PISTA DE PARKOUR" to "parkour", "NEON ROOFTOP DISTRICT" to "neon", "JOGAR MEU MAPA" to "custom", "EDITOR DE MAPAS" to "editor", "Luta em ondas" to "fight", "Treino: boneco parado" to "train", "Treino: boneco ataca" to "train2",
-            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Personagem" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "Verificar atualização" to "update", "Menu inicial" to "inicio")
+            "Visualizador de animações" to "viewer", "Dançar" to "dance", "Personagem" to "skin", "Reiniciar" to "restart", "Medidor de desempenho: ${if (hud.showPerf) "ligado" else "desligado"}" to "perf", "DIAGNÓSTICO DE FPS (35 s)" to "diag", "Verificar atualização" to "update", "Menu inicial" to "inicio")
             .filter { MOSTRAR_OUTROS_MAPAS || it.second !in MODOS_OCULTOS }
         val debugItems: List<Pair<String, String>> = if (hud.showPerf) listOf(
             "Vidro alpha (casa): ${if (hud.skipGlassAlphaForTest) "OFF" else "ON"}" to "glass"

@@ -382,6 +382,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         }
         val t2 = System.nanoTime()
         draw(g)
+        if (!paused && g.sala != null && sampleDt > 0f) Diag.quadro(sampleDt, (System.nanoTime() - t1) / 1e6f)
         if (sampleDt == 0f) { pfAcc = 0f; pfN = 0; pfWorst = 0f; pfStep = 0L; pfDraw = 0L }
         if (hud.showPerf && sampleDt > 0f) {
             val t3 = System.nanoTime()
@@ -426,7 +427,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glUniform1f(skinP.u("uRobot"), 0f); glUniform2f(skinP.u("uHolo"), -1f, 0f); glUniform1f(skinP.u("uHoloD"), 0f); glUniform1f(skinP.u("uPower"), 1f)
         val gm = gP!!
         // o adversário é uma figura branca, da cor do lugar
-        if (!s.noTelescopio) desenharPersonagemSala(g.P.f, gm, 0f)
+        if (!s.noTelescopio && !Diag.desligado(Diag.PERSONAGEM)) desenharPersonagemSala(g.P.f, gm, 0f)
         s.adversario?.let { desenharPersonagemSala(it, gm, 0.75f) }
         glBindVertexArray(0)
         if (!s.torre.dentro) gfx.drawTransparente(s, VP, g.cam, hud.skipGlassAlphaForTest)

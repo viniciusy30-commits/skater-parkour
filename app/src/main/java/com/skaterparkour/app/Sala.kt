@@ -1552,14 +1552,15 @@ class SalaGfx(private val ctx: Context) {
         olhoX = cam[0]; olhoY = cam[1] - Flutua.b(); olhoZ = cam[2]
         if (j.ilhaCasaRedonda) mundoTrianglesDrawn = 0
         bordaEArco(vp, cam, seg, j.ilhaCasaRedonda)
-        camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
+        if (!Diag.desligado(Diag.MUNDO)) camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         desenharBalanco()
         // olhando pela lente, o próprio telescópio não aparece
         if (!j.ilhaCasaRedonda && !j.noTelescopio) desenharTelescopio()
         if (!j.ilhaCasaRedonda) {
-            desenharJardins(vp, cam, seg)
+            if (!Diag.desligado(Diag.JARDINS)) desenharJardins(vp, cam, seg)
+            if (!Diag.desligado(Diag.ARVORES)) {
             programaFloresta(vp, cam, seg)
             desenharFloresta(vp, cam)
             val nb = FlorestaBichos.montar(cam[0], cam[2], seg, j.unicornios) { x, y, z, r ->
@@ -1567,6 +1568,7 @@ class SalaGfx(private val ctx: Context) {
                     atrasDoPiso(x - 5f, y - 1f, z - 5f, x + 5f, y + 3f, z + 5f)
             }
             if (nb > 0) desenhar(FlorestaBichos.malha, nb, 0f, 0f, 0f)
+            }
             usar(progH)
         }
         for (i in Horta.tipo.indices) { val f = Horta.fase(i); if (f >= 0) camada(CasaMalhas.PLANTAS + Horta.tipo[i] * 2 + f, Horta.x[i], Horta.y[i], Horta.z[i]) }
@@ -1603,7 +1605,7 @@ class SalaGfx(private val ctx: Context) {
         if (nMovel > 0) { j.posPeca(pos); movel?.let { desenhar(it, nMovel, pos[0], pos[1], pos[2]) } }
         glUniform1f(uni("sombra"), 0f)
         glUniform1f(uni("ilhaCircular"), 0f); glUniform1f(uni("flOn"), 0f); glUniform1f(uni("tv"), 0f) // céu inteiro e parado
-        ceu(vp, j.invVP, cam)
+        if (!Diag.desligado(Diag.CEU)) ceu(vp, j.invVP, cam)
         glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f); glUniform1f(uni("flOn"), 1f); glUniform1f(uni("tv"), seg)
     }
 
@@ -1618,8 +1620,8 @@ class SalaGfx(private val ctx: Context) {
         glBindVertexArray(0)
         if (j.ilhaCasaRedonda) mar.draw(vp, cam, tempo)
         // peixes antes da água, para a lâmina transparente passar por cima deles
-        if (!j.ilhaCasaRedonda) peixes.draw(vp, cam, tempo, j.assustaPeixes(susto))
-        agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
+        if (!j.ilhaCasaRedonda && !Diag.desligado(Diag.AGUA)) peixes.draw(vp, cam, tempo, j.assustaPeixes(susto))
+        if (!Diag.desligado(Diag.AGUA)) agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
         glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
