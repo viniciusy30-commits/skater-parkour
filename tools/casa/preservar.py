@@ -13,6 +13,8 @@ CASA = ('lar', 'lar_base', 'lar_interior', 'lar_mobilia', 'lar_moveis')
 HERA = (('quintal', '_hera'), ('portal_magico', 'hera'))   # folhinhas soltas: o corte as apaga; são poucas
 LISTA = array('f')     # x, y, z dos vértices intactos
 nivel = 0              # > 0: todo vértice criado agora é intacto
+ARQUIVO_HERA = os.path.join(os.path.dirname(ARQUIVO), '.hera.npy')
+LISTA_HERA = array('f')  # v47: a hera tem lista própria (não perde nenhum triângulo, nem de longe)
 
 @contextlib.contextmanager
 def intacto():
@@ -31,6 +33,16 @@ def _envolver(f):
         with intacto(): return f(*a, **k)
     return g
 
+def _envolver_hera(f):
+    @functools.wraps(f)
+    def g(*a, **k):
+        global LISTA
+        antes = LISTA; LISTA = LISTA_HERA
+        try:
+            with intacto(): return f(*a, **k)
+        finally: LISTA = antes
+    return g
+
 def aplicar():
     for nome in CASA:
         m = importlib.import_module(nome)
@@ -39,7 +51,7 @@ def aplicar():
 
     for nome, funcao in HERA:
         m = importlib.import_module(nome)
-        setattr(m, funcao, _envolver(getattr(m, funcao)))
+        setattr(m, funcao, _envolver_hera(getattr(m, funcao)))
 
 def chaves(p):
     """posição (m) -> um inteiro por vértice, com 1 cm de folga"""
@@ -47,4 +59,5 @@ def chaves(p):
     return (q[:, 0] << 42) | (q[:, 1] << 21) | q[:, 2]
 
 def salvar():
+    np.save(ARQUIVO_HERA, np.unique(chaves(np.array(LISTA_HERA, np.float64).reshape(-1, 3))))
     np.save(ARQUIVO, np.unique(chaves(np.array(LISTA, np.float64).reshape(-1, 3))))

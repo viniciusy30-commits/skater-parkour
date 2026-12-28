@@ -143,7 +143,14 @@ def centros_por_peca(P, idx, cent):
 
 # v43: tudo perde triângulos, menos a casa e as árvores da plataforma dela (preservar.py).
 # Mesmos campos de NIVEIS em lod.py: erro, miúdo, fica, copa, fica_copa, erro da copa, quadradinho.
-BASE_LEVE = (0.06, 0.2, 0.55, 0.8, 0.6, 0.11, 0.5, 1, False, (0.5, 3.0), 2.0)
+BASE_LEVE = (0.11, 0.4, 0.36, 1.0, 0.42, 0.18, 0.65, 1, True, (1.3, 5.0), 2.2)
+# v47: árvores da plataforma também aliviam, com erro mínimo: as bolas das copas viram 20 faces (mantendo o formato
+# amassado) e ficam 7 de cada 10 florzinhas. A casa continua intacta.
+ARVORE_LEVE = (0.012, 0.0, 0.55, 0.8, 0.68, 0.02, 0.45, 1, False, (0.16, 3.0), 1.7)
+
+def e_hera(V):
+    if not os.path.exists(preservar.ARQUIVO_HERA): return np.zeros(len(V), bool)
+    return np.isin(preservar.chaves(V['p']), np.load(preservar.ARQUIVO_HERA))
 
 def aliviar(V, T):
     if not os.path.exists(preservar.ARQUIVO):
@@ -151,12 +158,22 @@ def aliviar(V, T):
     marcado = np.isin(preservar.chaves(V['p']), np.load(preservar.ARQUIVO))
     cent = V['p'][T].astype(np.float64).mean(1)
     _, folhas = flags_anim(V['c'][:, 3])
-    fica = marcado[T].all(1) | na_casa(cent) | folhas[T].any(1)     # folha que cai depende da posição exata
-    trav = np.zeros(len(V), bool); trav[T[fica].reshape(-1)] = True    # a emenda com o que fica não se mexe
-    P, N, C, R, _ = lod.Malha(V['p'], V['n'], V['c'], T[~fica], trav).simplificar(*BASE_LEVE)
-    novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
-    print(f"mapa leve: {len(T)} -> {int(fica.sum()) + len(R)} tris (preservados {int(fica.sum())}; o resto {int((~fica).sum())} -> {len(R)})")
-    return np.concatenate([V, novo]), np.concatenate([T[fica], R + len(V)])
+    hera = e_hera(V)[T].all(1)
+    fica = na_casa(cent) | folhas[T].any(1)     # folha que cai depende da posição exata
+    hera &= ~fica
+    fica = fica | hera
+    hera = np.zeros(len(T), bool)
+    arvore = marcado[T].all(1) & ~fica & ~hera
+    total = int(fica.sum()); partes = [T[fica]]
+    for grupo, regra in ((arvore, ARVORE_LEVE), (~fica & ~arvore & ~hera, BASE_LEVE)):
+        trav = np.zeros(len(V), bool); trav[T[~grupo].reshape(-1)] = True    # a emenda entre os grupos não se mexe
+        P, N, C, R, _ = lod.Malha(V['p'], V['n'], V['c'], T[grupo], trav[:len(V)]).simplificar(*regra)
+        novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
+        partes.append(R + len(V)); total += len(R)
+        print(f"  grupo: {int(grupo.sum())} -> {len(R)}")
+        V = np.concatenate([V, novo]); marcado = np.zeros(len(V), bool)
+    print(f"mapa leve: {len(T)} -> {total} tris (casa intacta {int(fica.sum())})")
+    return V, np.concatenate(partes)
 
 def construir(layers, max_tri, max_ext):
     M = layers[cb.MUNDO]
@@ -205,23 +222,34 @@ def vertices_travados(V, T, tri_chunk):
 #  miudeza que fica pode crescer).
 # O app usa o nível 1 além de ~13 m, o 2 além de ~28 m, o 3 além de ~55 m e o 4 além de ~80 m.
 # No 3 e no 4 a casa repete o 2.
-NIVEIS = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
-          (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0),
-          (0.17, 0.6, 0.24, 1.3, 0.26, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4),
-          # v41: nível 4, só além de ~80 m; cercas e pedras do caminho ficam como no nível 3
-          (0.3, 0.6, 0.24, 2.0, 0.18, 0.5, 1.3, 1, False, (4.5, 8.0), 2.4))
+NIVEIS = ((0.05, 0.3, 0.3, 0.9, 0.36, 0.09, 0.7, 1, True, (1.3, 5.0), 2.2),
+          (0.12, 0.6, 0.2, 1.3, 0.24, 0.2, 1.1, 1, True, (2.4, 7.0), 2.5),
+          (0.3, 0.9, 0.16, 2.0, 0.17, 0.45, 1.6, 1, True, (4.5, 8.0), 2.7),
+          # nível 4, só além de ~80 m
+          (0.5, 1.2, 0.14, 2.6, 0.13, 0.8, 2.0, 1, True, (6.0, 9.0), 2.8))
+
+NIVEIS_HERA = ((0.016, 0.12, 0.5, 0.34, 0.62, 0.042, 0.45, 1, False, (0.28, 1.3), 1.8),
+               (0.05, 0.3, 0.3, 0.8, 0.34, 0.11, 0.7, 1, False, (1.3, 5.0), 2.0),
+               (0.17, 0.6, 0.24, 1.3, 0.26, 0.3, 1.3, 1, False, (3.0, 7.0), 2.4),
+               (0.3, 0.6, 0.24, 2.0, 0.18, 0.5, 1.3, 1, False, (4.5, 8.0), 2.4))
 
 def construir_lods(V2, I2, chunks):
     """devolve (vértices com os novos no fim, índices extras, faixas por nível)"""
     T = I2.reshape(-1, 3).astype(np.int64)
     tri_chunk = np.repeat(np.arange(len(chunks)), [c[1] // 3 for c in chunks])
     trav = vertices_travados(V2, T, tri_chunk)
-    M = lod.Malha(V2['p'], V2['n'], V2['c'], T, trav)
+    # v47: a hera é simplificada à parte, com os mesmos números de antes (v43), para não rarear
+    eh = e_hera(V2)[T].all(1); ih = np.nonzero(eh)[0]; io = np.nonzero(~eh)[0]
+    M = lod.Malha(V2['p'], V2['n'], V2['c'], T[io], trav)
+    MH = lod.Malha(V2['p'], V2['n'], V2['c'], T[ih], trav)
     V = V2; base = len(I2); blocos = []; niveis = []
     # a casa (paredes, telhado, ripas) não usa o nível mais grosso: abria buracos. Nele ela repete o nível anterior
     casa = np.array([bool(na_casa((np.array(c[2][:3]) + np.array(c[2][3:]))[None] / 2)[0]) for c in chunks])
     for n_nivel, nivel in enumerate(NIVEIS):
         P, N, C, R, orig = M.simplificar(*nivel)
+        PH, NH, CH_, RH, oh = MH.simplificar(*NIVEIS_HERA[n_nivel])
+        R = np.concatenate([R, RH + len(P)]); orig = np.concatenate([io[orig], ih[oh]])
+        P = np.concatenate([P, PH]); N = np.concatenate([N, NH]); C = np.concatenate([C, CH_])
         novo = np.zeros(len(P), dtype=cb.VDT); novo['p'] = P; novo['n'] = N; novo['c'] = C
         # reaproveita o vértice que já existe; só os que mudaram de lugar entram no fim
         nb = novo.dtype.itemsize

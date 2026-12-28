@@ -188,11 +188,15 @@ class Malha:
                 k = ids[sel]; K, D = len(sel), len(dirs)
                 meio = (lo[k] + hi[k]) / 2; meia = (hi[k] - lo[k]) / 2 * (escala[k] * infla)[:, None]
                 pos = meio[:, None, :] + dirs[None] * meia[:, None, :]
+                raio = np.ones((K, D))
                 fonte = np.zeros((K, D), np.int64)          # vértice original na direção mais parecida (cor e material)
                 for q, s in enumerate(sel):
                     vv = v[ini[s]:ini[s] + qt[s]]
                     d = (P[vv] - meio[q]) / np.maximum((hi[k[q]] - lo[k[q]]) / 2, 1e-4)
-                    fonte[q] = self.rep[vv[np.argmax(dirs @ d.T, axis=1)]]
+                    perto_ = np.argmax((dirs @ d.T) / np.maximum(np.linalg.norm(d, axis=1), 1e-6), axis=1)
+                    fonte[q] = self.rep[vv[perto_]]
+                    if self.code[vv[0]] == COPA: raio[q] = np.clip(np.linalg.norm(d[perto_], axis=1), .78, 1.18)
+                pos = meio[:, None, :] + dirs[None] * meia[:, None, :] * raio[:, :, None]
                 nor = dirs[None] / np.maximum(meia[:, None, :], 1e-4)
                 nor /= np.linalg.norm(nor, axis=2)[:, :, None]
                 EP.append(pos.reshape(-1, 3)); EN.append(np.round(nor.reshape(-1, 3) * 127)); EC.append(self.C0[fonte.reshape(-1)])

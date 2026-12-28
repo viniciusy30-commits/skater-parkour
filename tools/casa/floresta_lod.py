@@ -14,13 +14,13 @@ import lod
 VDT = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('pad', 'i1'), ('c', 'u1', 4)])
 CELULA = 9.0
 # (erro, miúdo, fica, copa, fica_copa, erro da copa, quadradinho)
-CHAO = ((0.04, 0.35, 0.40, 0.7, 0.50, None, 0.7), (0.10, 0.75, 0.27, 1.3, 0.34, None, 1.2))
+CHAO = ((0.09, 0.65, 0.16, 1.2, 0.22, None, 1.3), (0.18, 1.1, 0.11, 1.8, 0.15, None, 2.0))
 # copas e moitas em forma de bolinha: ao longe viram sólidos de 20 ou 8 faces (lod.py)
 BOLAS_CHAO = ((0.3, 1.2), (1.4, 4.0))
-ARVORE_PERTO = (0.030, 0.25, 0.55, 0.8, 0.55)
+ARVORE_PERTO = (0.030, 0.3, 0.4, 0.8, 0.4)
 # v43: o chão de perto também entra reduzido
-CHAO_PERTO = (0.035, 0.28, 0.45, 0.65, 0.55, None, 0.65)
-ARVORE_MEIO = (0.035, 0.30, 0.60, 0.9, 0.70)
+CHAO_PERTO = (0.06, 0.55, 0.22, 1.0, 0.26, None, 1.1)
+ARVORE_MEIO = (0.05, 0.4, 0.3, 1.0, 0.34)
 
 
 def unicos(a):
@@ -87,7 +87,7 @@ def converter(caminho):
         for n, regra in ((0, ARVORE_PERTO), (1, ARVORE_MEIO), (2, None)):
             a = A[f[n * 2]:f[n * 2] + f[n * 2 + 1]]
             Va, inv = unicos(a); Ta = inv.reshape(-1, 3)
-            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra, (0.3, 1.2))
+            if regra: Va, Ta, _ = simplificar(Va, Ta, np.zeros(len(Va), bool), regra, (0.14, 3.0))
             base = len(V); V = np.concatenate([V, Va]); lv.append(Ta.reshape(-1) + base)
         grupos.append(lv); cont_arv.append([len(x) // 3 for x in lv])
 
