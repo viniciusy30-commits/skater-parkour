@@ -227,6 +227,9 @@ def leito(X, Z):
     beira = np.interp(X, (2.0, 5.0, 10.0, 16.0, 22.0, 28.0, 34.0), (-49.5, -53.5, -57.5, -60.6, -63.4, -66.0, -68.0)) + .35 * np.sin(X * .7)
     nova = BED * suave((beira - Z) / 2.0) * suave((X - 1.0) / 2.0)
     fundo = np.maximum(np.maximum(lag, rio), np.maximum(largo, nova))
+    # v44: a oeste do túnel a água vai até o pé da muralha (sai a faixa de areia)
+    oeste = BED * suave((XT - RW + .3 - X) / .5) * suave((Z - (Z_JUNTA - 4.0))) * (Z <= zfN(X) + .5)
+    fundo = np.maximum(fundo, oeste)
     # v37: chegando na boca do túnel as duas margens vão fechando até a largura do canal (RW), sem degrau nem buraco
     t = suave((Z - (Z_JUNTA - 5.0)) / 5.0)
     dx = X - XT
@@ -548,7 +551,7 @@ def chao(m):
                         for lado in (-1, 1):
                             margens += _partir(t, lambda v: lado * (v[0] - XT) - RW)[0]
                         for u in margens:
-                            u = [np.concatenate([v[:1], [TOPO], v[2:]]) for v in u]
+                            u = [np.concatenate([v[:1], [TOPO if v[0] > XT else v[1]], v[2:]]) for v in u]
                             fica, dentro_ = _partir(u, lambda v: float(zfN(v[0])) - .05 - v[2])   # fora o que fica dentro do túnel
                             pecas += fica
                             for d_ in dentro_:
@@ -644,10 +647,10 @@ def corpo(m):
 def agua_chao(A):
     """lagoa + rio: uma malha só, com a profundidade em cada vértice"""
     CEL = .45
-    xs = np.arange(-30.0, 36.0, CEL); zs = np.append(np.arange(-71.0, Z_JUNTA - .05, CEL), Z_JUNTA)
+    xs = np.arange(-30.0, 36.0, CEL); zs = np.concatenate([np.arange(-71.0, Z_JUNTA - .05, CEL), [Z_JUNTA], np.arange(Z_JUNTA + CEL, -23.6, CEL)])
     X, Z = np.meshgrid(xs, zs, indexing='ij')
     D = -leito(X, Z)
-    D = np.where(dentro(X, Z, .2), D, 0.0)
+    D = np.where(dentro(X, Z, .2) & ((Z <= Z_JUNTA) | (X < XT - RW + CEL)), D, 0.0)
     quads = []
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
@@ -1616,6 +1619,26 @@ def construir(G):
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
     areia_transicao(m)
+    # v44: a muralha desce até o leito onde agora há água
+    xs_ = np.append(np.arange(-24.0, XT - HT, 1.0), XT - HT)
+    for a_, b_ in zip(xs_[:-1], xs_[1:]):
+        za, zb = float(zfN(a_)) + .03, float(zfN(b_)) + .03
+        q_ = ((a_, BED_Y - .1, za), (b_, BED_Y - .1, zb), (b_, TOPO + .02, zb), (a_, TOPO + .02, za))
+        quad_np(m, *q_, ESCURA, PEDRA); quad_np(m, *q_[::-1], ESCURA, PEDRA)
+    # v44: abre a cerca do mapa completo na entrada do deque
+    A = np.array(m.v, dtype=float).reshape(-1, 3, 10); c = A[:, :, :3].mean(1)
+    perto = (c[:, 1] > 9.06) & (c[:, 1] < 11.2) & (c[:, 2] > -25.5) & (c[:, 2] < -23.7) & (A[:, :, 0].max(1) > -3.25) & (A[:, :, 0].min(1) < 2.85)
+    fora = list(A[~perto])
+    for t in A[perto]:
+        if np.ptp(t[:, 0]) > .9:                      # travessas: corta nos pilares do deque
+            for lado, x in ((-1, -2.9), (1, 2.5)):
+                fora += _partir(list(t), lambda v: lado * (v[0] - x))[0]
+        elif not -3.25 < t[:, 0].mean() < 2.85:
+            fora.append(t)
+    m.v[:] = [tuple(v) for t in fora for v in t]
+    print('deque: triângulos de cerca na entrada', int(perto.sum()))
+    # v44: chão do deque-mirante (DequeLago.kt)
+    G['reino'].PLATAFORMAS.extend([(-2.65, 2.25, -27.6, -23.9, 9.0), (-1.45, 1.05, -28.65, -27.6, 9.0)])
     import fluxo_rio
     campo = fluxo_rio.Campo(); print('correnteza: vértices de água marcados', campo.marcar(agua))
     fluxo_rio.gravar_kotlin()

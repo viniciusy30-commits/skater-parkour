@@ -194,6 +194,7 @@ object PlataformaCasa {
         for (k in 1 until n) {
             val x = postX[k]; val z = postZ[k]
             if (x > 24f && Lago.dist(x, z) < 0.6f) continue
+            if (z < -20f && x > DequeLago.X0 - 0.4f && x < DequeLago.X1 + 0.4f) continue   // abertura do deque
             val cor = PEDRAS_CERCA[(abs(x * 7f).toInt() * 31 + abs(z * 7f).toInt() * 17 + k) % PEDRAS_CERCA.size]
             m.caixa(x, yPiso + 0.575f, z, 0.6f, 1.15f, 0.6f, cor, PEDRA)
             m.caixa(x, yPiso + 0.1f, z, 0.78f, 0.2f, 0.78f, 0x747a7e, PEDRA)
@@ -207,6 +208,18 @@ object PlataformaCasa {
             val mx = (postX[k] + postX[k + 1]) / 2f; val mz = (postZ[k] + postZ[k + 1]) / 2f
             if (mx > 24f && Lago.dist(mx, mz) < 1.4f) continue
             val cor = PEDRAS_CERCA[(k * 3 + 1) % PEDRAS_CERCA.size]
+            val xa = postX[k]; val xb = postX[k + 1]
+            if (mz < -20f && max(xa, xb) > DequeLago.X0 && min(xa, xb) < DequeLago.X1) {
+                // só os pedaços de fora da abertura, até os pilares do deque
+                fun trecho(x0: Float, x1: Float) {
+                    if (x1 - x0 < 0.05f) return
+                    val z0 = postZ[k] + dz * (x0 - xa) / dx; val z1 = postZ[k] + dz * (x1 - xa) / dx
+                    val l = hypot(x1 - x0, z1 - z0)
+                    for (alt in floatArrayOf(0.40f, 0.78f)) m.caixaRot((x0 + x1) / 2f, yPiso + alt, (z0 + z1) / 2f, l, 0.14f, 0.17f, ang, cor, PEDRA)
+                }
+                trecho(min(xa, xb), DequeLago.X0); trecho(DequeLago.X1, max(xa, xb))
+                continue
+            }
             for (alt in floatArrayOf(0.40f, 0.78f)) m.caixaRot(mx, yPiso + alt, mz, comp, 0.14f, 0.17f, ang, cor, PEDRA)
         }
     }

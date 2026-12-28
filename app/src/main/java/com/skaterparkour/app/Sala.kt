@@ -1356,10 +1356,17 @@ class SalaGfx(private val ctx: Context) {
     }
 
     private val vboBorda = IntArray(1); private var nBorda = 0
+    private val vboDeque = IntArray(1); private var nDeque = 0
 
     /** Ilha da Casa: borda de pedra, cerca e o arco da entrada sul. Nenhuma luz da casa chega lá, então usa o
      *  programa mais barato (4 luzes, todas "longe") e a malha fica guardada na GPU. */
-    private fun bordaEArco(vp: FloatArray, cam: FloatArray, seg: Float) {
+    private fun bordaEArco(vp: FloatArray, cam: FloatArray, seg: Float, soCasa: Boolean) {
+        if (nDeque == 0) {   // o deque aparece no mapa completo e na Ilha da Casa
+            val m = Malha(); DequeLago.construir(m, Casa.BASE); val b = m.buffer()
+            glGenBuffers(1, vboDeque, 0); glBindBuffer(GL_ARRAY_BUFFER, vboDeque[0])
+            glBufferData(GL_ARRAY_BUFFER, m.n * 4, b, GL_STATIC_DRAW)
+            glBindBuffer(GL_ARRAY_BUFFER, 0); nDeque = m.n / 10
+        }
         if (nBorda == 0) {
             val (malha, vertices) = PlataformaCasa.criarMalha()
             glGenBuffers(1, vboBorda, 0); glBindBuffer(GL_ARRAY_BUFFER, vboBorda[0])
@@ -1376,14 +1383,17 @@ class SalaGfx(private val ctx: Context) {
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         val p = attr("p"); val n = attr("n"); val c = attr("c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
-        glBindBuffer(GL_ARRAY_BUFFER, vboBorda[0])
-        glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
-        glVertexAttribPointer(n, 3, GL_FLOAT, false, 40, 12)
-        glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
-        glDrawArrays(GL_TRIANGLES, 0, nBorda)
+        for ((vbo, total) in listOf(vboDeque[0] to nDeque, vboBorda[0] to (if (soCasa) nBorda else 0))) {
+            if (total == 0) continue
+            glBindBuffer(GL_ARRAY_BUFFER, vbo)
+            glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
+            glVertexAttribPointer(n, 3, GL_FLOAT, false, 40, 12)
+            glVertexAttribPointer(c, 4, GL_FLOAT, false, 40, 24)
+            glDrawArrays(GL_TRIANGLES, 0, total)
+        }
         glDisableVertexAttribArray(p); glDisableVertexAttribArray(n); glDisableVertexAttribArray(c)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
-        camada(CasaMalhas.MOVEIS2)   // o arco (otimiza_casa.py guarda a cópia nesta camada)
+        if (soCasa) camada(CasaMalhas.MOVEIS2)   // o arco (otimiza_casa.py guarda a cópia nesta camada)
         usar(progH)
     }
 
@@ -1540,10 +1550,8 @@ class SalaGfx(private val ctx: Context) {
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
         olhoX = cam[0]; olhoY = cam[1] - Flutua.b(); olhoZ = cam[2]
-        if (j.ilhaCasaRedonda) {
-            mundoTrianglesDrawn = 0
-            bordaEArco(vp, cam, seg)
-        }
+        if (j.ilhaCasaRedonda) mundoTrianglesDrawn = 0
+        bordaEArco(vp, cam, seg, j.ilhaCasaRedonda)
         camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)

@@ -167,10 +167,10 @@ def eixo_peixes():
 def gravar_kotlin():
     """RioDados.kt: profundidade do rio da ilha (grade de 0,3 m, um byte = 2 cm) e o eixo dos peixes"""
     cel, ox, oz = .3, -30.0, -72.0
-    nx, nz = int(66 / cel), int((IR.Z_JUNTA - oz) / cel) + 1
+    nx, nz = int(66 / cel), int((-23.6 - oz) / cel) + 1
     xs = ox + (np.arange(nx) + .5) * cel; zs = oz + (np.arange(nz) + .5) * cel
     X, Z = np.meshgrid(xs, zs, indexing='xy')
-    D = np.where(IR.dentro(X, Z, .2) & (Z <= IR.Z_JUNTA + cel), -IR.leito(X, Z), 0.0)
+    D = np.where(IR.dentro(X, Z, .2) & ((Z <= IR.Z_JUNTA + cel) | ((X < IR.XT - IR.RW + .3) & (Z <= IR.zfN(X)))), -IR.leito(X, Z), 0.0)
     b = base64.b64encode(np.clip(np.round(D * 50), 0, 255).astype(np.uint8).tobytes()).decode()
     raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'app', 'src', 'main', 'java', 'com', 'skaterparkour', 'app')
     partes = [b[i:i + 12000] for i in range(0, len(b), 12000)]

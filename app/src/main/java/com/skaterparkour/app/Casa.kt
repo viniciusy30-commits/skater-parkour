@@ -178,7 +178,7 @@ object Casa {
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (Arena.somentePlataformaCasa) {
-            return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else VAZIO
+            return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else if (DequeLago.em(x, z)) BASE else VAZIO
         }
         if (!y.isNaN()) { val d = degrauIlha(x, z, y); if (!d.isNaN()) return d }
         val p = plataformas
@@ -394,7 +394,7 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
-        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z)
+        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z) || DequeLago.em(x, z)
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
         if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
@@ -418,7 +418,7 @@ object Casa {
             val dx = f.x - PlataformaCasa.CENTRO_X; val dz = f.z - PlataformaCasa.CENTRO_Z
             val d = hypot(dx, dz); val angulo = atan2(dz, dx)
             val limite = PlataformaCasa.raio(angulo) - RAIO - 0.04f
-            if (d > limite && d > 1e-4f) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
+            if (d > limite && d > 1e-4f && !DequeLago.prender(f)) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
         }
         // Ilha da Casa: os dois pilares do arco na entrada sul
         if (Arena.somentePlataformaCasa && f.y < BASE + 4.4f) for (lado in intArrayOf(-1, 1)) {
