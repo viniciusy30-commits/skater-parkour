@@ -1357,6 +1357,16 @@ class SalaGfx(private val ctx: Context) {
 
     private val vboBorda = IntArray(1); private var nBorda = 0
     private val vboDeque = IntArray(1); private var nDeque = 0
+    private val vboPraia = IntArray(1); private var nPraia = 0
+    private val vboFogo = IntArray(Praia.QUADROS); private val nFogo = IntArray(Praia.QUADROS)
+
+    private fun enviar(id: IntArray, i: Int, m: Malha): Int {
+        val b = m.buffer()
+        glGenBuffers(1, id, i); glBindBuffer(GL_ARRAY_BUFFER, id[i])
+        glBufferData(GL_ARRAY_BUFFER, m.n * 4, b, GL_STATIC_DRAW)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        return m.n / 10
+    }
 
     /** Ilha da Casa: borda de pedra, cerca e o arco da entrada sul. Nenhuma luz da casa chega lá, então usa o
      *  programa mais barato (4 luzes, todas "longe") e a malha fica guardada na GPU. */
@@ -1366,6 +1376,10 @@ class SalaGfx(private val ctx: Context) {
             glGenBuffers(1, vboDeque, 0); glBindBuffer(GL_ARRAY_BUFFER, vboDeque[0])
             glBufferData(GL_ARRAY_BUFFER, m.n * 4, b, GL_STATIC_DRAW)
             glBindBuffer(GL_ARRAY_BUFFER, 0); nDeque = m.n / 10
+        }
+        if (nPraia == 0) {
+            val m = Malha(); Praia.construir(m); nPraia = enviar(vboPraia, 0, m)
+            for (q in 0 until Praia.QUADROS) { val f = Malha(); Praia.fogo(f, q.toFloat() / Praia.QUADROS); nFogo[q] = enviar(vboFogo, q, f) }
         }
         if (nBorda == 0) {
             val (malha, vertices) = PlataformaCasa.criarMalha()
@@ -1383,7 +1397,9 @@ class SalaGfx(private val ctx: Context) {
         glUniform3f(uni("desl"), 0f, 0f, 0f)
         val p = attr("p"); val n = attr("n"); val c = attr("c")
         glEnableVertexAttribArray(p); glEnableVertexAttribArray(n); glEnableVertexAttribArray(c)
-        for ((vbo, total) in listOf(vboDeque[0] to nDeque, vboBorda[0] to (if (soCasa) nBorda else 0))) {
+        val q = ((System.nanoTime() / 90_000_000L) % Praia.QUADROS).toInt()   // fogo a ~11 quadros por segundo
+        for ((vbo, total) in listOf(vboDeque[0] to nDeque, vboBorda[0] to (if (soCasa) nBorda else 0),
+                vboPraia[0] to (if (soCasa) 0 else nPraia), vboFogo[q] to (if (soCasa) 0 else nFogo[q]))) {
             if (total == 0) continue
             glBindBuffer(GL_ARRAY_BUFFER, vbo)
             glVertexAttribPointer(p, 3, GL_FLOAT, false, 40, 0)
