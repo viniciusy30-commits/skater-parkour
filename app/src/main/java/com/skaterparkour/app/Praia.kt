@@ -16,6 +16,7 @@ object Praia {
     private const val BRANCO = 0xfff6ea
 
     fun construir(m: Malha) {
+        DequeLago.ligarCerca(m, Casa.BASE)          // esta malha só aparece no mapa completo
         // cinzas, brasas e roda de pedras
         m.torno(CX, Y + 0.012f, CZ, floatArrayOf(0.78f, 0f, 0.4f, 0.03f, 0f, 0.04f), 1f, 0x6e6660, 0f, 20)
         for (i in 0..13) {

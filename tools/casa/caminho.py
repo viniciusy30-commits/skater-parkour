@@ -51,7 +51,7 @@ FUNDOS_FIM = (-.2, -24.7)  # encosta na cerca, onde depois entra a escada
 def rota_fundos():
     """ramal que sai da curva em frente à varanda e segue até a cerca dos fundos"""
     return _cadeia([((-3.2, .2), (-.3, -1)), ((-3.35, -5.0), (.1, -1)), ((-1.9, -13.0), (.22, -1)),
-                    (FUNDOS_FIM, (.05, -1))], n=30)
+                    ((-.2, -18.5), (0, -1)), (FUNDOS_FIM, (0, -1))], n=30)
 
 
 def caminho_terraco(I):

@@ -67,6 +67,7 @@ val gerarMapa = tasks.register<Exec>("gerarMapa") {
         // pequenos e gera os níveis de detalhe. Sem este passo o APK sairia lento (era o que acontecia na v169/v170).
         "python3 tools/casa/otimiza_casa.py app/src/main/assets/g/casa.binz app/src/main/assets/g/casa.opt.tmp 3000 14 lod; " +
         "mv -f app/src/main/assets/g/casa.opt.tmp app/src/main/assets/g/casa.binz; " +
+        "python3 tools/casa/ilha_flutuante.py app/src/main/assets/g/casa.binz app/src/main/assets/g/ilhaf.binz; " +
         // v-lag: os jardins viram malha indexada com níveis de detalhe
         "python3 tools/casa/jardins_lod.py app/src/main/assets/g/jardins.bin; " +
         // floresta: gerada do script a cada build (o floresta.bin não precisa mais vir dentro do ZIP)

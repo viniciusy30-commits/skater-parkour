@@ -157,6 +157,12 @@ def raio(th):
     return TAB[i % n] * (1 - f) + TAB[(i + 1) % n] * f
 
 
+def zw(x):
+    """z da face REAL da muralha da plataforma (ela é curva; medida na geometria)"""
+    return np.interp(np.asarray(x, float), [-24, -20, -18, -16, -14, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6],
+                     [-21.6, -22.9, -23.8, -23.9, -24.6, -24.9, -25.15, -25.38, -25.68, -25.72, -25.72, -25.5, -25.36, -24.95, -24.9])
+
+
 def dentro(x, z, folga=0.0):
     dx, dz = np.asarray(x) - C0[0], np.asarray(z) - C0[1]
     return np.hypot(dx, dz) < raio(np.arctan2(dz, dx)) - folga
@@ -228,7 +234,7 @@ def leito(X, Z):
     nova = BED * suave((beira - Z) / 2.0) * suave((X - 1.0) / 2.0)
     fundo = np.maximum(np.maximum(lag, rio), np.maximum(largo, nova))
     # v44: a oeste do túnel a água vai até o pé da muralha (sai a faixa de areia)
-    oeste = BED * suave((XT - RW + .3 - X) / .5) * suave((Z - (Z_JUNTA - 4.0))) * (Z <= zfN(X) + .5)
+    oeste = BED * suave((XT - RW + .9 - X) / .5) * suave((Z - (Z_JUNTA - 4.0))) * (Z <= zw(X) + 1.1)
     fundo = np.maximum(fundo, oeste)
     # v37: chegando na boca do túnel as duas margens vão fechando até a largura do canal (RW), sem degrau nem buraco
     t = suave((Z - (Z_JUNTA - 5.0)) / 5.0)
@@ -573,8 +579,9 @@ def entrada_canal(m):
             mulc(BED_COL, .97 + .02 * (i % 3)), LEITO, (0, 1, 0))
     for lado in (-1, 1):
         x = XT + lado * RW; z1 = float(zfN(x))
+        z0 = Z_JUNTA if lado > 0 else float(zw(x))   # v49: a oeste a parede do canal começa dentro do arco
         for k in range(4):
-            za, zb = Z_JUNTA + (z1 - Z_JUNTA) * k / 4, Z_JUNTA + (z1 - Z_JUNTA) * (k + 1) / 4
+            za, zb = z0 + (z1 - z0) * k / 4, z0 + (z1 - z0) * (k + 1) / 4
             for r, (y0, y1) in enumerate(((BED_Y, BED_Y / 2), (BED_Y / 2, TOPO))):
                 _qo(m, (x, y0, za), (x, y0, zb), (x, y1, zb), (x, y1, za), _pc(k, r + 3, .8), PEDRA, (-lado, 0, 0))
 
@@ -647,10 +654,11 @@ def corpo(m):
 def agua_chao(A):
     """lagoa + rio: uma malha só, com a profundidade em cada vértice"""
     CEL = .45
-    xs = np.arange(-30.0, 36.0, CEL); zs = np.concatenate([np.arange(-71.0, Z_JUNTA - .05, CEL), [Z_JUNTA], np.arange(Z_JUNTA + CEL, -23.6, CEL)])
+    xs = np.arange(-30.0, 36.0, CEL); zs = np.concatenate([np.arange(-71.0, Z_JUNTA - .05, CEL), [Z_JUNTA], np.arange(Z_JUNTA + CEL, -22.0, CEL)])
     X, Z = np.meshgrid(xs, zs, indexing='ij')
     D = -leito(X, Z)
-    D = np.where(dentro(X, Z, .2) & ((Z <= Z_JUNTA) | (X < XT - RW + CEL)), D, 0.0)
+    D = np.where((dentro(X, Z, .2) | ((X > -23.5) & (X < -15.0) & (Z > -28.0) & (Z < -21.4))) & ((Z <= Z_JUNTA) | (X < XT - RW + CEL)), D, 0.0)
+    D = np.where((X > -23.5) & (X < -15.0) & (Z > -28.0) & (Z < -21.4), BED, D)   # v50: água no canto oeste
     quads = []
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
@@ -1619,24 +1627,67 @@ def construir(G):
     plataformas_ilha(G['reino'].PLATAFORMAS)
     import trilha_ilha; trilha_ilha.construir(G)
     areia_transicao(m)
-    # v44: a muralha desce até o leito onde agora há água
-    xs_ = np.append(np.arange(-24.0, XT - HT, 1.0), XT - HT)
-    for a_, b_ in zip(xs_[:-1], xs_[1:]):
-        za, zb = float(zfN(a_)) + .03, float(zfN(b_)) + .03
-        q_ = ((a_, BED_Y - .1, za), (b_, BED_Y - .1, zb), (b_, TOPO + .02, zb), (a_, TOPO + .02, za))
-        quad_np(m, *q_, ESCURA, PEDRA); quad_np(m, *q_[::-1], ESCURA, PEDRA)
-    # v44: abre a cerca do mapa completo na entrada do deque
+    # v51: a cerca antiga sai entre os postes vizinhos (x=-4.98 e x=4.44); a ligação até o deque é refeita em linha reta
     A = np.array(m.v, dtype=float).reshape(-1, 3, 10); c = A[:, :, :3].mean(1)
-    perto = (c[:, 1] > 9.06) & (c[:, 1] < 11.2) & (c[:, 2] > -25.5) & (c[:, 2] < -23.7) & (A[:, :, 0].max(1) > -3.25) & (A[:, :, 0].min(1) < 2.85)
+    perto = (c[:, 1] > 9.06) & (c[:, 1] < 11.2) & (c[:, 2] > -26.4) & (c[:, 2] < -23.3) & (A[:, :, 0].max(1) > -4.6) & (A[:, :, 0].min(1) < 4.06)
     fora = list(A[~perto])
     for t in A[perto]:
-        if np.ptp(t[:, 0]) > .9:                      # travessas: corta nos pilares do deque
-            for lado, x in ((-1, -2.9), (1, 2.5)):
+        if np.ptp(t[:, 0]) > .9:
+            for lado, x in ((-1, -4.6), (1, 4.06)):
                 fora += _partir(list(t), lambda v: lado * (v[0] - x))[0]
-        elif not -3.25 < t[:, 0].mean() < 2.85:
+        elif not -4.6 < t[:, 0].mean() < 4.06:
             fora.append(t)
     m.v[:] = [tuple(v) for t in fora for v in t]
     print('deque: triângulos de cerca na entrada', int(perto.sum()))
+    # v49: a beirada do túnel não avança mais sobre o lago (na frente do pé oeste do arco)
+    A = np.array(m.v, dtype=float).reshape(-1, 3, 10); c = A[:, :, :3].mean(1)
+    sobra = (A[:, :, 0].max(1) > 4.6) & (A[:, :, 0].min(1) < 7.3) & (A[:, :, 2].min(1) < -25.25) & (c[:, 2] > -34) & (c[:, 1] > -.7) & (c[:, 1] < 1.6)
+    fora = list(A[~sobra])
+    for t in A[sobra]:
+        fora += _partir(list(t), lambda v: v[2] + 25.25)[0]
+        frente = _partir(list(t), lambda v: -(v[2] + 25.25))[0]
+        for u_ in frente:                    # o que está fora da faixa em x continua
+            for lado, x in ((-1, 4.6), (1, 7.3)):
+                fora += _partir(list(u_), lambda v: lado * (v[0] - x))[0]
+    m.v[:] = [tuple(v) for t in fora for v in t]
+    print('beirada do túnel: triângulos recortados', int(sobra.sum()))
+    # v49: nada de chão raso sobrando onde agora é lago (restos de areia junto à muralha e à rocha oeste)
+    A = np.array(m.v, dtype=float).reshape(-1, 3, 10); c = A[:, :, :3].mean(1)
+    resto = (c[:, 0] > -26) & (c[:, 0] < 5.0) & (c[:, 2] > -29.0) & (c[:, 2] < -20.0) & (c[:, 2] < zw(c[:, 0]) + 3.0) \
+        & (A[:, :, 1].max(1) < .3) & (A[:, :, 1].min(1) > -.6)
+    m.v[:] = [tuple(v) for t in A[~resto] for v in t]
+    print('lago: restos de areia tirados', int(resto.sum()))
+    # v50: o deque começa exatamente onde o gramado acaba; acima dessa linha o caminho fica intacto
+    import caminho as C_, random
+    X0_, X1_, Z1_, CH_, CX_ = -2.9, 2.5, -28.9, 1.3, -.2
+    zg = lambda x: -23.5 + 0 * x                    # v51: emenda reta, perpendicular ao caminho
+    A = np.array(m.v, dtype=float).reshape(-1, 3, 10); c = A[:, :, :3].mean(1)
+    cristal = (np.abs(c[:, 0] - CX_) < .2) & (c[:, 1] > 9.055) & (c[:, 1] < 9.08) & (A[:, :, 2].min(1) < zg(CX_) + .5) & (c[:, 2] > -26)
+    A, c = A[~cristal], c[~cristal]
+    velho = (c[:, 1] > 8.96) & (c[:, 1] < 9.3) & (A[:, :, 0].max(1) > X0_) & (A[:, :, 0].min(1) < X1_) & (A[:, :, 2].min(1) < zg(X1_)) & (c[:, 2] > -30)
+    fora = list(A[~velho])
+    for t in A[velho]:
+        fora += _partir(list(t), lambda v: v[2] - zg(v[0]))[0]
+        for u_ in _partir(list(t), lambda v: zg(v[0]) - v[2])[0]:
+            for lado, x in ((-1, X0_), (1, X1_)):
+                fora += _partir(list(u_), lambda v: lado * (v[0] - x))[0]
+    m.v[:] = [tuple(v) for t in fora for v in t]
+    chanfros = (lambda x, z: (x - X0_) + (z - Z1_) - CH_, lambda x, z: (X1_ - x) + (z - Z1_) - CH_)
+    n0_ = len(m.v)
+    C_._poly_chato(m, [(X1_, -23.21), (X0_, -23.21), (X0_, Z1_ + CH_), (X0_ + CH_, Z1_), (X1_ - CH_, Z1_), (X1_, Z1_ + CH_)],
+                   9.0 + C_.Y_JUNTA, C_.REJUNTE, IN.PEDRA)
+    via = C_.Via(IN, [(CX_, -23.5), (CX_, Z1_)], (X1_ - X0_) / 2 - .02)
+    C_._pavimento(m, IN, via, 9.0, random.Random(49), retas=(True, True), cortes=chanfros)
+    # soleira reta de fora a fora, emoldurando a entrada
+    xs_ = np.linspace(X0_, X1_, 7)
+    for a_, b_ in zip(xs_[:-1], xs_[1:]):
+        C_._laje(m, IN, [(a_ + .016, -23.22), (b_ - .016, -23.22), (b_ - .016, -23.62), (a_ + .016, -23.62)],
+                 9.004, .056, C_.BEGE_CLARA, IN.PEDRA)
+    C_._cristais(m, IN, via, 9.0, 1.8, 2.4)
+    import preservar; preservar.marcar(m.v[n0_:])   # a simplificação não mexe no piso do deque
+    # v50: canto oeste sem chão nem água (o "buraco" entre a muralha e a rocha): leito por baixo
+    canto = ((-23.5, BED_Y - .06, -28.0), (-15.0, BED_Y - .06, -28.0), (-15.0, BED_Y - .06, -21.4), (-23.5, BED_Y - .06, -21.4))
+    quad_np(m, *canto, BED_COL, LEITO); quad_np(m, *canto[::-1], BED_COL, LEITO)
     # v44: chão do deque-mirante (DequeLago.kt)
     G['reino'].PLATAFORMAS.extend([(-2.65, 2.25, -27.6, -23.9, 9.0), (-1.45, 1.05, -28.65, -27.6, 9.0)])
     import fluxo_rio

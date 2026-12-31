@@ -178,7 +178,7 @@ object Casa {
     /** altura da plataforma (degrau, mirante, terraço da torre) em (x, z), ou VAZIO */
     private fun alturaPlataforma(x: Float, z: Float, y: Float = Float.NaN): Float {
         if (Arena.somentePlataformaCasa) {
-            return if (PlataformaCasa.dentro(x, z)) Lago.chao(x, z) else if (DequeLago.em(x, z)) BASE else VAZIO
+            return if (IlhaFlutuante.dentro(x, z)) BASE else VAZIO
         }
         if (!y.isNaN()) { val d = degrauIlha(x, z, y); if (!d.isNaN()) return d }
         val p = plataformas
@@ -394,7 +394,7 @@ object Casa {
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
-        if (Arena.somentePlataformaCasa) return PlataformaCasa.dentro(x, z) || DequeLago.em(x, z)
+        if (Arena.somentePlataformaCasa) return IlhaFlutuante.dentro(x, z)
         if (alturaPlataforma(x, z) > VAZIO) return true
         if (naAgua(x, z)) return true   // cratera/lagoa
         if (noMioloBib(x, 0f, z, 0f)) return true   // biblioteca
@@ -415,21 +415,7 @@ object Casa {
     fun prender(f: Fighter) {
         if (voo) return
         if (Arena.somentePlataformaCasa && !noAr) {
-            val dx = f.x - PlataformaCasa.CENTRO_X; val dz = f.z - PlataformaCasa.CENTRO_Z
-            val d = hypot(dx, dz); val angulo = atan2(dz, dx)
-            val limite = PlataformaCasa.raio(angulo) - RAIO - 0.04f
-            if (d > limite && d > 1e-4f && !DequeLago.prender(f)) { f.x = PlataformaCasa.CENTRO_X + dx / d * limite; f.z = PlataformaCasa.CENTRO_Z + dz / d * limite }
-        }
-        // Ilha da Casa: os dois pilares do arco na entrada sul
-        if (Arena.somentePlataformaCasa && f.y < BASE + 4.4f) for (lado in intArrayOf(-1, 1)) {
-            val cx = PlataformaCasa.ARCO_X + lado * 2.08f
-            val x0 = cx - 0.63f - RAIO; val x1 = cx + 0.63f + RAIO
-            val z0 = PlataformaCasa.ARCO_Z - 0.5f - RAIO; val z1 = PlataformaCasa.ARCO_Z + 0.45f + RAIO
-            if (f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1) {
-                val e = f.x - x0; val d = x1 - f.x; val perto = f.z - z0; val longe = z1 - f.z
-                val m = min(min(e, d), min(perto, longe))
-                if (m == e) f.x = x0 else if (m == d) f.x = x1 else if (m == perto) f.z = z0 else f.z = z1
-            }
+            IlhaFlutuante.prender(f, RAIO)
         }
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
@@ -489,7 +475,7 @@ object Casa {
         }
         val piso = altura(f.x, f.z, f.y)
         val o = CasaDados.OBS
-        if ((!Arena.somentePlataformaCasa || PlataformaCasa.dentro(f.x, f.z)) && f.y < max(piso, AGUA - 1.3f) + 0.6f) {
+        if ((!Arena.somentePlataformaCasa || IlhaFlutuante.dentro(f.x, f.z)) && f.y < max(piso, AGUA - 1.3f) + 0.6f) {
             var i = 0
             while (i < o.size) {
                 if ((o[i + 4] > 0.5f) == cima && f.y < o[i + 5]) {

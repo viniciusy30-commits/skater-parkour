@@ -4,7 +4,7 @@ import kotlin.math.*
 
 /** Troque para true para reativar os outros mapas e modos no menu de pausa. */
 const val MOSTRAR_OUTROS_MAPAS = false
-val MODOS_OCULTOS = setOf("ilha_casa", "parkour", "neon", "custom", "editor", "fight", "train", "train2", "viewer")
+val MODOS_OCULTOS = setOf("parkour", "neon", "custom", "editor", "fight", "train", "train2", "viewer")
 
 /** Câmera do menu inicial e da entrada em casa. fase: 0 = jogo, 1 = menu, 2 = voo até a porta, 3 = clarão sumindo */
 object Abertura {

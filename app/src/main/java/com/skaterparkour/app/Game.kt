@@ -206,11 +206,11 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** sala branca: mapa vazio, mesmo personagem e controles */
     @Volatile var sala: SalaJogo? = null
     fun openSala(circular: Boolean = false) {
-        openCustom(LLevel().also { it.name = if (circular) "Ilha da Casa" else "Minha Casa"; it.border = false })
+        openCustom(LLevel().also { it.name = if (circular) "Ilha Flutuante" else "Minha Casa"; it.border = false })
         P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
         P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
         sala = SalaJogo(this, circular); Arena.somentePlataformaCasa = circular; padEnd()
-        Arena.pools = listOf(if (circular) Lago.piscina() else Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
+        Arena.pools = if (circular) emptyList() else listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
     fun reset() { if (sala != null) { openSala(sala?.ilhaCasaRedonda == true); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
 

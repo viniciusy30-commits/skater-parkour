@@ -661,6 +661,7 @@ class SalaGfx(private val ctx: Context) {
     private val casa = CasaMalhas(ctx)
     init { Balanco.carregar(ctx); Jardins.carregar(ctx); Floresta.carregar(ctx); Telescopio.carregar(ctx); UniDados.carregar(ctx) }
     private val agua = AguaGfx()
+    private val ilha = IlhaGfx(ctx)
     private val peixes = PeixesGfx()
     private val susto = FloatArray(3)
     private val mar = MarGfx()
@@ -1562,13 +1563,20 @@ class SalaGfx(private val ctx: Context) {
         glUniform1f(uni("tv"), 0f); glUniform1f(uni("tf"), seg)
         glUniform1f(uni("flOn"), 0f)
         glUniform1f(uni("modoVidro"), 0f)
-        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
+        glUniform1f(uni("ilhaCircular"), 0f)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("tv"), seg)
         olhoX = cam[0]; olhoY = cam[1] - Flutua.b(); olhoZ = cam[2]
         if (j.ilhaCasaRedonda) mundoTrianglesDrawn = 0
-        bordaEArco(vp, cam, seg, j.ilhaCasaRedonda)
-        if (!Diag.desligado(Diag.MUNDO)) camadaMundo(vp, cam, seg, if (j.ilhaCasaRedonda) 1f else 0f)   // inclui paredes, 2º andar e telhado da casa
+        if (!j.ilhaCasaRedonda) bordaEArco(vp, cam, seg, false)
+        if (j.ilhaCasaRedonda) {                       // Ilha Flutuante: malha própria, o mapa grande não é desenhado
+            ilha.carregar()
+            programaLeve(progMundo[2], vp, cam, seg)
+            glUniform3fv(uni("uL"), 4, FloatArray(12) { 100000f }, 0)
+            extrairPlanosMundo(vp)
+            if (!Diag.desligado(Diag.MUNDO)) mundoTrianglesDrawn = ilha.desenhar(attr("p"), attr("n"), attr("c"), cam) { mundoVisivel(it) }
+            usar(progH)
+        } else if (!Diag.desligado(Diag.MUNDO)) camadaMundo(vp, cam, seg, 0f)   // inclui paredes, 2º andar e telhado da casa
         // desenho separado para não tocar no asset gerado nem no fogo estático da cena
         desenhar(fogo.first, fogo.second, 0f, 0f, 0f)
         desenharBalanco()
@@ -1608,7 +1616,7 @@ class SalaGfx(private val ctx: Context) {
             torreBuf?.let { desenhar(it, torreN, 0f, 0f, 0f) }
         }
         // folhas das portas da biblioteca: cada porta tem a sua malha, refeita só quando ela se mexe
-        for (k in 0 until Portas.N) {
+        for (k in 0 until (if (j.ilhaCasaRedonda) 0 else Portas.N)) {
             if (portasVer[k] != Portas.ver[k] || portasBuf[k] == null) {
                 portasVer[k] = Portas.ver[k]
                 val pm = portasMalha[k]; pm.limpar(); montarPorta(pm, k)
@@ -1622,7 +1630,7 @@ class SalaGfx(private val ctx: Context) {
         glUniform1f(uni("sombra"), 0f)
         glUniform1f(uni("ilhaCircular"), 0f); glUniform1f(uni("flOn"), 0f); glUniform1f(uni("tv"), 0f) // céu inteiro e parado
         if (!Diag.desligado(Diag.CEU)) ceu(vp, j.invVP, cam)
-        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f); glUniform1f(uni("flOn"), 1f); glUniform1f(uni("tv"), seg)
+        glUniform1f(uni("ilhaCircular"), 0f); glUniform1f(uni("flOn"), 1f); glUniform1f(uni("tv"), seg)
     }
 
     /** transparentes: depois dos personagens, para a água cobrir as pernas de quem toma banho */
@@ -1634,13 +1642,12 @@ class SalaGfx(private val ctx: Context) {
     /** transparentes da água e brilhos */
     fun drawTransparente(j: SalaJogo, vp: FloatArray, cam: FloatArray, skipGlassAlpha: Boolean = false) {
         glBindVertexArray(0)
-        if (j.ilhaCasaRedonda) mar.draw(vp, cam, tempo)
         // peixes antes da água, para a lâmina transparente passar por cima deles
         if (!j.ilhaCasaRedonda && !Diag.desligado(Diag.AGUA)) peixes.draw(vp, cam, tempo, j.assustaPeixes(susto))
-        if (!Diag.desligado(Diag.AGUA)) agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
+        if (!j.ilhaCasaRedonda && !Diag.desligado(Diag.AGUA)) agua.draw(casa.vbo, casa.nvert, vp, cam, tempo, j.tpPulso, j.ilhaCasaRedonda)
         glUseProgram(prog); amarrarIlha()
         glBindVertexArray(0)
-        glUniform1f(uni("ilhaCircular"), if (j.ilhaCasaRedonda) 1f else 0f)
+        glUniform1f(uni("ilhaCircular"), 0f)
         glUniform1f(uni("flOn"), 1f); glUniform2f(uni("fl"), Flutua.a(), Flutua.b())
         glUniform1f(uni("corta"), 0f); glUniform1f(uni("sombra"), 0f); glUniform1f(uni("esc"), 1f)
         glUniform1f(uni("modoVidro"), 0f)

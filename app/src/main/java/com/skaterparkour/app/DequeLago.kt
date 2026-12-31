@@ -6,8 +6,8 @@ import kotlin.math.*
 object DequeLago {
     const val X0 = -2.9f
     const val X1 = 2.5f
-    const val ZA = -24.67f          // onde a cerca encontra o lado X0
-    const val ZB = -24.11f          // onde a cerca encontra o lado X1
+    const val ZA = -23.95f          // onde a cerca encontra o lado X0
+    const val ZB = -23.95f          // onde a cerca encontra o lado X1
     private const val Z1 = -28.9f   // ponta sobre o lago
     private const val CH = 1.3f     // canto chanfrado
     private const val CX = (X0 + X1) / 2f
@@ -26,7 +26,7 @@ object DequeLago {
     private val FLORES = intArrayOf(0xf4a6c8, 0xc3a0ee, 0xfff0f6, 0x9fb8ff)
 
     fun em(x: Float, z: Float, folga: Float = 0.25f): Boolean =
-        x > X0 + folga && x < X1 - folga && z > Z1 + folga && z < -23.8f &&
+        x > X0 + folga && x < X1 - folga && z > Z1 + folga && z < -23.4f &&
             (x - X0) + (z - Z1) > CH + folga && (X1 - x) + (z - Z1) > CH + folga
 
     /** o guarda-corpo segura quem está no deque */
@@ -60,52 +60,75 @@ object DequeLago {
         m.torno(x, y, z, floatArrayOf(0f, -0.7f, 0.8f, -0.35f, 1f, 0.15f, 0.65f, 0.6f, 0f, 0.75f), r, c, 0f, 5)
     }
 
-    /** vaso de pedra com arbusto florido */
+    private fun petala(m: Malha, o: FloatArray, ang: Float, comp: Float, larg: Float, sobe: Float, c: Int) {
+        val dx = cos(ang); val dz = sin(ang)
+        val meio = floatArrayOf(o[0] + dx * comp * 0.55f, o[1] + sobe * 0.7f, o[2] + dz * comp * 0.55f)
+        val ponta = floatArrayOf(o[0] + dx * comp, o[1] + sobe, o[2] + dz * comp)
+        val e = floatArrayOf(meio[0] - dz * larg, meio[1] - 0.01f, meio[2] + dx * larg)
+        val d = floatArrayOf(meio[0] + dz * larg, meio[1] - 0.01f, meio[2] - dx * larg)
+        m.tri(o + d + meio, c); m.tri(o + meio + e, c); m.tri(meio + d + ponta, c); m.tri(meio + ponta + e, c)
+    }
+
+    /** urna de pedra com pé, gomos e folhagem florida */
     private fun vaso(m: Malha, x: Float, y: Float, z: Float) {
-        m.torno(x, y, z, floatArrayOf(0f, 0f, 0.22f, 0f, 0.34f, 0.42f, 0.38f, 0.5f, 0f, 0.48f), 1f, PEDRA_CLARA, P, 10)
-        flor(m, x, y + 0.72f, z, 0.36f, FOLHA)
-        for (k in 0..8) {
-            val t = k * 2.4f; val r = 0.1f + 0.03f * (k % 4) * 2
-            flor(m, x + r * cos(t), y + 0.78f + 0.045f * (k % 5), z + r * sin(t), 0.14f, FLORES[k % 2])
+        m.caixa(x, y + 0.06f, z, 0.62f, 0.12f, 0.62f, PEDRA_MEDIA, P)
+        m.caixa(x, y + 0.15f, z, 0.48f, 0.08f, 0.48f, PEDRA_CLARA, P)
+        m.torno(x, y + 0.19f, z, floatArrayOf(0.2f, 0f, 0.1f, 0.09f, 0.13f, 0.17f, 0.3f, 0.27f, 0.39f, 0.45f,
+            0.35f, 0.57f, 0.43f, 0.6f, 0.44f, 0.67f, 0.34f, 0.68f, 0f, 0.66f), 1f, PEDRA_CLARA, P, 16)
+        for (i in 0..11) {                                    // gomos em relevo
+            val t = i * PI.toFloat() / 6f
+            petala(m, floatArrayOf(x + 0.2f * cos(t), y + 0.46f, z + 0.2f * sin(t)), t, 0.19f, 0.07f, 0.19f, PEDRA_FUSTE)
+        }
+        m.torno(x, y + 0.855f, z, floatArrayOf(0.34f, 0f, 0f, 0.03f), 1f, 0x5b4030, 0f, 16)
+        val verdes = intArrayOf(0x4f8a3a, 0x68a648, 0x3f7533)
+        for (i in 0..25) {                                    // folhas em camadas, caindo para fora
+            val t = i * 2.4f; val alto = i / 25f
+            petala(m, floatArrayOf(x + 0.1f * cos(t), y + 0.88f + 0.2f * alto, z + 0.1f * sin(t)), t,
+                0.56f - 0.26f * alto, 0.1f, -0.1f + 0.34f * alto, verdes[i % 3])
+        }
+        for (i in 0..15) {                                    // flores
+            val t = i * 2.4f; val r = 0.34f * sqrt(1f - i / 16f) + 0.02f
+            val o = floatArrayOf(x + r * cos(t), y + 1.02f + 0.3f * (i / 15f), z + r * sin(t))
+            viga(m, floatArrayOf(x + r * 0.4f * cos(t), y + 0.86f, z + r * 0.4f * sin(t)), o, 0.022f, 0x3f7533)
+            for (k in 0..4) petala(m, o, t + k * 1.2566f, 0.11f, 0.045f, 0.035f, FLORES[(i * 3 / 2) % 4])
+            flor(m, o[0], o[1] + 0.02f, o[2], 0.033f, 0xffd45e)
+        }
+    }
+
+    /** travessas retas dos postes vizinhos da cerca (mapa completo) até os pilares do deque */
+    fun ligarCerca(m: Malha, y: Float) {
+        for ((de, ate) in listOf(floatArrayOf(-4.98f, -25.06f) to floatArrayOf(X0, ZA), floatArrayOf(4.44f, -24.37f) to floatArrayOf(X1, ZB))) {
+            val dx = ate[0] - de[0]; val dz = ate[1] - de[1]
+            for (alt in floatArrayOf(0.40f, 0.78f))
+                m.caixaRot((de[0] + ate[0]) / 2f, y + alt, (de[1] + ate[1]) / 2f, hypot(dx, dz), 0.14f, 0.17f, atan2(dz, dx), PEDRA_FUSTE, P)
         }
     }
 
     fun construir(m: Malha, y: Float) {
-        // piso: rejunte embaixo e lajes por cima, como as do caminho
-        var z = -24.45f; var k = 0
-        while (z - 0.55f >= Z1 - 0.2f) {
-            val fundo = max(Z1, z - 0.62f); val zc = (z + fundo) / 2f
+        // as lajes de cima são o próprio caminho (ilha_rio.py); aqui fica só o corpo do piso, por baixo
+        var z = -23.5f
+        while (z > Z1 + 0.01f) {
+            val fundo = max(Z1, z - 0.3f); val zc = (z + fundo) / 2f
             val corte = max(0f, CH - (zc - Z1))
-            val a = X0 + corte; val b = X1 - corte
-            m.caixa(CX, y - 0.1f, zc, b - a, 0.2f, z - fundo, REJUNTE, P)
-            var x = a
-            var larg = if (k % 2 == 0) 0.85f else 0.48f
-            while (x < b - 0.05f) {
-                val fim = if (b - (x + larg) < 0.3f) b else x + larg
-                m.caixa((x + fim) / 2f, y + 0.005f, zc, fim - x - 0.04f, 0.05f, z - fundo - 0.04f, LAJES[(k * 3 + (x * 5).toInt() + 40) % 4], P)
-                x = fim; larg = 0.85f
-            }
-            z = fundo; k++
+            m.caixa(CX, y - 0.11f, zc, X1 - X0 - 2f * corte, 0.2f, z - fundo, LAJES[0], P)
+            z = fundo
         }
-        fun losango(x: Float, z: Float, r: Float, h: Float, c: Int, e: Float) =
+        fun losango(x: Float, z: Float, r: Float, h: Float, c: Int, e: Float) {
             m.quad(floatArrayOf(x, h, z + r, x + r * 0.7f, h, z, x, h, z - r, x - r * 0.7f, h, z), c, e)
-        fun cristal(x: Float, z: Float, r: Float) {
-            losango(x, z, r * 1.5f, y + 0.042f, REJUNTE, P); losango(x, z, r, y + 0.048f, AZUL, 0.55f)
         }
-        cristal(CX, -24.8f, 0.16f); cristal(CX, -25.45f, 0.16f); cristal(CX, -28.15f, 0.14f)
         // mandala de pedra no centro
         val rz = -26.75f
-        m.torno(CX, y + 0.036f, rz, floatArrayOf(1.14f, 0f, 1.04f, 0.012f, 0f, 0.012f), 1f, REJUNTE, P, 32)
-        m.torno(CX, y + 0.052f, rz, floatArrayOf(0.98f, 0f, 0f, 0.004f), 1f, PEDRA_CLARA, P, 32)
+        m.torno(CX, y + 0.062f, rz, floatArrayOf(1.14f, 0f, 1.04f, 0.012f, 0f, 0.012f), 1f, REJUNTE, P, 32)
+        m.torno(CX, y + 0.078f, rz, floatArrayOf(0.98f, 0f, 0f, 0.004f), 1f, PEDRA_CLARA, P, 32)
         for (i in 0..7) {
             val t = i * PI.toFloat() / 4f; val r = if (i % 2 == 0) 0.92f else 0.6f
-            val h = y + 0.062f + i * 0.0004f
+            val h = y + 0.088f + i * 0.0004f
             val o = floatArrayOf(CX, h, rz); val p = floatArrayOf(CX + r * cos(t), h, rz + r * sin(t))
             val e1 = floatArrayOf(CX + 0.2f * cos(t + 0.8f), h, rz + 0.2f * sin(t + 0.8f))
             val e2 = floatArrayOf(CX + 0.2f * cos(t - 0.8f), h, rz + 0.2f * sin(t - 0.8f))
             m.tri(o + e1 + p, 0xb5a791, P); m.tri(o + p + e2, 0x8f877a, P)
         }
-        losango(CX, rz, 0.24f, y + 0.072f, AZUL, 0.6f)
+        losango(CX, rz, 0.24f, y + 0.098f, AZUL, 0.6f)
 
         // cerca de pedra: os mesmos postes e as duas travessas da cerca da plataforma
         val c = arrayOf(floatArrayOf(X0, ZA), floatArrayOf(X0, Z1 + CH), floatArrayOf(X0 + CH, Z1),
@@ -145,17 +168,8 @@ object DequeLago {
                 m.torno(x, y + 1.74f, zz, floatArrayOf(0.3f, 0f, 0.1f, 0.18f, 0f, 0.3f), 1f, PEDRA_CLARA, P, 8)
             } else m.torno(x, y + 1.53f, zz, bola, 1f, PEDRA_FUSTE, P, 12)
         }
-        // banco de pedra com almofadas, virado para o caminho
-        val bz = Z1 + 0.62f
-        m.caixa(CX, y + 0.44f, bz, 1.9f, 0.14f, 0.6f, PEDRA_CLARA, P)
-        m.caixa(CX, y + 0.86f, bz - 0.28f, 1.9f, 0.32f, 0.14f, PEDRA_MEDIA, P)
-        for (s in intArrayOf(-1, 1)) {
-            m.caixa(CX + s * 0.8f, y + 0.2f, bz, 0.26f, 0.38f, 0.56f, PEDRA_FUSTE, P)
-            m.caixa(CX + s * 0.8f, y + 0.66f, bz - 0.28f, 0.16f, 0.32f, 0.14f, PEDRA_FUSTE, P)
-            m.caixa(CX + s * 0.45f, y + 0.55f, bz + 0.02f, 0.68f, 0.1f, 0.46f, FLORES[if (s < 0) 0 else 1])
-        }
-        vaso(m, X0 + 0.65f, y + 0.03f, -25.3f)
-        vaso(m, X1 - 0.65f, y + 0.03f, -25.0f)
+        vaso(m, X0 + 0.72f, y + 0.05f, -27.5f)
+        vaso(m, X1 - 0.72f, y + 0.05f, -27.5f)
         // mísulas de pedra em degraus, presas na muralha
         for (x in floatArrayOf(X0 + 0.4f, CX, X1 - 0.4f)) {
             val ate = if (x == CX) 4.2f else 3.3f

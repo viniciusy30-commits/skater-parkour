@@ -238,6 +238,8 @@ def construir_lods(V2, I2, chunks):
     T = I2.reshape(-1, 3).astype(np.int64)
     tri_chunk = np.repeat(np.arange(len(chunks)), [c[1] // 3 for c in chunks])
     trav = vertices_travados(V2, T, tri_chunk)
+    q_ = V2['p']   # v50: o piso do deque também não se deforma de longe
+    trav = trav | ((q_[:, 0] > -2.95) & (q_[:, 0] < 2.55) & (q_[:, 2] > -29.0) & (q_[:, 2] < -23.3) & (q_[:, 1] > 8.95) & (q_[:, 1] < 9.15))
     # v47: a hera é simplificada à parte, com os mesmos números de antes (v43), para não rarear
     eh = e_hera(V2)[T].all(1); ih = np.nonzero(eh)[0]; io = np.nonzero(~eh)[0]
     M = lod.Malha(V2['p'], V2['n'], V2['c'], T[io], trav)
