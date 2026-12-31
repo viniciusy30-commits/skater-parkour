@@ -332,13 +332,14 @@ object Casa {
 
     /** dentro da biblioteca: câmera de dentro de casa */
     fun naBiblioteca(x: Float, y: Float, z: Float): Boolean =
-        y > -1f && y < CasaDados.BIB_MEDIDAS[2] && hypot(x - BCX, z - BCZ) < raioBib(x, z)
+        !Arena.somentePlataformaCasa && y > -1f && y < CasaDados.BIB_MEDIDAS[2] && hypot(x - BCX, z - BCZ) < raioBib(x, z)
 
     /** biblioteca ou junto dela: aqui o pulo é o normal (o lunar atravessaria o mezanino) */
-    fun pertoDaBiblioteca(x: Float, y: Float, z: Float): Boolean = y > -1f && noMioloBib(x, y, z, 1.5f)
+    fun pertoDaBiblioteca(x: Float, y: Float, z: Float): Boolean = !Arena.somentePlataformaCasa && y > -1f && noMioloBib(x, y, z, 1.5f)
 
     /** altura do chão em (x, z) para quem está com os pés em y (sem y: só o terreno de fora) */
     fun altura(x: Float, z: Float, y: Float = Float.NaN): Float {
+        if (Arena.somentePlataformaCasa) return IlhaFlutuante.altura(x, z, y)
         if (!emIlha(x, z) && !(y > UP - 1f && !lunar)) return VAZIO
         var h = chaoFora(x, z, y)
         if (y.isNaN()) return h
@@ -390,7 +391,7 @@ object Casa {
     /** v107: pulo lançado da sacada do andar de cima. Enquanto está no ar, a borda da sacada não o prende (dá para saltar da varanda) */
     @Volatile var saida = false
     /** em cima da sacada (andar de cima, do lado de fora da porta de vidro)? */
-    fun naSacada(x: Float, y: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return y > UP - 1f && b < -6.4f && a > -10.4f && a < 6.4f }
+    fun naSacada(x: Float, y: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return false; val a = lx(x, z); val b = lz(x, z); return y > UP - 1f && b < -6.4f && a > -10.4f && a < 6.4f }
     const val VAZIO = -80f
     /** o ponto (x, z) tem chão de ilha (térreo)? fora disso é o espaço vazio */
     fun emIlha(x: Float, z: Float): Boolean {
@@ -414,9 +415,7 @@ object Casa {
     /** tira o personagem de dentro das paredes e dos móveis e não deixa passar das bordas */
     fun prender(f: Fighter) {
         if (voo) return
-        if (Arena.somentePlataformaCasa && !noAr) {
-            IlhaFlutuante.prender(f, RAIO)
-        }
+        if (Arena.somentePlataformaCasa) { IlhaFlutuante.prender(f, RAIO); return }   // grade própria, vale no chão e no ar
         // só é "andar de cima" dentro da área da casa e abaixo do telhado (antes, qualquer voo alto caía lá dentro)
         val fa = lx(f.x, f.z); val fb = lz(f.x, f.z)
         val cima = f.y > UP - 1f && f.y < BASE + 6.6f && !lunar && fa > -11f && fa < 7f && fb > -10.4f && fb < 8.8f
@@ -532,8 +531,8 @@ object Casa {
 
     /** o ponto (x, z) está dentro da casca da casa (paredes incluídas)? */
     /** perto da casa (com folga): aqui o pulo é o normal, para não subir pelo teto nem cair no andar de cima */
-    fun pertoDaCasa(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
-    fun dentro(x: Float, z: Float): Boolean { val a = lx(x, z); val b = lz(x, z); return a > -10.4f && a < 6.4f && b > -6.4f && b < 8.4f }
+    fun pertoDaCasa(x: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return false; val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
+    fun dentro(x: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return false; val a = lx(x, z); val b = lz(x, z); return a > -10.4f && a < 6.4f && b > -6.4f && b < 8.4f }
 
     // ---- v39: túnel sob a plataforma (as medidas saem de tools/casa/ilha_rio.py) ----
     private const val TX = CasaDados.TUNEL_X; private const val TM = CasaDados.TUNEL_MEIA; private const val TA = CasaDados.TUNEL_ARCO
@@ -599,6 +598,7 @@ object Casa {
      * (caixas de CasaDados.CAM, engordadas pelo raio da câmera). Caixa que já contém A é ignorada.
      */
     fun camLivre(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float): Float {
+        if (Arena.somentePlataformaCasa) return IlhaFlutuante.camLivre(ax, ay, az, bx, by, bz)
         val e = 0.15f
         val dx = bx - ax; val dy = by - ay; val dz = bz - az
         var t = 1f

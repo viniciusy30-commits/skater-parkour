@@ -451,7 +451,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         glActiveTexture(GL_TEXTURE1); gm.uploadJoints(f.skel.jointMats)
         // as ilhas flutuam: o personagem sobe e desce junto com o chão onde pisa
         System.arraycopy(f.model, 0, salaModel, 0, 16)
-        salaModel[13] += Flutua.em(f.x)
+        salaModel[13] += if (Arena.somentePlataformaCasa) 0f else Flutua.em(f.x)   // a ilha do mar não flutua
         glUniformMatrix4fv(skinP.u("uM"), 1, false, salaModel, 0)
         glUniform1f(skinP.u("uFlash"), flash)
         glActiveTexture(GL_TEXTURE0)
@@ -474,7 +474,7 @@ class Renderer(val ctx: Context, val input: Input, val hud: HudState, val audio:
         cityTriangles = 0; wallTriangles = 0; neonTriangles = 0
         val asp = w / h.toFloat()
         val naSala = g.sala != null   // dentro da casa: plano de corte mais longe => o chão e as paredes não piscam
-        M.perspective((if (Abertura.camera) 46f else g.fov) * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (naSala) 150f else 110f, PM)
+        M.perspective((if (Abertura.camera) 46f else g.fov) * PI.toFloat() / 180f, asp, if (naSala) 0.14f else 0.08f, if (g.sala?.ilhaCasaRedonda == true) 420f else if (naSala) 150f else 110f, PM)
         M.lookAt(g.cam[0], g.cam[1], g.cam[2], g.cam[3], g.cam[4], g.cam[5], VM); M.mul(PM, VM, VP)
         g.sala?.let { desenharSala(g, it); return }
         val bt = (g.t / Audio.BEAT) % 1f; val beat = (1f - bt).pow(3)

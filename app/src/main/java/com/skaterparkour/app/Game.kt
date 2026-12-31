@@ -206,10 +206,15 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
     /** sala branca: mapa vazio, mesmo personagem e controles */
     @Volatile var sala: SalaJogo? = null
     fun openSala(circular: Boolean = false) {
-        openCustom(LLevel().also { it.name = if (circular) "Ilha Flutuante" else "Minha Casa"; it.border = false })
+        openCustom(LLevel().also { it.name = if (circular) "Ilha do Mar" else "Minha Casa"; it.border = false })
         P.f.x = -19.7f; P.f.y = Casa.BASE; P.f.z = -2f;   // local (0, 3.2) transformado para a casa girada em (-17.5, -4)
         P.f.yaw = PI.toFloat() / 2f; camYaw = -PI.toFloat() / 2f
         sala = SalaJogo(this, circular); Arena.somentePlataformaCasa = circular; padEnd()
+        if (circular) {   // Ilha do Mar: chega no jardim do alto, de frente para a mansão
+            IlhaFlutuante.reiniciar()
+            P.f.x = IlhaFlutuante.SPAWN_X; P.f.y = Casa.BASE; P.f.z = IlhaFlutuante.SPAWN_Z
+            P.f.yaw = 0f; camYaw = PI.toFloat()
+        }
         Arena.pools = if (circular) emptyList() else listOf(Casa.piscina())   // lagoa, rio e gruta: água funda, dá para nadar
     }
     fun reset() { if (sala != null) { openSala(sala?.ilhaCasaRedonda == true); return }; if (mode == 3) { startParkour(course.spot); return }; if (mode != 0) { startTraining(mode == 2); return }; wave = 1; startWave(true) }
@@ -488,7 +493,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         if (!montado) actorTick(P, dt); for (e in enemies) if (e.active) actorTick(e, dt)
         separate()
         P.f.update(dt * slow); for (e in enemies) if (e.active) e.f.update(dt * slow)
-        if (Arena.naCasa) Balanco.tick(dt * slow, P.f.x, P.f.y, P.f.z)
+        if (Arena.naCasa && !Arena.somentePlataformaCasa) Balanco.tick(dt * slow, P.f.x, P.f.y, P.f.z)
         if (mode == 3) course.trackSpot(P.f.x, P.f.z)
         if (mode == 3 && course.map == 1) roofsTick(dt)
         if (mode == 3 && course.map == 2) customTick(dt)
@@ -5624,7 +5629,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
 
     private fun findStair(moveYaw: Float): Boolean {
         val f = P.f
-        val list = if (Arena.naCasa) Casa.escadas else course.stairs
+        val list = if (Arena.somentePlataformaCasa) emptyList() else if (Arena.naCasa) Casa.escadas else course.stairs   // ilha do mar: sem as escadas da casa antiga
         for (e in list) {
             if (e.rise <= 0f) continue   // patamar: anda normal
             e.local(f.x, f.z, escQ)
@@ -6352,7 +6357,7 @@ class Game(val audio: Audio, val input: Input, val hud: HudState) {
         } else {
             camUnder = 0f
             // v39: no túnel o "chão" é o dele, não o piso da plataforma que passa por cima (a câmera subia para lá)
-            val pisoCam = if (Arena.naCasa && Casa.juntoDoTunel(P.f.x, P.f.y, P.f.z)) Arena.terrain(cam[0], cam[2], P.f.y + 1.15f) else Arena.terrain(cam[0], cam[2])
+            val pisoCam = if (Arena.naCasa && !Arena.somentePlataformaCasa && Casa.juntoDoTunel(P.f.x, P.f.y, P.f.z)) Arena.terrain(cam[0], cam[2], P.f.y + 1.15f) else Arena.terrain(cam[0], cam[2])
             cam[1] = max(0.15f + pisoCam, cam[1])
         }
         if (mode == 3) { windowsView(); pitView() }
