@@ -301,9 +301,9 @@ varying vec3 D;
 float costa(float a) {
     float co = cos(a), si = sin(a), b = 46. + 8. * max(0., -si);
     float r = pow(pow(abs(co) / 48. + 1e-4, 2.4) + pow(abs(si) / b + 1e-4, 2.4), -1. / 2.4);
-    float s = atan(co, -si), p = (abs(s) - .68) / .26, q = s / .34;
+    float s = atan(co, -si), p = (abs(s) - .72) / .23, q = s / .34;
     float v = (abs(s) - 1.5) / .25, w = (abs(s) - 2.75) / .18;
-    return r + 13. * exp(-p * p) - 5. * exp(-q * q) - 7.5 * exp(-v * v) - 5.5 * exp(-w * w) + 1.3 * cos(6. * a) + .7 * cos(14. * a);
+    return r + 20. * exp(-p * p) + exp(-q * q) - 7.5 * exp(-v * v) - 5.5 * exp(-w * w) + 1.3 * cos(6. * a) + .7 * cos(14. * a);
 }
 void main() {
     vec3 d = normalize(D);

@@ -7,7 +7,7 @@ def costa_r(a):
     co, si = cos(a), sin(a); b = 46 + 8 * max(0, -si)
     r = (abs(co / 48) ** 2.4 + abs(si / b) ** 2.4) ** (-1 / 2.4)
     s = atan2(co, -si)                     # 0 = frente (sul)
-    r += 13 * np.exp(-((abs(s) - .68) / .26) ** 2) - 5 * np.exp(-(s / .34) ** 2)     # duas pontas abraçando a baía
+    r += 20 * np.exp(-((abs(s) - .72) / .23) ** 2) + np.exp(-(s / .34) ** 2)     # duas pontas abraçando a baía
     r -= 7.5 * np.exp(-((abs(s) - 1.5) / .25) ** 2) + 5.5 * np.exp(-((abs(s) - 2.75) / .18) ** 2)   # enseadas
     return float(r + 1.3 * cos(6 * a) + .7 * cos(14 * a))
 def na_costa(a, f): r = costa_r(a) * f; return CCX + r * cos(a), CCZ + r * sin(a)
@@ -179,10 +179,11 @@ def desenhar_terracos():
     for i in range(5):
         g = i * 1.3; x, z = CCX + 1.9 * cos(g), LGZ + 1.9 * sin(g)
         tri((x, H0 + .16, z), (x - .35 * sin(g) + .1, H0 + .16, z + .35 * cos(g)), (x - .35 * sin(g) - .1, H0 + .16, z + .35 * cos(g)), (0xff7a3c, 0xffffff)[i % 2])
-    for i in range(44):                                         # calçadão em volta
-        g = i * 2 * pi / 44
-        for r in (4.5, 5.35):
-            rev(CCX + r * cos(g), H0 - .08, LGZ + r * sin(g), [(.38, 0), (.35, .13), (0, .14)], (0xe3dccd, 0xd6cdba, 0xeae4d6)[(i + int(r)) % 3], 28, 6)
+    for i in range(56):                                         # calçadão contínuo em volta
+        g, h = i * 2 * pi / 56, (i + 1) * 2 * pi / 56
+        P = lambda a, r: (CCX + r * cos(a), H0 + .06, LGZ + r * sin(a))
+        for j, (r0, r1) in enumerate(((3.85, 4.15), (4.17, 5.25), (5.27, 5.6))):
+            quad(P(g, r0), P(g, r1), P(h, r1), P(h, r0), (0xbfa88a, 0xbfa688)[i % 2] if j != 1 else (0xe6dcc6, 0xdcd1b9, 0xeee6d4)[i % 3], 28)
 def palmeira(x, z, s, incl):
     y = base(x, z) - .15; ant = np.array((x, y, z), float)
     for k in range(1, 8):
