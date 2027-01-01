@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""Ilha do Mar: mansão no alto, escadaria curva, vale das flores e mar em volta.
+"""Ilha do Mar: mansão no alto, terraços com cascata, vale das flores, baía com cais e mar em volta.
 Grava ilhaf.binz = pedaços da malha + grade de alturas para o personagem (lido por IlhaFlutuante.kt)."""
 import gzip, struct, sys
 from math import sin, cos, pi, sqrt, atan2, hypot, floor
 import numpy as np
+import os
 
 rng = np.random.default_rng(12)
 U = rng.uniform
 MAR = -3.0
 PC = (-6.0, 12.0)                 # centro do platô (retângulo de cantos redondos, alinhado com a casa)
 PW, PD = 24.6, 25.0
-N_DEG, SW, SZ0, PASSO_E = 38, 3.0, -13.0, .46      # escadaria reta no eixo, larga e simétrica
-PAT = 2.4                                          # patamar no meio
-SZ1 = SZ0 - N_DEG * PASSO_E - PAT
 T, K = [], []
 
 def quad(a, b, c, d, cor, mat=0): tri(a, b, c, cor, mat); tri(a, c, d, cor, mat)
@@ -55,25 +53,25 @@ def miudo(v): _det[0] = v
 # ---------------------------------------------------------------- relevo
 def suave(a, b, v):
     t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t)
-def costa(a): return 47 + 5.5 * sin(3 * a + 1) + 3 * sin(5 * a) + 1.6 * sin(9 * a + 2)     # igual no shader do mar
-def longe_escada(a):
-    return suave(.0, .45, abs(atan2(sin(a + pi / 2), cos(a + pi / 2))) - .14)
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'terracos.py')).read())
+def longe_escada(a):                 # 0 na frente (os terraços cobrem o penhasco), 1 no resto
+    r = rplato(a); u = abs(PC[0] + r * cos(a) - CCX)
+    return 1.0 if PC[1] + r * sin(a) > PC[1] else suave(17.6, 21.0, u)
 def rplato(a): return (abs(cos(a) / PW) ** 7 + abs(sin(a) / PD) ** 7) ** (-1 / 7)
 def base(x, z):
     h = 1.4 + .35 * sin(x * .17 + 1) * cos(z * .13) + .2 * sin((x + z) * .31)
-    c = hypot(x, z) / costa(atan2(z, x))
-    return h + (-4.6 - h) * suave(.78, 1.04, c)
+    plano = (1 - suave(20, 27, abs(x - CCX))) * suave(-41, -36, z) * (1 - suave(-13, -9, z))
+    h += (1.4 - h) * plano
+    f = frac_costa(x, z)
+    h += (-2.3 - h) * suave(.85, .955, f)                              # barranco curto até a areia
+    h += (-4.6 - h) * suave(.955, 1.09, f)                             # praia rasa entrando no mar
+    if abs(x - CCX) < 2.6 and -38.6 < z < -35: h = max(h, 1.15)        # cabeceira do cais
+    return h
 def polar(x, z): return atan2(z - PC[1], x - PC[0]), hypot(x - PC[0], z - PC[1])
-def degrau_k(z):
-    d = SZ0 - z; meio = N_DEG // 2 * PASSO_E
-    if d > meio: d = max(meio, d - PAT)
-    return min(N_DEG, max(0, int(d / PASSO_E) + 1))
-def na_escada(x, z):
-    if abs(x - PC[0]) <= SW and SZ1 <= z <= SZ0 - .0: return 9.0 - degrau_k(z) * .2
 def chao(x, z):
+    t = terr(x, z)
+    if t: return t[0]
     a, d = polar(x, z)
-    h = na_escada(x, z)
-    if h is not None and (d > rplato(a) or z < SZ0): return h
     if d <= rplato(a) + .35 + .85 * longe_escada(a): return 9.0
     return base(x, z)
 
@@ -88,11 +86,11 @@ def onda_(x, z): return z + 3.2 * sin(x * .13) + 1.3 * sin(x * .31 + 1)
 def z_campo(x, z):
     h = base(x, z); a, d = polar(x, z)
     dens = sin(x * .21 + 2) * sin(z * .17) + sin((x - z) * .11)
-    return .2 < h < 3.0 and d > rplato(a) + 2.5 and dens >= (.1 if z > 4 else -.9)
+    return .2 < h < 3.0 and d > rplato(a) + 2.5 and not area_obra(x, z) and dens >= (.1 if z > 4 else -.9)
 
 # vale: grade com vértices deslocados (nada reto)
 PASSO = .95
-xs = np.arange(-60, 60.1, PASSO); n = len(xs)
+xs = np.arange(-72, 72.1, PASSO); n = len(xs)
 V = [[None] * n for _ in range(n)]
 for i, x in enumerate(xs):
     for j, z in enumerate(xs):
@@ -107,7 +105,7 @@ for i in range(n - 1):
             if all(polar(p[0], p[2])[1] < rplato(polar(p[0], p[2])[0]) - .5 for p in t): continue   # sob o platô
             mx, mz = sum(p[0] for p in t) / 3, sum(p[2] for p in t) / 3
             k = int((sin(mx * .23) * cos(mz * .19) + 1) * 1.6 + U(0, 1.3)) % 4
-            if m < -1.6: tri(*t, AREIA[k % 3])
+            if m < -.35: tri(*t, AREIA[k % 3])
             else:
                 cg = GRAMA[k]
                 if z_campo(mx, mz):                      # o chão puxa para a cor da faixa de flores (vê-se de longe)
@@ -166,52 +164,17 @@ for i in range(150):                                       # pedras caídas no p
     r = rplato(a) + U(2.0, 2.9); x, z = PC[0] + r * cos(a), PC[1] + r * sin(a)
     blob(x, base(x, z) - .1, z, U(.25, .85), ROCHA, 28, U(.5, .9), .4)
 # praia: rochas, conchas
-for i in range(150):
-    a = i * 2 * pi / 150 + U(-.01, .01); r = costa(a) * U(.94, 1.01)
-    x, z = r * cos(a), r * sin(a)
-    if abs(x - 1.0) < 3.5 and z < -36: continue
-    if i % 3 == 0: blob(x, MAR + .2, z, U(.5, 1.7), ROCHA, 28, .75, .4)
+for i in range(190):
+    a = i * 2 * pi / 190 + U(-.01, .01); x, z = na_costa(a, U(.95, 1.02))
+    if abs(x - CCX) < 11 and z < -20: continue            # a baía da frente fica limpa
+    if i % 3 == 0: blob(x, MAR + .2, z, U(.5, 1.9) * (1.4 if z > 30 else 1), ROCHA, 28, .8, .4)
     miudo(True)
     for q in range(5):
-        rr = costa(a) * U(.88, .92); aa = a + U(-.02, .02); px, pz = rr * cos(aa), rr * sin(aa); py = base(px, pz) + .04
+        px, pz = na_costa(a + U(-.02, .02), U(.89, .93)); py = base(px, pz) + .04
         tri((px, py, pz), (px + .17, py, pz + .05), (px + .06, py + .02, pz + .16), (0xfff3e0, 0xf7b7a3, 0xffffff)[q % 3])
     miudo(False)
 
-# ---------------------------------------------------------------- escadaria, alvenaria com arcos e corrimão
 def arco(a, r, y): return (PC[0] + r * cos(a), y, PC[1] + r * sin(a))
-EXs = PC[0]
-z = SZ0
-for k in range(N_DEG):
-    y = 9.0 - (k + 1) * .2
-    if k == N_DEG // 2:
-        box(EXs, y - .15, z - PAT / 2, SW * 2, .35, PAT, PEDRA[1], 28); z -= PAT
-    z0, z1 = z - PASSO_E, z
-    for i in range(6):
-        a, b = EXs - SW + i * SW / 3, EXs - SW + (i + 1) * SW / 3 - .02
-        quad((a, y, z0), (b, y, z0), (b, y, z1), (a, y, z1), PEDRA[(i + k) % 2], 28)
-    box(EXs, y - .02, z0 + .04, SW * 2, .045, .12, 0xfff6e0, 28)            # bocel do degrau
-    quad((EXs - SW, y, z1), (EXs + SW, y, z1), (EXs + SW, y + .2, z1), (EXs - SW, y + .2, z1), PEDRA[2], 28)
-    pe_ = min(base(EXs - SW, z0), base(EXs + SW, z0)) - .5
-    for s in (-1, 1):                                                       # muros laterais com balaústres
-        x = EXs + s * (SW + .3)
-        nf = max(1, int((y - pe_) / .6))
-        for f in range(nf):
-            h0, h1 = pe_ + (y - pe_) * f / nf, pe_ + (y - pe_) * (f + 1) / nf
-            box(x, h0, (z0 + z1) / 2, .6, h1 - h0 - .02, PASSO_E, (0xc9b99c, 0xbcab8f, 0xd2c3a6)[(k // 2 + f) % 3], 28)
-        box(x, y, (z0 + z1) / 2, .7, .22, PASSO_E + .02, PEDRA[0], 28)
-        rev(x, y + .2, (z0 + z1) / 2, [(.08, 0), (.14, .2), (.06, .48), (.1, .68)], PEDRA[0], 28, 8)
-        tubo((x, y + .93, z1), (x, y + .73, z0), .09, .09, PEDRA[1], 8)
-        if k % 9 == 0 or k == N_DEG - 1:
-            box(x, y, (z0 + z1) / 2, .6, 1.25, .6, PEDRA[2], 28); blob(x, y + 1.5, (z0 + z1) / 2, .22, (0xffe09a,), 255, 1.3, 0)
-            rev(x, y + 1.72, (z0 + z1) / 2, [(.32, 0), (.02, .3)], 0x6b4a6e, 0, 10)
-        miudo(True)
-        for q in range(3):
-            bx_, bz_ = EXs + s * (SW + .95), z0 + U(0, PASSO_E)
-            by = base(bx_, bz_)
-            blob(bx_ + U(-.2, .2), by + .25, bz_, U(.2, .38), (0x4f8f3c, 0x61a648), 10, .75)
-            blob(bx_ + U(-.3, .3), by + .52, bz_ + U(-.2, .2), .09, ((0xf48fb1,), (0xc39bf0,), (0xffffff,))[(k + q) % 3], 36)
-        miudo(False)
-    z = z0
 
 # ---------------------------------------------------------------- casa moderna (dois andares, com interior de verdade)
 PAREDE, TRIM, MAD = 0xf6f1e8, 0xfffaf0, 0x8a5a3c
@@ -256,7 +219,6 @@ def luz(x, y, z, teto):
     bx(x - .012, x + .012, y + .2, teto, z - .012, z + .012, GRAF)
     rev(x, y, z, [(.28, 0), (.1, .2), (0, .22)], GRAF, 0, 10); blob(x, y + .02, z, .11, (0xffdf9a,), 255, .7, 0)
 
-import os
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ilha_casa.py')).read())
 casa()
 lazer()
@@ -264,7 +226,7 @@ def flor_solta(x, y, z, cor):
     h = U(.18, .38); flor(x, y, z, cor, h)
 # ---------------------------------------------------------------- balaustrada na beira do platô, arcos de rosas no alto da escada
 def na_entrada(a):
-    p = arco(a, rplato(a) - .35, 0); return abs(p[0] - PC[0]) < SW + .55 and p[2] < PC[1]
+    p = arco(a, rplato(a) - .35, 0); return 3.75 < abs(p[0] - PC[0]) < 6.05 and p[2] < PC[1]       # os dois lances chegam aqui
 NB = 230
 for i in range(NB):
     a, b = -pi + i * 2 * pi / NB, -pi + (i + 1) * 2 * pi / NB
@@ -283,9 +245,10 @@ def spline(pts, n=14):
             t = k / n; a, b, c, d = P[i - 1], P[i], P[i + 1], P[i + 2]
             out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
     return out
-CAMINHOS = [spline([(-6, SZ1 - .6), (-3, -36), (1, -38.5)]),
-            spline([(-6, SZ1 - .6), (2, -31), (14, -24), (22, -10), (22, 3)]),
-            spline([(-6, SZ1 - .6), (-14, -31), (-22, -28), (-27, -21)])]
+CAMINHOS = [c for s in (-1, 1) for c in (
+    spline([(CCX + s * 2.0, -36.6), (CCX + s * 8, -34.6), (CCX + s * 13.6, -31), (CCX + s * 12.4, -27.6)]),
+    spline([(CCX + s * 8, -34.6), (CCX + s * 20, -35.6), (CCX + s * 30, -31.5)]),
+    spline([(CCX + s * 30, -31.5), (CCX + s * 33, -18), (CCX + s * 31, -4)]))]
 ocupado = []
 for c in CAMINHOS:
     ant = c[0]
@@ -295,14 +258,14 @@ for c in CAMINHOS:
         for s in (-.55, .05, .6):
             x, z = p[0] - sin(ang) * (s + U(-.1, .1)), p[1] + cos(ang) * (s + U(-.1, .1))
             y = chao(x, z)
-            if na_escada(x, z) is None and y > -1.6 and polar(x, z)[1] > rplato(polar(x, z)[0]):
+            if terr(x, z) is None and y > -1.6 and polar(x, z)[1] > rplato(polar(x, z)[0]):
                 rev(x, y - .12, z, [(U(.34, .44), 0), (U(.28, .36), .19), (0, .2)], PEDRA[int(rng.integers(3))], 28, int(rng.integers(5, 8)))
         ocupado.append((p[0], p[1]))
 OC = np.array(ocupado)
 def livre(x, z, f=1.3):
     if (OC[:, 0] - x).__pow__(2).__add__((OC[:, 1] - z) ** 2).min() < f * f: return False
     if ocupado_alto(x, z, f - 1.2): return False
-    return not (abs(x - PC[0]) < SW + 1.4 and SZ1 - 1 < z < SZ0 + 1)
+    return not area_obra(x, z, f - .9)
 # flores em manchas de cor
 CORES = (0xf48fb1, 0xc39bf0, 0xffffff, 0xffd45e, 0x8fb4ff, 0xff8a6a)
 def flor(x, y, z, cor, h):
@@ -315,24 +278,22 @@ def flor(x, y, z, cor, h):
     tri((x, y + .02, z), (x + .2, y + h * .4, z + .05), (x + .08, y + h * .15, z - .08), 0x5f9c48)
 
 # ---------------------------------------------------------------- campo de flores em faixas onduladas
-OBST = [(-37, -14, 2.2), (-28, -21, 3.6)]
-ARV = ((26, 10, 1.25), (29, -2, 1.0), (24, -16, 1.15), (14, -6, .95), (8, -28, 1.2), (-16, -24, 1.35), (-28, -8, 1.1),
-       (-32, 8, 1.2), (-27, 26, 1.0), (30, 22, .95), (15, -27, .9), (-10, -33, 1.0), (13, -10, .8), (-20, -36, .9),
-       (12, 25, 1.1), (-30, 2, .9), (-27, 30, .85))
+OBST = [(-40, -8, 2.2), (-37.5, -31.0, 3.8), (25.5, -31.0, 3.0), (28, -5, 2.0)]
+ARV = tuple((CCX + s * u, z, e) for s in (-1, 1) for u, z, e in ((23.5, -19, 1.2), (31, 8, 1.0), (29, 24, .95), (21.5, -27, .95), (15, 45, 1.0), (33, -12, .85)))
 def em_vale(x, z):
     a, d = polar(x, z); h = base(x, z)
     if not (.2 < h < 3.0): return False
-    if d < rplato(a) + 2.5: return False
+    if d < rplato(a) + 2.5 or area_obra(x, z): return False
     return True
 miudo(True)
 _n = 0
-for gx in np.arange(-46, 46, .53):
-    for gz in np.arange(-46, 46, .53):
+for gx in np.arange(-62, 50, .64):
+    for gz in np.arange(-48, 58, .64):
         x, z = gx + U(-.25, .25), gz + U(-.25, .25)
         if not em_vale(x, z): continue
         onda = onda_(x, z)
         dens = sin(x * .21 + 2) * sin(z * .17) + sin((x - z) * .11)
-        if z > 4 and dens < .1: continue                 # atrás da casa o campo é mais ralo
+        if z > 4 and dens < .15: continue                 # atrás da casa o campo é mais ralo
         if dens < -.9 or not livre(x, z, .95): continue
         if any(hypot(x - ox, z - oz) < r for ox, oz, r in OBST): continue
         k = int(floor(onda / 2.9)) % 8; cor = FAIXAS[k]; y = base(x, z) - .02
@@ -358,8 +319,7 @@ for gx in np.arange(-46, 46, .53):
             tri((x - .045, t + .065, z - .03), (x + .045, t + .065, z - .03), (x, t + .065, z + .05), 0xffe27a if k != 2 else 0xe87722, 36)
 # capim em tufos
 for i in range(5200):
-    a = U(-pi, pi); r = sqrt(U(0, 1)) * costa(a) * .9
-    x, z = r * cos(a), r * sin(a)
+    a = U(-pi, pi); x, z = na_costa(a, sqrt(U(0, 1)) * .9)
     if i % 5 == 0:
         a2 = U(-pi, pi); r2 = sqrt(U(0, 1)) * (rplato(a2) - .8); x, z = PC[0] + r2 * cos(a2), PC[1] + r2 * sin(a2); y = 9.0
         continue
@@ -383,7 +343,7 @@ for m in range(0):
         if d2 < rplato(a2) - .7 and livre(x, z, .9) and not ocupado_alto(x, z): flor(x, 9.0, z, CORES[m % 6] if q % 6 else 0xffffff, U(.18, .4))
 miudo(False)
 for i in range(130):                                    # moitas
-    a = U(-pi, pi); r = sqrt(U(0, 1)) * costa(a) * .86; x, z = r * cos(a), r * sin(a)
+    a = U(-pi, pi); x, z = na_costa(a, sqrt(U(0, 1)) * .86)
     if not em_vale(x, z) or not livre(x, z, 1.5): continue
     y = base(x, z)
     blob(x, y + .2, z, U(.35, .65), (0x4f8f3c, 0x61a648), 10, .75)
@@ -400,7 +360,7 @@ def cerejeira(x, z, s, tom=None):
     if any(hypot(x - gx, z - gz) < 9.5 * gs for gx, gz, gs, _ in GRANDES): return
     a_, d_ = polar(x, z)
     if y_canteiro(x, z) and (d_ < rplato(a_) + 3.5 and (d_ > rplato(a_) - 1 or False)): return
-    if abs(x - PC[0]) < 7 and z < SZ0 + 1: return
+    if area_obra(x, z, 1.0): return
     y = base(x, z) if polar(x, z)[1] > rplato(polar(x, z)[0]) else 9.0
     y -= .1
     tronco = (x + U(-.4, .4) * s, y + 2.1 * s, z + U(-.4, .4) * s)
@@ -440,7 +400,7 @@ def salgueiro(x, z):
                 yy = p[1] - i * .27
                 tri((fx - .09, yy, fz), (fx + .09, yy - .05, fz + .06), (fx + .03 * sin(i), yy - .36, fz), (0x9ad061, 0x7dbb50)[i % 2], 10)
     TRONCOS.append((x, z, .7, 3.0))
-salgueiro(-37, -14)
+salgueiro(-40, -8)
 def pinheiro(x, z, s):
     y = base(x, z) - .1
     rev(x, y, z, [(.3 * s, 0), (.18 * s, 1.5 * s)], 0x6e4636, 0, 7)
@@ -452,12 +412,12 @@ def pinheiro(x, z, s):
             ra, rb = r * (1 if i % 2 else .72), r * (.72 if i % 2 else 1)
             tri((x + ra * cos(a), yy, z + ra * sin(a)), (x + rb * cos(b), yy, z + rb * sin(b)), (x, yy + 1.35 * s, z), cor, 10)
     TRONCOS.append((x, z, .4 * s, 3.0))
-for x, z, s in ((-2, 38, 1.2), (3, 39.5, .95), (6.5, 36.5, 1.05), (-7, 39, .9), (18, 33, 1.25), (22, 31, .9), (21, 36, 1.0),
-                (-38, -6, 1.1), (-39, -1, .8), (37, -6, 1.0), (36, -11, 1.3), (-21, 35, 1.0)):
-    if base(x, z) > .3: pinheiro(x, z, s)
+for s in (-1, 1):
+    for u, z, e in ((3, 47, 1.2), (8, 49, .95), (12, 46, 1.05), (22, 40, 1.25), (26, 37, .9), (36, 2, 1.0), (35, 14, 1.25)):
+        if base(CCX + s * u, z) > .3: pinheiro(CCX + s * u, z, e)
 
 # ---------------------------------------------------------------- fonte, gazebo, bancos e lampiões
-GX, GZ = -28.0, -21.0; gy = base(GX, GZ)
+GX, GZ = -37.5, -31.0; gy = base(GX, GZ)
 rev(GX, gy - .5, GZ, [(3.3, 0), (3.25, .6), (0, .62)], PEDRA[1], 28, 16)
 for k in range(8):
     a = k * pi / 4 + .39; x, z = GX + 2.7 * cos(a), GZ + 2.7 * sin(a)
@@ -476,26 +436,20 @@ def banco(x, z, ang):
     for k in (-.17, 0, .17): box(x - k * si, y + .42, z + k * co, 1.6, .07, .14, 0xb78255, 0, ang)
     for k in (.62, .84): box(x - .26 * si, y + k, z + .26 * co, 1.6, .14, .06, 0xa9744a, 0, ang)
     for s in (-.5, 0, .5): TRONCOS.append((x + s * co, z + s * si, .32, .5))
-for x, z, a in ((-19.6, -14.5, 1.57), (4, -34, 0), (17, -4, 1.0)): banco(x, z, a)
-for x, z in ((15.5, 6.8), (18.5, -5), (12, -13.5), (-1, -22), (-2.4, -35), (-11, -13.5), (-21, -12)):
-    y = base(x, z) if polar(x, z)[1] > rplato(polar(x, z)[0]) else 9.0
+for x, z, a in ((CCX - 7.6, -32.4, -1.57), (CCX + 7.6, -32.4, 1.57), (-33, -18, 1.57), (21, -18, -1.57)): banco(x, z, a)
+for x, z in [(CCX + s * u, z) for s in (-1, 1) for u, z in ((2.1, -37.2), (6.6, -27.6), (17, -34.4), (27, -30), (30.5, -11))]:
+    y = base(x, z)
     rev(x, y - .1, z, [(.22, 0), (.08, .25), (.06, 2.1), (.14, 2.2)], 0x4a3a52, 0, 8)
     box(x, y + 2.1, z, .3, .34, .3, 0xffd36e, 255); rev(x, y + 2.44, z, [(.3, 0), (.02, .24)], 0x4a3a52, 0, 8)
     TRONCOS.append((x, z, .15, 2.4))
 
 # ---------------------------------------------------------------- cascata, lago de pedras e riacho até o mar
-PX = 1.0
+PX = CCX
 for k in range(30):
     z = -37.5 - k * .5
     box(PX + U(-.04, .04), 1.0 - min(k, 12) * .22, z, 2.4, .12, .46, (0xa9744a, 0x966440, 0xb78255)[k % 3])
     if k % 5 == 0:
         for s in (-1.25, 1.25): rev(PX + s, -4.4, z, [(.14, 0), (.12, 6.0 - min(k, 12) * .22), (0, 6.1 - min(k, 12) * .22)], 0x6e4a32, 0, 7)
-for s in (-1, 1):
-    pts = [(4.6, -2.75, -47.0), (5.6 , -2.45, -49.0), (4.6 + 0, -2.45, -51.6)]
-    quad((4.6, MAR - .2, -47), (4.6 + s * .2, MAR + .55, -46.6), (4.6 + s * 1.05, MAR + .55, -49.2), (4.6 + s * .6, MAR - .2, -49.2), 0xd9534f)
-    quad((4.6 + s * .6, MAR - .2, -49.2), (4.6 + s * 1.05, MAR + .55, -49.2), (4.6 + s * .5, MAR + .6, -51.2), (4.6 + s * .25, MAR - .2, -51), 0xc94a46)
-box(4.6, MAR + .15, -49.2, 1.7, .1, .35, 0xe8cd94); tubo((4.6, MAR, -49), (4.6, MAR + 3, -49), .06, .04, 0x6e4a32)
-tri((4.62, MAR + 3, -49), (4.62, MAR + .9, -49), (4.62, MAR + 1.0, -50.8), 0xfff6e8)
 # barco a remo, veleiros ao longe, farol, ilhotas, borboletas e gaivotas
 def barco(x, z, ang, casco, s=1.0):
     co, si = cos(ang), sin(ang)
@@ -506,32 +460,31 @@ def barco(x, z, ang, casco, s=1.0):
     quad(P(-1.3, .45, -.6), P(-1.3, .45, .6), P(-1.1, -.1, .35), P(-1.1, -.1, -.35), casco)
     quad(P(-1.1, .12, -.45), P(.7, .12, -.5), P(.7, .12, .5), P(-1.1, .12, .45), 0xb78255)
     for u in (-.6, .25): quad(P(u, .34, -.58), P(u + .25, .34, -.6), P(u + .25, .34, .6), P(u, .34, .58), 0xe8cd94)
-barco(-2.4, -48.5, 1.4, 0x3f7f86)
+for s_ in (-1, 1): barco(CCX + s_ * 3.6, -47.5, 1.57, (0xd9534f, 0x3f7f86)[s_ > 0])
 for x, z, a in ((-70, -52, .6), (84, 30, 2.4), (-40, 82, 4.0), (30, -88, 1.0)):
     barco(x, z, a, 0xf7ead2, 1.7)
     tubo((x, MAR, z), (x, MAR + 6.2, z), .1, .07, 0x6e4a32, 5)
     for s, c in ((1, 0xfff6e8), (-1, 0xffb3a0)):
         tri((x, MAR + 6.0, z), (x, MAR + 1.3, z), (x + s * 2.7 * cos(a), MAR + 1.5, z + s * 2.7 * sin(a)), c, 10)
 for i in range(10):                                     # ilhotas no horizonte
-    a = i * .64 + .3; d = U(70, 100); x, z = d * cos(a), d * sin(a); r = U(3, 7)
-    if hypot(x - 58, z + 46) < 14: continue
+    a = i * .64 + .3; d = U(88, 108); x, z = d * cos(a), d * sin(a); r = U(3, 7)
     blob(x, MAR, z, r, ROCHA, 28, .7, .3); blob(x, MAR + r * .55, z, r * .66, GRAMA, 5, .5)
     for q in range(int(rng.integers(2, 6))):
         px, pz = x + U(-.4, .4) * r, z + U(-.4, .4) * r
         rev(px, MAR + r * .75, pz, [(.9, 0), (.05, 2.6)], 0x39805a, 10, 7)
-FA, FB = 58.0, -46.0                                     # farol
-blob(FA, MAR, FB, 6.5, ROCHA, 28, .55, .3); blob(FA, MAR + 2.6, FB, 4.2, GRAMA, 5, .35)
+FA, FB = 25.5, -31.0                                     # farol na ponta leste, par do gazebo
+rev(FA, base(FA, FB) - .8, FB, [(2.9, 0), (2.8, 1.3), (0, 1.35)], PEDRA[1], 28, 16); TRONCOS.append((FA, FB, 2.9, 6.0))
 for k in range(7):
     r0_, r1_ = 2.0 - k * .14, 2.0 - (k + 1) * .14
-    rev(FA, MAR + 3.3 + k * 1.6, FB, [(r0_, 0), (r1_, 1.6)], (0xfffaf0, 0xd9534f)[k % 2], 0, 14)
-yf = MAR + 14.5
+    rev(FA, 1.8 + k * 1.1, FB, [(r0_, 0), (r1_, 1.1)], (0xfffaf0, 0xd9534f)[k % 2], 0, 14)
+yf = 9.5
 rev(FA, yf, FB, [(1.5, 0), (1.55, .3), (1.1, .35)], 0x4a3a52, 0, 14)
 rev(FA, yf + .35, FB, [(.85, 0), (.85, 1.3)], 0xffe59a, 255, 10)
 rev(FA, yf + 1.65, FB, [(1.2, 0), (.7, .7), (.05, 1.5)], 0x8e3f5a, 0, 14)
 miudo(True)
 for i in range(70):                                     # borboletas: corpo (91) e pontas das asas (92)
     while True:
-        a = U(-pi, pi); r = sqrt(U(0, 1)) * costa(a) * .8; x, z = r * cos(a), r * sin(a)
+        a = U(-pi, pi); x, z = na_costa(a, sqrt(U(0, 1)) * .8)
         if em_vale(x, z): break
     y = base(x, z) + U(.5, 1.3); c = (0xffd45e, 0xff8fa8, 0x8fd0ff, 0xffffff, 0xc39bf0)[i % 5]
     for s in (-1, 1):
@@ -540,7 +493,7 @@ for i in range(70):                                     # borboletas: corpo (91)
 miudo(False)
 _esp[0] = True
 for i in range(16):                                     # gaivotas rodando em volta da ilha
-    a = U(-pi, pi); r = U(22, 60); x, z = r * cos(a), r * sin(a); y = U(20, 31)
+    a = U(-pi, pi); r = U(26, 66); x, z = r * cos(a), r * sin(a); y = U(20, 31)
     tx, tz = -sin(a), cos(a); ox, oz = cos(a), sin(a)
     tri((x + tx * .28, y, z + tz * .28), (x - tx * .22, y, z - tz * .22), (x, y - .09, z), 0xffffff, 93)
     for s in (-1, 1):
@@ -587,7 +540,7 @@ def canteiro(x0, x1, z0, z1, y=9.0):
         for q in range(5): flor(x + U(-.35, .35), y + .1, z + U(-.35, .35), PAL[(i // 2 + 1) % 4][q % 2], U(.25, .45))
         miudo(False)
 def no_chao(x, z): return 9.0 if polar(x, z)[1] <= rplato(polar(x, z)[0]) else base(x, z)
-for cx, cz, rr, n in ((28, -5, 3.6, 30), (-28, -21, 4.1, 30)):     # anéis em volta da fonte, da árvore e do gazebo
+for cx, cz, rr, n in ((28, -5, 3.6, 30), (-37.5, -31, 4.1, 30)):     # anéis em volta da fonte, da árvore e do gazebo
     for i in range(n):
         a = i * 2 * pi / n; x, z = cx + rr * cos(a), cz + rr * sin(a)
         if ((OC[:, 0] - x) ** 2 + (OC[:, 1] - z) ** 2).min() > 1.2: moita_florida(x, no_chao(x, z) - .03, z, i // 3, U(.22, .36))
@@ -596,7 +549,7 @@ for c, cam_ in enumerate(CAMINHOS):                                             
         p, d = cam_[i], cam_[i + 1] - cam_[i - 1]; d = d / np.linalg.norm(d)
         s = 1 if (i // 3) % 2 else -1
         x, z = p[0] - d[1] * 1.35 * s, p[1] + d[0] * 1.35 * s
-        if polar(x, z)[1] > rplato(polar(x, z)[0]) and livre(x, z, 1.1) and na_escada(x, z) is None and no_chao(x, z) > .2 : moita_florida(x, no_chao(x, z) - .03, z, i // 6 + c, U(.24, .4))
+        if polar(x, z)[1] > rplato(polar(x, z)[0]) and livre(x, z, 1.1) and terr(x, z) is None and no_chao(x, z) > .2 : moita_florida(x, no_chao(x, z) - .03, z, i // 6 + c, U(.24, .4))
 def copia_piquenique(x, z):
     import piquenique as pq
     sel = _I[(np.hypot(_c[:, 0] - pq.PX, _c[:, 2] - pq.PZ) < 2.3) & (_c[:, 1] > 9.02) & (_c[:, 1] < 10.9)]
@@ -606,10 +559,17 @@ def copia_piquenique(x, z):
         C = _V['c'][t].astype(int); C[:, 3] = 0; _por(_V['p'][t] - o + d, C)
     print('piquenique: triângulos', len(sel))
 jardim_alto()
+desenhar_terracos()
+jardim_terracos()
+for s in (-1, 1):                                       # coqueiros na baía e nas pontas
+    for u, z, e, inc in ((9.5, -37.5, 1.05, 1), (15, -38.5, .85, 1), (30, -38, 1.15, 1), (35, -33, .9, 1), (38, -20, 1.0, 1)):
+        x = CCX + s * u
+        while base(x, z) < -.6: z += .5
+        palmeira(x, z, e, s * inc * (-1 if u < 20 else 1))
 
 # ---------------------------------------------------------------- grades do personagem (0,25 m)
 # chao = onde ele pisa; topo = altura que barra o caminho (só passa quem estiver acima; em cima dele dá para ficar)
-CEL, G0, NG = .25, -60.0, 480
+CEL, G0, NG = .25, -80.0, 640
 H = np.zeros((NG, NG)); Tp = np.zeros((NG, NG))
 cx_ = G0 + (np.arange(NG) + .5) * CEL
 for j, z in enumerate(cx_):
@@ -617,11 +577,12 @@ for j, z in enumerate(cx_):
         h = chao(x, z); t = h
         a, d = polar(x, z)
         if h < MAR - .15: h = MAR; t = 99.0
-        if SW < abs(x - PC[0]) < SW + .65 and SZ1 <= z < SZ0: h = 9.0 - degrau_k(z) * .2; t = h + .95
         if not na_entrada(a) and abs(d - (rplato(a) - .35)) < .18 and h > 8.9: t = 9.82
         if abs(x - PX) < 1.2 and -52 < z < -37: h = t = 1.12 - min((-37.5 - z) / .5, 12) * .22
         if na_piscina(x, z, .1): h = 9.14; t = 10.1
         if hypot(x - GX, z - GZ) < 3.25: h = t = gy + .12
+        tt = terr(x, z)
+        if tt: h, t = tt
         H[j, i] = h; Tp[j, i] = max(t, h)
 XX, ZZ = np.meshgrid(cx_, cx_)
 for x, z, r, alt in TRONCOS:
@@ -631,7 +592,7 @@ for x, z, r, alt in TRONCOS:
 SOL = np.array((-.50, .62, -.60)); SOL /= np.linalg.norm(SOL)          # igual no IlhaFlutuante.kt
 def assar_sombras():
     P_ = np.array(T, float); C_ = np.array(K, float); det_ = np.array(DET); esp_ = np.array(ESPECIAL)
-    R, O, N_ = .4, -62.0, 310
+    R, O, N_ = .4, -80.0, 400
     alt = np.full((N_, N_), -99.0)
     mats = C_[:, 0, 3]
     solido = ~det_ & ~esp_ & (mats != 200)

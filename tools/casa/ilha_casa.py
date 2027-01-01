@@ -514,7 +514,7 @@ TRAV = (0xeee3cc, 0xe6d9bf)
 def R(u0, u1, z0, z1): return (EX + u0, EX + u1, z0, z1)
 DECK_PISCINA = R(-10, 10, 0, 12)
 RUAS = [R(-21, 21, -10, -8), R(-21, 21, 32, 34), R(-21, -19, -10, 34), R(19, 21, -10, 34),   # passeio em volta
-        R(-2, 2, -14, 0), DECK_PISCINA, R(-19, -10, 3, 5), R(10, 19, 3, 5),                 # eixo da escada, piscina, travessas
+        R(-2, 2, -12, 0), R(-6, -4, -13, -8), R(4, 6, -13, -8), DECK_PISCINA, R(-19, -10, 3, 5), R(10, 19, 3, 5),                 # eixo da escada, piscina, travessas
         R(-19, -17, 21, 23), R(17, 19, 21, 23), R(-2, 2, 29, 32)]                           # balanço, piquenique, fundos
 CASA_R = R(-13, 13, ZV, Z1)
 def dentro_r(r, x, z): return r[0] < x < r[1] and r[2] < z < r[3]
@@ -533,7 +533,7 @@ def caminhos():
             quad((a + g, 9.045, c + g), (b - g, 9.045, c + g), (b - g, 9.045, d - g), (a + g, 9.045, d - g), cor, 28)
             for dx, dz, p, q in ((-1, 0, (a, c), (a, d)), (1, 0, (b, c), (b, d)), (0, -1, (a, c), (b, c)), (0, 1, (a, d), (b, d))):
                 v = (x + dx, z + dz)
-                if not pavimentado(*v) and not na_piscina(*v, .1) and not dentro_r(CASA_R, *v) and not no_pad(x + dx * .55, z + dz * .55) and not (abs(v[0] - EX) < 3 and (v[1] < -13 or 28 < v[1] < 29.5)):
+                if not pavimentado(*v) and not na_piscina(*v, .1) and not dentro_r(CASA_R, *v) and not no_pad(x + dx * .55, z + dz * .55) and not (3.8 < abs(v[0] - EX) < 6.2 and v[1] < -12) and not (abs(v[0] - EX) < 3 and 28 < v[1] < 29.5):
                     barra(p, q, 9.0, 9.11, .16, 0x9d907c, 28)
     for a, b, r in PADS:
         n = 40
@@ -582,7 +582,7 @@ def jardim_alto():
         bed(s * 4.0, 31.0, s * 11.6, 31.0, 0xffffff)
         bed(s * 22.4, -6.0, s * 22.4, 9.0, cor)                      # borda junto à balaustrada
         bed(s * 22.4, 13.0, s * 22.4, 30.0, 0xc39bf0)
-        bed(s * 4.5, -11.2, s * 17.5, -11.2, 0x8fb4ff)
+        bed(s * 7.0, -11.2, s * 17.5, -11.2, 0x8fb4ff)
         bed(s * 3.0, 35.2, s * 19.0, 35.2, 0xffa9c9)
         topiaria(EX + s * 2.7, 30.2, 1.1); reg('topiaria', EX + s * 2.7, 30.2, .8, .8)
         for u, z in ((9.4, -5.4), (11.6, 11.0), (15.2, 30.6)):

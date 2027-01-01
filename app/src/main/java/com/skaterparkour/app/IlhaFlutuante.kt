@@ -297,7 +297,14 @@ vec3 ceu(vec3 d) {
 
         const val CEU_FS = """
 varying vec3 D;
-float costa(float a) { return 47. + 5.5 * sin(3. * a + 1.) + 3. * sin(5. * a) + 1.6 * sin(9. * a + 2.); }
+// mesma costa de tools/casa/terracos.py (costa_r)
+float costa(float a) {
+    float co = cos(a), si = sin(a), b = 46. + 8. * max(0., -si);
+    float r = pow(pow(abs(co) / 48. + 1e-4, 2.4) + pow(abs(si) / b + 1e-4, 2.4), -1. / 2.4);
+    float s = atan(co, -si), p = (abs(s) - .68) / .26, q = s / .34;
+    float v = (abs(s) - 1.5) / .25, w = (abs(s) - 2.75) / .18;
+    return r + 13. * exp(-p * p) - 5. * exp(-q * q) - 7.5 * exp(-v * v) - 5.5 * exp(-w * w) + 1.3 * cos(6. * a) + .7 * cos(14. * a);
+}
 void main() {
     vec3 d = normalize(D);
     if (d.y >= -.0015) {
@@ -322,10 +329,9 @@ void main() {
     vec3 n = normalize(vec3(-g.x * calma, 1., -g.y * calma));
     float fres = .04 + .9 * pow(1. - max(dot(-d, n), 0.), 4.);
     vec3 r = reflect(d, n); r.y = abs(r.y);
-    float ang = atan(P.z, P.x);
-    float c = length(P.xz) - costa(ang) * .95;          // metros para fora da praia
-    float farol = length(P.xz - vec2(58., -46.)) - 6.2;
-    c = min(c, farol);
+    vec2 ci = P.xz - vec2(-6., 6.);
+    float ang = atan(ci.y, ci.x);
+    float c = length(ci) - costa(ang) * .95;             // metros para fora da praia
     float raso = exp(-max(c, 0.) / 8.);
     vec3 agua = mix(vec3(.03, .27, .47), vec3(.05, .45, .60), vn(P.xz * .045 + t * .02));
     agua = mix(agua, vec3(.22, .78, .74), raso);

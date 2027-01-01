@@ -56,15 +56,19 @@ def andar(x, z, y):
         x, z, y = fila.popleft(); pts.append((x, z, y))
         for dx, dz in ((D, 0), (-D, 0), (0, D), (0, -D)):
             a, b = x + dx, z + dz
-            if not (-55 < a < 45 and -55 < b < 45) or not livre(a, b, y): continue
+            if not (-75 < a < 65 and -56 < b < 68) or not livre(a, b, y): continue
             h = altura(a, b, y)
             if h > y + PASSO or h < y - 1.0: continue
             k = (int(np.floor(a / D + .25)), int(np.floor(b / D + .25)), round(h * 2))
             if k not in vis: vis.add(k); fila.append((a, b, h))
     return pts
 import numpy as np
-P = np.array(andar(1.0, -38.4, altura(1.0, -38.4, 2.0)))
-alvos = {'alto da escada': (0, -12, 9), 'passeio frente': (-12, -9, 9), 'passeio fundos': (10, 33, 9), 'fogueira': (-11.8, 4, 9),
+P = np.array(andar(EX, -38.4, altura(EX, -38.4, 2.0)))
+alvos = {'mirante da cascata': (0, -11.6, 9), 'chegada esquerda': (-5, -12, 9), 'chegada direita': (5, -12, 9),
+         'terraço alto esq': (-13, -17, 6.4), 'terraço alto dir': (13, -17, 6.4), 'ponte alta': (0, -17.8, 6.4),
+         'terraço baixo esq': (-14, -23, 3.9), 'terraço baixo dir': (14, -23, 3.9), 'ponte baixa': (0, -24.8, 3.9),
+         'calçadão da lagoa': (-5, -30.8, 1.4), 'gazebo': (-31.5, -31, 1.2), 'farol': (28, -31, 1.4),
+         'passeio frente': (-12, -9, 9), 'passeio fundos': (10, 33, 9), 'fogueira': (-11.8, 4, 9),
          'pérgola': (14, 1.4, 9), 'balanço': (-16, 20.8, 9), 'piquenique': (16, 19.6, 9), 'deque piscina': (-9, 10.5, 9), 'porta da frente': (0, 14.4, 9.2),
          'sala': (-5, 18, 9.2), 'cozinha': (5.5, 20, 9.2), 'porta dos fundos': (0, 28.8, 9.2), 'pé da escada interna': (2, 18.8, 9.2),
          'quarto': (-9, 22, 12.6), 'sacada esquerda': (-11, 13.4, 12.6), 'sacada direita': (11, 13.4, 12.6), 'banheiro': (6, 20.5, 12.6), 'escritório': (5, 24.8, 12.6)}
@@ -78,6 +82,6 @@ if '--mapa' in sys.argv or falhas:
     from PIL import Image
     im = np.zeros((520, 520, 3), np.uint8)
     for x, z, y in P:
-        i, j = int((x - EX + 26) * 10), int((z + 14) * 10)
+        i, j = int((x - EX + 26) * 5) , int((z + 45) * 5)
         if 0 <= i < 519 and 0 <= j < 519: im[518 - j:520 - j, i:i + 2] = (90, 220, 90) if y < 10 else (90, 150, 255)
     Image.fromarray(im).save('/tmp/andar.png')
