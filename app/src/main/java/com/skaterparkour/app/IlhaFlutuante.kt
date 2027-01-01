@@ -15,7 +15,7 @@ import kotlin.math.*
  */
 object IlhaFlutuante {
     const val SPAWN_X = -6f
-    const val SPAWN_Z = -2f
+    const val SPAWN_Z = -9f
     private const val PASSO = 0.45f      // maior degrau que se sobe andando
 
     private class Grade(val n: Int, val g0: Float, val cel: Float, val chao: ShortArray, val topo: ShortArray, val caixas: FloatArray, val pisos: FloatArray, val paredes: FloatArray)
@@ -65,7 +65,7 @@ object IlhaFlutuante {
     fun dentro(x: Float, z: Float): Boolean { val g = grade ?: return true; return topoEm(g, x, z) < 90f }
 
     /** a casa e o deque: ali o pulo é o normal */
-    fun pertoDaCasa(x: Float, z: Float): Boolean = x > -23f && x < 12f && z > 8f && z < 25f
+    fun pertoDaCasa(x: Float, z: Float): Boolean = x > -20f && x < 8f && z > 11f && z < 30f
 
     /** altura do chão para quem está com os pés em y (sem y: o terreno, usado pela câmera) */
     fun altura(x: Float, z: Float, y: Float): Float {
@@ -372,7 +372,13 @@ void main() {
         float a = vn(P.xz * .35), b = vn(P.xz * 2.6 + 9.);
         base *= .86 + .2 * a + .1 * b;
         base = mix(base, base * vec3(1.12, 1.05, .72), smoothstep(.55, .8, vn(P.xz * .12 + 4.)) * .7);
-        if (perto > 0.) base *= 1. + (vn(P.xz * vec2(17., 15.)) - .5) * .26 * perto;
+        // grama: touceiras, fios em duas direções e pontas claras; no gramado do alto, faixas de corte
+        float medio = 1. - smoothstep(18., 55., dist);
+        base *= 1. + (vn(P.xz * 4.5 + 3.) - .5) * .30 * medio;
+        float f1 = vn(P.xz * vec2(34., 9.)), f2 = vn(P.xz * vec2(8., 31.) + 7.);
+        base *= 1. + (max(f1, f2) - .64) * .75 * perto;
+        base += vec3(.10, .14, .02) * smoothstep(.70, .92, vn(P.xz * 19. + 11.)) * perto;
+        if (abs(P.y - 9.) < .03) base *= 1. + .055 * clamp(sin((P.x + 6.) * 2.094) * 4., -1., 1.);
     } else if (k == 28.) {
         vec2 uv = abs(n.y) > .6 ? P.xz : vec2(P.x + P.z, P.y);
         base *= .88 + .2 * vn(uv * 1.7) + (vn(uv * 9. + 3.) - .5) * .14 * perto;
