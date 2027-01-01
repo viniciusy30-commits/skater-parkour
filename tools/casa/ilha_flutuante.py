@@ -58,7 +58,7 @@ def longe_escada(a):
     return suave(.0, .45, abs(atan2(sin(a - m), cos(a - m))) - (A1 - A0) / 2 - .04)
 def rplato(a):
     k = longe_escada(a)
-    return 18.95 + k * (.6 + 1.6 * sin(4 * a) + .9 * sin(7 * a + 1))
+    return 18.95 + k * .9
 def base(x, z):
     h = 1.4 + .35 * sin(x * .17 + 1) * cos(z * .13) + .2 * sin((x + z) * .31)
     c = hypot(x, z) / costa(atan2(z, x))
@@ -120,9 +120,9 @@ def noplato(i, f):
 AN = [0, .08, .17, .27, .37, .47, .57, .66, .74, .82, .89, .95, 1.0]
 for f0, f1 in zip(AN, AN[1:]):
     for i in range(NS):
-        cor = GRAMA[int((sin(i * .41 + f1 * 9) + 1) * 1.6 + U(0, 1.4)) % 4]
-        if f0 == 0: tri(noplato(i, 0), noplato(i, f1), noplato(i + 1, f1), cor, 5)
-        else: quad(noplato(i, f0), noplato(i, f1), noplato(i + 1, f1), noplato(i + 1, f0), cor, 5)
+        cor = (0x71b24b, 0x6aab46)[int(f1 * 12.5) % 2]                    # faixas de grama aparada
+        if f0 == 0: tri(noplato(i, 0), noplato(i, f1), noplato(i + 1, f1), cor)
+        else: quad(noplato(i, f0), noplato(i, f1), noplato(i + 1, f1), noplato(i + 1, f0), cor)
 
 # penhasco em camadas: saliências, prateleiras com capim, hera pendurada
 NC, NL = 190, 11
@@ -254,128 +254,10 @@ def luz(x, y, z, teto):
     bx(x - .012, x + .012, y + .2, teto, z - .012, z + .012, GRAF)
     rev(x, y, z, [(.28, 0), (.1, .2), (0, .22)], GRAF, 0, 10); blob(x, y + .02, z, .11, (0xffdf9a,), 255, .7, 0)
 
-# térreo, deque da frente e andar de cima
-laje(-16, 2, 12.5, 22.5, F1)
-laje(-16, 2, 9.8, 12.5, F1, (0x9c6a41, 0x8d5f3a))
-for r in ((-16, 2, 12.5, 20.9), (-16, -9.12, 20.9, 22.5), (-3, 2, 20.9, 22.5), (-9.12, -3, 22.3, 22.5)): laje(*r, F2)
-# paredes do térreo: janelões na frente, porta larga aberta no meio
-parede(-16.25, -16, F1, F2 - .25, 12.5, 22.75)
-parede(2, 2.25, F1, F2 - .25, 12.5, 13.5); vidraca(2, 2.25, 13.5, 18.5, F1, F2 - .25); parede(2, 2.25, F1, F2 - .25, 18.5, 22.75)
-for a, b in ((-16, -15.4), (-9.6, -9), (-5, -4.4), (1.4, 2)): parede(a, b, F1, F2 - .25, 12.5, 12.75)
-vidraca(-15.4, -9.6, 12.5, 12.75, F1, F2 - .25); vidraca(-4.4, 1.4, 12.5, 12.75, F1, F2 - .25)
-for x in (-9.0, -5.06): bx(x, x + .06, F1, F2 - .25, 12.45, 12.8, GRAF)      # batentes da porta
-parede(-16, -12, F1, F2 - .25, 22.5, 22.75); vidraca(-12, -10, 22.5, 22.75, F1 + .9, F2 - .6)
-parede(-12, -10, F1, F1 + .9, 22.5, 22.75); parede(-12, -10, F2 - .6, F2 - .25, 22.5, 22.75); parede(-10, 2, F1, F2 - .25, 22.5, 22.75)
-for i in range(30): bx(-8.9 + i * .13, -8.84 + i * .13, F1, F2 - .25, 12.36, 12.5, RIPA[i % 3]) if i < 0 else None
-for i in range(34): bx(-16.34, -16.25, F1, F2 - .25, 12.8 + i * .29, 12.98 + i * .29, RIPA[i % 3])    # ripado de madeira
-# andar de cima
-parede(-16.25, -16, F2, TETO, 14.5, 22.75)
-parede(-16, -15, F2, TETO, 14.5, 14.75); vidraca(-15, -11.4, 14.5, 14.75, F2, TETO); parede(-11.4, -11, F2, TETO, 14.5, 14.75)
-parede(-9, -8.5, F2, TETO, 14.5, 14.75); vidraca(-8.5, -3.5, 14.5, 14.75, F2, TETO); parede(-3.5, -3, F2, TETO, 14.5, 14.75)
-parede(-11, -9, TETO - .6, TETO, 14.5, 14.75)
-parede(-3.25, -3, F2, TETO, 14.75, 15.8); parede(-3.25, -3, F2, TETO, 18.0, 22.75); parede(-3.25, -3, TETO - .6, TETO, 15.8, 18.0)
-parede(-16, -12.5, F2, TETO, 22.5, 22.75); vidraca(-12.5, -10, 22.5, 22.75, F2 + .9, TETO - .6)
-parede(-12.5, -10, F2, F2 + .9, 22.5, 22.75); parede(-12.5, -10, TETO - .6, TETO, 22.5, 22.75); parede(-10, -3.25, F2, TETO, 22.5, 22.75)
-bx(-16.8, -2.3, TETO, TETO + .32, 13.4, 23.1, TRIM); bx(-16.5, -2.6, TETO + .32, TETO + .4, 13.7, 22.8, GRAF)
-CAIXAS.append((-16.8, -2.3, TETO, TETO + .32, 13.4, 23.1))
-for x0 in (-15, -13.4, -11.8): quad((x0, TETO + .5, 16), (x0 + 1.4, TETO + .5, 16), (x0 + 1.4, TETO + 1.15, 17.6), (x0, TETO + 1.15, 17.6), 0x24406e)   # placas solares
-for yy in (F2 - .27, TETO - .06): bx(-16.3, -3, yy, yy + .06, 14.44, 14.5, 0xffe3ad, 255)    # fitas de luz
-bx(-16.35, 2.35, F2 - .3, F2 + .02, 12.35, 12.5, TRIM); bx(2.25, 2.35, F2 - .3, F2 + .02, 12.5, 22.75, TRIM)
-guarda(-16, 2, 12.5, 12.6, F2); guarda(1.9, 2, 12.6, 22.5, F2); guarda(-16, -15.9, 12.6, 14.5, F2); guarda(-3, 2, 22.4, 22.5, F2)
-# escada flutuante junto à parede dos fundos
-for k in range(17):
-    x1 = -3 - .36 * k; x0 = x1 - .36; y = F1 + .2 * (k + 1)
-    bx(x0, x1, y - .09, y, 20.9, 22.3, RIPA[k % 3]); PISOS.append((x0, x1, 20.9, 22.3, y))
-    if k > 1: solido(x0, x1, F1, y - .3, 20.9, 22.3)
-    bx(x0 + .15, x0 + .19, y, y + .95, 20.93, 20.97, GRAF)
-tubo((-3.05, F1 + 1.15, 20.95), (-9.1, F2 + .95, 20.95), .045, .045, GRAF, 6)
-guarda(-9.12, -3, 20.8, 20.9, F2); guarda(-3.0, -2.9, 20.9, 22.3, F2)
-# pilares finos do deque
-for x in (-15.9, -9.3, -4.7, 1.9): movel(x - .07, x + .07, F1, F2 - .3, 10.0, 10.14, GRAF)
-bx(-16.2, 2.2, F2 - .3, F2 - .18, 9.9, 12.4, TRIM)
-for i in range(46): bx(-16 + i * .39, -15.82 + i * .39, F2 - .18, F2 - .12, 9.9, 12.4, RIPA[i % 3])
-
-# ---- sala
-bx(-14.6, -10.2, F1, F1 + .015, 14.2, 18.4, 0x9fb7c9); bx(-14.3, -10.5, F1 + .015, F1 + .022, 14.5, 18.1, 0xe7ecef)
-movel(-15.9, -15.4, F1, F1 + .45, 14.4, 18.2, 0x5f4034); bx(-15.98, -15.9, F1 + .8, F1 + 2.35, 14.8, 17.8, GRAF); bx(-15.9, -15.88, F1 + .86, F1 + 2.29, 14.86, 17.74, 0x5a8fd0, 255)
-movel(-11.1, -10.1, F1, F1 + .42, 14.2, 18.2, 0x4f6d7a); movel(-10.35, -10.1, F1 + .42, F1 + .95, 14.2, 18.2, 0x456170)
-movel(-13.2, -11.1, F1, F1 + .42, 17.4, 18.4, 0x4f6d7a); movel(-13.2, -11.1, F1 + .42, F1 + .95, 18.15, 18.4, 0x456170)
-for z, c in ((14.7, 0xf2c14e), (15.9, 0xf7f2ea), (17.1, 0xe98a7a)): bx(-10.6, -10.35, F1 + .42, F1 + .82, z, z + .65, c)
-movel(-13.3, -12.2, F1 + .28, F1 + .38, 15.4, 16.8, 0x8a5a3c); bx(-13.2, -12.3, F1, F1 + .28, 15.9, 16.3, GRAF)
-bx(-12.9, -12.6, F1 + .38, F1 + .42, 15.7, 16.1, 0x3f7f86); blob(-12.7, F1 + .52, 16.5, .12, (0xf48fb1, 0xffffff))
-vaso(-15.4, F1, 13.4, 1.2); vaso(-15.4, F1, 19.4, 1.1)
-movel(-15.95, -15.35, F1, F1 + 2.4, 20.2, 22.4, 0x6e4636)                                   # estante com livros
-for s in range(4):
-    z = 20.3
-    while z < 22.2:
-        w = U(.07, .14); bx(-15.36, -15.3, F1 + .18 + s * .56, F1 + .18 + s * .56 + U(.28, .42), z, z + w, (0xd9534f, 0x3f7f86, 0xf2c14e, 0xf7f2ea, 0x7a5a9a)[int(rng.integers(5))]); z += w + .02
-# ---- jantar
-bx(-8.4, -4.8, F1, F1 + .012, 15.3, 18.7, 0xd9b9a0)
-def quadro_x(x, y, z, w, h, c1, c2):                      # quadro numa parede lateral
-    s_ = .03 if x < HX else -.03
-    bx(min(x, x + s_), max(x, x + s_), y, y + h, z, z + w, GRAF); x2 = x + s_ * 1.4
-    bx(min(x, x2), max(x, x2), y + .07, y + h - .07, z + .07, z + w - .07, c1)
-    bx(min(x, x2 + s_ * .2), max(x, x2 + s_ * .2), y + .07, y + h * .45, z + .07, z + w - .07, c2)
-quadro_x(-16, F2 + 1.3, 20.0 - 4.9, 1.0, .75, 0x8fd0ff, 0x3f8a48); quadro_x(-16, F1 + 1.2, 19.0, .9, .9, 0xf2c14e, 0xe98a7a)
-quadro_x(-3.25, F2 + 1.2, 19.0, 1.4, .9, 0xffa9c9, 0x4f6d7a)
-for x, c1, c2 in ((-7.4, 0x8fd0ff, 0xf7f2ea), (-5.9, 0xf2c14e, 0xe86a4a)):
-    bx(x, x + 1.1, F1 + 1.5, F1 + 2.4, 22.46, 22.5, GRAF); bx(x + .08, x + 1.02, F1 + 1.58, F1 + 2.32, 22.44, 22.46, c1); bx(x + .08, x + 1.02, F1 + 1.58, F1 + 1.9, 22.43, 22.44, c2)
-movel(-7.9, -5.3, F1 + .72, F1 + .82, 16.3, 17.7, 0xa9744a); bx(-7.6, -7.45, F1, F1 + .72, 16.9, 17.1, GRAF); bx(-5.75, -5.6, F1, F1 + .72, 16.9, 17.1, GRAF)
-for x in (-7.5, -6.6, -5.7):
-    for z, e in ((15.85, -.22), (18.15, .22)):
-        bx(x - .25, x + .25, F1 + .44, F1 + .52, z - .25, z + .25, 0xf1ebe0); bx(x - .25, x + .25, F1 + .52, F1 + 1.05, z + e - .03, z + e + .03, 0x4f6d7a)
-        bx(x - .04, x + .04, F1, F1 + .44, z - .04, z + .04, GRAF)
-    rev(x, F1 + .83, 16.65, [(.15, 0), (.17, .02)], 0xffffff, 0, 10); rev(x, F1 + .83, 17.35, [(.15, 0), (.17, .02)], 0xffffff, 0, 10)
-for x in (-7.3, -5.9): luz(x, F1 + 2.0, 17.0, F2 - .25)
-# ---- cozinha
-movel(1.2, 1.95, F1, F1 + .9, 14.0, 19.6, 0x3f5560); bx(1.15, 1.98, F1 + .9, F1 + .96, 13.95, 19.65, 0xf4f1ec)
-bx(1.65, 1.98, F1 + 1.75, F1 + 2.55, 14.0, 18.2, 0xf4f1ec)
-for z in (14.9, 15.8, 16.7, 17.6): bx(1.19, 1.2, F1 + .12, F1 + .84, z, z + .02, INOX)
-bx(1.3, 1.85, F1 + .96, F1 + .975, 15.0, 15.9, GRAF); tubo((1.75, F1 + .96, 17.2), (1.75, F1 + 1.35, 17.2), .03, .03, INOX, 6)
-movel(.9, 1.95, F1, F1 + 2.25, 19.7, 20.7, INOX); bx(.86, .9, F1 + .9, F1 + 1.9, 19.8, 19.86, GRAF)
-movel(-1.6, -.7, F1, F1 + .92, 14.6, 18.2, 0x8a5a3c); bx(-1.85, -.65, F1 + .92, F1 + 1.0, 14.5, 18.3, 0xf4f1ec)
-for z in (15.1, 16.4, 17.7): rev(-2.2, F1, z, [(.2, 0), (.04, .04), (.04, .68), (.22, .7), (.22, .78), (0, .8)], 0xe0a458, 0, 10); solido(-2.4, -2.0, F1, F1 + .8, z - .2, z + .2)
-for z in (15.4, 17.4): luz(-1.2, F1 + 2.1, z, F2 - .25)
-for i in range(9): blob(-1.2 + U(-.2, .2), F1 + 1.08, 16.4 + U(-.25, .25), .09, (0xf2c14e, 0xe86a4a))
-# ---- quarto
-bx(-15.2, -11.4, F2, F2 + .015, 15.8, 19.4, 0xe8c9b5)
-movel(-15.9, -13.4, F2, F2 + .42, 16.3, 18.9, 0x6e4636); bx(-15.85, -13.35, F2 + .42, F2 + .62, 16.35, 18.85, 0xfbf8f2); bx(-14.6, -13.33, F2 + .62, F2 + .68, 16.32, 18.88, 0x7fa7b8)
-movel(-15.98, -15.82, F2, F2 + 1.4, 16.1, 19.1, 0x8a5a3c)
-for z in (16.6, 17.8): bx(-15.75, -15.2, F2 + .62, F2 + .82, z, z + .8, 0xffffff)
-for z in (15.7, 19.5): movel(-15.9, -15.35, F2, F2 + .5, z - .28, z + .28, 0x8a5a3c); blob(-15.62, F2 + .72, z, .16, (0xffdf9a,), 255, 1.1, 0)
-movel(-11.2, -8.6, F2, F2 + 2.5, 21.8, 22.45, 0xf1ebe0)                                      # guarda-roupa
-for x in (-10.35, -9.5): bx(x, x + .03, F2 + .1, F2 + 2.4, 21.77, 21.8, GRAF)
-movel(-8.2, -5.8, F2 + .72, F2 + .8, 14.9, 15.7, 0xa9744a); bx(-8.15, -8.05, F2, F2 + .72, 15.0, 15.6, GRAF); bx(-5.95, -5.85, F2, F2 + .72, 15.0, 15.6, GRAF)
-bx(-7.5, -6.5, F2 + .95, F2 + 1.55, 15.05, 15.1, GRAF); bx(-7.46, -6.54, F2 + .99, F2 + 1.51, 15.1, 15.11, 0x9ad0ff, 255)
-movel(-7.3, -6.7, F2 + .4, F2 + .52, 15.9, 16.5, 0xe98a7a); bx(-7.3, -6.7, F2 + .52, F2 + 1.05, 16.45, 16.52, 0xe98a7a); bx(-7.04, -6.96, F2, F2 + .4, 16.16, 16.24, GRAF)
-movel(-5.2, -3.3, F2, F2 + .4, 18.4, 20.4, 0xf2c14e); blob(-4.3, F2 + .75, 19.4, .45, (0xf7f2ea, 0xeee3d2), 0, .7)
-vaso(-3.7, F2, 15.2, 1.1); luz(-9, F2 + 2.2, 17.8, TETO)
-# ---- banheiro
-parede(-13, -12.8, F2, TETO, 20.6, 22.5); parede(-16, -15.2, F2, TETO, 19.9, 20.1); parede(-13.9, -12.8, F2, TETO, 19.9, 20.1)
-movel(-15.9, -14.2, F2, F2 + .62, 20.9, 22.4, 0xfbf8f2); quad((-15.75, F2 + .635, 21.05), (-14.35, F2 + .635, 21.05), (-14.35, F2 + .635, 22.25), (-15.75, F2 + .635, 22.25), 0x7fe0ee, 200)
-movel(-13.55, -13.05, F2, F2 + .85, 20.9, 22.0, 0x8a5a3c); bx(-13.04, -13.01, F2 + 1.1, F2 + 2.1, 21.0, 21.9, 0xbfe6f2, 255)
-# ---- terraço
-for z in (15.0, 17.2):
-    movel(-1.4, .6, F2 + .22, F2 + .4, z, z + .8, 0xf1ebe0); bx(.35, .65, F2 + .4, F2 + .95, z, z + .8, 0xf1ebe0); bx(-1.3, .5, F2, F2 + .22, z + .1, z + .7, MAD)
-vaso(1.4, F2, 13.3); vaso(1.4, F2, 21.6); vaso(-2.3, F2, 13.3)
-for i in range(24):
-    x = -2.9 + i * .21; blob(x, F2 + 2.5 - .35 * sin(pi * i / 23), 13.0, .045, (0xffe09a,), 255, 1.2, 0)
-for x in (-2.95, 1.95): bx(x - .03, x + .03, F2, F2 + 2.5, 12.97, 13.03, GRAF)
-vaso(-9.8, F1, 11.9); vaso(-4.2, F1, 11.9)
-for z in (10.6,):
-    for x in (-14.6, -2.2):
-        movel(x, x + 2.2, F1, F1 + .4, z, z + .85, 0x8a5a3c); bx(x + .05, x + 2.15, F1 + .4, F1 + .55, z + .05, z + .8, 0xf1ebe0); bx(x, x + 2.2, F1 + .4, F1 + .95, z + .75, z + .9, 0x4f6d7a)
-
-# ---- piscina e pergolado
-for r in ((3.6, 4.2, 13, 21), (8.8, 9.4, 13, 21), (4.2, 8.8, 13, 13.6), (4.2, 8.8, 20.4, 21)): bx(r[0], r[1], 9.0, 9.48, r[2], r[3], 0xece6da, 28)
-quad((4.2, 9.4, 13.6), (8.8, 9.4, 13.6), (8.8, 9.4, 20.4), (4.2, 9.4, 20.4), 0x48cfe0, 200); solido(3.6, 9.4, 9.0, 10.2, 13, 21)
-for z in (14.5, 17.8): bx(9.8, 11.6, 9.25, 9.4, z, z + .8, 0xf1ebe0); bx(11.3, 11.65, 9.4, 9.95, z, z + .8, 0xf1ebe0); bx(9.9, 11.5, 9.0, 9.25, z + .1, z + .7, MAD)
-for x in (-21.2, -17.2):
-    for z in (13.0, 19.0): movel(x - .09, x + .09, 9.0, 11.9, z - .09, z + .09, MAD)
-for i in range(12): bx(-21.6, -16.8, 11.9, 12.02, 12.8 + i * .56, 12.98 + i * .56, RIPA[i % 3])
-for i in range(260): blob(U(-21.5, -16.9), 12.05 + U(-.35, .12), U(12.8, 19.2), U(.08, .16), (0x4f9a3c, 0x3d8433) if i % 4 else (0xc39bf0, 0xb58cec), 10)
-movel(-20.1, -18.3, 9.68, 9.78, 15.2, 16.8, 0xa9744a); bx(-19.3, -19.1, 9.0, 9.68, 15.9, 16.1, GRAF)
-for z in (14.4, 17.2): movel(-20.1, -18.3, 9.0, 9.45, z, z + .45, 0x8a5a3c)
+import os
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ilha_casa.py')).read())
+casa()
+lazer()
 def flor_solta(x, y, z, cor): 
     h = U(.18, .38); flor(x, y, z, cor, h)
 # ---------------------------------------------------------------- balaustrada na beira do platô, arcos de rosas no alto da escada
@@ -411,9 +293,11 @@ def spline(pts, n=14):
             out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
     return out
 pe = arco(A1 + .04, RS, 0); topo = arco(A0 - .03, RS - .6, 0)
-CAMINHOS = [spline([(HX, HZ - 7.4), (-6, 4), (-13, -2), (-12, -6), (topo[0], topo[2])]),
+CAMINHOS = [spline([(-6, 11.4), (-6, 6), (-6.3, .5), (-9.2, -3.4), (topo[0], topo[2])]),
             spline([(pe[0], pe[2]), (19, 3), (20, -8), (10, -15), (-3, -20), (-4, -30), (1, -38)]),
-            spline([(10, -15), (-10, -12), (-24, -14)])]
+            spline([(10, -15), (-10, -12), (-24, -14)]),
+            spline([(-6, .8), (-3, 1.6), (-.4, 3.6), (1.0, 4.6)]),
+            spline([(-6.4, .6), (-8.2, .2), (-9.8, .8)])]
 ocupado = []
 for c in CAMINHOS:
     ant = c[0]
@@ -423,13 +307,13 @@ for c in CAMINHOS:
         for s in (-.55, .05, .6):
             x, z = p[0] - sin(ang) * (s + U(-.1, .1)), p[1] + cos(ang) * (s + U(-.1, .1))
             y = chao(x, z)
-            if na_escada(x, z) is None and y > -1.6:
+            if na_escada(x, z) is None and y > -1.6 and polar(x, z)[1] > rplato(polar(x, z)[0]):
                 rev(x, y - .12, z, [(U(.34, .44), 0), (U(.28, .36), .19), (0, .2)], PEDRA[int(rng.integers(3))], 28, int(rng.integers(5, 8)))
         ocupado.append((p[0], p[1]))
 OC = np.array(ocupado)
 def livre(x, z, f=1.3):
     if (OC[:, 0] - x).__pow__(2).__add__((OC[:, 1] - z) ** 2).min() < f * f: return False
-    if -22 < x < 12 and 8.4 < z < 24.4: return False
+    if ocupado_alto(x, z, f - 1.2): return False
     a, d = polar(x, z)
     return not (A0 - .12 < a < A1 + .12 and abs(d - RS) < 1.7)
 # flores em manchas de cor
@@ -444,10 +328,10 @@ def flor(x, y, z, cor, h):
     tri((x, y + .02, z), (x + .2, y + h * .4, z + .05), (x + .08, y + h * .15, z - .08), 0x5f9c48)
 
 # ---------------------------------------------------------------- campo de flores em faixas onduladas
-OBST = [(-28, -22, 2.2), (-24, -14, 3.6), (-6.0, 3.0, 2.6)]
+OBST = [(-28, -22, 2.2), (-24, -14, 3.6)]
 ARV = ((26, 10, 1.25), (29, -2, 1.0), (24, -16, 1.15), (14, -6, .95), (8, -28, 1.2), (-16, -24, 1.35), (-28, -8, 1.1),
        (-32, 8, 1.2), (-27, 26, 1.0), (30, 22, .95), (15, -27, .9), (-10, -33, 1.0), (13, -10, .8), (-20, -36, .9),
-       (10, 24, 1.1), (-20, 4, .9), (-14, 27, .85))
+       (12, 25, 1.1), (-30, 2, .9), (-27, 30, .85))
 def em_vale(x, z):
     a, d = polar(x, z); h = base(x, z)
     if not (.2 < h < 3.0): return False
@@ -491,7 +375,7 @@ for i in range(5200):
     x, z = r * cos(a), r * sin(a)
     if i % 5 == 0:
         a2 = U(-pi, pi); r2 = sqrt(U(0, 1)) * (rplato(a2) - .8); x, z = PC[0] + r2 * cos(a2), PC[1] + r2 * sin(a2); y = 9.0
-        if -16 < x - HX < 17 and -8 < z - HZ < 8: continue
+        continue
     else:
         if not em_vale(x, z): continue
         y = base(x, z)
@@ -502,14 +386,14 @@ for i in range(5200):
             (x + U(-.2, .2), y + U(.18, .36), z + U(-.2, .2)), GRAMA[(i + q) % 4], (5, 5, 36))
 # flores maiores no jardim do alto e à beira dos caminhos
 CORES = (0xf48fb1, 0xc39bf0, 0xffffff, 0xffd45e, 0x8fb4ff, 0xff8a6a)
-for m in range(46):
+for m in range(0):
     while True:
         a = U(-pi, pi); r = sqrt(U(0, 1)) * (rplato(a) - 1.0); cx, cz = PC[0] + r * cos(a), PC[1] + r * sin(a)
-        if not (-16 < cx - HX < 20 and -10 < cz - HZ < 9): break
+        if not ocupado_alto(cx, cz): break
     for q in range(14):
         x, z = cx + U(-1.2, 1.2), cz + U(-1.2, 1.2)
         a2, d2 = polar(x, z)
-        if d2 < rplato(a2) - .7 and livre(x, z, .9) and hypot(x + 6, z - 3) > 2.6: flor(x, 9.0, z, CORES[m % 6] if q % 6 else 0xffffff, U(.18, .4))
+        if d2 < rplato(a2) - .7 and livre(x, z, .9) and not ocupado_alto(x, z): flor(x, 9.0, z, CORES[m % 6] if q % 6 else 0xffffff, U(.18, .4))
 miudo(False)
 for i in range(130):                                    # moitas
     a = U(-pi, pi); r = sqrt(U(0, 1)) * costa(a) * .86; x, z = r * cos(a), r * sin(a)
@@ -524,7 +408,7 @@ for i in range(130):                                    # moitas
 # ---------------------------------------------------------------- árvores
 TRONCOS = []          # (x, z, raio, altura que bloqueia)
 GRANDES = ((28, -5, 1.0, True),)
-def cerejeira(x, z, s):
+def cerejeira(x, z, s, tom=None):
     if any(hypot(x - gx, z - gz) < 9.5 * gs for gx, gz, gs, _ in GRANDES): return
     y = base(x, z) if polar(x, z)[1] > rplato(polar(x, z)[0]) else 9.0
     y -= .1
@@ -532,7 +416,7 @@ def cerejeira(x, z, s):
     meio = (x + U(-.3, .3), y + 1.1 * s, z + U(-.3, .3))
     tubo((x, y, z), meio, .34 * s, .24 * s, 0x6e4636); tubo(meio, tronco, .24 * s, .17 * s, 0x7a4f3c)
     for k in range(5): tubo((x, y + .25, z), (x + .7 * s * cos(k * 1.3), y, z + .7 * s * sin(k * 1.3)), .14 * s, .03, 0x6e4636, 5)
-    cor = ((0xf7a8c6, 0xf08fb5, 0xfcc3d8), (0xc9a6f2, 0xb690ea, 0xdcc4fa), (0xfde0ea, 0xf9c9da, 0xffffff))[int(rng.integers(3))]
+    cor = ((0xf7a8c6, 0xf08fb5, 0xfcc3d8), (0xc9a6f2, 0xb690ea, 0xdcc4fa), (0xfde0ea, 0xf9c9da, 0xffffff))[int(rng.integers(3)) if tom is None else tom]
     for k in range(5):
         a = k * 1.256 + U(-.4, .4)
         p = (tronco[0] + 1.5 * s * cos(a), tronco[1] + U(.4, 1.3) * s, tronco[2] + 1.5 * s * sin(a))
@@ -544,7 +428,7 @@ def cerejeira(x, z, s):
         g = U(0, 6.28); v = U(-1, 1); rr = (1 - v * v) ** .5 * U(1.9, 2.5) * s
         px, py, pz = tronco[0] + rr * cos(g), tronco[1] + (1.35 + v * 1.25) * s, tronco[2] + rr * sin(g)
         tri((px - .1, py, pz), (px + .1, py + U(-.08, .1), pz + .03), (px, py + U(.08, .16), pz + U(-.1, .1)), cor[q % 3], 10)
-    for q in range(60):                                  # pétalas no chão
+    for q in range(0 if y > 8 else 60):                  # pétalas no chão
         px, pz = x + U(-2.8, 2.8) * s, z + U(-2.8, 2.8) * s
         py = (y + .1 if y > 8 else base(px, pz)) + .04
         tri((px, py, pz), (px + .13, py, pz + .03), (px + .05, py, pz + .11), cor[q % 3])
@@ -554,7 +438,6 @@ def cerejeira(x, z, s):
     miudo(False)
     TRONCOS.append((x, z, .42 * s, 3.0))
 for x, z, s in ARV: cerejeira(x, z, s)
-cerejeira(9, .5, .8)
 def salgueiro(x, z):
     y = base(x, z); tubo((x, y - .2, z), (x + .6, y + 3.2, z), .55, .3, 0x6b4a34)
     for k in range(9):
@@ -583,12 +466,6 @@ for x, z, s in ((-2, 38, 1.2), (3, 39.5, .95), (6.5, 36.5, 1.05), (-7, 39, .9), 
     if base(x, z) > .3: pinheiro(x, z, s)
 
 # ---------------------------------------------------------------- fonte, gazebo, bancos e lampiões
-FX, FZ = -6.0, 3.0
-rev(FX, B - .1, FZ, [(2.2, 0), (2.25, .55), (1.95, .6), (1.9, .3), (.5, .3), (.3, 1.3), (1.0, 1.55), (1.05, 1.75), (.2, 1.7), (.14, 2.4), (.4, 2.55), (.06, 3.0)], PEDRA[0], 28, 20)
-rev(FX, B + .42, FZ, [(1.92, 0), (.1, .02)], 0x7fe0ee, 200, 20)
-for i in range(96):
-    a = (i % 12) * 2 * pi / 12; t = (i // 12) / 8
-    blob(FX + (1.0 + t * .8) * cos(a), B + 1.72 + .5 * t - 1.75 * t * t, FZ + (1.0 + t * .8) * sin(a), .055, (0xc8f6ff,), 200, 1.8)
 GX, GZ = -24.0, -14.0; gy = base(GX, GZ)
 rev(GX, gy - .5, GZ, [(3.3, 0), (3.25, .6), (0, .62)], PEDRA[1], 28, 16)
 for k in range(8):
@@ -608,8 +485,8 @@ def banco(x, z, ang):
     for k in (-.17, 0, .17): box(x - k * si, y + .42, z + k * co, 1.6, .07, .14, 0xb78255, 0, ang)
     for k in (.62, .84): box(x - .26 * si, y + k, z + .26 * co, 1.6, .14, .06, 0xa9744a, 0, ang)
     for s in (-.5, 0, .5): TRONCOS.append((x + s * co, z + s * si, .32, .5))
-for x, z, a in ((-12, 3, 1.57), (.5, 3, 1.57), (-19.6, -14.5, 1.57), (4, -34, 0), (17, -4, 1.0)): banco(x, z, a)
-for x, z in ((-8.6, 8.2), (-3.4, 8.2), (15.5, 6.8), (18.5, -5), (12, -13.5), (-1, -22), (-2.4, -35), (-11, -13.5), (-21, -12)):
+for x, z, a in ((-19.6, -14.5, 1.57), (4, -34, 0), (17, -4, 1.0)): banco(x, z, a)
+for x, z in ((15.5, 6.8), (18.5, -5), (12, -13.5), (-1, -22), (-2.4, -35), (-11, -13.5), (-21, -12)):
     y = base(x, z) if polar(x, z)[1] > rplato(polar(x, z)[0]) else 9.0
     rev(x, y - .1, z, [(.22, 0), (.08, .25), (.06, 2.1), (.14, 2.2)], 0x4a3a52, 0, 8)
     box(x, y + 2.1, z, .3, .34, .3, 0xffd36e, 255); rev(x, y + 2.44, z, [(.3, 0), (.02, .24)], 0x4a3a52, 0, 8)
@@ -718,10 +595,8 @@ def canteiro(x0, x1, z0, z1, y=9.0):
         miudo(True)
         for q in range(5): flor(x + U(-.35, .35), y + .1, z + U(-.35, .35), PAL[(i // 2 + 1) % 4][q % 2], U(.25, .45))
         miudo(False)
-canteiro(-16, -9.4, 8.5, 9.6); canteiro(-4.6, 2, 8.5, 9.6); canteiro(-16, 2, 23.1, 24.2); canteiro(-17.3, -16.5, 20, 23)
-canteiro(2.4, 3.4, 13, 22.5)
 def no_chao(x, z): return 9.0 if polar(x, z)[1] <= rplato(polar(x, z)[0]) else base(x, z)
-for cx, cz, rr, n in ((-6, 3, 3.1, 22), (28, -5, 3.6, 30), (-24, -14, 4.1, 30)):     # anéis em volta da fonte, da árvore e do gazebo
+for cx, cz, rr, n in ((28, -5, 3.6, 30), (-24, -14, 4.1, 30)):     # anéis em volta da fonte, da árvore e do gazebo
     for i in range(n):
         a = i * 2 * pi / n; x, z = cx + rr * cos(a), cz + rr * sin(a)
         if ((OC[:, 0] - x) ** 2 + (OC[:, 1] - z) ** 2).min() > 1.2: moita_florida(x, no_chao(x, z) - .03, z, i // 3, U(.22, .36))
@@ -730,15 +605,16 @@ for c, cam_ in enumerate(CAMINHOS):                                             
         p, d = cam_[i], cam_[i + 1] - cam_[i - 1]; d = d / np.linalg.norm(d)
         s = 1 if (i // 3) % 2 else -1
         x, z = p[0] - d[1] * 1.35 * s, p[1] + d[0] * 1.35 * s
-        if livre(x, z, 1.1) and na_escada(x, z) is None and no_chao(x, z) > .2 and not (-18 < x < 12 and 9 < z < 25): moita_florida(x, no_chao(x, z) - .03, z, i // 6 + c, U(.24, .4))
+        if polar(x, z)[1] > rplato(polar(x, z)[0]) and livre(x, z, 1.1) and na_escada(x, z) is None and no_chao(x, z) > .2 and not (-18 < x < 12 and 9 < z < 25): moita_florida(x, no_chao(x, z) - .03, z, i // 6 + c, U(.24, .4))
 def copia_piquenique(x, z):
     import piquenique as pq
     sel = _I[(np.hypot(_c[:, 0] - pq.PX, _c[:, 2] - pq.PZ) < 2.3) & (_c[:, 1] > 9.02) & (_c[:, 1] < 10.9)]
+    sel = sel[np.hypot(_V['p'][sel][:, :, 0] - pq.PX, _V['p'][sel][:, :, 2] - pq.PZ).max(1) < 2.25]   # sem pontas compridas sobre o caminho
     o = np.array((pq.PX, 9.0, pq.PZ)); d = np.array((x, 9.02, z))
     for t in sel:
         C = _V['c'][t].astype(int); C[:, 3] = 0; _por(_V['p'][t] - o + d, C)
     print('piquenique: triângulos', len(sel))
-copia_piquenique(6.0, 2.5)
+jardim_alto()
 
 # ---------------------------------------------------------------- grades do personagem (0,25 m)
 # chao = onde ele pisa; topo = altura que barra o caminho (só passa quem estiver acima; em cima dele dá para ficar)
@@ -754,8 +630,7 @@ for j, z in enumerate(cx_):
         if d < 19.9 + 1.6 and not na_entrada(a) and abs(d - (rplato(a) - .35)) < .18 and h > 8.9: t = 9.82
         if d >= 19.9 + 1.6 and abs(d - (rplato(a) - .35)) < .18 and h > 8.9 and not na_entrada(a): t = 9.82
         if abs(x - PX) < 1.2 and -52 < z < -37: h = t = 1.12 - min((-37.5 - z) / .5, 12) * .22
-        if hypot(x - FX, z - FZ) < 2.22: h = t = B + .5
-        if hypot(x - FX, z - FZ) < .55: t = B + 2.9
+        if na_piscina(x, z, .1): h = 9.14; t = 10.1
         if hypot(x - GX, z - GZ) < 3.25: h = t = gy + .12
         H[j, i] = h; Tp[j, i] = max(t, h)
 XX, ZZ = np.meshgrid(cx_, cx_)
@@ -789,7 +664,7 @@ def assar_sombras():
         ok = (i >= 0) & (i < N_) & (j >= 0) & (j < N_)
         h = np.full(len(P_), -99.0); h[ok] = alt[j[ok], i[ok]]
         sombra = np.maximum(sombra, ((h > q[:, 1] + .35) & (h < q[:, 1] + 14)).astype(float))
-    dentro_ = (m_[:, 0] > -16.3) & (m_[:, 0] < 2.3) & (m_[:, 2] > 12.4) & (m_[:, 2] < 22.8) & (m_[:, 1] < TETO)
+    dentro_ = (m_[:, 0] > X0 + .1) & (m_[:, 0] < X1 - .1) & (m_[:, 2] > Z0 + .1) & (m_[:, 2] < Z1 - .1) & (m_[:, 1] < TETO - .05) & (m_[:, 1] > 9.0)
     f = np.where((sombra > 0) & chapado & ~dentro_ & ~esp_ & (mats != 255) & (mats != 200), 1.0, 0.0)
     tom = np.array((.66, .68, .80))
     for t in np.nonzero(f)[0]:

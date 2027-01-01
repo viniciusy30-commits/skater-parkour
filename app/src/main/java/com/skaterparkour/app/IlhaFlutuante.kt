@@ -377,7 +377,7 @@ void main() {
         vec2 uv = abs(n.y) > .6 ? P.xz : vec2(P.x + P.z, P.y);
         base *= .88 + .2 * vn(uv * 1.7) + (vn(uv * 9. + 3.) - .5) * .14 * perto;
         // musgo nas partes de cima da rocha escura
-        if (C.r < .72) base = mix(base, vec3(.36, .55, .27), smoothstep(.55, .85, n.y) * smoothstep(.45, .65, vn(P.xz * .9)));
+        if (C.r < .72 && (P.y < 8.9 || P.y > 9.6)) base = mix(base, vec3(.36, .55, .27), smoothstep(.55, .85, n.y) * smoothstep(.45, .65, vn(P.xz * .9)));
     }
     vec3 cor = base * luz;
     if (k == 200.) {
