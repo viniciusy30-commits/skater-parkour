@@ -211,154 +211,173 @@ for k in range(2, N_DEG - 8, 5):                        # arcos (nichos escuros 
         tubo(arco(u0, RS + 1.26, v0), arco(u1, RS + 1.26, v1), .1, .1, PEDRA[0], 5)
     for s in (a, b): tubo(arco(s, RS + 1.26, pe), arco(s, RS + 1.26, mola), .12, .12, PEDRA[1], 5)
     p = arco(am, RS + 1.3, mola - .1); box(p[0], p[1], p[2], .2, .34, .2, 0xffd36e, 255, am)
-# ---------------------------------------------------------------- mansão
-PAREDE, TRIM, MAD, VIDRO, TELHA = 0xf7ead2, 0xfffaf0, 0x7a4a34, 0xffd98a, (0x8e3f5a, 0x7c344e, 0x9d4b64)
+# ---------------------------------------------------------------- casa moderna (dois andares, com interior de verdade)
+PAREDE, TRIM, MAD = 0xf6f1e8, 0xfffaf0, 0x8a5a3c
+GRAF, RIPA, CONC, PISO, INOX = 0x34383f, (0xb07a4c, 0x9c6a41, 0xbd8758), 0xd8d3ca, (0xcfa77a, 0xc29a6e), 0xc9d0d6
 HX, HZ, B = -7.0, 17.0, 9.0
-def janela(x, y, z, nx, nz, larg=1.0, alt=1.5, flores=True):
-    ang = atan2(nx, -nz) if True else 0
-    tx, tz = -nz, nx                                  # direção ao longo da parede
-    def P(u, v, f): return (x + tx * u + nx * f, y + v, z + tz * u + nz * f)
-    def placa(u0, u1, v0, v1, f, cor, mat=0): quad(P(u0, v0, f), P(u1, v0, f), P(u1, v1, f), P(u0, v1, f), cor, mat)
-    w = larg / 2
-    placa(-w - .12, w + .12, -.12, alt + .12, .04, TRIM); placa(-w, w, 0, alt, .06, VIDRO, 255)
+F1, F2, TETO = 9.2, 12.6, 15.8
+PISOS, PAREDES, CAIXAS = [], [], []          # andar de cima e móveis: colisão por caixas (x0,x1,y0,y1,z0,z1)
+def bx(x0, x1, y0, y1, z0, z1, cor, mat=0): box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, cor, mat)
+def solido(x0, x1, y0, y1, z0, z1): PAREDES.append((x0, x1, y0, y1, z0, z1))
+def parede(x0, x1, y0, y1, z0, z1, cor=PAREDE):
+    bx(x0, x1, y0, y1, z0, z1, cor); solido(x0, x1, y0, y1, z0, z1); CAIXAS.append((x0, x1, y0, y1, z0, z1))
+def movel(x0, x1, y0, y1, z0, z1, cor, mat=0): bx(x0, x1, y0, y1, z0, z1, cor, mat); solido(x0, x1, y0, y1, z0, z1)
+def laje(x0, x1, z0, z1, y, cor=PISO, esp=.25):
+    n = max(1, int((z1 - z0) / .45))
+    bx(x0, x1, y - esp, y - .02, z0, z1, CONC)
+    if y > F1 + 1: quad((x0, y - esp - .005, z0), (x1, y - esp - .005, z0), (x1, y - esp - .005, z1), (x0, y - esp - .005, z1), 0xffffff)
+    for i in range(n): bx(x0, x1, y - .02, y, z0 + i * (z1 - z0) / n, z0 + (i + 1) * (z1 - z0) / n, cor[i % 2])     # tábuas
+    PISOS.append((x0, x1, z0, z1, y))
+    if y > F1 + 1: CAIXAS.append((x0, x1, y - esp, y, z0, z1))
+def vidraca(x0, x1, z0, z1, y0, y1):
+    """janelão: só a esquadria (dá para ver através), mas barra o personagem"""
+    ax = (x1 - x0) > (z1 - z0); L = (x1 - x0) if ax else (z1 - z0); n = max(1, round(L / 1.35))
+    for i in range(n + 1):
+        t = i * L / n
+        if ax: bx(x0 + t - .04, x0 + t + .04, y0, y1, z0 + .08, z1 - .08, GRAF)
+        else: bx(x0 + .08, x1 - .08, y0, y1, z0 + t - .04, z0 + t + .04, GRAF)
+    for yy in (y0, y1 - .1): bx(x0, x1, yy, yy + .1, z0 + .05, z1 - .05, GRAF)
+    solido(x0, x1, y0, y1, z0, z1)
+def guarda(x0, x1, z0, z1, y):
+    ax = (x1 - x0) > (z1 - z0); L = (x1 - x0) if ax else (z1 - z0); n = max(1, round(L / 1.1))
+    for i in range(n + 1):
+        t = i * L / n
+        x, z = (x0 + t, (z0 + z1) / 2) if ax else ((x0 + x1) / 2, z0 + t)
+        bx(x - .03, x + .03, y, y + 1.0, z - .03, z + .03, GRAF)
+    for yy in (.45, .72): bx(x0, x1, y + yy, y + yy + .03, z0 + .04, z1 - .04, INOX)
+    bx(x0 - .04, x1 + .04, y + 1.0, y + 1.08, z0, z1, MAD); solido(x0, x1, y, y + 1.08, z0, z1)
+def vaso(x, y, z, s=1.0):
+    rev(x, y, z, [(.18 * s, 0), (.27 * s, .45 * s), (.24 * s, .48 * s), (0, .46 * s)], 0xe9e4da, 0, 10)
+    for i in range(9): blob(x + U(-.16, .16) * s, y + U(.6, 1.15) * s, z + U(-.16, .16) * s, U(.13, .22) * s, (0x3f8a48, 0x57a552), 10)
+    solido(x - .25 * s, x + .25 * s, y, y + 1.0 * s, z - .25 * s, z + .25 * s)
+def luz(x, y, z, teto):
+    bx(x - .012, x + .012, y + .2, teto, z - .012, z + .012, GRAF)
+    rev(x, y, z, [(.28, 0), (.1, .2), (0, .22)], GRAF, 0, 10); blob(x, y + .02, z, .11, (0xffdf9a,), 255, .7, 0)
 
-    placa(-.04, .04, 0, alt, .08, TRIM); placa(-w, w, alt * .55, alt * .55 + .07, .08, TRIM)
-    for i in range(6):                                # arco em cima
-        a, b = pi * i / 6, pi * (i + 1) / 6
-        tri(P(0, alt, .06), P(w * cos(a), alt + w * .7 * sin(a), .06), P(w * cos(b), alt + w * .7 * sin(b), .06), VIDRO, 255)
-        quad(P(w * cos(a), alt + w * .7 * sin(a), .1), P(w * cos(b), alt + w * .7 * sin(b), .1),
-             P((w + .14) * cos(b), alt + (w * .7 + .14) * sin(b), .1), P((w + .14) * cos(a), alt + (w * .7 + .14) * sin(a), .1), TRIM)
-    for s in (-1, 1):                                 # venezianas
-        placa(s * (w + .14), s * (w + .5), 0, alt, .09, 0x3f7f86)
-        for q in range(5): placa(s * (w + .18), s * (w + .46), .14 + q * .27, .2 + q * .27, .11, 0x5aa0a4)
-    if flores:
-        px, _, pz = P(0, 0, .22); box(px, y - .38, pz, larg + .2, .24, .26, MAD, 0, atan2(tz, tx))
-        for q in range(9):
-            fx, _, fz = P(-w + q * larg / 8, 0, .24)
-            blob(fx, y - .08 + U(-.03, .06), fz, .11, ((0xf48fb1,), (0xc39bf0,), (0x5f9c48,))[q % 3])
-def telhado(x, y, z, sx, sz, h, eixo='x', fiadas=7):
-    def P(u, v, w): return (x + u, y + v, z + w) if eixo == 'x' else (x + w, y + v, z + u)
-    comp, meia = (sx, sz / 2) if eixo == 'x' else (sz, sx / 2)
-    for s in (-1, 1):
-        for k in range(fiadas):                       # telhas em fiadas, levemente curvas na beira
-            t0, t1 = k / fiadas, (k + 1) / fiadas
-            w0, w1 = s * (meia + .55) * (1 - t0), s * (meia + .55) * (1 - t1)
-            v0, v1 = h * t0 ** 1.18 + .07, h * t1 ** 1.18
-            for q in range(int(comp) + 1):
-                u0, u1 = -comp / 2 - .4 + q * (comp + .8) / (int(comp) + 1), -comp / 2 - .4 + (q + 1) * (comp + .8) / (int(comp) + 1)
-                quad(P(u0, v0, w0), P(u1, v0, w0), P(u1, v1, w1), P(u0, v1, w1), TELHA[(k + q) % 3])
-                quad(P(u0, v1, w1), P(u1, v1, w1), P(u1, v1 + .085, w1), P(u0, v1 + .085, w1), 0x6b2c45)
-    for u in (-comp / 2, comp / 2):
-        tri(P(u, 0, -meia), P(u, 0, meia), P(u, h * .93, 0), PAREDE)
-        for s in (-1, 1):
-            tubo(P(u * 1.06, .05, s * (meia + .5)), P(u * 1.06, h + .05, 0), .11, .11, TRIM, 5)
-        rev(*P(u * 1.06, h, 0), [(.1, 0), (.18, .25), (.02, .8)], 0xe6bd62, 0, 6)
-    tubo(P(-comp / 2 - .45, h + .02, 0), P(comp / 2 + .45, h + .02, 0), .13, .13, 0x5e2a3e, 6)
-# embasamento de pedra
+# térreo, deque da frente e andar de cima
+laje(-16, 2, 12.5, 22.5, F1)
+laje(-16, 2, 9.8, 12.5, F1, (0x9c6a41, 0x8d5f3a))
+for r in ((-16, 2, 12.5, 20.9), (-16, -9.12, 20.9, 22.5), (-3, 2, 20.9, 22.5), (-9.12, -3, 22.3, 22.5)): laje(*r, F2)
+# paredes do térreo: janelões na frente, porta larga aberta no meio
+parede(-16.25, -16, F1, F2 - .25, 12.5, 22.75)
+parede(2, 2.25, F1, F2 - .25, 12.5, 13.5); vidraca(2, 2.25, 13.5, 18.5, F1, F2 - .25); parede(2, 2.25, F1, F2 - .25, 18.5, 22.75)
+for a, b in ((-16, -15.4), (-9.6, -9), (-5, -4.4), (1.4, 2)): parede(a, b, F1, F2 - .25, 12.5, 12.75)
+vidraca(-15.4, -9.6, 12.5, 12.75, F1, F2 - .25); vidraca(-4.4, 1.4, 12.5, 12.75, F1, F2 - .25)
+for x in (-9.0, -5.06): bx(x, x + .06, F1, F2 - .25, 12.45, 12.8, GRAF)      # batentes da porta
+parede(-16, -12, F1, F2 - .25, 22.5, 22.75); vidraca(-12, -10, 22.5, 22.75, F1 + .9, F2 - .6)
+parede(-12, -10, F1, F1 + .9, 22.5, 22.75); parede(-12, -10, F2 - .6, F2 - .25, 22.5, 22.75); parede(-10, 2, F1, F2 - .25, 22.5, 22.75)
+for i in range(30): bx(-8.9 + i * .13, -8.84 + i * .13, F1, F2 - .25, 12.36, 12.5, RIPA[i % 3]) if i < 0 else None
+for i in range(34): bx(-16.34, -16.25, F1, F2 - .25, 12.8 + i * .29, 12.98 + i * .29, RIPA[i % 3])    # ripado de madeira
+# andar de cima
+parede(-16.25, -16, F2, TETO, 14.5, 22.75)
+parede(-16, -15, F2, TETO, 14.5, 14.75); vidraca(-15, -11.4, 14.5, 14.75, F2, TETO); parede(-11.4, -11, F2, TETO, 14.5, 14.75)
+parede(-9, -8.5, F2, TETO, 14.5, 14.75); vidraca(-8.5, -3.5, 14.5, 14.75, F2, TETO); parede(-3.5, -3, F2, TETO, 14.5, 14.75)
+parede(-11, -9, TETO - .6, TETO, 14.5, 14.75)
+parede(-3.25, -3, F2, TETO, 14.75, 15.8); parede(-3.25, -3, F2, TETO, 18.0, 22.75); parede(-3.25, -3, TETO - .6, TETO, 15.8, 18.0)
+parede(-16, -12.5, F2, TETO, 22.5, 22.75); vidraca(-12.5, -10, 22.5, 22.75, F2 + .9, TETO - .6)
+parede(-12.5, -10, F2, F2 + .9, 22.5, 22.75); parede(-12.5, -10, TETO - .6, TETO, 22.5, 22.75); parede(-10, -3.25, F2, TETO, 22.5, 22.75)
+bx(-16.8, -2.3, TETO, TETO + .32, 13.4, 23.1, TRIM); bx(-16.5, -2.6, TETO + .32, TETO + .4, 13.7, 22.8, GRAF)
+CAIXAS.append((-16.8, -2.3, TETO, TETO + .32, 13.4, 23.1))
+for x0 in (-15, -13.4, -11.8): quad((x0, TETO + .5, 16), (x0 + 1.4, TETO + .5, 16), (x0 + 1.4, TETO + 1.15, 17.6), (x0, TETO + 1.15, 17.6), 0x24406e)   # placas solares
+for yy in (F2 - .27, TETO - .06): bx(-16.3, -3, yy, yy + .06, 14.44, 14.5, 0xffe3ad, 255)    # fitas de luz
+bx(-16.35, 2.35, F2 - .3, F2 + .02, 12.35, 12.5, TRIM); bx(2.25, 2.35, F2 - .3, F2 + .02, 12.5, 22.75, TRIM)
+guarda(-16, 2, 12.5, 12.6, F2); guarda(1.9, 2, 12.6, 22.5, F2); guarda(-16, -15.9, 12.6, 14.5, F2); guarda(-3, 2, 22.4, 22.5, F2)
+# escada flutuante junto à parede dos fundos
+for k in range(17):
+    x1 = -3 - .36 * k; x0 = x1 - .36; y = F1 + .2 * (k + 1)
+    bx(x0, x1, y - .09, y, 20.9, 22.3, RIPA[k % 3]); PISOS.append((x0, x1, 20.9, 22.3, y))
+    if k > 1: solido(x0, x1, F1, y - .3, 20.9, 22.3)
+    bx(x0 + .15, x0 + .19, y, y + .95, 20.93, 20.97, GRAF)
+tubo((-3.05, F1 + 1.15, 20.95), (-9.1, F2 + .95, 20.95), .045, .045, GRAF, 6)
+guarda(-9.12, -3, 20.8, 20.9, F2); guarda(-3.0, -2.9, 20.9, 22.3, F2)
+# pilares finos do deque
+for x in (-15.9, -9.3, -4.7, 1.9): movel(x - .07, x + .07, F1, F2 - .3, 10.0, 10.14, GRAF)
+bx(-16.2, 2.2, F2 - .3, F2 - .18, 9.9, 12.4, TRIM)
+for i in range(46): bx(-16 + i * .39, -15.82 + i * .39, F2 - .18, F2 - .12, 9.9, 12.4, RIPA[i % 3])
 
-box(HX, B - .2, HZ, 19, 1.0, 10.4, 0xc9b99c, 28)
-for k in range(4): box(HX, B, HZ - 5.2 - .3 - (3 - k) * .4, 3.6 + (3 - k) * .4, .2 * (k + 1), .45, PEDRA[k % 2], 28)
-y0 = B + .8
-box(HX, y0, HZ, 10, 6.4, 7.4, PAREDE)                 # corpo central
-for yy in (y0, y0 + 3.1, y0 + 6.25): box(HX, yy, HZ, 10.3, .22, 7.7, TRIM)
-for sx in (-1, 1):
-    for sz in (-1, 1): box(HX + sx * 5, y0, HZ + sz * 3.7, .42, 6.4, .42, TRIM)
-    wx = HX + sx * 7.1
-    box(wx, y0, HZ + .4, 4.4, 4.2, 6.2, PAREDE); box(wx, y0 + 4.1, HZ + .4, 4.7, .22, 6.5, TRIM)
-    box(wx, y0, HZ + .4, 4.55, .9, 6.35, 0xb9a78b, 28)
-    telhado(wx, y0 + 4.3, HZ + .4, 4.4, 6.2, 3.1, 'z')
-    for dx in (-1.05, 1.05): janela(wx + dx, y0 + 1.2, HZ - 2.7, 0, -1, .9)
-    janela(wx, y0 + 4.55, HZ - 2.7, 0, -1, .8, .9, False)
-    for dz in (-1.2, 1.8):
-        janela(wx + sx * 2.2, y0 + 1.2, HZ + dz, sx, 0, .9)
-telhado(HX, y0 + 6.45, HZ, 10, 7.4, 4.2, 'x', 9)
-for dx in (-3.3, 0, 3.3): janela(HX + dx, y0 + 4.1, HZ - 3.7, 0, -1, 1.1, 1.4, dx != 0)
-for dx in (-3.4, 3.4): janela(HX + dx, y0 + .9, HZ - 3.7, 0, -1, 1.1, 1.5)
-for dx in (-3, 0, 3): janela(HX + dx, y0 + 4.1, HZ + 3.7, 0, 1, 1.0); janela(HX + dx, y0 + .9, HZ + 3.7, 0, 1, 1.0)
-box(HX, y0 + 6.6, HZ - 2.9, 3.0, 2.0, 2.4, PAREDE); telhado(HX, y0 + 8.6, HZ - 2.9, 3.0, 2.6, 1.8, 'z', 5)
-janela(HX, y0 + 7.0, HZ - 4.1, 0, -1, 1.0, 1.0, False)
-for dx in (-3.8, 3.9):                                # chaminés
-    box(HX + dx, y0 + 7, HZ + 1.2, 1.0, 4.4, 1.0, 0xa9675a, 28); box(HX + dx, y0 + 11.3, HZ + 1.2, 1.3, .3, 1.3, PEDRA[1], 28)
-    for q in (-.25, .25): rev(HX + dx + q, y0 + 11.6, HZ + 1.2, [(.16, 0), (.13, .5)], 0x8a4a3e, 0, 7)
-for i in range(7):                                    # porta dupla em arco
-    a, b = pi * i / 7, pi * (i + 1) / 7
-    tri((HX, y0 + 2.2, HZ - 3.76), (HX + 1.1 * cos(a), y0 + 2.2 + .9 * sin(a), HZ - 3.76), (HX + 1.1 * cos(b), y0 + 2.2 + .9 * sin(b), HZ - 3.76), VIDRO, 255)
-    tubo((HX + 1.2 * cos(a), y0 + 2.2 + 1.0 * sin(a), HZ - 3.8), (HX + 1.2 * cos(b), y0 + 2.2 + 1.0 * sin(b), HZ - 3.8), .12, .12, TRIM, 5)
-for s in (-1, 1):
-    box(HX + s * .55, y0, HZ - 3.75, 1.06, 2.2, .1, MAD)
-    for yy in (.25, 1.25): box(HX + s * .55, y0 + yy, HZ - 3.82, .7, .75, .05, 0x95603f)
-    blob(HX + s * .14, y0 + 1.1, HZ - 3.9, .09, (0xe6bd62,))
+# ---- sala
+bx(-14.6, -10.2, F1, F1 + .015, 14.2, 18.4, 0x9fb7c9); bx(-14.3, -10.5, F1 + .015, F1 + .022, 14.5, 18.1, 0xe7ecef)
+movel(-15.9, -15.4, F1, F1 + .45, 14.4, 18.2, 0x5f4034); bx(-15.98, -15.9, F1 + .8, F1 + 2.35, 14.8, 17.8, GRAF); bx(-15.9, -15.88, F1 + .86, F1 + 2.29, 14.86, 17.74, 0x5a8fd0, 255)
+movel(-11.1, -10.1, F1, F1 + .42, 14.2, 18.2, 0x4f6d7a); movel(-10.35, -10.1, F1 + .42, F1 + .95, 14.2, 18.2, 0x456170)
+movel(-13.2, -11.1, F1, F1 + .42, 17.4, 18.4, 0x4f6d7a); movel(-13.2, -11.1, F1 + .42, F1 + .95, 18.15, 18.4, 0x456170)
+for z, c in ((14.7, 0xf2c14e), (15.9, 0xf7f2ea), (17.1, 0xe98a7a)): bx(-10.6, -10.35, F1 + .42, F1 + .82, z, z + .65, c)
+movel(-13.3, -12.2, F1 + .28, F1 + .38, 15.4, 16.8, 0x8a5a3c); bx(-13.2, -12.3, F1, F1 + .28, 15.9, 16.3, GRAF)
+bx(-12.9, -12.6, F1 + .38, F1 + .42, 15.7, 16.1, 0x3f7f86); blob(-12.7, F1 + .52, 16.5, .12, (0xf48fb1, 0xffffff))
+vaso(-15.4, F1, 13.4, 1.2); vaso(-15.4, F1, 19.4, 1.1)
+movel(-15.95, -15.35, F1, F1 + 2.4, 20.2, 22.4, 0x6e4636)                                   # estante com livros
+for s in range(4):
+    z = 20.3
+    while z < 22.2:
+        w = U(.07, .14); bx(-15.36, -15.3, F1 + .18 + s * .56, F1 + .18 + s * .56 + U(.28, .42), z, z + w, (0xd9534f, 0x3f7f86, 0xf2c14e, 0xf7f2ea, 0x7a5a9a)[int(rng.integers(5))]); z += w + .02
+# ---- jantar
+bx(-8.4, -4.8, F1, F1 + .012, 15.3, 18.7, 0xd9b9a0)
+def quadro_x(x, y, z, w, h, c1, c2):                      # quadro numa parede lateral
+    s_ = .03 if x < HX else -.03
+    bx(min(x, x + s_), max(x, x + s_), y, y + h, z, z + w, GRAF); x2 = x + s_ * 1.4
+    bx(min(x, x2), max(x, x2), y + .07, y + h - .07, z + .07, z + w - .07, c1)
+    bx(min(x, x2 + s_ * .2), max(x, x2 + s_ * .2), y + .07, y + h * .45, z + .07, z + w - .07, c2)
+quadro_x(-16, F2 + 1.3, 20.0 - 4.9, 1.0, .75, 0x8fd0ff, 0x3f8a48); quadro_x(-16, F1 + 1.2, 19.0, .9, .9, 0xf2c14e, 0xe98a7a)
+quadro_x(-3.25, F2 + 1.2, 19.0, 1.4, .9, 0xffa9c9, 0x4f6d7a)
+for x, c1, c2 in ((-7.4, 0x8fd0ff, 0xf7f2ea), (-5.9, 0xf2c14e, 0xe86a4a)):
+    bx(x, x + 1.1, F1 + 1.5, F1 + 2.4, 22.46, 22.5, GRAF); bx(x + .08, x + 1.02, F1 + 1.58, F1 + 2.32, 22.44, 22.46, c1); bx(x + .08, x + 1.02, F1 + 1.58, F1 + 1.9, 22.43, 22.44, c2)
+movel(-7.9, -5.3, F1 + .72, F1 + .82, 16.3, 17.7, 0xa9744a); bx(-7.6, -7.45, F1, F1 + .72, 16.9, 17.1, GRAF); bx(-5.75, -5.6, F1, F1 + .72, 16.9, 17.1, GRAF)
+for x in (-7.5, -6.6, -5.7):
+    for z, e in ((15.85, -.22), (18.15, .22)):
+        bx(x - .25, x + .25, F1 + .44, F1 + .52, z - .25, z + .25, 0xf1ebe0); bx(x - .25, x + .25, F1 + .52, F1 + 1.05, z + e - .03, z + e + .03, 0x4f6d7a)
+        bx(x - .04, x + .04, F1, F1 + .44, z - .04, z + .04, GRAF)
+    rev(x, F1 + .83, 16.65, [(.15, 0), (.17, .02)], 0xffffff, 0, 10); rev(x, F1 + .83, 17.35, [(.15, 0), (.17, .02)], 0xffffff, 0, 10)
+for x in (-7.3, -5.9): luz(x, F1 + 2.0, 17.0, F2 - .25)
+# ---- cozinha
+movel(1.2, 1.95, F1, F1 + .9, 14.0, 19.6, 0x3f5560); bx(1.15, 1.98, F1 + .9, F1 + .96, 13.95, 19.65, 0xf4f1ec)
+bx(1.65, 1.98, F1 + 1.75, F1 + 2.55, 14.0, 18.2, 0xf4f1ec)
+for z in (14.9, 15.8, 16.7, 17.6): bx(1.19, 1.2, F1 + .12, F1 + .84, z, z + .02, INOX)
+bx(1.3, 1.85, F1 + .96, F1 + .975, 15.0, 15.9, GRAF); tubo((1.75, F1 + .96, 17.2), (1.75, F1 + 1.35, 17.2), .03, .03, INOX, 6)
+movel(.9, 1.95, F1, F1 + 2.25, 19.7, 20.7, INOX); bx(.86, .9, F1 + .9, F1 + 1.9, 19.8, 19.86, GRAF)
+movel(-1.6, -.7, F1, F1 + .92, 14.6, 18.2, 0x8a5a3c); bx(-1.85, -.65, F1 + .92, F1 + 1.0, 14.5, 18.3, 0xf4f1ec)
+for z in (15.1, 16.4, 17.7): rev(-2.2, F1, z, [(.2, 0), (.04, .04), (.04, .68), (.22, .7), (.22, .78), (0, .8)], 0xe0a458, 0, 10); solido(-2.4, -2.0, F1, F1 + .8, z - .2, z + .2)
+for z in (15.4, 17.4): luz(-1.2, F1 + 2.1, z, F2 - .25)
+for i in range(9): blob(-1.2 + U(-.2, .2), F1 + 1.08, 16.4 + U(-.25, .25), .09, (0xf2c14e, 0xe86a4a))
+# ---- quarto
+bx(-15.2, -11.4, F2, F2 + .015, 15.8, 19.4, 0xe8c9b5)
+movel(-15.9, -13.4, F2, F2 + .42, 16.3, 18.9, 0x6e4636); bx(-15.85, -13.35, F2 + .42, F2 + .62, 16.35, 18.85, 0xfbf8f2); bx(-14.6, -13.33, F2 + .62, F2 + .68, 16.32, 18.88, 0x7fa7b8)
+movel(-15.98, -15.82, F2, F2 + 1.4, 16.1, 19.1, 0x8a5a3c)
+for z in (16.6, 17.8): bx(-15.75, -15.2, F2 + .62, F2 + .82, z, z + .8, 0xffffff)
+for z in (15.7, 19.5): movel(-15.9, -15.35, F2, F2 + .5, z - .28, z + .28, 0x8a5a3c); blob(-15.62, F2 + .72, z, .16, (0xffdf9a,), 255, 1.1, 0)
+movel(-11.2, -8.6, F2, F2 + 2.5, 21.8, 22.45, 0xf1ebe0)                                      # guarda-roupa
+for x in (-10.35, -9.5): bx(x, x + .03, F2 + .1, F2 + 2.4, 21.77, 21.8, GRAF)
+movel(-8.2, -5.8, F2 + .72, F2 + .8, 14.9, 15.7, 0xa9744a); bx(-8.15, -8.05, F2, F2 + .72, 15.0, 15.6, GRAF); bx(-5.95, -5.85, F2, F2 + .72, 15.0, 15.6, GRAF)
+bx(-7.5, -6.5, F2 + .95, F2 + 1.55, 15.05, 15.1, GRAF); bx(-7.46, -6.54, F2 + .99, F2 + 1.51, 15.1, 15.11, 0x9ad0ff, 255)
+movel(-7.3, -6.7, F2 + .4, F2 + .52, 15.9, 16.5, 0xe98a7a); bx(-7.3, -6.7, F2 + .52, F2 + 1.05, 16.45, 16.52, 0xe98a7a); bx(-7.04, -6.96, F2, F2 + .4, 16.16, 16.24, GRAF)
+movel(-5.2, -3.3, F2, F2 + .4, 18.4, 20.4, 0xf2c14e); blob(-4.3, F2 + .75, 19.4, .45, (0xf7f2ea, 0xeee3d2), 0, .7)
+vaso(-3.7, F2, 15.2, 1.1); luz(-9, F2 + 2.2, 17.8, TETO)
+# ---- banheiro
+parede(-13, -12.8, F2, TETO, 20.6, 22.5); parede(-16, -15.2, F2, TETO, 19.9, 20.1); parede(-13.9, -12.8, F2, TETO, 19.9, 20.1)
+movel(-15.9, -14.2, F2, F2 + .62, 20.9, 22.4, 0xfbf8f2); quad((-15.75, F2 + .635, 21.05), (-14.35, F2 + .635, 21.05), (-14.35, F2 + .635, 22.25), (-15.75, F2 + .635, 22.25), 0x7fe0ee, 200)
+movel(-13.55, -13.05, F2, F2 + .85, 20.9, 22.0, 0x8a5a3c); bx(-13.04, -13.01, F2 + 1.1, F2 + 2.1, 21.0, 21.9, 0xbfe6f2, 255)
+# ---- terraço
+for z in (15.0, 17.2):
+    movel(-1.4, .6, F2 + .22, F2 + .4, z, z + .8, 0xf1ebe0); bx(.35, .65, F2 + .4, F2 + .95, z, z + .8, 0xf1ebe0); bx(-1.3, .5, F2, F2 + .22, z + .1, z + .7, MAD)
+vaso(1.4, F2, 13.3); vaso(1.4, F2, 21.6); vaso(-2.3, F2, 13.3)
+for i in range(24):
+    x = -2.9 + i * .21; blob(x, F2 + 2.5 - .35 * sin(pi * i / 23), 13.0, .045, (0xffe09a,), 255, 1.2, 0)
+for x in (-2.95, 1.95): bx(x - .03, x + .03, F2, F2 + 2.5, 12.97, 13.03, GRAF)
+vaso(-9.8, F1, 11.9); vaso(-4.2, F1, 11.9)
+for z in (10.6,):
+    for x in (-14.6, -2.2):
+        movel(x, x + 2.2, F1, F1 + .4, z, z + .85, 0x8a5a3c); bx(x + .05, x + 2.15, F1 + .4, F1 + .55, z + .05, z + .8, 0xf1ebe0); bx(x, x + 2.2, F1 + .4, F1 + .95, z + .75, z + .9, 0x4f6d7a)
 
-    box(HX + s * 1.45, y0 + 1.7, HZ - 3.9, .22, .36, .22, 0xffd36e, 255)
-# varanda com colunas, arcos e sacada em cima
-COL = (-4.7, -2.35, 2.35, 4.7)
-for dx in COL:
-    rev(HX + dx, y0, HZ - 5.0, [(.3, 0), (.3, .18), (.17, .3), (.14, 2.45), (.27, 2.6), (.3, 2.72)], TRIM, 0, 10)
-for a, b in zip(COL, COL[1:]):
-    m, r = HX + (a + b) / 2, (b - a) / 2 - .15
-    for i in range(8):
-        p, q = pi * i / 8, pi * (i + 1) / 8
-        tubo((m + r * cos(p), y0 + 2.3 + .55 * sin(p), HZ - 5.0), (m + r * cos(q), y0 + 2.3 + .55 * sin(q), HZ - 5.0), .09, .09, TRIM, 5)
-box(HX, y0 + 2.85, HZ - 4.45, 10.2, .28, 1.6, TRIM)
-box(HX, y0 + 3.95, HZ - 5.15, 10.2, .12, .18, MAD)
-for i in range(31):
-    rev(HX - 5 + i / 3, y0 + 3.13, HZ - 5.15, [(.05, 0), (.1, .25), (.04, .6), (.06, .82)], TRIM, 0, 6)
-# torre redonda com pináculo
-TX, TZ = HX + 9.4, HZ - 2.4
-rev(TX, B - .2, TZ, [(2.75, 0), (2.7, 1.0), (2.35, 1.1), (2.35, 8.6), (2.6, 8.75), (2.6, 9.1), (2.4, 9.2)], PAREDE, 0, 16)
-for yy in (3.9, 6.8): rev(TX, B + yy, TZ, [(2.36, 0), (2.55, .1), (2.36, .25)], TRIM, 0, 16)
-for k in range(9):
-    r0, r1 = 3.0 * (1 - k / 9) ** 1.25 + .04, 3.0 * (1 - (k + 1) / 9) ** 1.25 + .03
-    rev(TX, B + 9.0 + k * .58, TZ, [(r0, 0), (r1, .62)], TELHA[k % 3], 0, 16)
-rev(TX, B + 14.2, TZ, [(.08, 0), (.3, .35), (.06, .6), (.02, 1.9)], 0xe6bd62, 0, 8)
-tri((TX, B + 16.0, TZ), (TX + 1.3, B + 15.75, TZ), (TX, B + 15.45, TZ), 0x5ad0d8)
-for yy in (1.7, 4.6, 7.2):
-    for a in (-pi / 2, -.45, -2.7):
-        janela(TX + 2.34 * cos(a), B + yy, TZ + 2.34 * sin(a), cos(a), sin(a), .75, 1.1, yy > 2 and yy < 5)
-for i in range(520):                                  # hera e glicínias subindo pela fachada
-    a = U(1.9, 4.4); yy = U(0, 1) ** 1.7 * 6.5
-    blob(TX + 2.42 * cos(a), B + yy + .6 * sin(a * 3), TZ + 2.42 * sin(a), U(.09, .2), (0x4f9a3c, 0x3d8433) if i % 6 else (0xb58cec,))
-
-# cantos de pedra, cornija, vasos e trepadeira de rosas na mansão
-for sx in (-1, 1):
-    for i in range(16):
-        w = .62 if i % 2 else .42
-        box(HX + sx * (5.02 - w / 2 + .05), y0 + .05 + i * .39, HZ - 3.73, w, .34, .1, 0xe0d0b0, 28)
-for i in range(34):
-    x = HX - 4.9 + i * .297
-    box(x, y0 + 6.05, HZ - 3.82, .14, .2, .2, TRIM)
-for sx in (-1, 1):
-    for dz in (-1, 1):
-        x = HX + sx * 2.35; z = HZ - 5.9 - (dz > 0) * .75
-    rev(HX + sx * 2.45, B, HZ - 6.35, [(.28, 0), (.2, .25), (.42, .7), (.46, .8)], 0xc98a6a, 28, 9)
-    for k in range(3): blob(HX + sx * 2.45, B + 1.05 + k * .42, HZ - 6.35, .46 - k * .12, (0x3f7d34, 0x4f9a3c), 10, 1.0, .1)
-for i in range(420):                                   # rosas na ala direita
-    x = HX + 9.25 - U(0, 1) ** 1.6 * 2.2 - .05 * sin(i); yy = U(0, 1) ** 1.3 * 3.6
-    blob(x, y0 + yy, HZ - 2.82, U(.07, .14), (0x4f9a3c, 0x3d8433) if i % 4 else (0xef5f7e, 0xff8fa8), 10)
-for sx in (-1, 1):
-    for i in range(16):
-        w = .62 if i % 2 else .42
-        box(HX + sx * (5.02 - w / 2 + .05), y0 + .05 + i * .39, HZ + 3.73, w, .34, .1, 0xe0d0b0, 28)
-for i in range(34): box(HX - 4.9 + i * .297, y0 + 6.05, HZ + 3.82, .14, .2, .2, TRIM)
-box(HX, y0 + 3.05, HZ + 3.76, 9.6, .14, .12, TRIM)
-for s_ in (-1, 1): box(HX + s_ * .42, y0, HZ + 3.77, .8, 2.3, .08, 0x3f7f86); blob(HX + s_ * .12, y0 + 1.1, HZ + 3.86, .07, (0xe6bd62,), 255, 1.0, 0)
-for i in range(12):                                    # toldo listrado
-    x0_, x1_ = HX - 1.5 + i * .25, HX - 1.25 + i * .25
-    quad((x0_, y0 + 2.9, HZ + 3.75), (x1_, y0 + 2.9, HZ + 3.75), (x1_, y0 + 2.45, HZ + 4.9), (x0_, y0 + 2.45, HZ + 4.9), (0xfff6e8, 0xd9667f)[i % 2])
-for dx in (-3.4, 3.4):                                  # mesinhas com guarda-sol
-    rev(HX + dx, y0, HZ + 4.5, [(.3, 0), (.05, .06), (.05, .72), (.6, .76), (.6, .82), (0, .83)], TRIM, 0, 12)
-    tubo((HX + dx, y0 + .8, HZ + 4.5), (HX + dx, y0 + 2.3, HZ + 4.5), .03, .03, 0x7a4a34, 5)
-    for i in range(10):
-        a, b = i * pi / 5, (i + 1) * pi / 5
-        tri((HX + dx, y0 + 2.45, HZ + 4.5), (HX + dx + .95 * cos(a), y0 + 2.05, HZ + 4.5 + .95 * sin(a)), (HX + dx + .95 * cos(b), y0 + 2.05, HZ + 4.5 + .95 * sin(b)), (0xfff6e8, 0x5aa9b0)[i % 2])
-for i in range(520):                                    # hera nos fundos
-    x = HX - 5.0 + abs(rng.normal(0, .8)); yy = U(0, 1) ** 1.4 * 5.5
-    blob(x, y0 + yy, HZ + 3.78, U(.07, .15), (0x4f9a3c, 0x3d8433) if i % 5 else (0xb58cec,), 10)
-
-# cata-vento na lucarna
-tubo((HX, y0 + 10.4, HZ - 4.0), (HX, y0 + 11.6, HZ - 4.0), .04, .03, 0x6b4a6e, 5)
-tri((HX, y0 + 11.5, HZ - 4.0), (HX + .7, y0 + 11.35, HZ - 4.0), (HX, y0 + 11.2, HZ - 4.0), 0xe6bd62, 10)
-
+# ---- piscina e pergolado
+for r in ((3.6, 4.2, 13, 21), (8.8, 9.4, 13, 21), (4.2, 8.8, 13, 13.6), (4.2, 8.8, 20.4, 21)): bx(r[0], r[1], 9.0, 9.48, r[2], r[3], 0xece6da, 28)
+quad((4.2, 9.4, 13.6), (8.8, 9.4, 13.6), (8.8, 9.4, 20.4), (4.2, 9.4, 20.4), 0x48cfe0, 200); solido(3.6, 9.4, 9.0, 10.2, 13, 21)
+for z in (14.5, 17.8): bx(9.8, 11.6, 9.25, 9.4, z, z + .8, 0xf1ebe0); bx(11.3, 11.65, 9.4, 9.95, z, z + .8, 0xf1ebe0); bx(9.9, 11.5, 9.0, 9.25, z + .1, z + .7, MAD)
+for x in (-21.2, -17.2):
+    for z in (13.0, 19.0): movel(x - .09, x + .09, 9.0, 11.9, z - .09, z + .09, MAD)
+for i in range(12): bx(-21.6, -16.8, 11.9, 12.02, 12.8 + i * .56, 12.98 + i * .56, RIPA[i % 3])
+for i in range(260): blob(U(-21.5, -16.9), 12.05 + U(-.35, .12), U(12.8, 19.2), U(.08, .16), (0x4f9a3c, 0x3d8433) if i % 4 else (0xc39bf0, 0xb58cec), 10)
+movel(-20.1, -18.3, 9.68, 9.78, 15.2, 16.8, 0xa9744a); bx(-19.3, -19.1, 9.0, 9.68, 15.9, 16.1, GRAF)
+for z in (14.4, 17.2): movel(-20.1, -18.3, 9.0, 9.45, z, z + .45, 0x8a5a3c)
+def flor_solta(x, y, z, cor): 
+    h = U(.18, .38); flor(x, y, z, cor, h)
 # ---------------------------------------------------------------- balaustrada na beira do platô, arcos de rosas no alto da escada
 def na_entrada(a): return A0 - .03 < a < A0 + .17
 NB = 150
@@ -410,7 +429,7 @@ for c in CAMINHOS:
 OC = np.array(ocupado)
 def livre(x, z, f=1.3):
     if (OC[:, 0] - x).__pow__(2).__add__((OC[:, 1] - z) ** 2).min() < f * f: return False
-    if -18 < x - (HX + 8) < 5 and 9.5 < z < 23.5: return False
+    if -22 < x < 12 and 8.4 < z < 24.4: return False
     a, d = polar(x, z)
     return not (A0 - .12 < a < A1 + .12 and abs(d - RS) < 1.7)
 # flores em manchas de cor
@@ -428,12 +447,11 @@ def flor(x, y, z, cor, h):
 OBST = [(-28, -22, 2.2), (-24, -14, 3.6), (-6.0, 3.0, 2.6)]
 ARV = ((26, 10, 1.25), (29, -2, 1.0), (24, -16, 1.15), (14, -6, .95), (8, -28, 1.2), (-16, -24, 1.35), (-28, -8, 1.1),
        (-32, 8, 1.2), (-27, 26, 1.0), (30, 22, .95), (15, -27, .9), (-10, -33, 1.0), (13, -10, .8), (-20, -36, .9),
-       (-22, 16, 1.3), (10, 24, 1.1), (-20, 4, .9), (-14, 27, .85))
+       (10, 24, 1.1), (-20, 4, .9), (-14, 27, .85))
 def em_vale(x, z):
     a, d = polar(x, z); h = base(x, z)
     if not (.2 < h < 3.0): return False
     if d < rplato(a) + 2.5: return False
-    if hypot(x + 32.6, z - 23) < 3.6: return False      # lago da cascata
     return True
 miudo(True)
 _n = 0
@@ -473,7 +491,7 @@ for i in range(5200):
     x, z = r * cos(a), r * sin(a)
     if i % 5 == 0:
         a2 = U(-pi, pi); r2 = sqrt(U(0, 1)) * (rplato(a2) - .8); x, z = PC[0] + r2 * cos(a2), PC[1] + r2 * sin(a2); y = 9.0
-        if -17 < x - HX < 13 and -6 < z - HZ < 8: continue
+        if -16 < x - HX < 17 and -8 < z - HZ < 8: continue
     else:
         if not em_vale(x, z): continue
         y = base(x, z)
@@ -487,7 +505,7 @@ CORES = (0xf48fb1, 0xc39bf0, 0xffffff, 0xffd45e, 0x8fb4ff, 0xff8a6a)
 for m in range(46):
     while True:
         a = U(-pi, pi); r = sqrt(U(0, 1)) * (rplato(a) - 1.0); cx, cz = PC[0] + r * cos(a), PC[1] + r * sin(a)
-        if not (-12 < cx - HX < 13 and -6 < cz - HZ < 8): break
+        if not (-16 < cx - HX < 20 and -10 < cz - HZ < 9): break
     for q in range(14):
         x, z = cx + U(-1.2, 1.2), cz + U(-1.2, 1.2)
         a2, d2 = polar(x, z)
@@ -505,7 +523,9 @@ for i in range(130):                                    # moitas
 
 # ---------------------------------------------------------------- árvores
 TRONCOS = []          # (x, z, raio, altura que bloqueia)
+GRANDES = ((28, -5, 1.0, True),)
 def cerejeira(x, z, s):
+    if any(hypot(x - gx, z - gz) < 9.5 * gs for gx, gz, gs, _ in GRANDES): return
     y = base(x, z) if polar(x, z)[1] > rplato(polar(x, z)[0]) else 9.0
     y -= .1
     tronco = (x + U(-.4, .4) * s, y + 2.1 * s, z + U(-.4, .4) * s)
@@ -517,9 +537,13 @@ def cerejeira(x, z, s):
         a = k * 1.256 + U(-.4, .4)
         p = (tronco[0] + 1.5 * s * cos(a), tronco[1] + U(.4, 1.3) * s, tronco[2] + 1.5 * s * sin(a))
         tubo(tronco, p, .13 * s, .05 * s, 0x6e4636, 5)
-        for q in range(5): blob(p[0] + U(-.7, .7) * s, p[1] + U(-.3, .7) * s, p[2] + U(-.7, .7) * s, U(.5, .82) * s, cor, 10, .8, .3)
-    for q in range(6): blob(tronco[0] + U(-.8, .8) * s, tronco[1] + U(1.0, 2.0) * s, tronco[2] + U(-.8, .8) * s, U(.65, .95) * s, cor, 10, .85, .3)
+        for q in range(17): blob(p[0] + U(-.9, .9) * s, p[1] + U(-.4, .8) * s, p[2] + U(-.9, .9) * s, U(.22, .42) * s, cor, 10, .8, .35)
+    for q in range(30): blob(tronco[0] + U(-1.2, 1.2) * s, tronco[1] + U(.9, 2.3) * s, tronco[2] + U(-1.2, 1.2) * s, U(.25, .48) * s, cor, 10, .85, .35)
     miudo(True)
+    for q in range(420):                                 # folhas miúdas em volta da copa (como a árvore grande)
+        g = U(0, 6.28); v = U(-1, 1); rr = (1 - v * v) ** .5 * U(1.9, 2.5) * s
+        px, py, pz = tronco[0] + rr * cos(g), tronco[1] + (1.35 + v * 1.25) * s, tronco[2] + rr * sin(g)
+        tri((px - .1, py, pz), (px + .1, py + U(-.08, .1), pz + .03), (px, py + U(.08, .16), pz + U(-.1, .1)), cor[q % 3], 10)
     for q in range(60):                                  # pétalas no chão
         px, pz = x + U(-2.8, 2.8) * s, z + U(-2.8, 2.8) * s
         py = (y + .1 if y > 8 else base(px, pz)) + .04
@@ -530,7 +554,7 @@ def cerejeira(x, z, s):
     miudo(False)
     TRONCOS.append((x, z, .42 * s, 3.0))
 for x, z, s in ARV: cerejeira(x, z, s)
-cerejeira(7, 2, .8)
+cerejeira(9, .5, .8)
 def salgueiro(x, z):
     y = base(x, z); tubo((x, y - .2, z), (x + .6, y + 3.2, z), .55, .3, 0x6b4a34)
     for k in range(9):
@@ -592,46 +616,6 @@ for x, z in ((-8.6, 8.2), (-3.4, 8.2), (15.5, 6.8), (18.5, -5), (12, -13.5), (-1
     TRONCOS.append((x, z, .15, 2.4))
 
 # ---------------------------------------------------------------- cascata, lago de pedras e riacho até o mar
-AC = 2.75
-def casc(t, s):
-    k = longe_escada(AC); a = AC + s * (.04 + .022 * t)
-    r = rplato(a) + .45 + (.25 + 2.3 * k) * t ** .75
-    p = PC[0] + r * cos(a), PC[1] + r * sin(a)
-    yb = base(*p) + .12
-    return (p[0], 9.08 + (yb - 9.08) * t ** 1.15, p[1])
-for k in range(30):
-    t, t1 = k / 30, (k + 1) / 30
-    for s in range(-4, 4):
-        quad(casc(t, s / 4), casc(t, (s + 1) / 4), casc(t1, (s + 1) / 4), casc(t1, s / 4), (0x8fe4f2, 0xc4f4ff, 0x6fd0ea, 0xa6ecf7)[(s + 4 + k // 7) % 4], 200)
-def disco(cx, cz, r, y, n=22):
-    for i in range(n):
-        a, b = i * 2 * pi / n, (i + 1) * 2 * pi / n
-        tri((cx, y, cz), (cx + r * cos(a), y, cz + r * sin(a)), (cx + r * cos(b), y, cz + r * sin(b)), 0x55c3df, 200)
-# nascente no alto
-r0 = rplato(AC) - 1.7; sx_, sz_ = PC[0] + r0 * cos(AC), PC[1] + r0 * sin(AC)
-disco(sx_, sz_, 1.25, 9.06)
-quad(casc(0, -1), casc(0, 1), (sx_ + .5 * sin(AC), 9.07, sz_ - .5 * cos(AC)), (sx_ - .5 * sin(AC), 9.07, sz_ + .5 * cos(AC)), 0x8fe4f2, 200)
-for i in range(16):
-    a = i * 2 * pi / 16
-    if abs(atan2(sin(a - AC), cos(a - AC))) > .6: blob(sx_ + 1.4 * cos(a), 9.05, sz_ + 1.4 * sin(a), U(.18, .34), ROCHA, 28, .7, .35)
-pe = casc(1, 0); LX, LZ = pe[0] + 1.2 * cos(AC), pe[2] + 1.2 * sin(AC); ly = base(LX, LZ) + .14
-disco(LX, LZ, 2.7, ly)
-for i in range(30):
-    a = i * 2 * pi / 30; blob(LX + 2.85 * cos(a), base(LX + 2.85 * cos(a), LZ + 2.85 * sin(a)) + .1, LZ + 2.85 * sin(a), U(.22, .5), ROCHA, 28, .7, .35)
-for i in range(90): blob(pe[0] + U(-1.3, 1.3), pe[1] + U(0, .45), pe[2] + U(-1.3, 1.3), U(.08, .24), (0xffffff, 0xd9fbff), 200, .7)
-def riacho(u):
-    a = AC - .06; fim = (costa(a) * .97 * cos(a), costa(a) * .97 * sin(a))
-    x = LX + (fim[0] - LX) * u - 1.4 * sin(u * 7) * sin(u * pi); z = LZ + (fim[1] - LZ) * u + .9 * sin(u * 9) * sin(u * pi)
-    return x, z
-for i in range(40):
-    u, v = i / 40, (i + 1) / 40
-    (x0_, z0_), (x1_, z1_) = riacho(u), riacho(v)
-    dx, dz = x1_ - x0_, z1_ - z0_; l = hypot(dx, dz) + 1e-6; nx, nz = -dz / l * .85, dx / l * .85
-    q = [(x0_ + nx, z0_ + nz), (x0_ - nx, z0_ - nz), (x1_ - nx, z1_ - nz), (x1_ + nx, z1_ + nz)]
-    quad(*[(px, max(base(px, pz) + .11, MAR + .03), pz) for px, pz in q], (0x55c3df, 0x62cbe4)[i % 2], 200)
-    for s in (-1.1, 1.1):
-        px, pz = x0_ + nx * s, z0_ + nz * s
-        if base(px, pz) > MAR: blob(px, base(px, pz) + .05, pz, U(.14, .34), ROCHA, 28, .65, .35)
 PX = 1.0
 for k in range(30):
     z = -37.5 - k * .5
@@ -695,6 +679,67 @@ for i in range(16):                                     # gaivotas rodando em vo
         tri((x + tx * .1, y, z + tz * .1), (x - tx * .13, y, z - tz * .13), (x + s * ox * .62 - tx * .14, y, z + s * oz * .62 - tz * .14), 0xeef4ff, (93, 93, 94))
 _esp[0] = False
 
+# ---------------------------------------------------------------- árvores de verdade, copiadas do mapa principal
+import os, casabinz as cb
+_C, _ = cb.ler(sys.argv[1]); _L = _C[cb.MUNDO]
+_V = np.frombuffer(_L.vbo, cb.VDT); _I = np.frombuffer(_L.ibo, '<u4').astype(np.int64).reshape(-1, 3)
+_c = _V['p'][_I].mean(1)
+_arv = _I[(np.hypot(_c[:, 0] - 11, _c[:, 2] + 8) < 8) & (_c[:, 1] > 9.07)]
+_bal = np.fromfile(os.path.join(os.path.dirname(sys.argv[1]), 'balanco.bin'), '<f4', offset=28).reshape(-1, 10)
+def _por(P, C):
+    miudinho = np.linalg.norm(np.cross(P[1] - P[0], P[2] - P[0])) < .004    # some só ao longe
+    T.append(tuple(map(tuple, P))); K.append([tuple(int(q) for q in v) for v in C]); DET.append(bool(miudinho)); ESPECIAL.append(False)
+def arvorona(x, z, s, balanco=False):
+    o = np.array((11, 9.05, -8)); d = np.array((x, base(x, z) - .05, z))
+    for t in _arv:
+        C = _V['c'][t].astype(int); C[:, 3] = np.where(np.isin(C[:, 3], (10, 13)), 10, 0)
+        _por((_V['p'][t] - o) * s + d, C)
+    if balanco:
+        for v in _bal.reshape(-1, 3, 10):
+            _por((v[:, :3] - o) * s + d, [(*np.clip(q[6:9] * 255, 0, 255), 0) for q in v])
+    TRONCOS.append((x, z, 1.2 * s, 4.0))
+for x, z, s, b in GRANDES: arvorona(x, z, s, b)
+
+# ---------------------------------------------------------------- canteiros, roseiras e piquenique
+PAL = ((0xf48fb1, 0xffffff), (0xc39bf0, 0x8fb4ff), (0xffd45e, 0xff8a6a), (0xef5f7e, 0xffa9c9))
+def moita_florida(x, y, z, i, r=.3):
+    blob(x, y + r * .6, z, r, (0x3f8a48, 0x57a552), 10, .75)
+    miudo(True)
+    for q in range(10): blob(x + U(-r, r), y + r * .7 + U(0, r * .7), z + U(-r, r), .075, (PAL[i % 4][q % 2],), 36)
+    miudo(False)
+def canteiro(x0, x1, z0, z1, y=9.0):
+    for r in ((x0, x1, z0, z0 + .1), (x0, x1, z1 - .1, z1), (x0, x0 + .1, z0, z1), (x1 - .1, x1, z0, z1)): bx(r[0], r[1], y, y + .2, r[2], r[3], 0xd8d3ca, 28)
+    bx(x0 + .1, x1 - .1, y, y + .12, z0 + .1, z1 - .1, 0x6e4a36)
+    ax = x1 - x0 > z1 - z0; L = max(x1 - x0, z1 - z0); n = int(L / .6)
+    for i in range(n):
+        t = (i + .5) * L / n
+        x, z = (x0 + t, (z0 + z1) / 2) if ax else ((x0 + x1) / 2, z0 + t)
+        moita_florida(x, y + .08, z, i // 2, U(.22, .32))
+        miudo(True)
+        for q in range(5): flor(x + U(-.35, .35), y + .1, z + U(-.35, .35), PAL[(i // 2 + 1) % 4][q % 2], U(.25, .45))
+        miudo(False)
+canteiro(-16, -9.4, 8.5, 9.6); canteiro(-4.6, 2, 8.5, 9.6); canteiro(-16, 2, 23.1, 24.2); canteiro(-17.3, -16.5, 20, 23)
+canteiro(2.4, 3.4, 13, 22.5)
+def no_chao(x, z): return 9.0 if polar(x, z)[1] <= rplato(polar(x, z)[0]) else base(x, z)
+for cx, cz, rr, n in ((-6, 3, 3.1, 22), (28, -5, 3.6, 30), (-24, -14, 4.1, 30)):     # anéis em volta da fonte, da árvore e do gazebo
+    for i in range(n):
+        a = i * 2 * pi / n; x, z = cx + rr * cos(a), cz + rr * sin(a)
+        if ((OC[:, 0] - x) ** 2 + (OC[:, 1] - z) ** 2).min() > 1.2: moita_florida(x, no_chao(x, z) - .03, z, i // 3, U(.22, .36))
+for c, cam_ in enumerate(CAMINHOS):                                             # roseiras e hortênsias beirando os caminhos
+    for i in range(3, len(cam_) - 2, 3):
+        p, d = cam_[i], cam_[i + 1] - cam_[i - 1]; d = d / np.linalg.norm(d)
+        s = 1 if (i // 3) % 2 else -1
+        x, z = p[0] - d[1] * 1.35 * s, p[1] + d[0] * 1.35 * s
+        if livre(x, z, 1.1) and na_escada(x, z) is None and no_chao(x, z) > .2 and not (-18 < x < 12 and 9 < z < 25): moita_florida(x, no_chao(x, z) - .03, z, i // 6 + c, U(.24, .4))
+def copia_piquenique(x, z):
+    import piquenique as pq
+    sel = _I[(np.hypot(_c[:, 0] - pq.PX, _c[:, 2] - pq.PZ) < 2.3) & (_c[:, 1] > 9.02) & (_c[:, 1] < 10.9)]
+    o = np.array((pq.PX, 9.0, pq.PZ)); d = np.array((x, 9.02, z))
+    for t in sel:
+        C = _V['c'][t].astype(int); C[:, 3] = 0; _por(_V['p'][t] - o + d, C)
+    print('piquenique: triângulos', len(sel))
+copia_piquenique(6.0, 2.5)
+
 # ---------------------------------------------------------------- grades do personagem (0,25 m)
 # chao = onde ele pisa; topo = altura que barra o caminho (só passa quem estiver acima; em cima dele dá para ficar)
 CEL, G0, NG = .25, -60.0, 480
@@ -709,15 +754,6 @@ for j, z in enumerate(cx_):
         if d < 19.9 + 1.6 and not na_entrada(a) and abs(d - (rplato(a) - .35)) < .18 and h > 8.9: t = 9.82
         if d >= 19.9 + 1.6 and abs(d - (rplato(a) - .35)) < .18 and h > 8.9 and not na_entrada(a): t = 9.82
         if abs(x - PX) < 1.2 and -52 < z < -37: h = t = 1.12 - min((-37.5 - z) / .5, 12) * .22
-        ex = abs(x - HX)
-        if ex < 9.5 and abs(z - HZ) < 5.25: h = t = y0                          # embasamento e varanda
-        elif ex < 2.2 and HZ - 6.9 < z <= HZ - 5.25: h = t = B + .2 + min(3, max(0, floor((z - (HZ - 6.9)) / .4))) * .2
-        # casa: paredes barram; por cima, anda-se no telhado
-        if ex < 5.05 and abs(z - HZ) < 3.75: t = y0 + 6.5 + 4.15 * max(0, 1 - abs(z - HZ) / 4.25)
-        elif abs(ex - 7.1) < 2.25 and abs(z - HZ - .4) < 3.15: t = y0 + 4.35 + 3.1 * max(0, 1 - abs(ex - 7.1) / 2.75)
-        rt = hypot(x - TX, z - TZ)
-        if rt < 2.55: t = B + 9.0 + 5.2 * max(0, 1 - rt / 2.9)
-        if ex < 4.9 and abs(z - (HZ - 5.0)) < .3 and min(abs(x - HX - c) for c in COL) < .28: t = y0 + 2.8
         if hypot(x - FX, z - FZ) < 2.22: h = t = B + .5
         if hypot(x - FX, z - FZ) < .55: t = B + 2.9
         if hypot(x - GX, z - GZ) < 3.25: h = t = gy + .12
@@ -726,11 +762,6 @@ XX, ZZ = np.meshgrid(cx_, cx_)
 for x, z, r, alt in TRONCOS:
     m = (XX - x) ** 2 + (ZZ - z) ** 2 < r * r
     Tp[m] = np.maximum(Tp[m], H[m] + alt)
-# caixas sólidas que a câmera não atravessa: x0, x1, y0, y1, z0, z1
-CAIXAS = [(HX - 5.1, HX + 5.1, B, y0 + 6.5, HZ - 3.8, HZ + 3.8), (HX - 9.45, HX - 4.9, B, y0 + 4.4, HZ - 2.75, HZ + 3.55),
-          (HX + 4.9, HX + 9.45, B, y0 + 4.4, HZ - 2.75, HZ + 3.55), (TX - 2.4, TX + 2.4, B, B + 12.0, TZ - 2.4, TZ + 2.4),
-          (HX - 3.6, HX + 3.6, y0 + 6.5, y0 + 9.6, HZ - 2.4, HZ + 2.4), (HX - 5.1, HX + 5.1, y0 + 2.75, y0 + 3.15, HZ - 5.25, HZ - 3.7)]
-
 # ---------------------------------------------------------------- sombras do sol assadas na cor
 SOL = np.array((-.50, .62, -.60)); SOL /= np.linalg.norm(SOL)          # igual no IlhaFlutuante.kt
 def assar_sombras():
@@ -758,7 +789,8 @@ def assar_sombras():
         ok = (i >= 0) & (i < N_) & (j >= 0) & (j < N_)
         h = np.full(len(P_), -99.0); h[ok] = alt[j[ok], i[ok]]
         sombra = np.maximum(sombra, ((h > q[:, 1] + .35) & (h < q[:, 1] + 14)).astype(float))
-    f = np.where((sombra > 0) & chapado & ~esp_ & (mats != 255) & (mats != 200), 1.0, 0.0)
+    dentro_ = (m_[:, 0] > -16.3) & (m_[:, 0] < 2.3) & (m_[:, 2] > 12.4) & (m_[:, 2] < 22.8) & (m_[:, 1] < TETO)
+    f = np.where((sombra > 0) & chapado & ~dentro_ & ~esp_ & (mats != 255) & (mats != 200), 1.0, 0.0)
     tom = np.array((.66, .68, .80))
     for t in np.nonzero(f)[0]:
         for v in range(3):
@@ -787,5 +819,6 @@ def cm(G): return np.round(G * 100).astype('<i2').tobytes()
 with gzip.open(sys.argv[-1], 'wb', 6) as f:
     f.write(struct.pack('<iii', len(tab), nv, nv) + b''.join(tab) + np.concatenate(vs).tobytes() + np.arange(nv, dtype='<u4').tobytes()
             + struct.pack('<iff', NG, G0, CEL) + cm(H) + cm(Tp)
-            + struct.pack('<i', len(CAIXAS)) + np.array(CAIXAS, '<f4').tobytes())
+            + struct.pack('<i', len(CAIXAS)) + np.array(CAIXAS, '<f4').tobytes()
+            + struct.pack('<i', len(PISOS)) + np.array(PISOS, '<f4').tobytes() + struct.pack('<i', len(PAREDES)) + np.array(PAREDES, '<f4').tobytes())
 print('ilha do mar:', len(T), 'triângulos (', int(det.sum()), 'de detalhe ),', len(tab), 'pedaços')

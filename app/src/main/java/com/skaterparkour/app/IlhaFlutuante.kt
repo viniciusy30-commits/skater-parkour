@@ -18,7 +18,7 @@ object IlhaFlutuante {
     const val SPAWN_Z = -2f
     private const val PASSO = 0.45f      // maior degrau que se sobe andando
 
-    private class Grade(val n: Int, val g0: Float, val cel: Float, val chao: ShortArray, val topo: ShortArray, val caixas: FloatArray)
+    private class Grade(val n: Int, val g0: Float, val cel: Float, val chao: ShortArray, val topo: ShortArray, val caixas: FloatArray, val pisos: FloatArray, val paredes: FloatArray)
     @Volatile private var grade: Grade? = null
     private var ux = Float.NaN
     private var uz = Float.NaN
@@ -34,7 +34,9 @@ object IlhaFlutuante {
         val chao = ShortArray(ng * ng) { b.short }
         val topo = ShortArray(ng * ng) { b.short }
         val caixas = FloatArray(b.int * 6) { b.float }
-        grade = Grade(ng, g0, cel, chao, topo, caixas)
+        val pisos = FloatArray(b.int * 5) { b.float }     // x0, x1, z0, z1, y
+        val paredes = FloatArray(b.int * 6) { b.float }   // x0, x1, y0, y1, z0, z1
+        grade = Grade(ng, g0, cel, chao, topo, caixas, pisos, paredes)
     }
 
     /** chamado ao (re)entrar no mapa: esquece a última posição boa */
@@ -62,8 +64,25 @@ object IlhaFlutuante {
 
     fun dentro(x: Float, z: Float): Boolean { val g = grade ?: return true; return topoEm(g, x, z) < 90f }
 
+    /** a casa e o deque: ali o pulo é o normal */
+    fun pertoDaCasa(x: Float, z: Float): Boolean = x > -23f && x < 12f && z > 8f && z < 25f
+
     /** altura do chão para quem está com os pés em y (sem y: o terreno, usado pela câmera) */
     fun altura(x: Float, z: Float, y: Float): Float {
+        val base = alturaTerreno(x, z, y)
+        val g = grade ?: return base
+        if (y.isNaN()) return base
+        var h = base
+        val p = g.pisos
+        var i = 0
+        while (i < p.size) {   // assoalhos, andar de cima e degraus: o mais alto que ele alcança
+            if (x >= p[i] && x <= p[i + 1] && z >= p[i + 2] && z <= p[i + 3] && p[i + 4] <= y + PASSO && p[i + 4] > h) h = p[i + 4]
+            i += 5
+        }
+        return h
+    }
+
+    private fun alturaTerreno(x: Float, z: Float, y: Float): Float {
         val g = grade ?: return Casa.BASE
         val c = chaoEm(g, x, z)
         if (y.isNaN()) return c
@@ -80,6 +99,12 @@ object IlhaFlutuante {
 
     private fun livre(g: Grade, x: Float, z: Float, y: Float, r: Float): Boolean {
         val lim = y + PASSO
+        val w = g.paredes
+        var i = 0
+        while (i < w.size) {
+            if (w[i + 3] > lim && w[i + 2] < y + 1.5f && x > w[i] - r && x < w[i + 1] + r && z > w[i + 4] - r && z < w[i + 5] + r) return false
+            i += 6
+        }
         return topoEm(g, x, z) <= lim && topoEm(g, x - r, z) <= lim && topoEm(g, x + r, z) <= lim &&
             topoEm(g, x, z - r) <= lim && topoEm(g, x, z + r) <= lim
     }

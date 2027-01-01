@@ -531,7 +531,7 @@ object Casa {
 
     /** o ponto (x, z) está dentro da casca da casa (paredes incluídas)? */
     /** perto da casa (com folga): aqui o pulo é o normal, para não subir pelo teto nem cair no andar de cima */
-    fun pertoDaCasa(x: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return false; val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
+    fun pertoDaCasa(x: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return IlhaFlutuante.pertoDaCasa(x, z); val a = lx(x, z); val b = lz(x, z); return a > -12f && a < 8.5f && b > -8.2f && b < 10.2f }
     fun dentro(x: Float, z: Float): Boolean { if (Arena.somentePlataformaCasa) return false; val a = lx(x, z); val b = lz(x, z); return a > -10.4f && a < 6.4f && b > -6.4f && b < 8.4f }
 
     // ---- v39: túnel sob a plataforma (as medidas saem de tools/casa/ilha_rio.py) ----
